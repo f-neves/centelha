@@ -980,6 +980,17 @@ pub fn reaches_opening(
     } else {
         i64::from(top)
     };
+    Ok(reaches_face(piece, own_ground, reach, (&w, floor, top)))
+}
+
+/// Se o corpo da peça, com o chão `own_ground` embaixo dela, chega com o alcance `reach` ao retângulo em pé sobre o muro `w`, do
+/// piso `floor` ao topo `top`: a conta da [`reaches_opening`], que serve também ao lado de um objeto.
+pub(crate) fn reaches_face(
+    piece: Viewer,
+    own_ground: i64,
+    reach: i32,
+    (w, floor, top): (&crate::path::Wall, i64, i64),
+) -> bool {
     // a faixa do corpo
     let foot = i64::from(piece.foot).max(own_ground);
     let head = foot + i64::from(piece.height.max(1));
@@ -987,7 +998,7 @@ pub fn reaches_opening(
     let r = i128::from(reach);
     let v = i128::from(v);
     if v > r {
-        return Ok(false);
+        return false;
     }
     // g ≤ √s, com s = r² − v². Em dobro, para a metade da espessura não arredondar: com R2 = 2·raio + espessura e
     // d² = N/D o quadrado da distância do centro ao eixo, 2d ≤ R2 + 2√s, que ao quadrado e vezes D dá
@@ -998,14 +1009,14 @@ pub fn reaches_opening(
     let r2 = 2 * i128::from(piece.radius) + i128::from(w.thickness());
     let left = 4 * n - d * (r2 * r2 + 4 * s);
     if left <= 0 {
-        return Ok(true);
+        return true;
     }
     let k = 4 * r2 * d;
     let (Ok(left), Ok(k), Ok(s)) = (u128::try_from(left), u128::try_from(k), u128::try_from(s))
     else {
-        return Ok(false);
+        return false;
     };
-    Ok(mul_wide(left, left) <= mul_wide(k * k, s))
+    mul_wide(left, left) <= mul_wide(k * k, s)
 }
 
 #[cfg(test)]

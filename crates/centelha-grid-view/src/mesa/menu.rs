@@ -11,9 +11,11 @@ use super::{
     show_intent, unally_intent,
 };
 use crate::board::Route;
-use crate::breach::{adjust_menu, lock_uses, probe, strike_line};
+use crate::breach::{Struck, adjust_menu, lock_uses, strike_line};
 use crate::combat::capital;
-use crate::menu::{Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title};
+use crate::menu::{
+    Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title, strike_title,
+};
 use crate::orders::{Aim, aim, stop_intent};
 use crate::things;
 
@@ -27,7 +29,12 @@ impl Table {
             // o Mestre vê todos, e não lembra nenhum
             Under::Thing(id) | Under::Remembered { id, .. } => {
                 let line = |text: &str, i| self.by_master(text, i);
-                things::menu((self.board(), self.map()), id, &line)
+                let state = (self.board(), self.map());
+                let mut menu = things::menu(state, id, &line)?;
+                let tell = |i: &Intent| self.tell(i, None);
+                let blow = chosen.and_then(|(_, me)| things::strike(state, id, me, &tell, true));
+                menu.lines.splice(0..0, blow);
+                Some(menu)
             }
             Under::Floor { at, stop, pass } => {
                 let mut lines = Vec::new();
@@ -115,15 +122,9 @@ impl Table {
                 lines.extend(line);
             }
             if !now.broken() {
-                let told = self.tell(&probe(who.1, wall, None), None);
-                // o que não cabe no Tick de agora ainda pode caber fora de hora, com o preço que ele der
-                let off_beat = !told.1 && self.preview(&probe(who.1, wall, Some(1))).is_ok();
-                let told = if off_beat {
-                    (String::new(), true)
-                } else {
-                    told
-                };
-                lines.push(strike_line(map, (who.1, wall), told, off_beat));
+                let tell = |i: &Intent| self.tell(i, None);
+                let title = strike_title(map, wall);
+                lines.push(strike_line(title, who.1, Struck::Door(wall), &tell, true));
             }
         }
         let now = if open { "Fechar agora" } else { "Abrir agora" };

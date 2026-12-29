@@ -1217,4 +1217,5 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 | os lados e os escombros postos no mapa | `furnish` | escombros | `leaves_rubble`, `rubble_at` |
 | o objeto como o grupo o conhece | `KnownObject` | lembrado | `remembered` |
 | pôr, ajustar e tirar | `AddObject`, `ArrangeObject`, `RemoveObject` | como o Mestre o quer | `Arranged` |
+| o golpe no objeto | `StrikeObject`, `ObjectStruck` | o que se golpeia (porta ou objeto) | `Struck` |
 | o objeto na tela | `Thing` (`things.rs`) | o que o Mestre leva ou tomba | `Carry` |

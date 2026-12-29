@@ -29,6 +29,10 @@ A mesa, o baú, a estante e a estátua eram parte do desenho: ninguém os contor
 
 5. **Os gestos do Mestre**, na hora e sem Ticks: `por_objeto`, `ajustar_objeto` (o lugar, o giro, a queda e a Vida, sempre os quatro) e `tirar_objeto`. Um evento só, `objeto`, com o estado inteiro do objeto depois dele. Pôr em cima de peça de pé é recusado (`lugar_ocupado`).
 
+   - **O golpe** (`golpear_objeto`), da peça de quem a conduz: o tempo, os números e as classes de arma do golpe na porta, contra a madeira de tábuas. O evento `objeto_golpeado` traz o golpe como foi dito e a Vida que restou, e é só do Mestre. A estátua recusa (`objeto_so_no_romper`), tenha ou não números próprios no mapa: só o Romper a quebra.
+   - Quem golpeia aponta o objeto pelo contorno que a vista lhe deu, e não pelo número, que contaria quantos há. Com mais de um no mesmo contorno, vale o inteiro antes do quebrado, depois o mais alto, e por fim o de menor número.
+   - Para a peça de jogador só existem os objetos que o grupo vê agora. Os outros recusam todos igual, `objeto_fora_da_vista`: o que nunca foi visto, o lembrado que segue lá, o que mudou longe da vista e o contorno onde nunca houve nada. O que não se vê também não tapa o golpe. Provas: `tests/object_blow.rs`.
+
 6. **O que o jogador recebe** de um objeto que o grupo vê: o tipo à vista, o contorno, a altura, `tombado`, `dano` (`danificada` ou `quebrada`) e `lembrado`. Vai na vista e nos lotes, em `objetos`, e só quando há algum.
 
 7. **O que ele nunca recebe:**

@@ -145,6 +145,40 @@ Deno.test("o cenário dos objetos inteiro, no banco: os eventos, a versão 5 do 
   }
 });
 
+Deno.test("o golpe no objeto, no banco: o do jogador e o do Mestre dão o das fixtures, e o jogador não lê os números", dentro, async () => {
+  const pasta = "cenario-objetos-golpe";
+  const passos = [...Deno.readDirSync(new URL(`${pasta}/`, FIXTURES))].map((e) => e.name).filter((n) => n.endsWith(".json")).sort();
+  const c = await cena(LIGADA, COM_OBJETOS);
+  try {
+    const j7 = await jwtUsuario(U.jogador);
+    for (const nome of passos.slice(1)) {
+      const d = lerFixture(`${pasta}/${nome}`);
+      if (d.chamada === "vista") {
+        const { objetos } = JSON.parse((await c.jogador()).abriu.vista);
+        assertEquals(objetos, d.resposta.vista.objetos, nome);
+        continue;
+      }
+      const antes = await estado(c.combate);
+      if (d.papel === "mestre") {
+        const r = await c.tenta(d.intencao);
+        assertEquals([r.eventos, r.hash], [d.resposta.eventos, d.resposta.hash], nome);
+        continue;
+      }
+      const r = await c.pede({ ...d.intencao, peca: NUMERO }, undefined, j7, "jogada");
+      if (d.resposta.recusa) {
+        assertEquals([r.status, r.corpo.recusa, await estado(c.combate)], [200, d.resposta.recusa, antes], nome);
+      } else {
+        assertEquals([r.status, r.texto], [200, '{"ok":true}'], nome);
+        assertEquals((await estado(c.combate)).instantaneo, d.resposta.instantaneo, nome);
+      }
+    }
+    const fim = await lido(c);
+    for (const x of [...DO_MESTRE, "objeto_golpeado", "bonus", "arma", "machado"]) assert(!fim.includes(`"${x}"`), `o jogador leu ${x}`);
+  } finally {
+    await c.parar();
+  }
+});
+
 /** O canto que não se vê de (300, 200), nem com a porta 1 aberta, e o que o Mestre põe lá. */
 const NO_CANTO = { tipo: "estante", pontos: retangulo(800, 40, 120, 40), altura: 200 };
 const BARRIL = { tipo: "barril", pontos: retangulo(680, 420, 60, 60), altura: 90 };

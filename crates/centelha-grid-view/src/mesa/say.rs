@@ -4,7 +4,9 @@
 //! Aqui elas saem como no meio da frase ("a peça 3 virou", "Lobo virou"); quem as põe no começo passa pelo `capital`.
 
 use centelha_grid::board::objects::Kept;
-use centelha_grid::board::{Bump, Event, EventKind, Going, Intent, Owner, Refusal, Through};
+use centelha_grid::board::{
+    Bump, DoorBlow, Event, EventKind, Going, Intent, Owner, Refusal, Through,
+};
 use centelha_grid::clock::{ActionKind, ClockEvent};
 use centelha_grid::door::Condition;
 use centelha_grid::map::{DoorState, Map};
@@ -160,16 +162,28 @@ impl Table {
                     Some(h) if h.left == 0 => "ela se quebrou e ficou aberta".to_owned(),
                     Some(h) => format!("Vida {} de {}", h.left, h.max),
                 };
-                let more = match blow.bonus {
-                    0 => String::new(),
-                    n => format!(" mais {n} de bônus"),
-                };
+                let who = self.who(*piece);
                 format!(
-                    "{} golpeou a {what} com {}, dano {}{more}: {left}{shown}.",
-                    self.who(*piece),
-                    weapon_name(blow.weapon),
-                    blow.damage
+                    "{who} golpeou a {what} com {}: {left}{shown}.",
+                    blow_words(*blow)
                 )
+            }
+            EventKind::ObjectStruck {
+                piece,
+                id,
+                blow,
+                hurt,
+            } => {
+                let object = self.board().objects().standing(self.map());
+                let object = object.into_iter().find(|s| s.id == *id);
+                let what = object.map_or("objeto", |s| crate::things::kind_name(s.object.kind));
+                let left = match hurt {
+                    None => "sem estrago".to_owned(),
+                    Some(h) if h.left == 0 => "em pedaços".to_owned(),
+                    Some(h) => format!("Vida {} de {}", h.left, h.max),
+                };
+                let (who, what) = (self.who(*piece), what.to_lowercase());
+                format!("{who} golpeou {what} com {}: {left}.", blow_words(*blow))
             }
             EventKind::DoorAdjusted {
                 wall,
@@ -550,11 +564,20 @@ fn object_line(map: &Map, id: u32, now: Option<&Kept>) -> String {
     format!("{what}: {place}, {life}.")
 }
 
+/// "machado, dano 12 mais 3 de bônus".
+fn blow_words(blow: DoorBlow) -> String {
+    let more = match blow.bonus {
+        0 => String::new(),
+        n => format!(" mais {n} de bônus"),
+    };
+    format!("{}, dano {}{more}", weapon_name(blow.weapon), blow.damage)
+}
+
 /// O evento mudou alguma porta ou algum objeto: o desenho deles se refaz. O desfazer e o refazer podem ter mexido numa.
 pub fn doors_changed(k: &EventKind) -> bool {
     match k {
         // o objeto se desenha com os muros
-        EventKind::ObjectSet { .. } => true,
+        EventKind::ObjectSet { .. } | EventKind::ObjectStruck { .. } => true,
         EventKind::Door { .. }
         | EventKind::DoorAdjusted { .. }
         | EventKind::DoorStruck { .. }

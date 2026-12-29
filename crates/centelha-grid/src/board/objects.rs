@@ -57,16 +57,9 @@ pub struct KnownObject {
 impl KnownObject {
     /// O que se vê do objeto `s`.
     fn of(s: &Standing<'_>) -> Self {
-        let mut outline = s.outline.to_vec();
-        if !turns_left(&outline) {
-            outline.reverse();
-        }
-        let first = outline.iter().enumerate().min_by_key(|&(_, p)| *p);
-        let first = first.map_or(0, |(i, _)| i);
-        outline.rotate_left(first);
         Self {
             kind: s.object.kind.seen_as(),
-            outline,
+            outline: one_way(s.outline),
             height: s.height,
             fallen: s.fallen.is_some(),
             wear: match s.hurt {
@@ -124,6 +117,18 @@ impl KnownObject {
     }
 }
 
+/// O contorno na única escrita que a vista lhe dá: do menor vértice em diante, na volta do x para o y.
+fn one_way(outline: &[Point]) -> Vec<Point> {
+    let mut outline = outline.to_vec();
+    if !turns_left(&outline) {
+        outline.reverse();
+    }
+    let first = outline.iter().enumerate().min_by_key(|&(_, p)| *p);
+    let first = first.map_or(0, |(i, _)| i);
+    outline.rotate_left(first);
+    outline
+}
+
 /// A volta do contorno convexo é a do x para o y.
 fn turns_left(outline: &[Point]) -> bool {
     let sides = outline.iter().zip(outline.iter().cycle().skip(1));
@@ -158,6 +163,13 @@ pub enum ObjectRefusal {
     BadNumbers,
     /// Já está assim.
     Unchanged,
+    /// Quem golpeia não vê objeto nenhum com esse contorno. É uma recusa só, para a resposta não contar se o lembrado mudou longe
+    /// da vista ou se segue lá.
+    NotInSight,
+    /// Já está quebrado.
+    Broken,
+    /// Golpe não quebra a estátua, só o Romper.
+    OnlyByForce,
 }
 
 impl ObjectRefusal {
@@ -169,6 +181,9 @@ impl ObjectRefusal {
             Self::DoesNotFit => "o objeto não cabe ali",
             Self::BadNumbers => "a Vida passa da que o objeto tem inteiro",
             Self::Unchanged => "já está assim",
+            Self::NotInSight => "não há objeto assim à vista agora",
+            Self::Broken => "o objeto já está quebrado",
+            Self::OnlyByForce => "golpe não quebra a estátua, só o teste de Romper",
         }
     }
 
@@ -180,6 +195,9 @@ impl ObjectRefusal {
             Self::DoesNotFit => "nao_cabe",
             Self::BadNumbers => "numeros",
             Self::Unchanged => "sem_mudanca",
+            Self::NotInSight => "fora_da_vista",
+            Self::Broken => "quebrado",
+            Self::OnlyByForce => "so_no_romper",
         }
     }
 }
@@ -538,6 +556,43 @@ impl Objects {
         })
     }
 
+    /// O objeto de contorno `outline`, dos que `only` aceita. Com mais de um no mesmo contorno, vale o inteiro antes do quebrado,
+    /// depois o mais alto, e por fim o de menor número.
+    pub(super) fn at<'a>(
+        &'a self,
+        map: &'a Map,
+        outline: &[Point],
+        only: &dyn Fn(u32) -> bool,
+    ) -> Option<Standing<'a>> {
+        let asked = one_way(outline);
+        self.standing(map)
+            .filter(|s| only(s.id) && one_way(s.outline) == asked)
+            .min_by_key(|s| (s.is_broken(), -s.height, s.id))
+    }
+
+    /// Se a peça `who` vê o objeto `target`, com a visão `sight` do mapa sem objeto nenhum: só tapam os outros que `only` aceita.
+    pub(super) fn sees(
+        &self,
+        (map, sight): (&Map, &Sight),
+        who: Viewer,
+        target: &Standing<'_>,
+        only: &dyn Fn(u32) -> bool,
+    ) -> bool {
+        let eyes = Eyes::new(map, sight, &[who]);
+        let front: Vec<(&[Point], Sight)> = self
+            .standing(map)
+            .filter(|s| s.id != target.id && s.hides() && only(s.id))
+            .map(|s| {
+                let sides = crate::map::sides(s.outline, s.height, &eyes.ground);
+                (s.outline, Sight::new(&sides))
+            })
+            .collect();
+        let body = (target.outline, target.height, target.is_broken());
+        let points = around(target.outline);
+        let mut from = eyes.from.iter();
+        from.any(|&eye| eyes.one_sees(eye, &points, body, &front))
+    }
+
     /// Guarda o que ficou do objeto `id`; o que é igual ao do mapa sai da lista. `false`, sem mexer em nada, se o que se quer
     /// guardar não serve ao mapa.
     #[must_use]
@@ -690,6 +745,28 @@ impl Objects {
     /// Se tudo o que está guardado serve ao mapa.
     pub(crate) fn fits(&self, map: &Map) -> bool {
         self.0.iter().all(|(&id, k)| Self::one_fits(map, id, k))
+    }
+
+    /// O golpe deixa o objeto `id` com a Vida `hurt`. `false`, sem mexer em nada, se ele não está em jogo, já quebrou, não se quebra
+    /// a golpe, ou se a Vida aumenta ou muda de conta.
+    pub(super) fn wound(&mut self, map: &Map, id: u32, hurt: Option<Hurt>) -> bool {
+        let Some(now) = self.standing(map).find(|s| s.id == id) else {
+            return false;
+        };
+        let fits = match (now.hurt, hurt) {
+            (Some(a), Some(b)) => a.max == b.max && b.left <= a.left,
+            (Some(_), None) => false,
+            (None, _) => true,
+        };
+        if !fits || now.is_broken() || !now.object.breaks_by_blow() {
+            return false;
+        }
+        if now.hurt == hurt {
+            return true;
+        }
+        let mut kept = self.0.get(id).cloned().unwrap_or_default();
+        kept.hurt = hurt;
+        self.keep(map, id, kept)
     }
 
     /// O mapa com os objetos no lugar: os lados de cada um viram muros sem abertura, depois dos do arquivo, e os escombros,

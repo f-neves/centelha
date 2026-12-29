@@ -733,6 +733,7 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::DoorAdjusted { .. } => "porta_ajustada",
         EventKind::DoorStruck { .. } => "porta_golpeada",
         EventKind::ObjectSet { .. } => "objeto",
+        EventKind::ObjectStruck { .. } => "objeto_golpeado",
         EventKind::Entered { .. } => "entrada",
         EventKind::Ordered { .. } => "ordem",
         EventKind::TickClosed { .. } => "tick",
@@ -911,6 +912,17 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             o.key("revelou").flag(*revealed);
             write_hurt(o, *hurt);
             write_told(o, *told);
+        }
+        EventKind::ObjectStruck {
+            piece,
+            id,
+            blow,
+            hurt,
+        } => {
+            o.key("peca").int(i64::from(*piece));
+            o.key("objeto").int(i64::from(*id));
+            write_blow(o, *blow);
+            write_hurt(o, *hurt);
         }
         EventKind::Door {
             wall,
@@ -1198,6 +1210,7 @@ pub fn intent_name(i: &Intent) -> &'static str {
         Intent::ArrangeObject { .. } => "ajustar_objeto",
         Intent::RemoveObject { .. } => "tirar_objeto",
         Intent::StrikeDoor { .. } => "golpear_porta",
+        Intent::StrikeObject { .. } => "golpear_objeto",
         Intent::Initiative { .. } => "iniciativa",
         Intent::Order { .. } => "ordem",
         Intent::CloseTick => "fechar_tick",
@@ -1313,6 +1326,18 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
         } => {
             o.key("peca").int(i64::from(*piece));
             o.key("muro").index(*wall);
+            write_blow(&mut o, *blow);
+            o.key("preco");
+            opt_u32(&mut o, *price);
+        }
+        Intent::StrikeObject {
+            piece,
+            outline,
+            blow,
+            price,
+        } => {
+            o.key("peca").int(i64::from(*piece));
+            o.key("pontos").points(outline);
             write_blow(&mut o, *blow);
             o.key("preco");
             opt_u32(&mut o, *price);
@@ -1555,7 +1580,7 @@ fn name_version(name: &str) -> u8 {
         "escondida" | "mostrada" | "aliado" | "sem_aliado" | "esbarrou" | "esbarroes_omitidos"
         | "porta_ajustada" | "ajustar_porta" | "porta_golpeada" | "golpear_porta" | "esconder"
         | "mostrar" | "por_escondida" | "aliar" | "desaliar" | "objeto" | "por_objeto"
-        | "ajustar_objeto" | "tirar_objeto" => 2,
+        | "ajustar_objeto" | "tirar_objeto" | "objeto_golpeado" | "golpear_objeto" => 2,
         _ => EVENT_VERSION,
     }
 }
@@ -1740,7 +1765,7 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
     })
 }
 
-const EVENT_NAMES: [&str; 23] = [
+const EVENT_NAMES: [&str; 24] = [
     "colocada",
     "retirada",
     "movida",
@@ -1751,6 +1776,7 @@ const EVENT_NAMES: [&str; 23] = [
     "porta_ajustada",
     "porta_golpeada",
     "objeto",
+    "objeto_golpeado",
     "entrada",
     "ordem",
     "tick",
@@ -1852,6 +1878,7 @@ fn kind_from(
             "peca", "muro", "dano", "bonus", "arma", "estado", "revelou", "ferida", "sabem",
         ],
         "objeto" => &["objeto", "agora"],
+        "objeto_golpeado" => &["peca", "objeto", "dano", "bonus", "arma", "ferida"],
         "entrada" => &["entradas"],
         "ordem" => &["peca", "ordem"],
         "tick" if with_positions => &[
@@ -1937,6 +1964,12 @@ fn kind_from(
                         told => told.is_some(),
                     },
                 },
+            },
+            "objeto_golpeado" => EventKind::ObjectStruck {
+                piece: f.u32("peca")?,
+                id: f.u32("objeto")?,
+                blow: read_blow(&f)?,
+                hurt: read_hurt(&f)?,
             },
             "objeto" => EventKind::ObjectSet {
                 id: f.u32("objeto")?,
@@ -2355,7 +2388,7 @@ pub fn log_from_json(text: &str) -> Result<Vec<Event>, WireError> {
     Ok(out)
 }
 
-const INTENT_NAMES: [&str; 32] = [
+const INTENT_NAMES: [&str; 33] = [
     "por",
     "tirar",
     "mover",
@@ -2372,6 +2405,7 @@ const INTENT_NAMES: [&str; 32] = [
     "porta",
     "ajustar_porta",
     "golpear_porta",
+    "golpear_objeto",
     "por_objeto",
     "ajustar_objeto",
     "tirar_objeto",
@@ -2408,6 +2442,7 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         "porta" => &["peca", "muro", "acao"],
         "ajustar_porta" => &["muro", "feitio", "resta", "sabem"],
         "golpear_porta" => &["peca", "muro", "dano", "bonus", "arma", "preco"],
+        "golpear_objeto" => &["peca", "pontos", "dano", "bonus", "arma", "preco"],
         "por_objeto" => &["corpo"],
         "ajustar_objeto" => &["objeto", "centro", "giro", "tombado", "resta"],
         "tirar_objeto" => &["objeto"],
@@ -2495,6 +2530,12 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         "golpear_porta" => Intent::StrikeDoor {
             piece: f.u32("peca")?,
             wall: wall(&f)?,
+            blow: read_blow(&f)?,
+            price: read_opt_u32(&f, "preco")?,
+        },
+        "golpear_objeto" => Intent::StrikeObject {
+            piece: f.u32("peca")?,
+            outline: f.points("pontos")?,
             blow: read_blow(&f)?,
             price: read_opt_u32(&f, "preco")?,
         },
@@ -3683,7 +3724,8 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
         }
         | Intent::Face { .. }
         | Intent::Door { .. }
-        | Intent::StrikeDoor { price: None, .. } => Ok(()),
+        | Intent::StrikeDoor { price: None, .. }
+        | Intent::StrikeObject { price: None, .. } => Ok(()),
         // só do Mestre: o `validate` recusa
         Intent::Place { .. }
         | Intent::PlaceHidden { .. }
@@ -3712,6 +3754,7 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
         | Intent::GiveUp { .. }
         | Intent::OffBeat { .. }
         | Intent::StrikeDoor { price: Some(_), .. }
+        | Intent::StrikeObject { price: Some(_), .. }
         | Intent::OffBeatMove { .. } => Err(Fail::new(
             "mestre_declara",
             "quem declara é o Mestre: diga a ele o que a sua peça faz",

@@ -260,6 +260,11 @@ pub(crate) fn named(map: &Map, wall: usize, text: &str) -> String {
     text.replace("porta", opening_noun(map, wall))
 }
 
+/// O título da caixa do golpe na abertura do muro `wall`.
+pub(crate) fn strike_title(map: &Map, wall: usize) -> String {
+    format!("Golpear a {}", opening_noun(map, wall))
+}
+
 /// A recusa de `intent`, que o motor diz sempre com "porta", com o nome certo da abertura.
 pub(crate) fn name_opening(map: &Map, intent: &Intent, why: &str) -> String {
     match intent {

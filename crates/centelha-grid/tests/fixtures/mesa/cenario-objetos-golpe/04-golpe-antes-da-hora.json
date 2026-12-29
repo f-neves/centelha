@@ -1,0 +1,1 @@
+{"chamada":"intencao","papel":"jogador:7","intencao":{"v":2,"tipo":"golpear_objeto","peca":1,"pontos":[[320,250],[480,250],[480,330],[320,330]],"dano":14,"bonus":0,"arma":"machado","preco":null},"resposta":{"recusa":"porta_fora_do_golpe","frase":"a peça não está no Tick do golpe"}}
