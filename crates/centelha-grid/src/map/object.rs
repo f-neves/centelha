@@ -75,6 +75,16 @@ impl ObjectKind {
         "estatua",
     ];
 
+    /// O byte no hash e no instantâneo.
+    pub(crate) fn byte(self) -> u8 {
+        let at = Self::ALL.iter().position(|k| *k == self);
+        at.and_then(|i| u8::try_from(i).ok()).unwrap_or(u8::MAX)
+    }
+
+    pub(crate) fn from_byte(b: u8) -> Option<Self> {
+        Self::ALL.get(usize::from(b)).copied()
+    }
+
     /// A palavra do formato.
     pub(super) fn word(self) -> &'static str {
         let at = Self::ALL.iter().position(|k| *k == self);
@@ -101,7 +111,7 @@ pub struct Object {
 
 /// Se o contorno é convexo: todo vértice fica do mesmo lado de todo lado, e nenhum em cima da reta de um lado que não é o
 /// dele. Pega também o contorno que dá mais de uma volta.
-fn is_convex(outline: &[Point]) -> bool {
+pub(super) fn is_convex(outline: &[Point]) -> bool {
     let n = outline.len();
     let mut turn = 0;
     (0..n).all(|i| {
@@ -132,14 +142,7 @@ impl Object {
         if outline.len() < 3 || !is_convex(&outline) {
             return Err(MapError::ObjectOutline);
         }
-        let span = |of: fn(Point) -> i32| {
-            let (lo, hi) = (
-                outline.iter().map(|p| of(*p)).min(),
-                outline.iter().map(|p| of(*p)).max(),
-            );
-            hi.unwrap_or(0) - lo.unwrap_or(0)
-        };
-        if span(Point::x).max(span(Point::y)) > OBJECT_SPAN_MAX {
+        if span(&outline) > OBJECT_SPAN_MAX {
             return Err(MapError::OutOfRange);
         }
         let number = |key, lo, max: u32| {
@@ -180,29 +183,61 @@ impl Object {
             .or_else(|| crate::rules::object_numbers(self.kind).1)
     }
 
-    /// O centro: a média dos vértices, arredondada para baixo. Fica dentro do contorno, ou a menos de 1 cm dele.
+    /// O centro do contorno: a média dos vértices, arredondada para baixo.
     pub fn center(&self) -> Option<Point> {
-        let n = i64::try_from(self.outline.len()).ok()?;
-        let mean = |of: fn(Point) -> i32| {
-            let sum: i64 = self.outline.iter().map(|p| i64::from(of(*p))).sum();
-            i32::try_from(sum.checked_div_euclid(n)?).ok()
-        };
-        Point::new(mean(Point::x)?, mean(Point::y)?).ok()
+        center(&self.outline)
     }
 
-    /// Os lados, como muros de espessura 0 com o pé e o topo sobre o chão `ground`.
+    /// Os lados onde o mapa o pôs, como muros de espessura 0 com o pé e o topo sobre o chão `ground`.
     pub fn sides(&self, ground: &Ground) -> Vec<Wall> {
-        let Some(center) = self.center() else {
-            return Vec::new();
-        };
-        let floor = ground.floor_at(center);
-        let foot = self.outline.iter().map(|p| ground.floor_at(*p)).min();
-        let (foot, top) = (foot.unwrap_or(floor).min(floor), floor + self.height);
-        let next = self.outline.iter().cycle().skip(1);
-        self.outline
-            .iter()
-            .zip(next)
-            .filter_map(|(a, b)| Wall::new(*a, *b, 0).ok()?.with_heights(foot, top).ok())
-            .collect()
+        sides(&self.outline, self.height, ground)
     }
+
+    /// Se o objeto que não veio do arquivo respeita os limites dele, fora o mapa em que cabe.
+    pub(crate) fn is_valid(&self) -> bool {
+        let own = |t: Toughness| t.is_valid();
+        (3..=MAX_OUTLINE).contains(&self.outline.len())
+            && is_convex(&self.outline)
+            && span(&self.outline) <= OBJECT_SPAN_MAX
+            && (1..=OBJECT_HEIGHT_MAX).contains(&self.height)
+            && self
+                .own_weight
+                .is_none_or(|kg| (1..=OBJECT_WEIGHT_MAX).contains(&kg))
+            && self.own.is_none_or(own)
+    }
+}
+
+/// O maior lado da caixa em volta dos pontos.
+fn span(outline: &[Point]) -> i32 {
+    let of = |axis: fn(Point) -> i32| {
+        let all = || outline.iter().map(|p| axis(*p));
+        all().max().unwrap_or(0) - all().min().unwrap_or(0)
+    };
+    of(Point::x).max(of(Point::y))
+}
+
+/// O centro: a média dos vértices, arredondada para baixo. Fica dentro do contorno, ou a menos de 1 cm dele.
+fn center(outline: &[Point]) -> Option<Point> {
+    let n = i64::try_from(outline.len()).ok()?;
+    let mean = |of: fn(Point) -> i32| {
+        let sum: i64 = outline.iter().map(|p| i64::from(of(*p))).sum();
+        i32::try_from(sum.checked_div_euclid(n)?).ok()
+    };
+    Point::new(mean(Point::x)?, mean(Point::y)?).ok()
+}
+
+/// Os lados do contorno, como muros de espessura 0 com o pé e o topo sobre o chão `ground`.
+pub(crate) fn sides(outline: &[Point], height: i32, ground: &Ground) -> Vec<Wall> {
+    let Some(center) = center(outline) else {
+        return Vec::new();
+    };
+    let floor = ground.floor_at(center);
+    let foot = outline.iter().map(|p| ground.floor_at(*p)).min();
+    let (foot, top) = (foot.unwrap_or(floor).min(floor), floor + height);
+    let next = outline.iter().cycle().skip(1);
+    outline
+        .iter()
+        .zip(next)
+        .filter_map(|(a, b)| Wall::new(*a, *b, 0).ok()?.with_heights(foot, top).ok())
+        .collect()
 }

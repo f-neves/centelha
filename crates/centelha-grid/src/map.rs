@@ -63,10 +63,12 @@ mod object;
 mod opening;
 mod parts;
 mod players;
+mod pose;
 mod write;
 
 use std::fmt;
 
+pub(crate) use object::sides;
 pub use object::{
     MAX_OBJECTS, MAX_OUTLINE, OBJECT_HEIGHT_MAX, OBJECT_SPAN_MAX, OBJECT_WEIGHT_MAX, Object,
     ObjectKind,
@@ -75,6 +77,7 @@ pub use opening::{
     DOOR_NUMBER_MAX, DoorMake, DoorState, Material, Opener, Opening, OpeningKind, Toughness,
 };
 pub use parts::{OpeningPart, Parts, RegionPart, WallPart};
+pub use pose::Pose;
 
 use crate::GridError;
 use crate::geometry::{COORD_MAX, Point, segments_cross};
@@ -841,6 +844,23 @@ impl Map {
     /// Os objetos como o arquivo os põe (versão 6), na ordem dele.
     pub fn objects(&self) -> &[Object] {
         &self.objects
+    }
+
+    /// Este mapa com os lados dos objetos em jogo, cada um com se tapa, e os escombros deles.
+    pub(crate) fn with_furniture(&self, sides: Vec<(Wall, bool)>, rubble: Vec<Vec<Point>>) -> Self {
+        let mut m = self.clone();
+        // já estão nos muros: quem lê o mapa com os objetos no lugar não os conta de novo
+        m.objects = Vec::new();
+        for (wall, hides) in sides {
+            m.walls.push(wall);
+            m.hides.push(hides);
+        }
+        m.regions.extend(rubble.into_iter().map(|points| Region {
+            kind: RegionKind::Difficult,
+            points,
+            slope: None,
+        }));
+        m
     }
 
     /// O que barra e o que tapa em cada muro, nos estados dados (CB12). `states` traz pares (índice do muro em
