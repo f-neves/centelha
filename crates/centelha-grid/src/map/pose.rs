@@ -31,7 +31,7 @@ pub struct Pose {
 }
 
 /// `n / √d`, arredondado ao inteiro mais perto; a metade se afasta do zero.
-fn over_root(n: i64, d: i64) -> i64 {
+pub(super) fn over_root(n: i64, d: i64) -> i64 {
     // o dobro do quociente, por baixo, é a raiz inteira de 4n²/d
     let n2 = u128::from(n.unsigned_abs()).pow(2) * 4;
     let twice = (n2 / u128::from(d.unsigned_abs().max(1))).isqrt();

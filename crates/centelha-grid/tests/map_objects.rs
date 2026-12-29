@@ -222,7 +222,7 @@ fn the_players_get_none() {
     }
 }
 
-/// O pé vai ao chão mais baixo que o contorno toca, e o topo sai do chão do centro.
+/// O pé vai ao chão mais baixo que o contorno toca, e o topo sai do mais alto entre os cantos e o centro.
 #[test]
 fn the_sides_stand_on_the_floor() {
     let o = one("mesa", "");
@@ -234,12 +234,12 @@ fn the_sides_stand_on_the_floor() {
     assert_eq!(heights(&middle), vec![Some((0, 110)); 4]);
     let pit = level(vec![p(90, 90), p(110, 90), p(110, 110), p(90, 110)], -40);
     assert_eq!(heights(&pit), vec![Some((-40, 80)); 4]);
-    // o centro no buraco: o pé desce com ele
+    // o centro no buraco: o pé desce com ele, e o topo fica, apoiado nos cantos
     let hole = level(
         vec![p(170, 130), p(190, 130), p(190, 150), p(170, 150)],
         -30,
     );
-    assert_eq!(heights(&hole), vec![Some((-30, 50)); 4]);
+    assert_eq!(heights(&hole), vec![Some((-30, 80)); 4]);
     // os lados fecham a volta
     let ends: Vec<_> = o.sides(&middle).iter().map(|w| (w.a(), w.b())).collect();
     let (a, b, c, d) = (p(100, 100), p(260, 100), p(260, 180), p(100, 180));
