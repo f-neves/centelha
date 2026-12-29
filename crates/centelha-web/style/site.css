@@ -486,7 +486,7 @@ body.drawer-open .otp { display: none; }
 .otp.fixo #otp-panel a.otp-h2.perto { color: var(--accent-texto); }
 .otp.fixo #otp-panel a.active { color: var(--accent-texto); font-weight: 600; background: var(--marcado); box-shadow: -4px 0 0 var(--marcado), 2px 0 0 var(--marcado); }
 .otp.fixo #otp-panel a:focus-visible { outline-width: 2px; outline-offset: -1px; }
-.risco { --n: var(--l); flex: 0 1 calc(var(--n) * 4px); min-height: 4px; max-height: 96px; margin: 3px 0 4px; overflow: hidden; color: var(--ink-soft); opacity: .5; }
+.risco { --n: var(--l); flex: 0 1 calc(var(--n) * 4px); min-height: 4px; max-height: 96px; margin: 3px 0 4px; overflow: hidden; contain: strict; color: var(--ink-soft); opacity: .5; }
 a.otp-h2:not(.perto) + .risco { --n: var(--t); }
 a.perto + .risco { opacity: .95; }
 .otp.fixo #otp-panel a.otp-h3:not(.perto), a.otp-h3:not(.perto) + .risco, a.perto + .risco.nada, .risco.fora { display: none; }

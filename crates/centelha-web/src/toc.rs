@@ -84,7 +84,7 @@ pub fn OnThisPageControls() -> impl IntoView {
 
 #[cfg(feature = "hydrate")]
 mod browser {
-    use std::cell::{Cell, RefCell};
+    use std::cell::Cell;
     use std::fmt::Write as _;
     use std::rc::Rc;
 
@@ -112,10 +112,10 @@ mod browser {
         link: HtmlElement,
         lines: HtmlElement,
         topic: bool,
-        runs: Runs,
+        runs: String,
     }
 
-    /// Os trechos de um título: o feitio (`t`, `i`, `q`, `l`) e as linhas.
+    /// Trechos da página: o feitio (`t`, `i`, `q`, `l`) e as linhas.
     type Runs = Vec<(u8, i32)>;
 
     struct Toc {
@@ -136,8 +136,6 @@ mod browser {
         dragging: Cell<bool>,
         /// Ela foi arrastada, e o ponteiro ainda está nela: não se rearruma.
         held: Cell<bool>,
-        /// O alto de cada link à vista, e o fim da lista, em px da folha.
-        spots: RefCell<Vec<(Option<usize>, f64)>>,
     }
 
     fn document() -> Option<web_sys::Document> {
@@ -189,7 +187,7 @@ mod browser {
                     let lines: HtmlElement = link.next_element_sibling()?.dyn_into().ok()?;
                     rows.push(Row {
                         head,
-                        runs: parse(&lines.get_attribute("data-r").unwrap_or_default()),
+                        runs: lines.get_attribute("data-r").unwrap_or_default(),
                         lines,
                         topic: link.class_list().contains("otp-h2"),
                         link,
@@ -212,7 +210,6 @@ mod browser {
                 marked: Cell::new(None),
                 dragging: Cell::new(false),
                 held: Cell::new(false),
-                spots: RefCell::default(),
             })
         }
 
@@ -252,6 +249,9 @@ mod browser {
             else {
                 return;
             };
+            if cfg!(feature = "sheet") {
+                return;
+            }
             // O texto ou a área dele mudou de tamanho (a barra recolhida, as
             // Configurações). A marca se refaz junto: com o layout preguiçoso,
             // os blocos ganham a altura certa depois da rolagem, e o título do
@@ -306,7 +306,8 @@ mod browser {
         }
 
         fn docked(&self) -> bool {
-            self.details.class_list().contains("fixo")
+            // o pacote da ficha não leva a folha: lá o botão fica sempre
+            !cfg!(feature = "sheet") && self.details.class_list().contains("fixo")
         }
 
         /// Deixa a lista fixa ao lado do texto, ou volta ao botão, conforme o
@@ -315,6 +316,9 @@ mod browser {
             let Some(article) = &self.article else {
                 return false;
             };
+            if cfg!(feature = "sheet") {
+                return false;
+            }
             // a borda direita do texto e a do bloco que passa dele (uma tabela
             // larga), na página inteira: o sumário não some e volta ao rolar
             let mut right = article.get_bounding_client_rect().right();
@@ -412,8 +416,7 @@ mod browser {
             }
         }
 
-        /// Desenha os riscos que o CSS deixou caber em cada título e guarda
-        /// onde cada um ficou.
+        /// Desenha os riscos que o CSS deixou caber em cada título.
         fn arrange(&self) {
             for row in &self.rows {
                 let _ = row.lines.class_list().remove_1("fora");
@@ -421,7 +424,7 @@ mod browser {
             // janela baixa: saem primeiro os riscos dos trechos mais curtos
             let mut over = self.list.scroll_height() - self.list.client_height();
             while over > 0 {
-                let lines = |i: &usize| self.runs(*i).iter().map(|(_, n)| n).sum::<i32>();
+                let lines = |i: &usize| total(&self.runs(*i));
                 let shortest = (0..self.rows.len())
                     .filter(|&i| self.rows[i].lines.offset_height() > 0)
                     .min_by_key(lines);
@@ -429,37 +432,26 @@ mod browser {
                 let _ = self.rows[i].lines.class_list().add_1("fora");
                 over -= LEAST;
             }
-            let mut spots = Vec::new();
-            let mut drawn = Vec::new();
             for (i, row) in self.rows.iter().enumerate() {
-                if row.link.offset_height() > 0 {
-                    spots.push((Some(i), f64::from(row.link.offset_top())));
-                }
                 let rows = row.lines.offset_height() / PITCH;
                 if rows > 0 {
-                    drawn.push((row, draw(&self.runs(i), rows)));
+                    row.lines.set_inner_html(&draw(&self.runs(i), rows));
                 }
             }
-            let (start, height) = (self.list.offset_top(), self.list.client_height());
-            let end = start + self.list.scroll_height();
-            spots.push((None, f64::from(end)));
-            self.spots.replace(spots);
-            for (row, html) in drawn {
-                row.lines.set_inner_html(&html);
-            }
-            px(&self.rail, "top", f64::from(start));
-            px(&self.rail, "height", f64::from(height));
+            px(&self.rail, "top", f64::from(self.list.offset_top()));
+            px(&self.rail, "height", f64::from(self.list.client_height()));
         }
 
         /// Os trechos que os riscos do título `i` mostram: os dele e, no
         /// tópico em que o leitor não está, os dos subtópicos escondidos.
         fn runs(&self, i: usize) -> Runs {
-            let mut runs = self.rows[i].runs.clone();
+            let mut text = self.rows[i].runs.clone();
             if self.rows[i].topic && !self.rows[i].link.class_list().contains("perto") {
-                let parts = self.rows[i + 1..].iter().take_while(|r| !r.topic);
-                runs.extend(parts.flat_map(|r| &r.runs));
+                for part in self.rows[i + 1..].iter().take_while(|r| !r.topic) {
+                    text.push_str(&part.runs);
+                }
             }
-            runs
+            parse(&text)
         }
 
         /// Rola a lista fixa, e só ela, até o título marcado ficar à vista.
@@ -480,14 +472,20 @@ mod browser {
         /// cada título à vista e o fim do texto.
         fn pairs(&self, y: f64) -> Vec<(f64, f64)> {
             let rolled = f64::from(self.list.scroll_top());
-            let mut pairs = vec![(0.0, f64::from(self.list.offset_top()))];
-            for &(row, spot) in self.spots.borrow().iter() {
-                let at = match (row, &self.article) {
-                    (Some(i), _) => top(&self.rows[i].head),
-                    (None, Some(a)) => a.get_bounding_client_rect().bottom(),
-                    _ => 0.0,
-                };
-                pairs.push((at + y, spot - rolled));
+            let start = f64::from(self.list.offset_top());
+            let mut pairs = vec![(0.0, start)];
+            for row in &self.rows {
+                if row.link.offset_height() > 0 {
+                    let spot = f64::from(row.link.offset_top());
+                    pairs.push((top(&row.head) + y, spot - rolled));
+                }
+            }
+            if let Some(article) = &self.article {
+                let end = start + f64::from(self.list.scroll_height());
+                pairs.push((
+                    article.get_bounding_client_rect().bottom() + y,
+                    end - rolled,
+                ));
             }
             pairs
         }
@@ -507,11 +505,10 @@ mod browser {
 
         /// Leva a página ao trecho da folha que está em `client_y`.
         fn lead(&self, client_y: f64) {
-            let back: Vec<_> = self
-                .pairs(scroll_y())
-                .iter()
-                .map(|&(page, sheet)| (sheet, page))
-                .collect();
+            let mut back = self.pairs(scroll_y());
+            for pair in &mut back {
+                *pair = (pair.1, pair.0);
+            }
             let half = f64::from(self.mark.offset_height()) / 2.0;
             let options = web_sys::ScrollToOptions::new();
             options.set_behavior(web_sys::ScrollBehavior::Instant);
@@ -548,10 +545,14 @@ mod browser {
         runs
     }
 
+    fn total(runs: &Runs) -> i32 {
+        runs.iter().map(|(_, n)| n).sum()
+    }
+
     /// Os riscos de `runs` em `rows` linhas. Lista, quadro e tabela só
     /// aparecem com três linhas ou mais: menos que isso vira sujeira.
     fn draw(runs: &Runs, rows: i32) -> String {
-        let total: i32 = runs.iter().map(|(_, n)| n).sum();
+        let total = total(runs);
         let kind = |row: i32| {
             let mut left = row * total / rows;
             let run = runs.iter().find(|(_, n)| {
