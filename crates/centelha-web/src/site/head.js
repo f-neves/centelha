@@ -22,6 +22,7 @@
     if (c.colunas === 2) d.dataset.colunas = '2';
     // O fundo decorativo: sem atributo vale "site", o padrão.
     d.dataset.fundo = c.fundo === 'ficha' ? 'ficha' : 'site';
+    if (c.paleta && c.paleta !== 'ouro') d.dataset.paleta = c.paleta;
     if (c.decoForca != null) st.setProperty('--deco-strength', String(c.decoForca));
     if (c.justificar === false) d.dataset.justif = '0';
     if (c.alinha === 'centro') d.dataset.alinha = 'centro';

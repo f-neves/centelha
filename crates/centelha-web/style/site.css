@@ -45,7 +45,7 @@
 }
 
 /* ---------- Temas ---------- */
-/* Paleta em teste (29/12/2026), sobre cinco cores: ouro #fbb913, ameixa #44334e, roxo #191b24, verde-azulado #234a46 e
+/* A paleta "Ouro e ameixa", a do site (29/12/2026), sobre cinco cores: ouro #fbb913, ameixa #44334e, roxo #191b24, verde-azulado #234a46 e
    pergaminho #f3e9d6. No Clássico o ouro escurece, e no Escuro o verde clareia, para o texto passar no AA. O Legível não muda. */
 :root, [data-theme='classico'] {
   --bg: #f3e9d6;
@@ -139,6 +139,55 @@
   --lh-tema: 1.7;
   --nevoa: var(--bg-soft);
   --nevoa-alto: 0%;
+  --nevoa-barra: 0%;
+}
+
+/* A paleta "Teal", a de antes: a escolha de Configurações põe `data-paleta` no <html>. O `:where` não conta peso, e as cores que
+   o leitor muda continuam por cima. Uma paleta nova é um par destes blocos e um botão em preferences_page.rs. */
+:where([data-paleta='teal'])[data-theme='classico'] {
+  --bg: #f3e9d2;
+  --bg-soft: #ece0c0;
+  --panel: #fbf6e7;
+  --panel-2: #f4ebd0;
+  --panel-border: #d8c79c;
+  --ink: #2a2720;
+  --ink-soft: #574f3d;
+  --accent: #00BAB4;
+  --accent-strong: #0B3B47;
+  --accent-soft: #2E8C86;
+  --accent-texto: #26736E;
+  --on-accent: #0B3B47;
+  --on-accent-strong: #f6efda;
+  --rule: #cdbd92;
+  --gold: #7D6429;
+  --shadow: rgba(60,45,15,.12);
+  --on-gold: var(--on-accent-strong);
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%230B3B47' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --nevoa: var(--accent);
+  --nevoa-alto: 9%;
+}
+
+:where([data-paleta='teal'])[data-theme='escuro'] {
+  --bg: #15171c;
+  --bg-soft: #1b1e25;
+  --panel: #1e222a;
+  --panel-2: #232732;
+  --panel-border: #333a47;
+  --ink: #e9e5d7;
+  --ink-soft: #afa994;
+  --accent: #3fc9c2;
+  --accent-strong: #8fe3dd;
+  --accent-soft: #4fb3ac;
+  --accent-texto: #3fc9c2;
+  --on-accent: #11151f;
+  --on-accent-strong: #11151f;
+  --rule: #39414f;
+  --gold: #d9b85f;
+  --shadow: rgba(0,0,0,.4);
+  --on-gold: var(--on-accent);
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%233fc9c2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --nevoa: var(--accent);
+  --nevoa-alto: 9%;
   --nevoa-barra: 0%;
 }
 
@@ -3620,6 +3669,9 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .cor-par-txt small { font-family: 'EB Garamond'; font-size: var(--fs-micro); color: var(--ink-soft); }
 .cor-razao { font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink); white-space: nowrap; }
 .cor-acoes { margin-top: 1.1rem; }
+/* as cinco cores de cada paleta, no botão dela */
+.paleta-cores { display: flex; margin-top: .3rem; border: 1px solid var(--panel-border); border-radius: var(--r-sm); overflow: hidden; }
+.paleta-cores i { flex: 1; height: .9rem; min-width: 1.4rem; }
 /* O seletor de cor (tarefa 153). Todas as cores daqui são fixas: a caixa continua usável com o texto e o fundo do site iguais. */
 .cor-seletor { position: fixed; inset: auto; margin: 0; box-sizing: border-box; width: 288px; max-width: calc(100vw - 16px);
   max-height: calc(100dvh - 16px); overflow: auto; padding: 12px; color-scheme: light; background: #fff; color: #1a1a1a;
