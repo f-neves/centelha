@@ -292,7 +292,7 @@ impl<'a> Eyes<'a> {
         front: &[(&[Point], Sight)],
     ) -> bool {
         let ground = &self.ground;
-        let floor = crate::map::center(outline).map_or(0, |c| ground.surface_ceil(c));
+        let floor = crate::map::rest(outline, |p| ground.surface_ceil(p)).unwrap_or(0);
         let top = floor + if broken { 0 } else { height };
         // o que tapou o ponto anterior costuma tapar o seguinte: começa por ele
         let mut last = 0;

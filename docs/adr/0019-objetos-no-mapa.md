@@ -23,6 +23,7 @@ A mesa, o baú, a estante e a estátua eram parte do desenho: ninguém os contor
 
 4. **O que o objeto faz.**
    - Os lados dele viram muros com base e topo, e o motor mede o caminho, o Tick, a visão e a cobertura por eles, sem regra nova.
+   - **O apoio:** de pé ou tombado, o objeto se apoia no chão mais alto entre os cantos e o meio dele. Por cima de um buraco, fica na beira e cobre dali; todo dentro, fica no fundo. O canto conta 3 cm para dentro: rente a um degrau, o objeto não sobe nele. Provas: `tests/object_rest.rs`.
    - De pé, a mesa e a cadeira barram o caminho e não cobrem: vê-se por baixo. Tombadas, cobrem. O barril, o caixote, a estante e a estátua cobrem de pé.
    - Por dentro ele é cheio: ninguém é posto no meio de um caixote grande, nem sai de uma janela dentro dele. O enxame, que não ocupa lugar, pode ficar por cima.
    - Quebrado, não barra nem cobre, e deixa escombros, que são terreno difícil. Só a cadeira não deixa.
