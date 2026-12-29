@@ -800,6 +800,19 @@ async fn fetch_blob(win: &Window, url: &str) -> Result<Blob, JsValue> {
     JsFuture::from(resp.blob()?).await?.dyn_into()
 }
 
+#[cfg(any(feature = "mestre", feature = "jogador"))]
+/// O texto de um arquivo do site.
+async fn fetch_text(win: &Window, url: &str) -> Result<String, JsValue> {
+    let resp: Response = JsFuture::from(win.fetch_with_str(url)).await?.dyn_into()?;
+    if !resp.ok() {
+        return Err(JsValue::from_str(&format!("{url}: {}", resp.status())));
+    }
+    JsFuture::from(resp.text()?)
+        .await?
+        .as_string()
+        .ok_or_else(|| JsValue::from_str("resposta sem texto"))
+}
+
 async fn bitmap(p: Result<Promise, JsValue>) -> Result<ImageBitmap, JsValue> {
     JsFuture::from(p?).await?.dyn_into()
 }
@@ -2693,16 +2706,15 @@ pub mod mesa;
 mod orders;
 #[cfg(any(feature = "mestre", feature = "jogador"))]
 mod petition;
+#[cfg(any(feature = "mestre", feature = "jogador"))]
+mod pictures;
 // A tela do jogador e o palco das duas páginas do combate (tarefa 145).
 #[cfg(feature = "jogador")]
 pub mod player;
 #[cfg(any(feature = "mestre", feature = "jogador"))]
 #[cfg_attr(
     not(feature = "mestre"),
-    allow(
-        dead_code,
-        reason = "a tela do jogador ainda não anda, não age e não tem ilustração"
-    )
+    allow(dead_code, reason = "o que só a tela do Mestre usa do palco")
 )]
 mod stage;
 #[cfg(any(feature = "mestre", feature = "jogador"))]

@@ -1256,6 +1256,8 @@ impl Site {
         creature_files::write_creature_files(&self.content_dir, out_dir)?;
         // o bestiário magro que a aba Criaturas da mesa busca ao abrir
         table_bestiary::write_table_bestiary(&self.content_dir, out_dir)?;
+        // a imagem da peça de cada criatura, que as duas páginas do combate buscam depois do primeiro quadro
+        creature_art::write_piece_art(&self.content_dir, &self.base, out_dir)?;
         // as tabelas do card da criatura da mesa (F7b): o nome das Artes e a Vida pela massa
         table_bestiary::write_card_tables(&self.content_dir, out_dir)?;
         // os nomes, as regras e o equipamento da ficha resumida, que o pacote dela busca no primeiro clique

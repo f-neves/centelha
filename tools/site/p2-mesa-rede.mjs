@@ -526,7 +526,7 @@ export function installFakeMesa(fakeAuth) {
       };
     },
     /** O combate `id`, no passo `upto` do roteiro (os eventos até ele), sem sockets, sem falhas e sem plano. */
-    combat: (id, upto, { hash = null, system = 'pgr', master = null, people = [], looks = {} } = {}) => {
+    combat: (id, upto, { hash = null, system = 'pgr', master = null, people = [], looks = {}, own = [] } = {}) => {
       const old = states.get(id);
       if (old) for (const sock of old.sockets) sock.destroy();
       const m = fresh(id, upto);
@@ -535,6 +535,7 @@ export function installFakeMesa(fakeAuth) {
       m.master = master;
       m.people = [...people];
       for (const [k, v] of Object.entries(looks)) m.looks.set(Number(k), v);
+      m.own.push(...own.map((row) => ({ row })));
       states.set(id, m);
       return {
         get seq() { return m.log.length; },

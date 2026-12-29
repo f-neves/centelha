@@ -15,6 +15,7 @@ use centelha_grid_view::mesa::{ALLY_TELLS, step_log};
 use leptos::prelude::*;
 use leptos::serde_json::json;
 
+use super::creature_art::PIECE_ART_FILE;
 use super::drawer::{Drawer, DrawerButton};
 use super::grid_page::{self, GridData};
 use super::{MESA_COMBATE_PKG_NAME, PKG_VERSION_MARK, SiteError};
@@ -118,8 +119,7 @@ pub fn mount_script(base: &str) -> String {
     )
 }
 
-/// O bloco de dados da página: as armas do livro que têm régua, para declarar. As ilustrações das peças ficam para a tarefa
-/// das fichas.
+/// O bloco de dados da página: as armas do livro que têm régua, para declarar.
 ///
 /// # Errors
 ///
@@ -129,7 +129,6 @@ pub fn data(content_dir: &std::path::Path) -> Result<GridData, SiteError> {
     list.retain(|w| w.line.is_ok());
     Ok(GridData {
         json: grid_page::script_text(&json!({
-            "artes": [],
             "armas": grid_page::weapons_json(&list),
         })),
         actions: list.iter().map(fita::action_label).collect(),
@@ -302,10 +301,10 @@ fn OwnPanel() -> impl IntoView {
 
 /// O tabuleiro, com o que fica por cima dele.
 #[component]
-fn Board() -> impl IntoView {
+fn Board(base: String) -> impl IntoView {
     view! {
         <div class="grid-palco" id=ids::STAGE>
-            <canvas id=ids::CANVAS class="grid-tela" tabindex="0" role="application" aria-label="O tabuleiro do combate, desenhado em 3D"></canvas>
+            <canvas id=ids::CANVAS class="grid-tela" data-ilustracoes=format!("{base}{PIECE_ART_FILE}") tabindex="0" role="application" aria-label="O tabuleiro do combate, desenhado em 3D"></canvas>
             <p class="mesa-livre-selo" id=ids::FREE_NOTE role="status"></p>
             <p class="mesa-aviso" id=ids::CLOSED role="status" hidden>"Este combate está encerrado. Dá para olhar, mas nada se grava nele."</p>
             <div class="grid-rotulos" aria-hidden="true">
@@ -371,7 +370,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                     </span>
                     <span class="grid-tick-n grid-registro" id=ids::LOG role="log"></span>
                 </div>
-                <PlacePanel base=base/>
+                <PlacePanel base=base.clone()/>
                 <p class="muted mesa-rede" id=ids::NOTICES_NOTE role="status" hidden>"Não deu para ler os avisos agora. A tela tenta de novo sozinha."</p>
                 <div class="mesa-anotacao" id=ids::NOTE_PANEL role="group" aria-labelledby=ids::NOTE_TITLE hidden>
                     <p class="mesa-anotacao-pe" id=ids::NAME_ROW hidden>
@@ -389,7 +388,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                     </div>
                 </div>
             </div>
-            <Board/>
+            <Board base=base/>
         </div>
         <dialog class="ui-dlg perigo" id=ids::END_ASK aria-labelledby="mesa-encerrar-titulo">
             <div class="ui-dlg-head"><h2 class="ui-dlg-tit" id="mesa-encerrar-titulo">"Encerrar o combate"</h2></div>
