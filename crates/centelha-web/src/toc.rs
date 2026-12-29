@@ -88,7 +88,7 @@ mod browser {
     use std::fmt::Write as _;
     use std::rc::Rc;
 
-    use leptos::prelude::{window_event_listener, window_event_listener_untyped};
+    use leptos::prelude::window_event_listener_untyped;
     use wasm_bindgen::JsCast;
     use web_sys::{Element, HtmlDetailsElement, HtmlElement, ResizeObserver};
 
@@ -214,35 +214,21 @@ mod browser {
         }
 
         fn listen(self: &Rc<Self>) {
-            let toc = self.clone();
-            std::mem::forget(window_event_listener(leptos::ev::click, move |e| {
-                let target = e.target().and_then(|t| t.dyn_into::<Element>().ok());
-                let Some(target) = target else { return };
-                // Um clique num título, ou fora do sumário, fecha.
-                let on_link = target.closest("#otp-panel a").ok().flatten().is_some();
-                if (on_link || !toc.details.contains(Some(&target))) && !toc.docked() {
-                    toc.details.set_open(false);
-                }
-            }));
-            let toc = self.clone();
-            std::mem::forget(window_event_listener(leptos::ev::keydown, move |e| {
-                if e.key() == "Escape" && !toc.docked() {
-                    toc.details.set_open(false);
-                }
-            }));
-            // no fim da página, escolher um título já à vista não rola nada
-            for event in ["scroll", "hashchange"] {
+            for event in [
+                "click",
+                "keydown",
+                "scroll",
+                "hashchange",
+                "resize",
+                "load",
+                "pointerdown",
+                "pointermove",
+                "pointerup",
+                "pointercancel",
+            ] {
                 let toc = self.clone();
-                std::mem::forget(window_event_listener_untyped(event, move |_| {
-                    toc.update(false);
-                }));
-            }
-            // a altura da janela e a letra que chega mudam o que cabe na folha
-            for event in ["resize", "load"] {
-                let toc = self.clone();
-                std::mem::forget(window_event_listener_untyped(event, move |_| {
-                    toc.place();
-                    toc.update(true);
+                std::mem::forget(window_event_listener_untyped(event, move |e| {
+                    toc.on(event, &e);
                 }));
             }
             let (Some(content), Some(article)) = (find::<Element>("#conteudo"), &self.article)
@@ -266,13 +252,39 @@ mod browser {
                 observer.observe(article);
             }
             on_resize.forget();
-            for event in ["pointerdown", "pointermove", "pointerup", "pointercancel"] {
-                let toc = self.clone();
-                std::mem::forget(window_event_listener_untyped(event, move |e| {
-                    if let Some(e) = e.dyn_ref::<web_sys::MouseEvent>() {
-                        toc.pointer(event, e);
+        }
+
+        fn on(&self, event: &str, e: &web_sys::Event) {
+            match event {
+                // no fim da página, escolher um título já à vista não rola nada
+                "scroll" | "hashchange" => self.update(false),
+                // a altura da janela e a letra que chega mudam o que cabe
+                "resize" | "load" => {
+                    self.place();
+                    self.update(true);
+                }
+                "click" if !self.docked() => {
+                    let target = e.target().and_then(|t| t.dyn_into::<Element>().ok());
+                    let Some(target) = target else { return };
+                    // Um clique num título, ou fora do sumário, fecha.
+                    let on_link = target.closest("#otp-panel a").ok().flatten().is_some();
+                    if on_link || !self.details.contains(Some(&target)) {
+                        self.details.set_open(false);
                     }
-                }));
+                }
+                "keydown" if !self.docked() => {
+                    let e = e.dyn_ref::<web_sys::KeyboardEvent>();
+                    if e.is_some_and(|e| e.key() == "Escape") {
+                        self.details.set_open(false);
+                    }
+                }
+                _ => {
+                    if let Some(e) = e.dyn_ref::<web_sys::MouseEvent>()
+                        && event != "click"
+                    {
+                        self.pointer(event, e);
+                    }
+                }
             }
         }
 
@@ -620,7 +632,7 @@ mod browser {
             }
         };
         schedule();
-        let changes = window_event_listener(leptos::ev::hashchange, move |_| {
+        let changes = window_event_listener_untyped("hashchange", move |_| {
             touched.set(false);
             schedule();
         });
@@ -646,28 +658,8 @@ mod browser {
     }
 
     /// Desfaz o `%XX` da âncora (os `id` têm letras acentuadas).
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "dois dígitos hexadecimais: no máximo 255"
-    )]
     fn percent_decode(text: &str) -> String {
-        let bytes = text.as_bytes();
-        let mut out = Vec::with_capacity(bytes.len());
-        let mut i = 0;
-        while i < bytes.len() {
-            let hex = |b: u8| (b as char).to_digit(16);
-            if bytes[i] == b'%'
-                && i + 2 < bytes.len()
-                && let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2]))
-            {
-                out.push((h * 16 + l) as u8);
-                i += 3;
-                continue;
-            }
-            out.push(bytes[i]);
-            i += 1;
-        }
-        String::from_utf8_lossy(&out).into_owned()
+        js_sys::decode_uri_component(text).map_or_else(|_| String::new(), String::from)
     }
 
     fn scroll_y() -> f64 {
