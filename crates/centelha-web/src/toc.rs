@@ -213,6 +213,10 @@ mod browser {
         on_resize.forget();
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "medidas da janela em px, longe do limite do i32"
+    )]
     fn place(details: &HtmlDetailsElement, article: &Element) {
         // a borda direita do texto e a do bloco que passa dele (uma tabela
         // larga), na página inteira: o sumário não some e volta ao rolar
@@ -228,10 +232,13 @@ mod browser {
             .owner_document()
             .and_then(|d| d.document_element())
             .map_or(0.0, |root| f64::from(root.client_width()));
-        let left = right + GAP;
+        let left = right.ceil() + GAP;
         let width = (window - EDGE - left).min(BROAD);
         let fits = width >= NARROW;
         if fits {
+            // em inteiros: escrever um f64 por extenso levaria ao pacote a
+            // conversão de números com vírgula, de uns 7 KB
+            let (left, width) = (left as i32, width as i32);
             let style = details.style();
             let _ = style.set_property("--otp-esq", &format!("{left}px"));
             let _ = style.set_property("--otp-larg", &format!("{width}px"));
