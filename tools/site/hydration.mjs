@@ -49,6 +49,7 @@ import { CONTA_ADMIN_ENTRIES, CONTA_ADMIN_RELS, checkContaAdminPart, expectedFai
 import { MESA_ENTRIES, MESA_RELS, checkMesaPart, isMesaEntry } from './p2-mesa.mjs';
 import { COMBAT_ENTRIES, COMBAT_REL, checkCombatPart, isCombatEntry, isProofFile } from './p2-mesa-combate.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
+import { checkFitaStays } from './p2-fita-parada.mjs';
 import { checkGridFullScreen } from './p2-tela-cheia.mjs';
 import { PLAYER_ENTRIES, PLAYER_REL, checkPlayerPart, isPlayerEntry } from './p2-mesa-jogador.mjs';
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
@@ -5731,6 +5732,9 @@ async function checkGridFitaEvents(page, say, STATE, { fita, same, row, declare,
   const s1 = await page.eval(STATE);
   if (s1.selecionada !== s0.selecionada) say(`com o foco na fita, uma tecla soltou a peça escolhida (${s0.selecionada} virou ${s1.selecionada})`);
   if (JSON.stringify(s1.planos) !== JSON.stringify(s0.planos)) say('com o foco na fita, uma tecla mexeu nas ordens');
+  // o sistema de tempo refaz a fita, e o segundo aperto o devolve
+  const mode = () => page.eval("document.getElementById('grid-fita-modo').click()");
+  await checkFitaStays({ page, box: 'grid-fita-grade', redraw: mode, back: mode, arrows: true, problem: say });
 }
 
 /**

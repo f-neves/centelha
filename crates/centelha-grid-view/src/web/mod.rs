@@ -371,6 +371,13 @@ fn with<R>(f: impl FnOnce(&mut App) -> R) -> Option<R> {
     APP.with(|a| a.try_borrow_mut().ok()?.as_mut().map(f))
 }
 
+/// O foco que não rola a página.
+fn stay_still() -> web_sys::FocusOptions {
+    let still = web_sys::FocusOptions::new();
+    still.set_prevent_scroll(true);
+    still
+}
+
 fn by_id(doc: &Document, id: &str) -> Option<Element> {
     doc.get_element_by_id(id)
 }

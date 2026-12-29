@@ -10,11 +10,14 @@ use std::cell::RefCell;
 use js_sys::{Array, Reflect};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
-use web_sys::{Document, Element, HtmlElement, HtmlInputElement, HtmlSelectElement, KeyboardEvent};
+use web_sys::{
+    Document, Element, FocusOptions, HtmlElement, HtmlInputElement, HtmlSelectElement,
+    KeyboardEvent,
+};
 
 use centelha_grid::clock::{ById, DeclareKey, Mode};
 
-use super::{by_id, listen, with};
+use super::{by_id, listen, stay_still, with};
 use crate::fita::{self as tape, Declaration, Fita, Movement, TableEvent, Weapon};
 use crate::ids;
 use crate::json;
@@ -26,6 +29,45 @@ thread_local! {
 /// Mexe na fita. Nenhuma função chamada daqui chama `with_fita` de novo; o desenho (`with`) pode chamar esta.
 pub(super) fn with_fita<R>(f: impl FnOnce(&mut FitaUi) -> R) -> Option<R> {
     FITA.with(|a| a.try_borrow_mut().ok()?.as_mut().map(f))
+}
+
+/// A célula da linha `p` no Tick `t`.
+fn cell_of(grid: &Element, (p, t): (usize, u32)) -> Option<HtmlElement> {
+    grid.query_selector(&format!("td[data-p=\"{p}\"][data-t=\"{t}\"]"))
+        .ok()
+        .flatten()?
+        .dyn_into::<HtmlElement>()
+        .ok()
+}
+
+/// Refaz a fita de uma tela do combate, com a célula que `html` põe no Tab. Se o foco estava numa célula, ele volta para a
+/// mesma (ou para a do Tick de agora, se ela saiu da janela), e a página não anda.
+#[cfg(any(feature = "mestre", feature = "jogador"))]
+pub(super) fn redraw(
+    grid: &Element,
+    rows: usize,
+    cols: &[tape::Column],
+    now: u32,
+    html: impl FnOnce((usize, u32)) -> String,
+) {
+    let held = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.active_element())
+        .filter(|a| grid.contains(Some(a)))
+        .and_then(|a| {
+            let int = |k: &str| a.get_attribute(k)?.parse::<u32>().ok();
+            Some((int("data-p")? as usize, int("data-t")?))
+        });
+    let at = held.map_or((0, now), |(p, t)| {
+        let inside = cols.iter().any(|c| c.tick == t);
+        (p.min(rows.saturating_sub(1)), if inside { t } else { now })
+    });
+    grid.set_inner_html(&html(at));
+    if held.is_some()
+        && let Some(c) = cell_of(grid, at)
+    {
+        let _ = c.focus_with_options(&stay_still());
+    }
 }
 
 /// O que se digita na entrada de teste para uma peça: a Iniciativa (vazia, a peça já está na luta) e as chaves da
@@ -360,26 +402,21 @@ impl FitaUi {
             .is_some_and(|a| grid.contains(Some(&a)));
         grid.set_inner_html(&tape::html(&self.names, &cols, now, self.focus));
         if had_focus {
-            self.focus_cell();
+            // a fita se refez sozinha: a página fica onde a pessoa a deixou
+            self.focus_cell(&stay_still());
         }
         self.write_order();
     }
 
-    fn cell(&self, (p, t): (usize, u32)) -> Option<HtmlElement> {
-        self.grid
-            .as_ref()?
-            .query_selector(&format!("td[data-p=\"{p}\"][data-t=\"{t}\"]"))
-            .ok()
-            .flatten()?
-            .dyn_into::<HtmlElement>()
-            .ok()
+    fn cell(&self, at: (usize, u32)) -> Option<HtmlElement> {
+        cell_of(self.grid.as_ref()?, at)
     }
 
     /// O foco na célula guardada. O `focusin` que ele dispara roda dentro do `with_fita` e não alcança a tela: a
     /// Defesa é escrita aqui mesmo.
-    fn focus_cell(&self) {
+    fn focus_cell(&self, how: &FocusOptions) {
         if let Some(c) = self.cell(self.focus) {
-            let _ = c.focus();
+            let _ = c.focus_with_options(how);
             self.show(&c);
         }
     }
@@ -417,7 +454,8 @@ impl FitaUi {
         if let Some(c) = self.cell(next) {
             let _ = c.set_attribute("tabindex", "0");
         }
-        self.focus_cell();
+        // a pessoa anda pela fita: a célula nova fica à vista
+        self.focus_cell(&FocusOptions::new());
     }
 
     /// Declara a ação escolhida na peça escolhida, no Tick de agora.

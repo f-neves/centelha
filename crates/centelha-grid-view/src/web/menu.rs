@@ -9,11 +9,10 @@ use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{
-    Document, Element, FocusOptions, HtmlCanvasElement, HtmlElement, KeyboardEvent, NodeList,
-    PointerEvent,
+    Document, Element, HtmlCanvasElement, HtmlElement, KeyboardEvent, NodeList, PointerEvent,
 };
 
-use super::listen;
+use super::{listen, stay_still};
 use crate::menu::{Does, Line, Menu};
 use crate::num::fixed;
 
@@ -207,13 +206,6 @@ pub(super) fn beside(el: &HtmlElement, (x, y): (f64, f64)) {
     ] {
         let _ = style.set_property(name, &format!("{}px", fixed(v, 0)));
     }
-}
-
-/// O foco que não rola a página.
-pub(super) fn stay_still() -> FocusOptions {
-    let still = FocusOptions::new();
-    still.set_prevent_scroll(true);
-    still
 }
 
 /// A tecla que abre o menu: a de menu, ou Shift e F10.

@@ -14,8 +14,9 @@ use crate::combat::refusal_line;
 use crate::menu::who_line;
 use crate::petition::{Desk, Gesture, MOVED, Petition, Reply, State, count_letters, unread};
 use crate::web::drawer;
-use crate::web::menu::{beside, stay_still};
+use crate::web::menu::beside;
 use crate::web::petition::{Click, Panel, button, child, keep_reading, put, rest_on, words};
+use crate::web::stay_still;
 use crate::web::{by_id, listen, request_id};
 
 /// De quanto em quanto tempo se lê, com um pedido aberto.
