@@ -19,7 +19,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use js_sys::{Array, Object, Reflect};
+use js_sys::{Object, Reflect};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -34,7 +34,8 @@ use centelha_grid::{Point, map::DoorState};
 use super::form::FormBox;
 use super::menu::{MenuBox, asks_menu, long_press, stay_still};
 use super::orders::{Act, Orders};
-use super::stage::{ArtSrc, At, Key, Stage, StageIds, Walk, load_arts, on_frame};
+use super::pictures::Came;
+use super::stage::{At, Key, Stage, StageIds, Walk, on_frame};
 use super::{by_id, listen, request_id, typing};
 use crate::board;
 use crate::fita::Weapon;
@@ -49,7 +50,6 @@ use crate::names::Tags;
 use crate::num::fixed;
 use crate::orders::{shift_hint, use_door};
 use crate::pick::Hit;
-use crate::scene::Art;
 use crate::unread::{APART, MAYBE_IN, OLD_PAGE, Unread};
 use crate::way;
 
@@ -273,44 +273,23 @@ fn notice(doc: &Document, text: &str) {
     }
 }
 
-/// Os dados da página: as ilustrações e as armas do livro.
-fn page_data(doc: &Document) -> (Vec<ArtSrc>, Vec<Weapon>) {
+/// As armas do livro, dos dados da página.
+fn page_weapons(doc: &Document) -> Vec<Weapon> {
     let text = by_id(doc, ids::DATA)
         .and_then(|e| e.text_content())
         .unwrap_or_default();
-    let Ok(data) = js_sys::JSON::parse(&text) else {
-        return (Vec::new(), Vec::new());
-    };
-    let weapons = super::fita::weapons(&data);
-    let s = |o: &JsValue, k: &str| {
-        Reflect::get(o, &JsValue::from_str(k))
-            .ok()
-            .and_then(|v| v.as_string())
-            .unwrap_or_default()
-    };
-    let n = |o: &JsValue, k: &str| {
-        Reflect::get(o, &JsValue::from_str(k))
-            .ok()
-            .and_then(|v| v.as_f64())
-            .unwrap_or(1.0) as u32
-    };
-    let arts = Reflect::get(&data, &JsValue::from_str("artes"))
-        .ok()
-        .map(|v| Array::from(&v))
-        .map(|a| {
-            a.iter()
-                .map(|o| ArtSrc {
-                    src: s(&o, "src"),
-                    art: Art {
-                        name: s(&o, "nome"),
-                        width: n(&o, "w"),
-                        height: n(&o, "h"),
-                    },
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    (arts, weapons)
+    js_sys::JSON::parse(&text).map_or_else(|_| Vec::new(), |data| super::fita::weapons(&data))
+}
+
+/// Chegou a lista das criaturas, ou uma imagem.
+fn picture_came(got: Came) {
+    with(|a| match got {
+        Came::List(list) => {
+            a.stage.list_came(list);
+            a.wear();
+        }
+        Came::Image(src, image) => a.stage.image_came(&src, image),
+    });
 }
 
 /// As linhas do registro sobre o encerramento.
@@ -408,10 +387,9 @@ fn open(
     else {
         return;
     };
-    let (arts, weapons) = page_data(doc);
-    let arts_list: Vec<Art> = arts.iter().map(|a| a.art.clone()).collect();
+    let weapons = page_weapons(doc);
     let mut tags = Tags::default();
-    let (scene, piece_ids) = m::scene_of(&table, &arts_list, &mut tags);
+    let (scene, piece_ids) = m::scene_of(&table, &[], &mut tags);
     let stage = Stage::new(
         win,
         canvas.clone(),
@@ -421,7 +399,6 @@ fn open(
             error: ids::ERROR,
         },
         (scene, piece_ids),
-        arts,
     );
     let app = Mesa {
         orders: Orders::new(&stage, |act| {
@@ -482,11 +459,6 @@ fn open(
     super::full::mount(doc, ids::STAGE);
     super::drawer::mount(doc);
     expose(win);
-    if let Some((cfg, arts)) = with(|a| (a.stage.cfg, a.stage.arts.clone())) {
-        load_arts(cfg, arts, |i, res| {
-            with(|a| a.stage.art_came(i, res));
-        });
-    }
     with(|a| {
         a.stage.read_size();
         a.refresh_panels();
@@ -820,6 +792,7 @@ impl Mesa {
         self.place_marks();
         self.place_petitions();
         self.orders.place(&self.stage);
+        self.stage.ask_pictures(picture_came);
     }
 
     /// O caminho até o ponteiro (a busca da régua) e a prévia do motor para o clique ali.
@@ -1217,8 +1190,7 @@ impl Mesa {
     /// tela pelo caminho do evento.
     fn rebuild(&mut self, before: &[(u32, (i32, i32))], kinds: &[EventKind]) {
         let chosen = self.stage.selected_id();
-        let list: Vec<Art> = self.stage.arts.iter().map(|a| a.art.clone()).collect();
-        let (mut scene, ids) = m::scene_of(&self.table, &list, &mut self.tags);
+        let (mut scene, ids) = m::scene_of(&self.table, &[], &mut self.tags);
         scene.selected = chosen.and_then(|id| ids.iter().position(|&n| n == id));
         let doors_changed = kinds.iter().any(m::doors_changed);
         // as peças que andam começam de onde estavam
@@ -1260,6 +1232,14 @@ impl Mesa {
             }
         }
         self.stage.replace(scene, ids, walks, doors_changed);
+        self.wear();
+    }
+
+    /// A imagem de cada peça.
+    fn wear(&mut self) {
+        let table = &self.table;
+        self.stage
+            .wear(|id, list| table.picture(id, list).map(str::to_owned));
     }
 
     /// Os painéis fora do canvas: a escolhida, o Tick, a fita, a lista da iniciativa e o registro.
@@ -1716,7 +1696,7 @@ impl Mesa {
                 let p = self.table.piece(id)?;
                 let s = self.stage.scene.pieces.get(i)?;
                 Some(format!(
-                    "{{\"id\":{id},\"pos\":[{},{}],\"tela\":[{},{}],\"escondida\":{},\"aliada\":{},\"lado\":{},\"naLuta\":{}}}",
+                    "{{\"id\":{id},\"pos\":[{},{}],\"tela\":[{},{}],\"escondida\":{},\"aliada\":{},\"lado\":{},\"naLuta\":{},\"imagem\":{}}}",
                     p.pos.x(),
                     p.pos.y(),
                     fixed(f64::from(s.pos.x) * 100.0, 0),
@@ -1724,7 +1704,8 @@ impl Mesa {
                     self.table.hidden(id),
                     self.table.ally(id).map_or("null", |v| if v { "\"com intenções\"" } else { "\"sem intenções\"" }),
                     p.side,
-                    self.table.in_clock(id)
+                    self.table.in_clock(id),
+                    self.stage.picture_json(id)
                 ))
             })
             .collect();

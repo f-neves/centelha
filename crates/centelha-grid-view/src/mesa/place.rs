@@ -8,6 +8,7 @@ use centelha_grid::board::{Intent, Owner};
 use super::{
     NAME_MAX, NewPiece, array_items, comma, json_quoted, json_string, object_fields, place_intent,
 };
+use crate::art::folded;
 use crate::combat::shown_name;
 
 /// O raio da base de quem é Médio, e o de quem é Pequeno, em centímetros.
@@ -241,25 +242,6 @@ impl Sheet {
         }
         t
     }
-}
-
-/// O texto sem acento e em minúsculas, para a busca.
-fn folded(text: &str) -> String {
-    text.chars()
-        .flat_map(char::to_lowercase)
-        .map(|c| match c {
-            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
-            'é' | 'è' | 'ê' | 'ë' => 'e',
-            'í' | 'ì' | 'î' | 'ï' => 'i',
-            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
-            'ú' | 'ù' | 'û' | 'ü' => 'u',
-            'ç' => 'c',
-            'ñ' => 'n',
-            other => other,
-        })
-        // o acento escrito à parte da letra
-        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
-        .collect()
 }
 
 /// As criaturas cujo nome tem o que se procura, sem ligar para acento nem maiúscula: primeiro as que começam por ele.

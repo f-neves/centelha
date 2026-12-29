@@ -23,6 +23,7 @@ use web_sys::{
 use super::form::FormBox;
 use super::menu::{MenuBox, asks_menu, long_press};
 use super::orders::{Act, Orders};
+use super::pictures::Came;
 use super::stage::{At, Key, Stage, StageIds, Walk, on_frame};
 use super::{by_id, listen, request_id};
 use crate::combat::{fita_columns, intent_text, json_quoted, refusal_line};
@@ -134,7 +135,6 @@ pub fn open(seat: Seat, play: Play, ask: AskMaster) {
             error: ids::ERROR,
         },
         seat.scene(&[]),
-        Vec::new(),
     );
     let app = Player {
         orders: Orders::new(&stage, |act| {
@@ -440,6 +440,17 @@ fn expose_hash(obj: &Object) {
     hash.forget();
 }
 
+/// Chegou a lista das criaturas, ou uma imagem.
+fn picture_came(got: Came) {
+    with(|a| match got {
+        Came::List(list) => {
+            a.stage.list_came(list);
+            a.wear();
+        }
+        Came::Image(src, image) => a.stage.image_came(&src, image),
+    });
+}
+
 /// O clique com a peça ainda andando na tela.
 const WAIT: &str = "Espere a peça parar e faça de novo.";
 
@@ -475,6 +486,7 @@ impl Player {
         self.turning &= scene.selected.is_some();
         self.stage.route_dirty = true;
         self.stage.replace(scene, ids, walks, walls);
+        self.wear();
         self.draw_marks();
         self.refresh_panels();
         self.refresh_petitions();
@@ -504,6 +516,14 @@ impl Player {
         self.stage.draw(&[]);
         self.place_marks();
         self.orders.place(&self.stage);
+        self.stage.ask_pictures(picture_came);
+    }
+
+    /// A imagem de cada peça, pelo nome que o grupo vê.
+    fn wear(&mut self) {
+        let seat = &self.seat;
+        self.stage
+            .wear(|id, list| seat.picture(id, list).map(str::to_owned));
     }
 
     /// A peça escolhida, se é de quem olha e o combate está aberto: só ela tem gesto.
@@ -940,11 +960,12 @@ impl Player {
             .zip(&self.stage.scene.pieces)
             .map(|(&id, p)| {
                 format!(
-                    "{{\"id\":{id},\"pos\":[{},{}],\"nome\":{},\"minha\":{}}}",
+                    "{{\"id\":{id},\"pos\":[{},{}],\"nome\":{},\"minha\":{},\"imagem\":{}}}",
                     p.cm.0,
                     p.cm.1,
                     json_quoted(&p.name),
-                    self.seat.is_mine(id)
+                    self.seat.is_mine(id),
+                    self.stage.picture_json(id)
                 )
             })
             .collect();

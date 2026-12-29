@@ -296,6 +296,7 @@ impl Mesa {
     pub(super) fn relabel(&mut self) {
         let (ids, pieces) = (&self.stage.ids, &mut self.stage.scene.pieces);
         m::name_pieces(&self.table, &mut self.tags, ids, pieces);
+        self.wear();
         self.stage.request();
         self.refresh_panels();
     }

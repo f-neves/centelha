@@ -6,9 +6,9 @@ use std::rc::Rc;
 use centelha_grid::clock::Mode;
 use web_sys::{Document, UrlSearchParams, Window};
 
-use super::place::fetch_text;
 use super::{mode_note, notice, open};
 use crate::mesa::{FakeServer, Table, fixture_name, is_uuid};
+use crate::web::fetch_text;
 
 /// O aviso do combate de teste.
 const TEST_NOTE: &str = "Versão de teste. O combate é um dos combates de teste e roda só neste navegador: nada vai para a mesa.";

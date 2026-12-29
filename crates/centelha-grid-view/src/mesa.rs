@@ -102,6 +102,8 @@ pub struct Table {
     people: People,
     /// As peças postas pelo painel ([`own`]): também só para a tela.
     own: Vec<OwnPiece>,
+    /// As peças que entraram depois da última leitura dessas linhas. Nada: nenhuma leitura chegou ainda.
+    unread: Option<Vec<u32>>,
     /// As linhas que saíram de `own` com o pôr desfeito: o nome delas ainda diz o que se desfez e o que se refaz.
     gone: Vec<OwnPiece>,
     /// O que se deduz de cada Tick, pelo número do evento, e os esbarrões do último de que se perguntou ([`links`]).
@@ -131,6 +133,7 @@ impl Table {
             log,
             people: People::default(),
             own: Vec::new(),
+            unread: None,
             gone: Vec::new(),
             tick_facts: RefCell::default(),
             tick_bumps: RefCell::new(None),

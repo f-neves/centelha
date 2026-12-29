@@ -8,6 +8,7 @@
 use centelha_grid_view::ids::player as ids;
 use leptos::prelude::*;
 
+use super::creature_art::PIECE_ART_FILE;
 use super::drawer::{Drawer, DrawerButton};
 use super::{MESA_JOGADOR_PKG_NAME, PKG_VERSION_MARK};
 
@@ -65,7 +66,7 @@ pub fn PlayerPage(base: String) -> impl IntoView {
             </div>
             <p class="muted mesa-fala" id=ids::SAID role="status"></p>
             <div class="grid-palco" id=ids::STAGE>
-                <canvas id=ids::CANVAS class="grid-tela" tabindex="0" role="application" aria-label="O tabuleiro do combate como o grupo o vê, desenhado em 3D"></canvas>
+                <canvas id=ids::CANVAS class="grid-tela" data-ilustracoes=format!("{base}{PIECE_ART_FILE}") tabindex="0" role="application" aria-label="O tabuleiro do combate como o grupo o vê, desenhado em 3D"></canvas>
                 <p class="mesa-aviso" id=ids::CLOSED role="status" hidden>"O Mestre encerrou este combate. Dá para olhar, mas nenhum gesto vale."</p>
                 <div class="grid-rotulos" aria-hidden="true">
                     <span class="grid-rotulo grid-nome grid-escolhida" id=ids::LABELS[0] hidden></span>
