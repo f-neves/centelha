@@ -16,7 +16,7 @@ use crate::petition::too_early;
 
 /// O pedido da linha, e o que o botão dela faz.
 const ID: &str = "data-pedido";
-const DOES: &str = "data-faz";
+pub(super) const DOES: &str = "data-faz";
 
 /// O botão clicado de uma linha.
 pub(super) struct Click {

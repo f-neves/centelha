@@ -20,6 +20,7 @@ use web_sys::{
     Element, HtmlCanvasElement, HtmlElement, PointerEvent, ResizeObserver, WheelEvent, Window,
 };
 
+use super::form::FormBox;
 use super::menu::{MenuBox, asks_menu, long_press};
 use super::orders::{Act, Orders};
 use super::pictures::Came;
@@ -60,6 +61,8 @@ struct Player {
     turning: bool,
     /// O menu do que está sob o ponteiro ([`menu`]).
     menu: Option<MenuBox>,
+    /// A caixa de números que uma linha do menu abre.
+    form: Option<FormBox>,
     /// O Mestre encerrou o combate: nenhum gesto vale.
     closed: bool,
     /// Um gesto está com a mesa.
@@ -154,6 +157,9 @@ pub fn open(seat: Seat, play: Play, ask: AskMaster) {
         menu: MenuBox::mount(&canvas, |act| {
             with(|a| a.menu_act(act));
         }),
+        form: FormBox::mount(&canvas, |sends| {
+            with(|a| a.form_act(sends));
+        }),
         closed: false,
         waiting: false,
         asked: None,
@@ -246,6 +252,9 @@ pub fn closed(closed: bool) {
         a.turning = false;
         a.close_menu();
         a.close_paper();
+        if let Some(f) = &mut a.form {
+            f.close();
+        }
         a.refresh_petitions();
         // encerrar cancela os abertos
         a.read_petitions();

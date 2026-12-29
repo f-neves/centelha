@@ -297,6 +297,8 @@ pub mod ids {
 #[cfg(feature = "mesa")]
 pub mod art;
 #[cfg(feature = "mesa")]
+pub mod breach;
+#[cfg(feature = "mesa")]
 pub mod combat;
 #[cfg(feature = "mesa")]
 pub mod menu;

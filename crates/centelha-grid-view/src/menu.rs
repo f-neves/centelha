@@ -12,6 +12,7 @@ use centelha_grid::tick::Order;
 use centelha_grid::timing::TimingPhase;
 
 use crate::board::Route;
+use crate::breach::{Form, state_words};
 use crate::combat::meters;
 use crate::scene::Scene;
 use crate::way;
@@ -46,6 +47,10 @@ pub enum Does {
     WayPoint(Point),
     /// Pergunta antes de mandar a intenção, com o aviso: o segundo menu é o [`crate::window::sure`].
     Sure(Intent, String),
+    /// Abre outro menu no lugar deste.
+    Menu(Box<Menu>),
+    /// Abre uma caixa de números.
+    Form(Form),
     /// Só fecha a caixa.
     Stay,
     /// Abre a caixa de escrever ao Mestre o que a peça quer tentar no ponto, em centímetros.
@@ -252,6 +257,7 @@ pub(crate) fn named(map: &Map, wall: usize, text: &str) -> String {
 pub(crate) fn name_opening(map: &Map, intent: &Intent, why: &str) -> String {
     match intent {
         Intent::Door { wall, .. }
+        | Intent::StrikeDoor { wall, .. }
         | Intent::Order {
             order: Order::Use { wall, .. },
             ..
@@ -260,15 +266,18 @@ pub(crate) fn name_opening(map: &Map, intent: &Intent, why: &str) -> String {
     }
 }
 
-/// O nome da abertura do muro `wall`, com o estado dela. Nada, se ali só há muro.
-pub(crate) fn opening_title(board: &Board, map: &Map, wall: usize) -> Option<String> {
+/// O nome da abertura do muro `wall`, com o estado dela. `locked` é se quem olha a tem por trancada. Nada, se ali só há muro.
+pub(crate) fn opening_title(board: &Board, map: &Map, wall: usize, locked: bool) -> Option<String> {
     map.openings().iter().find(|o| o.wall() == wall)?;
     let open = board.doors().get(wall)?.state == centelha_grid::map::DoorState::Open;
     let what = crate::combat::capital(opening_noun(map, wall));
-    Some(format!(
-        "{what} {}",
-        if open { "aberta" } else { "fechada" }
-    ))
+    let now = board.doors().condition(map, wall)?;
+    let state = match (now.broken(), open) {
+        (true, _) => "quebrada",
+        (_, true) => "aberta",
+        _ => "fechada",
+    };
+    Some(format!("{what} {state}{}", state_words(now, locked)))
 }
 
 #[cfg(test)]
