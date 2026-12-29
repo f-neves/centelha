@@ -419,6 +419,155 @@ fn the_window_does_not_tell_the_other_side() {
     }
 }
 
+/// O pedido da peça 1 de passar pela janela, com o chão de lá em `z` e as peças `others`, a de dono `None` escondida. Sem `seen`,
+/// a vista é a de quem ainda não olhou chão nenhum. Com quantas peças o grupo vê.
+fn at_the_window(
+    map: Map,
+    me: (i32, i32),
+    others: &[(i32, i32, Option<Owner>)],
+    seen: bool,
+) -> Option<(usize, Result<Vec<EventKind>, Refusal>)> {
+    let mut t = Eyes::new(map);
+    let blank = t.view.floor.clone();
+    if !t.put(1, me.0, me.1, ME) {
+        return None;
+    }
+    for (id, &(x, y, owner)) in (2..).zip(others) {
+        if !t.put(id, x, y, owner.unwrap_or(Owner::Master)) {
+            return None;
+        }
+        if owner.is_none()
+            && !t.act(&Intent::Hide {
+                piece: id,
+                mark: false,
+            })
+        {
+            return None;
+        }
+    }
+    if !seen {
+        t.view.floor = blank;
+    }
+    Some((t.view.pieces.len(), t.ask(&through())))
+}
+
+fn beyond(z: i32) -> Map {
+    map(&block(z, [505, 600, 595, 900]), "", "")
+}
+
+const HEIGHTS: [i32; 5] = [0, 49, 50, 51, 119];
+
+/// A peça que o grupo vê no lugar de chegada barra igual, seja qual for a altura do chão de lá que ele não viu. A que ele não vê
+/// não muda a resposta. Com o chão já visto, nada mudou: a peça que não sobe para em frente à janela.
+#[test]
+fn who_stands_beyond_bars_before_the_unseen_floor() {
+    let ask = |z, me, others: &[_], seen| {
+        at_the_window(beyond(z), me, others, seen)
+            .unwrap_or_else(|| bad("não coube"))
+            .1
+    };
+    let front = |z, me, others: &[_], seen| ask(z, me, others, seen).map(|k| stop(&k));
+    for (me, segment) in [((420, 740), 1), ((469, 740), 0)] {
+        for (owner, says) in [
+            (Owner::Master, Refusal::Blocked { segment }),
+            (ME, Refusal::OnAlly),
+        ] {
+            let there = [(531, 740, Some(owner))];
+            for z in HEIGHTS {
+                assert_eq!(ask(z, me, &there, false), Err(says), "{z}");
+                // visto, o alto não chega a olhar quem está lá
+                let stays = if segment == 0 {
+                    Err(Refusal::NoWay)
+                } else {
+                    Ok(Some(p(469, 740)))
+                };
+                let known = if z > 50 { stays } else { Err(says) };
+                assert_eq!(front(z, me, &there, true), known, "{z}");
+            }
+        }
+        for z in HEIGHTS {
+            let alone = ask(z, me, &[], false);
+            assert_eq!(alone, ask(z, me, &[], true), "{z}");
+            if z > 50 {
+                let hidden = [(531, 740, None)];
+                assert_eq!(ask(z, me, &hidden, false), alone, "{z}");
+            }
+        }
+    }
+}
+
+/// O peitoril que ninguém mediu também não muda a recusa de quem está do outro lado.
+#[test]
+fn who_stands_beyond_bars_before_the_unseen_sill() {
+    let window = r#""de":[500,700],"ate":[500,800],"espessura":10,"#;
+    let there = [(531, 740, Some(Owner::Master))];
+    let tall = |base: i32| {
+        let text = map("", "", "").players_text();
+        assert_eq!(text.matches(window).count(), 1, "{text}");
+        let tall = text.replace(window, &format!(r#"{window}"base":{base},"#));
+        Map::from_json(&tall).unwrap_or_else(|e| bad(&format!("{e}: {tall}")))
+    };
+    let ask = |base, seen| {
+        at_the_window(tall(base), (420, 740), &there, seen)
+            .unwrap_or_else(|| bad("não coube"))
+            .1
+    };
+    let says = Err(Refusal::Blocked { segment: 1 });
+    for base in [10, 90, 150, 200] {
+        assert_eq!(ask(base, false), says, "{base}");
+    }
+    assert_eq!(ask(10, true), says);
+    let high = ask(200, true).map(|k| stop(&k));
+    assert_eq!(high, Ok(Some(p(469, 740))));
+    // o chão todo visto, e só a altura do peitoril por medir
+    let on = |map| {
+        let mut t = Eyes::new(map);
+        assert!(t.put(1, 420, 740, ME) && t.put(2, 531, 740, Owner::Master));
+        t
+    };
+    let mut t = on(tall(200));
+    t.view.floor = on(map("", "", "")).view.floor;
+    let floor = t.view.floor.as_ref().unwrap_or_else(|| bad("sem chão"));
+    assert!(
+        !floor
+            .known()
+            .misses(&[p(420, 740), p(469, 740), p(531, 740)])
+    );
+    assert_eq!(t.ask(&through()), says);
+}
+
+proptest! {
+    /// Dois chãos que o grupo não viu do outro lado da janela, com uma peça à vista e uma escondida por ali: a peça à vista que
+    /// barra num barra no outro, com a mesma recusa, e a escondida só conta para quem de fato passa.
+    #[test]
+    fn the_unseen_floor_does_not_choose_the_refusal(
+        me in (400..470_i32, 700..800_i32),
+        foe in (520..600_i32, 700..800_i32),
+        ally in any::<bool>(),
+        hidden in (520..600_i32, 700..800_i32),
+        (low, high) in (-50..51_i32, prop_oneof![1 => -300..-150_i32, 4 => 51..300_i32]),
+    ) {
+        let there = (foe.0, foe.1, Some(if ally { ME } else { Owner::Master }));
+        let ask = |z, others: &[_]| at_the_window(beyond(z), me, others, false);
+        let (Some((2, a)), Some((2, b))) = (ask(low, &[there]), ask(high, &[there])) else {
+            return Err(TestCaseError::reject("não coube, ou o grupo não a vê nos dois"));
+        };
+        match (&a, &b) {
+            (Err(_), _) => prop_assert_eq!(&a, &b),
+            (Ok(k), _) => {
+                prop_assert!(stop(k).is_some_and(|at| at.x() > 500));
+                prop_assert!(matches!(b, Ok(_) | Err(Refusal::NoWay | Refusal::OnAlly)), "{:?}", b);
+            }
+        }
+        // nem toda descida para: a que se faz andando passa, e aí a escondida barra de verdade
+        let across = b.as_ref().is_ok_and(|k| stop(k).is_some_and(|at| at.x() > 500));
+        if !across && let Some((_, c)) = ask(high, &[there, (hidden.0, hidden.1, None)])
+        {
+            prop_assert_eq!(&b, &c);
+        }
+    }
+}
+
 /// O que o grupo não viu num mundo.
 #[derive(Debug, Clone)]
 struct World {
