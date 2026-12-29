@@ -26,6 +26,10 @@ pub const OBJECT_SPAN_MAX: i32 = 1_000;
 /// A maior altura de um objeto, em cm.
 pub const OBJECT_HEIGHT_MAX: i32 = 1_000;
 
+/// O maior lado da caixa em volta do objeto girado ou tombado, e a maior altura dele, em cm. O objeto de 10 m nos três lados
+/// tem 14,1 m de diagonal e, tombado, 17,3 m; o resto é a folga do arredondamento dos vértices.
+pub const POSE_SPAN_MAX: i32 = 1_740;
+
 /// O maior peso de um objeto, em kg.
 pub const OBJECT_WEIGHT_MAX: u32 = 1_000_000;
 
@@ -205,15 +209,22 @@ impl Object {
     /// Se o objeto que não veio do arquivo respeita os limites dele, fora o mapa em que cabe.
     pub(crate) fn is_valid(&self) -> bool {
         let own = |t: Toughness| t.is_valid();
-        (3..=MAX_OUTLINE).contains(&self.outline.len())
-            && is_convex(&self.outline)
-            && span(&self.outline) <= OBJECT_SPAN_MAX
-            && (1..=OBJECT_HEIGHT_MAX).contains(&self.height)
+        is_shape(&self.outline, self.height, OBJECT_SPAN_MAX)
+            && self.height <= OBJECT_HEIGHT_MAX
             && self
                 .own_weight
                 .is_none_or(|kg| (1..=OBJECT_WEIGHT_MAX).contains(&kg))
             && self.own.is_none_or(own)
     }
+}
+
+/// Se o contorno e a altura servem a um objeto que mede até `max` cm. É a mesma conta para o objeto do mapa, com
+/// [`OBJECT_SPAN_MAX`], e para o girado ou tombado e o que a vista conta dele, com [`POSE_SPAN_MAX`].
+pub(crate) fn is_shape(outline: &[Point], height: i32, max: i32) -> bool {
+    (3..=MAX_OUTLINE).contains(&outline.len())
+        && is_convex(outline)
+        && span(outline) <= max
+        && (1..=max).contains(&height)
 }
 
 /// O maior lado da caixa em volta dos pontos.

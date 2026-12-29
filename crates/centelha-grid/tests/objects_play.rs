@@ -953,3 +953,207 @@ fn the_preview_stops_at_the_remembered() {
     };
     assert_eq!(ends(&shown), ends(&real));
 }
+
+/// Um mapa vazio de 60 × 60 m com um objeto, de contorno e altura quaisquer, e o canto alto de quem salta (x até 1000, 3 m).
+fn field(object: &str, high: bool) -> Map {
+    let floor = if high {
+        r#"{"tipo":"piso","pontos":[[0,0],[1000,0],[1000,6000],[0,6000]],"altura":300}"#
+    } else {
+        ""
+    };
+    let text = format!(
+        r#"{{"version":6,"nome":"m","fonte":"Centelha","licenca":"x","largura":6000,"altura":6000,"regioes":[{floor}],"muros":[],"beiras":[],"objetos":[{object}]}}"#
+    );
+    Map::from_json(&text).unwrap_or_else(|e| bad(&format!("mapa: {e}")))
+}
+
+/// O que o Mestre fez com o objeto 0 volta igual do texto da vista e dos bytes do instantâneo, a prévia o põe no mesmo lugar, e o
+/// lembrado também se lê.
+fn goes_around(b: &Board, m: &Map) {
+    let v = player_view(b, m, None);
+    assert_eq!(v.objects.len(), 1);
+    let mut old = v.clone();
+    old.objects[0].remembered = true;
+    for v in [&v, &old] {
+        let text = view_to_json(v).unwrap_or_else(|e| bad(&format!("{e:?}")));
+        assert_eq!(view_from_json(&text).as_ref(), Ok(v));
+        let players = Map::from_json(&m.players_json()).unwrap_or_else(|e| bad(&format!("{e}")));
+        let kept = centelha_grid::board::objects::Objects::from_known(&players, &v.objects);
+        let there: Vec<_> = kept
+            .standing(&players)
+            .map(|s| (s.outline.to_vec(), s.height))
+            .collect();
+        assert_eq!(there, [(v.objects[0].outline.clone(), v.objects[0].height)]);
+    }
+    let bytes = b.encode().unwrap_or_else(|e| bad(&e.to_string()));
+    assert_eq!(Board::read(&bytes, m).as_ref(), Ok(b));
+}
+
+/// O caixote de 9 × 9 m girado um oitavo mede 12,7 m de lado a lado, e a vista o escreve e o lê; tombado, também.
+#[test]
+fn a_big_object_turns_and_still_reads() {
+    let m = field(&thing("caixote", (2000, 2000), (900, 900), 1000), false);
+    for fallen in [None, Some(dir(1, 1)), Some(dir(1, 0))] {
+        let mut b = board(&m, p(200, 200), None);
+        let to = Arranged {
+            center: p(3000, 3000),
+            turn: dir(1, 1),
+            fallen,
+            left: None,
+        };
+        assert!(master(&mut b, &m, &Intent::ArrangeObject { id: 0, to }).is_ok());
+        goes_around(&b, &m);
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+    /// Todo objeto que o mapa aceita, com qualquer giro e qualquer queda, se escreve e se lê, na vista e no instantâneo. Longe das
+    /// bordas, o Mestre sempre consegue virá-lo e tombá-lo.
+    #[test]
+    fn any_object_in_any_pose_reads_back(
+        // um polígono convexo: pontos de uma elipse, em ordem de ângulo
+        n in 3..=8_usize, (w, h) in (prop::sample::select(vec![40, 300, 1000]), prop::sample::select(vec![40, 300, 1000])),
+        tall in prop::sample::select(vec![10, 80, 1000]),
+        turn in (-9..=9_i32, -9..=9_i32), tips in prop::option::of((-9..=9_i32, -9..=9_i32)), box_shaped in any::<bool>(),
+    ) {
+        let points: Vec<[i32; 2]> = if box_shaped {
+            vec![[2000, 2000], [2000 + w, 2000], [2000 + w, 2000 + h], [2000, 2000 + h]]
+        } else {
+            // oito pontos do octógono, em milésimos do meio lado
+            let round = [(1000, 0), (707, 707), (0, 1000), (-707, 707), (-1000, 0), (-707, -707), (0, -1000), (707, -707)];
+            round.iter().take(n).map(|&(x, y)| [2500 + x * w / 2000, 2500 + y * h / 2000]).collect()
+        };
+        let text = format!(r#"{{"tipo":"caixote","pontos":{points:?},"altura":{tall}}}"#);
+        let m = field(&text, false);
+        let mut b = board(&m, p(100, 100), None);
+        let (Ok(turn), tips) = (Dir::new(turn.0, turn.1), tips.and_then(|d| Dir::new(d.0, d.1).ok())) else { return Ok(()) };
+        let to = Arranged { center: p(3500, 3500), turn, fallen: tips, left: None };
+        let turned = Intent::ArrangeObject { id: 0, to };
+        prop_assert!(master(&mut b, &m, &turned).is_ok());
+        goes_around(&b, &m);
+    }
+}
+
+/// O enxame fica por cima do objeto dos dois jeitos: o Mestre põe um caixote sobre ele, ou o põe sobre o caixote.
+#[test]
+fn the_swarm_shares_the_place() {
+    let m = field(&thing("caixote", (2000, 2000), (400, 400), 100), false);
+    let mut b = board(&m, p(200, 200), None);
+    let swarm = Piece {
+        swarm: Some(2),
+        ..piece(p(500, 500), Owner::Master)
+    };
+    let place = |piece, body| Intent::Place { piece, body };
+    assert!(master(&mut b, &m, &place(5, swarm)).is_ok());
+    for to in [p(2200, 2200), p(2010, 2200), p(500, 500)] {
+        assert!(
+            master(&mut b, &m, &Intent::Reposition { piece: 5, to }).is_ok(),
+            "{to:?}"
+        );
+    }
+    assert!(master(&mut b, &m, &arrange(0, p(500, 500), None, None)).is_ok());
+    let solid = piece(p(500, 500), Owner::Master);
+    assert_eq!(
+        master(&mut b, &m, &place(6, solid)).err(),
+        Some(Refusal::Occupied)
+    );
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+    /// Nenhuma peça termina um Tick dentro de um objeto inteiro: nem andando, nem saltando do alto, nem parando ao lado do alvo ou
+    /// de outra peça.
+    #[test]
+    fn no_tick_ends_inside_an_object(
+        corner in (1000..1500_i32, 300..900_i32), size in (60..900_i32, 60..900_i32), tall in 20..400_i32,
+        starts in prop::collection::vec(((100..2600_i32, 100..1900_i32), (100..2600_i32, 100..1900_i32), 0..4_u8, any::<bool>()), 2..6),
+    ) {
+        let m = field(&thing("caixote", corner, size, tall), true);
+        let mut b = Board::new(&m, Mode::Pgr);
+        let mut rolls = Vec::new();
+        for (id, s) in (1_u32..).zip(&starts) {
+            let body = piece(p(s.0.0, s.0.1), Owner::Master);
+            if master(&mut b, &m, &Intent::Place { piece: id, body }).is_ok() {
+                rolls.push((id, 10, 3));
+            }
+        }
+        prop_assume!(!rolls.is_empty());
+        let ids: Vec<u32> = rolls.iter().map(|r| r.0).collect();
+        let enter = Intent::Initiative { rolls };
+        prop_assert!(master(&mut b, &m, &enter).is_ok());
+        for (id, s) in (1_u32..).zip(&starts) {
+            let (dest, speed, jump) = (p(s.1.0, s.1.1), 400, s.3);
+            let target = ids.iter().copied().find(|&t| t != id).unwrap_or(id);
+            let order = match s.2 {
+                0 => Order::GoTo { dest, speed, jump },
+                1 => Order::GoAlong { path: vec![dest, p(s.0.0, s.0.1)], speed, jump },
+                2 => Order::Approach { target, speed, jump },
+                _ => Order::Follow { target, speed },
+            };
+            // a recusada fica parada
+            let _ = master(&mut b, &m, &Intent::Order { piece: id, order });
+        }
+        for _ in 0..6 {
+            prop_assert!(run(&mut b, &m, Role::Master, &Intent::CloseTick).is_ok());
+            for (id, q) in b.pieces().iter() {
+                let (x, y) = (q.pos.x(), q.pos.y());
+                let inside = (corner.0..=corner.0 + size.0).contains(&x) && (corner.1..=corner.1 + size.1).contains(&y);
+                prop_assert!(!inside, "{id} em ({x}, {y})");
+            }
+        }
+    }
+}
+
+/// O maior objeto que o mapa aceita, de 10 m nos três lados, cabe no teto em todo giro e em toda queda.
+#[test]
+fn the_biggest_object_takes_any_pose() {
+    let m = field(&thing("caixote", (2000, 2000), (1000, 1000), 1000), false);
+    let cube = &m.objects()[0];
+    let around = || (-9..=9).flat_map(|x| (-9..=9).map(move |y| (x, y)));
+    let mut widest = 0;
+    for turn in around().filter(|&(x, y)| x > 0 && y >= 0) {
+        for fall in around().filter(|&d| d != (0, 0)) {
+            let to = (
+                p(3000, 3000),
+                dir(turn.0, turn.1),
+                Some(dir(fall.0, fall.1)),
+            );
+            let Some(pose) = cube.posed(to, (6000, 6000)) else {
+                return bad(&format!("{turn:?} {fall:?}"));
+            };
+            let xs = || pose.outline.iter().map(|q| q.x());
+            widest = widest.max(xs().max().unwrap_or(0) - xs().min().unwrap_or(0));
+        }
+    }
+    assert!((1725..=1740).contains(&widest), "{widest}");
+}
+
+/// Quem salta do alto para onde há um objeto, em qualquer distância da beira, pousa fora dele ou não salta.
+#[test]
+fn nobody_jumps_into_an_object() {
+    let mut jumps = 0;
+    for x in (1000..1200).step_by(5) {
+        let m = field(&thing("caixote", (x, 300), (600, 600), 100), true);
+        let mut b = board(&m, p(900, 600), None);
+        let rolls = vec![(1, 10, 3)];
+        assert!(master(&mut b, &m, &Intent::Initiative { rolls }).is_ok());
+        let order = Order::GoTo {
+            dest: p(1900, 600),
+            speed: 400,
+            jump: true,
+        };
+        assert!(master(&mut b, &m, &Intent::Order { piece: 1, order }).is_ok());
+        for _ in 0..3 {
+            let done = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+            let done = done.unwrap_or_else(|e| bad(&format!("{e}")));
+            jumps += done
+                .iter()
+                .filter(|k| matches!(k, EventKind::TickClosed { drops, .. } if !drops.is_empty()))
+                .count();
+            let at = b.pieces().get(1).map_or(0, |q| q.pos.x());
+            assert!(at + 25 <= x, "{at} com o objeto em {x}");
+        }
+    }
+    assert!(jumps > 10, "{jumps}");
+}

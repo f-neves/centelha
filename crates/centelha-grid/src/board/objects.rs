@@ -18,7 +18,9 @@ use crate::door::{Hurt, Wear};
 use crate::geometry::{Dir, Point};
 use crate::ground::Ground;
 use crate::hash::Canonical;
-use crate::map::{MAX_OBJECTS, MAX_OUTLINE, Map, Object, ObjectKind, Pose, Toughness};
+use crate::map::{
+    MAX_OBJECTS, MAX_OUTLINE, Map, Object, ObjectKind, POSE_SPAN_MAX, Pose, Toughness, is_shape,
+};
 use crate::path::{Wall, check_path};
 use crate::sight::{Sight, Viewer};
 
@@ -89,8 +91,7 @@ impl KnownObject {
 
     /// Se é um objeto possível, escrito do único jeito que a vista o escreve.
     pub(crate) fn is_valid(&self) -> bool {
-        let object = self.object();
-        object.is_valid()
+        is_shape(&self.outline, self.height, POSE_SPAN_MAX)
             && self.kind == self.kind.seen_as()
             && turns_left(&self.outline)
             && self.outline.iter().min() == self.outline.first()
@@ -833,8 +834,13 @@ impl Objects {
                 hurt,
                 gone: false,
             };
-            // o que não serve ao mapa fica de fora: a prévia só erra por ele
-            let _ = out.keep(players, id, kept);
+            // o girado e o tombado passam do teto de um objeto do mapa: vale o da vista. O que não serve fica de fora
+            let inside = |p: &Point| {
+                (0..=players.width()).contains(&p.x()) && (0..=players.height()).contains(&p.y())
+            };
+            if k.is_valid() && k.outline.iter().all(inside) {
+                out.0.insert(id, kept);
+            }
         }
         out
     }

@@ -87,6 +87,16 @@ impl Seat {
                     lines: Vec::new(),
                 })
             }
+            Under::Remembered { id, stop } => {
+                let title = self.thing(id)?;
+                let walk = chosen.zip(stop);
+                let walk = walk.and_then(|((_, me), r)| Some((self.go(me, &r.points)?, r.cost)));
+                let walk = walk.map(|(i, cost)| ask("Andar até aqui", i, cost));
+                Some(Menu {
+                    title,
+                    lines: walk.into_iter().collect(),
+                })
+            }
             Under::Floor { at, stop, pass } => {
                 let (_, me) = chosen?;
                 let mut lines = Vec::new();
@@ -165,13 +175,22 @@ mod tests {
             (Under::Floor { at, .. }, Some((i, _))) => tiles.route_on(scene, i, &[], at, stop),
             _ => None,
         };
-        let (stop, pass) = (way(true), way(false));
+        let (mut stop, pass) = (way(true), way(false));
         let what = match what {
             Under::Floor { at, .. } => Under::Floor {
                 at,
                 stop: stop.as_ref(),
                 pass: pass.as_ref(),
             },
+            Under::Remembered { id, .. } => {
+                let at = scene.things.iter().find(|t| t.id == id).unwrap().middle();
+                let at = p((at.0 * 100.0) as i32, (at.1 * 100.0) as i32);
+                stop = me.and_then(|(i, _)| tiles.route_on(scene, i, &[], at, true));
+                Under::Remembered {
+                    id,
+                    stop: stop.as_ref(),
+                }
+            }
             _ => what,
         };
         s.menu((tiles, scene), me, what)
@@ -230,6 +249,15 @@ mod tests {
         let title = format!("{title} · visto antes");
         assert_eq!(shown(&s), (title, ThingLook::Remembered));
         assert!(menu(&s, Some(1), Under::Thing(1)).is_none());
+        // no lugar do lembrado, a peça escolhida pode tentar ir; sem peça, só o título
+        let memory = Under::Remembered { id: 0, stop: None };
+        let said = said(menu(&s, Some(1), memory));
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(
+            said[1].starts_with("Andar até aqui") && !said[1].contains(" x "),
+            "{said:?}"
+        );
+        assert!(menu(&s, None, memory).unwrap().lines.is_empty());
     }
 
     #[test]

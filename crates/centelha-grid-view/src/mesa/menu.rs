@@ -24,7 +24,8 @@ impl Table {
         match under {
             Under::Piece(id) => self.piece_menu(chosen.map(|(_, me)| me), id),
             Under::Wall(wall) => self.wall_menu(ground, chosen, wall),
-            Under::Thing(id) => {
+            // o Mestre vê todos, e não lembra nenhum
+            Under::Thing(id) | Under::Remembered { id, .. } => {
                 let line = |text: &str, i| self.by_master(text, i);
                 things::menu((self.board(), self.map()), id, &line)
             }

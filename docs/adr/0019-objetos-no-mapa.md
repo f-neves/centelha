@@ -17,13 +17,14 @@ A mesa, o baú, a estante e a estátua eram parte do desenho: ninguém os contor
 3. **Girar e tombar** (`map/pose.rs`).
    - O contorno novo se calcula uma vez, no servidor, e o evento `objeto` guarda os pontos prontos. Desfazer, refazer e a tela leem os pontos; ninguém refaz a conta.
    - A conta parte sempre do contorno do mapa, e não do último: dezesseis giros de um oitavo não acumulam arredondamento.
+   - **O tamanho:** o teto de 10 m vale para o que se desenha no mapa ou se põe. O girado e o tombado têm o próprio, `POSE_SPAN_MAX` (17,4 m de caixa e de altura): cabe a maior diagonal de um objeto de 10 m nos três lados, tombado, com a folga do arredondamento. A mesma conta (`is_shape`) confere o evento, o instantâneo, a vista e a prévia: o que o servidor escreve é sempre o que a tela lê.
    - O arredondamento para o centímetro pode juntar dois pontos ou tirar a convexidade de um contorno muito pequeno. Aí o gesto é recusado (`objeto_nao_cabe`), como o que sairia do mapa, e nada muda.
    - O tombado sai do contorno de pé, da altura e do rumo da queda: ocupa, para o lado em que caiu, a altura que tinha, e a altura nova é a medida dele nesse rumo. A mesa de 80 cm que cai de lado vira uma parede da largura do tampo.
 
 4. **O que o objeto faz.**
    - Os lados dele viram muros com base e topo, e o motor mede o caminho, o Tick, a visão e a cobertura por eles, sem regra nova.
    - De pé, a mesa e a cadeira barram o caminho e não cobrem: vê-se por baixo. Tombadas, cobrem. O barril, o caixote, a estante e a estátua cobrem de pé.
-   - Por dentro ele é cheio: ninguém é posto no meio de um caixote grande, nem sai de uma janela dentro dele.
+   - Por dentro ele é cheio: ninguém é posto no meio de um caixote grande, nem sai de uma janela dentro dele. O enxame, que não ocupa lugar, pode ficar por cima.
    - Quebrado, não barra nem cobre, e deixa escombros, que são terreno difícil. Só a cadeira não deixa.
 
 5. **Os gestos do Mestre**, na hora e sem Ticks: `por_objeto`, `ajustar_objeto` (o lugar, o giro, a queda e a Vida, sempre os quatro) e `tirar_objeto`. Um evento só, `objeto`, com o estado inteiro do objeto depois dele. Pôr em cima de peça de pé é recusado (`lugar_ocupado`).
@@ -70,7 +71,7 @@ A função de antes não lê o mapa 6, o instantâneo 5, o evento `objeto` nem a
 O `custo.test.ts` mede, no log do CI:
 - 200 objetos de 45 cm e 20 peças andando, metade dos objetos fora do lugar do mapa: o Tick, o `filtrar` e os tamanhos, ao lado dos de um mapa sem objeto. Teto: 400 ms, o mesmo do chão visto.
 - O pior desenho para a visão: 200 objetos de 9 m por 4 num mapa de 100 m, com 6 e com 20 olhos de jogador, com o chão na vista e sem ele. Teto: 600 ms, o da intenção. No CI, 120 ms com 6 e 327 ms com 20.
-- **Limite conhecido:** o tempo cresce com o número de olhos, e nada o trava. Nesse pior desenho, a vista passa dos 600 ms perto de 40 olhos. É uma estimativa: a medida de 20 a 60 olhos numa máquina de mesa, na proporção do CI com 20. A mesa comum tem poucos olhos e objetos menores, e fica longe disso.
+- **Limite conhecido:** o tempo cresce com o número de olhos, e nada o trava. Nesse pior desenho, a vista passa dos 600 ms perto de 40 olhos; com os mesmos objetos todos girados, metade deles tombados, perto de 25. São estimativas: a medida numa máquina de mesa, na proporção do CI com 20 olhos. A mesa comum tem poucos olhos e objetos menores, e fica longe disso.
 
 ## Consequências
 

@@ -12,9 +12,8 @@
 //! **Quando não dá.** O contorno que arredonda para algo que não é convexo (o objeto de 1 ou 2 cm, girado) ou que sai do
 //! mapa não existe: a conta não devolve nada, e o gesto é recusado sem mexer no objeto.
 
-use super::{MAX_OUTLINE, Object, ObjectKind};
+use super::{Object, ObjectKind, POSE_SPAN_MAX, is_shape};
 use crate::geometry::{Dir, Point};
-use crate::map::object::is_convex;
 
 /// Onde o objeto está, fora de como o mapa o pôs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,8 +117,6 @@ impl Object {
 impl Pose {
     /// Se o contorno e a altura servem a um objeto.
     pub(crate) fn is_valid(&self) -> bool {
-        (3..=MAX_OUTLINE).contains(&self.outline.len())
-            && is_convex(&self.outline)
-            && self.height > 0
+        is_shape(&self.outline, self.height, POSE_SPAN_MAX)
     }
 }

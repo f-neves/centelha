@@ -71,9 +71,9 @@ use std::fmt;
 
 pub use object::{
     MAX_OBJECTS, MAX_OUTLINE, OBJECT_HEIGHT_MAX, OBJECT_SPAN_MAX, OBJECT_WEIGHT_MAX, Object,
-    ObjectKind,
+    ObjectKind, POSE_SPAN_MAX,
 };
-pub(crate) use object::{center, covers, sides};
+pub(crate) use object::{center, covers, is_shape, sides};
 pub use opening::{
     DOOR_NUMBER_MAX, DoorMake, DoorState, Material, Opener, Opening, OpeningKind, Toughness,
 };

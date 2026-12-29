@@ -26,6 +26,8 @@ pub enum Under<'a> {
     Wall(usize),
     /// O objeto do mapa, pelo número dele no tabuleiro desta tela.
     Thing(u32),
+    /// O objeto que o grupo só lembra, com o caminho da peça escolhida até o lugar dele: ele pode já não estar ali.
+    Remembered { id: u32, stop: Option<&'a Route> },
     /// O chão, com os dois caminhos da peça escolhida até lá, pelos pontos de passagem já postos: o de quem para ali, que é
     /// o do clique, e o de quem só passa, que é o do Shift e clique.
     Floor {

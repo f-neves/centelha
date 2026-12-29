@@ -1570,7 +1570,12 @@ pub(super) fn fits_place(
     (id, p): (Option<u32>, &Piece),
     at: Point,
 ) -> bool {
-    let map = &*board.objects.furnish(map);
+    // o enxame fica por cima de um objeto, como quando o Mestre põe um ali
+    let map = if p.swarm.is_some() {
+        map.bare()
+    } else {
+        board.objects.furnish(map)
+    };
     if map.is_solid(at) {
         return false;
     }
@@ -1578,7 +1583,7 @@ pub(super) fn fits_place(
     check_path(
         p.pass_radius(),
         &[at, at],
-        &walls_for(board, map, false, &[]),
+        &walls_for(board, &map, false, &[]),
         &others,
         &[],
     )
