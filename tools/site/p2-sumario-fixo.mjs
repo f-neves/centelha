@@ -66,8 +66,9 @@ export async function checkFixedToc(page, need) {
 export async function checkWide(page) {
   const problems = [];
   const before = await page.eval('({ w: innerWidth, h: innerHeight })');
+  // a escolha se faz noutra página, e aqui o texto só muda de lugar: o `resize` manda a ilha medir de novo
   const read = async (centre) => {
-    await page.eval(`(() => { const r = document.documentElement; ${centre ? "r.dataset.alinha = 'centro'" : 'delete r.dataset.alinha'}; return true; })()`);
+    await page.eval(`(() => { const r = document.documentElement; ${centre ? "r.dataset.alinha = 'centro'" : 'delete r.dataset.alinha'}; dispatchEvent(new Event('resize')); return true; })()`);
     await settle(page);
     return page.eval(`(() => {
       const main = document.getElementById('conteudo'), m = main.getBoundingClientRect(), s = getComputedStyle(main), a = main.querySelector(':scope > article').getBoundingClientRect();
