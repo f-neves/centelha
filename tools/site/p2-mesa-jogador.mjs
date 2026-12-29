@@ -43,6 +43,7 @@
 //                   quem abre depois já o vê encerrado;
 //   respostas       o que cada resposta da mesa faz: a recusa, a fila ocupada (de novo, com o mesmo id),
 //                   pedidos demais, a rede que cai, a mudança que demora e o gesto durante a espera;
+//   objetos         o `p2-objetos.mjs`: o menu do objeto diz só o que se vê dele;
 //   canário         o servidor manda o que não devia (um nome para uma peça fora da vista, campos a mais com o texto de
 //                   uma anotação): nada disso aparece na página, no estado da tela, no console nem no que o navegador
 //                   guarda.
@@ -61,12 +62,13 @@ import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkPull, checkTrace } from './p2-tracar-caminho.mjs';
 import { LIST, WOLF, XORN, photograph, pictureRequests } from './p2-imagem-na-peca.mjs';
 import { checkMenu } from './p2-menu.mjs';
+import { checkPlayerObjects } from './p2-objetos.mjs';
 import { checkWindow } from './p2-passar-pela-janela.mjs';
 import { checkStrike } from './p2-golpear-porta.mjs';
 import { checkPlayerAsk, installFakePetitions } from './p2-outra-coisa.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'traçar', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'golpear', 'outra coisa', 'porta destacada', 'encerrado', 'respostas', 'canário', 'imagem', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'traçar', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'golpear', 'objetos', 'outra coisa', 'porta destacada', 'encerrado', 'respostas', 'canário', 'imagem', 'celular'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
 const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'traçar', 'gestos', 'tela cheia', 'gaveta', 'encerrado', 'canário', 'imagem'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
@@ -984,6 +986,15 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const { c, page } = await table(1, 47, { vista: JSON.stringify(vista), hash_visao, mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores.json')) } });
     if (!page) return '';
     return checkStrike({ page, kit: playerGestures({ problem }), canvas: 'jogador-tela', me: vista.pecas[0].peca, wall: 1, sent: async () => c.plays.map((p) => JSON.parse(p.body)), title: 'Porta fechada · trancada · danificada', master: false, name: 'jogador', problem });
+  }
+
+  if (viewer === 'objetos') {
+    const { vista, hash_visao } = read('cenario-objetos/16-vista-o-barril.json').resposta;
+    const { c, page } = await table(1, 47, { vista: JSON.stringify(vista), hash_visao, mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores.json')) } });
+    if (!page) return '';
+    const middle = (o) => [0, 1].map((k) => Math.round(o.pontos.reduce((n, p) => n + p[k], 0) / o.pontos.length));
+    const spot = (kind, title) => [...middle(vista.objetos.find((o) => o.tipo === kind)), title];
+    return checkPlayerObjects({ page, kit: playerGestures({ problem }), me: vista.pecas[0].peca, spots: [spot('mesa', 'Mesa · no chão'), spot('barril', 'Barril')], sent: async () => c.plays.length, problem });
   }
 
   if (viewer === 'outra coisa') {

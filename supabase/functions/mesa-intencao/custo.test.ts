@@ -519,11 +519,9 @@ function mapaDePisos(forma: Forma): string {
 const TETO_CHAO: [Forma, number][] = [["aberto", 400], ["cem salas", 400], ["rampas e losangos", 400], ["encaixados", 800], ["pente", 800]];
 
 /**
- * O tempo de duas contas que nunca mudam, para o log dizer se a máquina do CI estava lenta: uma só de número, e uma que salta por
- * 16 MB de memória. É o melhor de três de cada uma, em ms. Não é prova: só vai ao lado da medida.
+ * O tempo de uma conta que nunca muda, para o log dizer se a máquina do CI estava lenta: o melhor de três, em ms. Não é prova: só
+ * vai ao lado da medida.
  */
-const SALTOS = new Uint32Array(1 << 22);
-for (let i = 0; i < SALTOS.length; i++) SALTOS[i] = (Math.imul(i, 1664525) + 1013904223) & (SALTOS.length - 1);
 function referencia(): string {
   const melhor = (conta: () => number) =>
     Math.min(...[1, 2, 3].map(() => {
@@ -538,12 +536,7 @@ function referencia(): string {
     for (let i = 0; i < 20_000_000; i++) r = (Math.imul(r, 1103515245) + 12345) | 0;
     return r;
   });
-  const memoria = melhor(() => {
-    let at = 0;
-    for (let i = 0; i < 500_000; i++) at = SALTOS[at];
-    return at;
-  });
-  return `referência ${numero.toFixed(1)} e ${memoria.toFixed(1)} ms`;
+  return `referência ${numero.toFixed(1)} ms`;
 }
 
 for (const [forma, teto] of TETO_CHAO) {
@@ -594,4 +587,54 @@ Deno.test("o fechamento do Tick com 1.024 peças e o chão visto cabe no teto de
   const r = await medir("fechar o Tick de 1.024 peças com o chão visto", p, t, vista, JSON.stringify({ v: 1, tipo: "fechar_tick" }), 3);
   assert(r.gravado.at(-1)!.vista!.includes('"chao":'), "o chão segue na vista");
   assert(r.mediana <= TETO_MS, `a mediana de ${r.mediana.toFixed(0)} ms passa de ${TETO_MS} ms`);
+});
+
+/** Um mapa de 20 m com `n` objetos de 45 cm em fileiras, e o corredor das peças livre entre elas. */
+function mapaDeObjetos(n: number): string {
+  const tipos = ["estante", "caixote", "mesa", "barril"];
+  const objetos = Array.from({ length: n }, (_, i) => {
+    const [x, y] = [40 + (i % 20) * 95, 60 + Math.floor(i / 20) * 190];
+    return { tipo: tipos[i % 4], pontos: [[x, y], [x + 45, y], [x + 45, y + 45], [x, y + 45]], altura: 90 + 30 * (i % 4) };
+  });
+  const base = { nome: "m", fonte: "Centelha", licenca: "x", largura: 2000, altura: 2000, regioes: [], muros: [], beiras: [] };
+  return JSON.stringify(n === 0 ? { version: 4, ...base } : { version: 6, ...base, objetos });
+}
+
+Deno.test("um mapa cheio, com 200 objetos e 20 peças andando: o Tick e a vista cabem em 400 ms", () => {
+  const TETO_OBJETOS = 400;
+  for (const n of [0, 200]) {
+    const mapa = mapaDeObjetos(n);
+    let agora: Uint8Array = deBase64(JSON.parse(motor.novo_combate(mapa, "pgr")).instantaneo);
+    const pede = (i: unknown) => agora = deBase64(resposta(motor.intencao(agora, mapa, "mestre", JSON.stringify(i))).instantaneo);
+    const lugar = (i: number): [number, number] => [60 + (i % 10) * 180, 170 + Math.floor(i / 10) * 950];
+    for (let i = 0; i < 20; i++) {
+      const { corpo, ...resto } = JSON.parse(por(i, lugar(i)));
+      pede({ ...resto, corpo: { ...corpo, dono: i < 6 ? i : "mestre", lado: i < 6 ? 0 : 1 } });
+    }
+    // metade fora do lugar do mapa: o estado e o instantâneo levam o guardado
+    for (let i = 0; i < n; i += 2) {
+      const [x, y] = [62 + (i % 20) * 95, 82 + Math.floor(i / 20) * 190];
+      pede({ v: 2, tipo: "ajustar_objeto", objeto: i, centro: [x + 5, y], giro: [1, 0], tombado: null, resta: null });
+    }
+    pede({ v: 1, tipo: "iniciativa", rolagens: Array.from({ length: 20 }, (_, i) => ({ peca: i, iniciativa: 10, d6: 3 })) });
+    for (let i = 0; i < 20; i++) {
+      const [x, y] = lugar(i);
+      pede({ v: 1, tipo: "ordem", peca: i, ordem: { tipo: "ir", destino: [x + 80, y], passo: 80, salto: false } });
+    }
+    const vista = JSON.stringify(JSON.parse(motor.vista(agora, mapa, "jogadores", "", CHAVE)).vista);
+    const tempos = Array.from({ length: 9 }, () => {
+      const inicio = performance.now();
+      const tick = resposta(motor.intencao(agora, mapa, "mestre", '{"v":1,"tipo":"fechar_tick"}'));
+      const meio = performance.now();
+      const texto = motor.filtrar(vista, deBase64(tick.instantaneo), mapa, "jogadores", JSON.stringify(tick.eventos), CHAVE);
+      const fim = performance.now();
+      assert(JSON.parse(texto).vista !== undefined, texto.slice(0, 200));
+      return [meio - inicio, fim - meio, fim - inicio];
+    });
+    const mediana = (k: number) => tempos.map((t) => t[k]).sort((a, b) => a - b)[4];
+    const vistos = JSON.parse(vista).objetos?.length ?? 0;
+    console.log(`custo com ${n} objetos e 20 peças: Tick ${mediana(0).toFixed(1)} ms, filtrar ${mediana(1).toFixed(1)} ms; ${vistos} à vista, vista de ${vista.length} bytes, instantâneo de ${agora.length} bytes; ${referencia()}`);
+    assertEquals(vistos > 0, n > 0);
+    assert(mediana(2) <= TETO_OBJETOS, `${mediana(2).toFixed(0)} ms passa de ${TETO_OBJETOS} ms`);
+  }
 });

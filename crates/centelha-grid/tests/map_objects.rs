@@ -1,7 +1,9 @@
 //! Os objetos do mapa (versão 6): a leitura, as recusas, os números do tipo e o que a versão dos jogadores não traz.
 
+use centelha_grid::board::objects::Objects;
 use centelha_grid::ground::{Ground, GroundLevel, Slope};
-use centelha_grid::map::{Map, MapError, Object, ObjectKind, Toughness};
+use centelha_grid::map::{DoorState, Map, MapError, Object, ObjectKind, Toughness};
+use centelha_grid::path::check_path;
 use centelha_grid::{GridError, Point};
 
 #[allow(clippy::panic)]
@@ -243,4 +245,28 @@ fn the_sides_stand_on_the_floor() {
     let (a, b, c, d) = (p(100, 100), p(260, 100), p(260, 180), p(100, 180));
     assert_eq!(ends, vec![(a, b), (b, c), (c, d), (d, a)]);
     assert_eq!(o.center(), Some(p(180, 140)));
+}
+
+/// A taverna, o mapa pronto com objetos: lê, traz os oito tipos, cada objeto tem o lugar dele e nenhum fica no caminho das portas.
+#[test]
+fn the_tavern_has_every_object() {
+    let text = include_str!("../maps/taverna/mapa.json");
+    let m = read(text);
+    for kind in ObjectKind::ALL {
+        assert!(m.objects().iter().any(|o| o.kind == kind), "{kind:?}");
+    }
+    let furnished = Objects::default().furnish(&m).into_owned();
+    let walk = |route: &[(i32, i32)]| {
+        let route: Vec<_> = route.iter().map(|&(x, y)| p(x, y)).collect();
+        let open: Vec<_> = furnished
+            .openings()
+            .iter()
+            .map(|o| (o.wall(), DoorState::Open))
+            .collect();
+        check_path(25, &route, &furnished.path_walls_with(&open), &[], &[]).is_ok()
+    };
+    // da rua ao depósito, com as portas abertas, sem encostar em nada
+    assert!(walk(&[(600, 900), (720, 460), (950, 460), (1050, 460)]));
+    // e a mesa barra quem vai reto
+    assert!(!walk(&[(150, 240), (420, 240)]));
 }

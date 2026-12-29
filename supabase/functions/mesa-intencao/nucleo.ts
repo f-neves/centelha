@@ -51,6 +51,8 @@ export interface Config {
   tetoPedido: number;
   /** O combate novo nasce escondendo dos jogadores o chão que o grupo não viu? Não muda nenhum que já existe. */
   chao: boolean;
+  /** Combate novo pode nascer em mapa com objetos, e o Mestre pode pô-los em combate que não os tem? Não muda o que já os tem. */
+  objetos: boolean;
 }
 
 export const PADRAO: Config = {
@@ -67,6 +69,7 @@ export const PADRAO: Config = {
   tetoPorPeca: 8 * 1024,
   tetoPedido: 8 * 1024,
   chao: false,
+  objetos: false,
 };
 
 export interface Deps {
@@ -90,6 +93,14 @@ export const EVENTOS_DEMAIS = {
   recusa: "eventos_demais",
   frase: "São acontecimentos demais para gravar de uma vez. Tire ou mova algumas das peças que estão juntas e tente de novo.",
 };
+/** Os objetos no mapa com a chave `MESA_OBJETOS` desligada. */
+export const OBJETOS_DESLIGADOS = { recusa: "objetos_desligados", frase: "Os objetos no mapa ainda não estão ligados nesta mesa." };
+/** A versão do mapa que traz os objetos, e a do instantâneo que guarda algum fora do lugar. */
+const MAPA_COM_OBJETOS = 6;
+const INSTANTANEO_COM_OBJETOS = 5;
+const comObjetos = (mapa: string) => JSON.parse(mapa).version >= MAPA_COM_OBJETOS;
+/** O instantâneo em base64 guarda algum objeto? A versão é o byte depois de `CGB`. */
+const guardaObjeto = (base64: string) => atob(base64.slice(0, 8)).charCodeAt(3) >= INSTANTANEO_COM_OBJETOS;
 /** O banco recusou a gravação por ter eventos demais. */
 export function passouDoTeto(e: unknown): boolean {
   return e instanceof ErroBanco && e.codigo === "22023" && e.message.endsWith("eventos_fora_da_faixa");
@@ -126,6 +137,7 @@ export async function novoCombate(
   const resposta = lerMotor(deps.motor.novo_combate(texto, p.sistema));
   if ("recusa" in resposta) return { status: 200, corpo: resposta };
   if ("erro" in resposta) return erro(500, "motor");
+  if (!deps.config.objetos && comObjetos(texto)) return { status: 200, corpo: OBJETOS_DESLIGADOS };
   let paraJogadores;
   try {
     paraJogadores = {
@@ -407,6 +419,10 @@ async function tentar(
 
   if ("erro" in resposta) return erro(500, "motor");
   if ("recusa" in resposta) return { status: 200, corpo: resposta };
+  // Olha o que ia ser gravado, e não a intenção: vale para o pôr e para o refazer. O combate que já tem objeto segue.
+  if (!deps.config.objetos && guardaObjeto(resposta.instantaneo) && !guardaObjeto(carga.instantaneo) && !comObjetos(carga.mapa)) {
+    return { status: 200, corpo: OBJETOS_DESLIGADOS };
+  }
   const gravacao = prepararGravacao(deps, carga, resposta);
   if (typeof gravacao === "string") return erro(500, gravacao);
   const { eventos } = gravacao;
