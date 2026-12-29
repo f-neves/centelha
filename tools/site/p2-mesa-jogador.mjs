@@ -54,6 +54,7 @@ import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
 import { KEEP_SOCKETS, OFFLINE_ERROR, installFakeMesa, rehearseDrops } from './p2-mesa-rede.mjs';
 import { HOW, playerGestures, readMenu } from './gestos-do-tabuleiro.mjs';
+import { checkFitaStays } from './p2-fita-parada.mjs';
 import { checkLitDoors, checkNoLitWall } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
@@ -1131,6 +1132,9 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!(await wait(async () => (await said(page)) === ENDED)) || (await state(page)).esperando) problem(`depois da recusa a tela diz ${JSON.stringify(await said(page))}`);
     c.close(false);
     if (!(await wait(async () => (await said(page)) === REOPENED))) problem(`reaberto, a fala do gesto recusado ficou: ${JSON.stringify(await said(page))}`);
+    // encerrar e reabrir refazem a fita
+    const end = (on) => async () => { c.close(on); await wait(async () => (await notice(page)) === on); };
+    await checkFitaStays({ page, box: 'jogador-fita', redraw: end(true), back: end(false), problem });
     await page.send('Page.navigate', { url: 'about:blank' });
     // quem abre já o vê encerrado, antes de qualquer conferência: a resposta dela fica no ar
     const later = bank.combat(id(1), openedAt(44, { encerrado: true }));

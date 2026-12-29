@@ -157,6 +157,7 @@ import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
 import { KEEP_SOCKETS, OFFLINE_ERROR, heldSockets, installFakeMesa, rehearseDrops } from './p2-mesa-rede.mjs';
 import { HOW, MASTER_STATE as STATE, masterGestures, readMenu } from './gestos-do-tabuleiro.mjs';
+import { checkFitaStays } from './p2-fita-parada.mjs';
 import { checkLitDoors } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
@@ -613,6 +614,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const s = await ev(page, STATE);
     if (s.tick !== tick + 1) problem('com gente livre, o Tick não se fechou');
     if (s.hash !== s.hashRefeito || s.foraDePasso) problem('o estado da tela não é o do servidor');
+    await checkFitaStays({ page, box: 'mesa-fita', redraw: () => go('mesa-tick'), problem });
     return `${(await sent()).length} gestos`;
   }
 
