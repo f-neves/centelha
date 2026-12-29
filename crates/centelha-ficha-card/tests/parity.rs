@@ -93,6 +93,25 @@ fn approved() -> Vec<Approved> {
         .unwrap_or_default()
 }
 
+/// Diferença de propósito (tarefa 157, pedido do autor de 29/12/2026): no lugar da faísca com o número, um símbolo só, o do
+/// nível; com a Centelha 0, que não mostrava nada, o contorno.
+fn one_symbol(want: &str) -> String {
+    let symbol = |n: &str| {
+        format!(
+            "<span class=\"fr-cent\" role=\"img\" aria-label=\"Centelha {n}\" title=\"Centelha {n}\">{}</span>",
+            centelha_simbolo::svg(n.parse().unwrap())
+        )
+    };
+    let old = "<span class=\"fr-cent\" title=\"Centelha ";
+    let Some((before, rest)) = want.split_once(old) else {
+        let (before, after) = want.split_once("</figure>").unwrap();
+        return format!("{before}{}</figure>{after}", symbol("0"));
+    };
+    let (n, rest) = rest.split_once('"').unwrap();
+    let (_, after) = rest.split_once("</span>").unwrap();
+    format!("{before}{}{after}", symbol(n))
+}
+
 struct Run {
     data: CardData,
     sheets: HashMap<String, Value>,
@@ -118,7 +137,7 @@ impl Run {
             want = want.replacen(a.before.as_str(), a.after.as_str(), 1);
             a.used = true;
         }
-        let want = want.as_str();
+        let want = one_symbol(&want);
         let got = card_html(
             &self.data.tables,
             if names {

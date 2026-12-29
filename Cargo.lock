@@ -272,6 +272,7 @@ version = "0.1.0"
 dependencies = [
  "centelha-data",
  "centelha-engine",
+ "centelha-simbolo",
  "js-sys",
  "serde_json",
  "wasm-bindgen",
@@ -390,6 +391,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "centelha-simbolo"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "centelha-supabase"
 version = "0.1.0"
 dependencies = [
@@ -428,6 +436,7 @@ dependencies = [
  "centelha-engine",
  "centelha-ficha-card",
  "centelha-grid-view",
+ "centelha-simbolo",
  "hydration_context",
  "js-sys",
  "leptos",

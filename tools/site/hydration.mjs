@@ -51,6 +51,7 @@ import { COMBAT_ENTRIES, COMBAT_REL, checkCombatPart, isCombatEntry, isProofFile
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkFitaStays } from './p2-fita-parada.mjs';
 import { checkGridFullScreen } from './p2-tela-cheia.mjs';
+import { checkSymbol } from './p2-simbolo.mjs';
 import { PLAYER_ENTRIES, PLAYER_REL, checkPlayerPart, isPlayerEntry } from './p2-mesa-jogador.mjs';
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
 import { PREFS_ENTRIES, PREFS_REL, checkPrefsPart, expectedFailure as prefsFailure, isPrefsEntry } from './p2-preferencias.mjs';
@@ -180,7 +181,7 @@ const SHEET_PARTS = [
   [checkSheetDots, checkSheetSkills, checkSheetTechniques],
   [checkSheetBackgrounds, checkSheetArsenal, checkSheetLayoutShift, checkSheetLayoutShiftMid, checkSheetLayoutShiftPhone],
   [checkSheetIslands, checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived, checkSheetTheadRef, checkSheetFullRefs],
-  [checkSheetPhoto, checkSheetRefs, checkSheetFrame],
+  [checkSheetPhoto, checkSheetRefs, checkSheetFrame, checkSheetSymbol],
   [checkSheetArts, checkSheetTraitModal, checkSheetModalNoScroll, checkSheetArsenalFocus],
 ];
 // As marcas do glossário na ficha vazia (fatia 11, parte 1): a lista do site
@@ -2271,6 +2272,11 @@ async function checkSearch(page, rel) {
     problems.push(`escolher ${target} não levou à âncora: ${await page.eval('location.href')}`);
   }
   return problems;
+}
+
+// O símbolo da Centelha e a passagem entre os níveis (`p2-simbolo.mjs`).
+function checkSheetSymbol(page) {
+  return checkSymbol(page, click);
 }
 
 // As bolinhas da ficha: clique, setas, teto e piso; o XP e os Derivados

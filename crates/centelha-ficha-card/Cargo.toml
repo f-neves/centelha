@@ -12,6 +12,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 centelha-data = { path = "../centelha-data" }
 centelha-engine = { path = "../centelha-engine" }
+# O desenho da Centelha, o mesmo da ficha.
+centelha-simbolo = { path = "../centelha-simbolo" }
 serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
 
 # O navegador: só no alvo wasm32 (nativo, o crate é o card, o dicionário e os testes).
