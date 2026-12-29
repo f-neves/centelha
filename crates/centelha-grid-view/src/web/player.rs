@@ -913,12 +913,10 @@ impl Player {
             let rows = self.seat.timed();
             let names: Vec<String> = rows.iter().map(|&id| self.seat.label(id)).collect();
             let cols = fita_columns(clock, &rows, FITA_TICKS);
-            el.set_inner_html(&crate::fita::html(
-                &names,
-                &cols,
-                clock.tick(),
-                (0, clock.tick()),
-            ));
+            let now = clock.tick();
+            super::fita::redraw(el, names.len(), &cols, now, |at| {
+                crate::fita::html(&names, &cols, now, at)
+            });
         }
     }
 

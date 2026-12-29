@@ -1264,13 +1264,9 @@ impl Mesa {
         let cols = m::fita_columns(shown, &self.stage.ids, FITA_TICKS);
         let planned = ahead.as_ref().and_then(|(id, _)| self.stage.index_of(*id));
         let now = clock.tick();
-        el.set_inner_html(&crate::fita::html_with(
-            &names,
-            &cols,
-            now,
-            (0, now),
-            planned,
-        ));
+        super::fita::redraw(el, names.len(), &cols, now, |at| {
+            crate::fita::html_with(&names, &cols, now, at, planned)
+        });
     }
 
     /// Copia o link da página do jogador neste combate. Se o navegador não deixa, o registro o mostra.

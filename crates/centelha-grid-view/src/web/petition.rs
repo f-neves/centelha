@@ -10,7 +10,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_sys::{Document, Element, HtmlElement, MouseEvent, PointerEvent};
 
-use super::menu::stay_still;
+use super::stay_still;
 use super::{by_id, listen};
 use crate::petition::too_early;
 
