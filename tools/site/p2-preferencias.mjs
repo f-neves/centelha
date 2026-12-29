@@ -11,6 +11,8 @@
 //                      deslizante e uma cor mudam o <html> e o cache na hora, o ↺ desfaz a cor, "Salvo neste
 //                      aparelho." depois da espera, o "Restaurar padrão" limpa tudo; nenhum pedido ao servidor;
 //   sem conta          com o Supabase e sem sessão: a mesma linha sem conta e nenhum pedido às tabelas;
+//   seletor de cor, seletor com a conta
+//                      o seletor das 20 cores (tarefa 153): ver o `p2-seletor-de-cor.mjs`;
 //   com conta          o `config` da conta chega à tela (o controle, o botão aceso, o <html> e o cache), a linha
 //                      diz que está sincronizada, uma leitura só (a da tela, com o `id` da sessão: o `account.js`
 //                      não lê nesta página, tarefa 121), e uma mudança vai para a conta (`PATCH`, com o config
@@ -50,10 +52,11 @@
 //                      cache e aplica; a recarga na mesma aba não pede de novo.
 import { HYDRATED } from './cdp.mjs';
 import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
+import { checkPicker, checkPickerAccount, pickColor } from './p2-seletor-de-cor.mjs';
 
 export const PREFS_REL = 'configuracoes/';
 const CHAPTER = 'regras/combate/';
-export const PREFS_ENTRIES = ['sem Supabase', 'sem conta', 'com conta', 'leitura lenta', 'leitura falha', 'gravação lenta', 'tema pela barra', 'tema com a página aberta', 'tema pelas preferências', 'tabelas', 'tabela em duas colunas', 'ficha', 'capítulo', 'capítulo com conta']
+export const PREFS_ENTRIES = ['sem Supabase', 'sem conta', 'seletor de cor', 'seletor com a conta', 'com conta', 'leitura lenta', 'leitura falha', 'gravação lenta', 'tema pela barra', 'tema com a página aberta', 'tema pelas preferências', 'tabelas', 'tabela em duas colunas', 'ficha', 'capítulo', 'capítulo com conta']
   .map((viewer) => ({ rel: PREFS_REL, part: null, viewer }));
 
 /** A leitura da conta que a entrada "leitura falha" recusa de propósito (tarefa 123). */
@@ -219,6 +222,32 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
     return `ilhas em ${hydrateMs} ms`;
   }
 
+  if (viewer === 'seletor de cor') {
+    const { page, hydrateMs } = await open(rel, { header: true });
+    if (!(await mounted(page))) problem('a tela não montou');
+    await checkPicker({ page, problem });
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'seletor com a conta') {
+    const user = { ...fakeUser('Ana'), id: '00000000-0000-4000-8000-000000000153' };
+    ctx.session = { scenario: fakeAuth.register({ user }), kind: 'valida' };
+    const account = '#e9e5d7';
+    fakeAuth.configs.set(user.id, { cores: { escuro: { ink: account } } });
+    fakeAuth.configDelay.set(user.id, 3000);
+    const { page, hydrateMs } = await open(rel);
+    const painted = "!window.__p2velha && !!window.centelhaAplicarConfig && document.querySelectorAll('#cfg-contraste .cor-par').length > 0";
+    await until(page, painted, 2500);
+    await checkPickerAccount({
+      page, account, problem,
+      read: () => until(page, `document.getElementById('cfg-conta').textContent === ${JSON.stringify(SYNCED)}`, 8000),
+      // sem o cache, para a cor da conta só chegar pela leitura
+      reload: async () => { await page.eval(`window.__p2velha = true; localStorage.removeItem(${JSON.stringify(KEY)}); location.reload()`).catch(() => {}); await until(page, painted, 2500); },
+      patches: () => calls.filter((c) => c.method === 'PATCH').map((c) => JSON.parse(c.body).config),
+    });
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
   if (viewer === 'leitura falha') {
     const user = { ...fakeUser('Ana'), id: '00000000-0000-4000-8000-000000000123' };
     ctx.session = { scenario: fakeAuth.register({ user }), kind: 'valida' };
@@ -303,7 +332,7 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
     const st = await ev(page, STATE);
     const pal = await ev(page, "document.getElementById('cfg-paleta').dataset.tema");
     if (st.temaAtual !== 'Legível' || pal !== 'legivel' || JSON.stringify(st.tema) !== '["legivel"]') problem(`a tela não seguiu o tema da barra: ${JSON.stringify({ nome: st.temaAtual, paleta: pal, botoes: st.tema })}`);
-    await input(page, '#cfg-paleta input[data-cor-in="ink"]', '#123456');
+    await pickColor(page, 'ink', '#123456');
     await sleep(200);
     const cache = JSON.parse((await ev(page, HTML)).cache ?? 'null');
     if (JSON.stringify(cache?.cores) !== JSON.stringify({ legivel: { ink: '#123456' } })) problem(`a cor foi para outro tema: ${JSON.stringify(cache)}`);
@@ -453,7 +482,7 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
   st = await ev(page, STATE);
   if (h.props['--fs-corpo'] !== '1.125rem' || h.cache !== '{"largTexto":60,"fonteCorpo":18}' || st.outFonte !== '18px') problem(`o ajuste fino da fonte: ${JSON.stringify({ h, st })}`);
   // uma cor, e o ↺
-  await input(page, 'input[data-cor-in="ink"]', '#123456');
+  await pickColor(page, 'ink', '#123456');
   h = await ev(page, HTML);
   st = await ev(page, STATE);
   const hex = await ev(page, "document.querySelector('.cor-linha[data-cor=\"ink\"] .cor-hex').textContent");
