@@ -10,6 +10,7 @@ use super::{
     Table, ally_intent, door_intent, floor_intent, free_move, give_up_intent, hide_intent,
     show_intent, unally_intent,
 };
+use crate::breach::{adjust_menu, lock_uses, probe, strike_line};
 use crate::combat::capital;
 use crate::menu::{Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title};
 use crate::orders::{Aim, aim, stop_intent};
@@ -51,7 +52,9 @@ impl Table {
 
     fn wall_menu(&self, ground: Ground, chosen: Option<(usize, u32)>, wall: usize) -> Option<Menu> {
         let (board, map) = (self.board(), self.map());
-        let mut title = opening_title(board, map, wall)?;
+        let now = board.doors().condition(map, wall)?;
+        let locked = now.make.locked;
+        let mut title = opening_title(board, map, wall, locked)?;
         let door = board.doors().get(wall)?;
         let open = door.state == DoorState::Open;
         let secret = map
@@ -67,7 +70,10 @@ impl Table {
         let players = |id| self.piece(id).is_some_and(|p| p.owner != Owner::Master);
         if let Some(who) = chosen.filter(|&(_, id)| !(unknown && players(id))) {
             let plain = door_intent(Some(who.1), wall, Some(open), false);
-            for i in door_uses((board, map), ground, who, wall, Some(plain)) {
+            let uses = door_uses((board, map), ground, who, wall, Some(plain));
+            let lock = uses.first();
+            let lock = lock.and_then(|i| lock_uses((board, map), wall, locked, i));
+            for i in uses.into_iter().chain(lock) {
                 lines.extend(door_text(&i).map(|t| self.menu_line(t, i.clone(), None)));
             }
             if let Some((i, from)) = crate::window::pass((board, map), ground, who, wall) {
@@ -76,12 +82,27 @@ impl Table {
                 let line = crate::window::line(board, wall, i, ahead, told);
                 lines.extend(line);
             }
+            if !now.broken() {
+                let told = self.tell(&probe(who.1, wall, None), None);
+                // o que não cabe no Tick de agora ainda pode caber fora de hora, com o preço que ele der
+                let off_beat = !told.1 && self.preview(&probe(who.1, wall, Some(1))).is_ok();
+                let told = if off_beat {
+                    (String::new(), true)
+                } else {
+                    told
+                };
+                lines.push(strike_line(map, (who.1, wall), told, off_beat));
+            }
         }
         let now = if open { "Fechar agora" } else { "Abrir agora" };
         lines.push(self.by_master(now, door_intent(None, wall, Some(open), false)));
         if unknown {
             let reveal = door_intent(None, wall, Some(open), true);
             lines.push(self.by_master("Revelar aos jogadores", reveal));
+        }
+        if let Some(m) = adjust_menu(board, map, wall) {
+            let does = Does::Menu(Box::new(m));
+            lines.push(Line::here("Ajustar…", does).by_master());
         }
         Menu::new(title, lines)
     }
@@ -182,14 +203,19 @@ mod tests {
     fn the_door_has_the_piece_first_and_then_the_master() {
         let t = at(14);
         let door = |me, wall| said(menu(&t, me, Under::Wall(wall)));
-        assert_eq!(door(None, 1), ["Porta aberta", "*Fechar agora"]);
+        assert_eq!(
+            door(None, 1),
+            ["Porta aberta", "*Fechar agora", "*Ajustar…"]
+        );
         assert_eq!(
             door(Some(1), 1),
             [
                 "Porta aberta",
                 "Fechar | 2 Ticks",
                 "Fechar depressa | 1 Tick, faz barulho",
-                "*Fechar agora"
+                "Golpear… x A peça não está no Tick do golpe",
+                "*Fechar agora",
+                "*Ajustar…"
             ]
         );
         assert_eq!(
@@ -198,7 +224,9 @@ mod tests {
                 "Porta aberta",
                 "Ir até lá e fechar | 2 Ticks ao chegar",
                 "Ir até lá e fechar depressa | 1 Tick ao chegar, faz barulho",
-                "*Fechar agora"
+                "Golpear… x A peça não está no Tick do golpe",
+                "*Fechar agora",
+                "*Ajustar…"
             ]
         );
         // depressa é o mesmo gesto do Shift, pelo mesmo caminho
@@ -215,17 +243,21 @@ mod tests {
             [
                 "Porta aberta · secreta",
                 "*Fechar agora",
-                "*Revelar aos jogadores"
+                "*Revelar aos jogadores",
+                "*Ajustar…"
             ]
         );
-        assert_eq!(door(Some(3), 2).len(), 5);
+        assert_eq!(door(Some(3), 2).len(), 7);
         assert_eq!(
             door(Some(1), 4),
             [
                 "Janela fechada",
                 "Ir até lá e abrir | 2 Ticks ao chegar",
+                "Ir até lá e forçar a fechadura | 10 Ticks ao chegar",
                 "Ir até lá e passar pela janela | 2 Ticks ao chegar x Está fechada",
-                "*Abrir agora"
+                "Golpear… x A peça não está no Tick do golpe",
+                "*Abrir agora",
+                "*Ajustar…"
             ]
         );
         for wall in [0, 3, 5, 99] {
@@ -237,20 +269,319 @@ mod tests {
         act(&mut t, &reveal);
         let now = said(menu(&t, Some(1), Under::Wall(2)));
         assert_eq!(now[0], "Porta aberta");
-        assert_eq!((now.len(), now[3].as_str()), (4, "*Fechar agora"));
+        assert_eq!((now.len(), now[4].as_str()), (6, "*Fechar agora"));
         // a mão do Mestre não leva peça, e a porta fechada só tem um jeito de abrir
         let shut = ask(menu(&t, Some(1), Under::Wall(1)), "Fechar agora");
         assert_eq!(shut, door_intent(None, 1, Some(true), false));
         act(&mut t, &shut);
         assert_eq!(
             said(menu(&t, Some(1), Under::Wall(1))),
-            ["Porta fechada", "Abrir | 2 Ticks", "*Abrir agora"]
+            [
+                "Porta fechada",
+                "Abrir | 2 Ticks",
+                "Forçar a fechadura | 10 Ticks",
+                "Golpear… x A peça não está no Tick do golpe",
+                "*Abrir agora",
+                "*Ajustar…"
+            ]
         );
         // fora da luta, o gesto de sempre, sem preço
         assert_eq!(
             said(menu(&at(12), Some(1), Under::Wall(1))),
-            ["Porta aberta", "Fechar", "*Fechar agora"]
+            [
+                "Porta aberta",
+                "Fechar",
+                "Golpear…",
+                "*Fechar agora",
+                "*Ajustar…"
+            ]
         );
+    }
+
+    /// A linha `text` do menu da porta 1, pelo que ela faz.
+    fn does(t: &Table, me: Option<u32>, text: &str) -> Does {
+        let m = menu(t, me, Under::Wall(1)).unwrap();
+        m.lines.into_iter().find(|l| l.text == text).unwrap().does
+    }
+
+    fn adjusts(t: &Table) -> Menu {
+        match does(t, None, "Ajustar…") {
+            Does::Menu(m) => *m,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// A tranca, a chave, o que o grupo sabe e a Vida, cada um pelo menu do Mestre, na hora.
+    #[test]
+    fn the_master_adjusts_the_door() {
+        let mut t = at(14);
+        act(&mut t, &door_intent(None, 1, Some(true), false));
+        let pick = |t: &mut Table, text: &str| {
+            let i = ask(Some(adjusts(t)), text);
+            act(t, &i);
+        };
+        let door = |t: &Table, me| said(menu(t, me, Under::Wall(1)));
+        assert_eq!(
+            said(Some(adjusts(&t))),
+            [
+                "Porta: tábuas, Absorção 4, Vida 25",
+                "*Trancar",
+                "*Pôr a chave na fechadura",
+                "*Quebrar",
+                "*Mudar o material…",
+                "*Mudar a Absorção e a Vida…"
+            ]
+        );
+        pick(&mut t, "Trancar");
+        assert_eq!(door(&t, None)[0], "Porta fechada · trancada");
+        assert_eq!(door(&t, Some(1))[2], "Forçar a fechadura | 10 Ticks");
+        pick(&mut t, "Pôr a chave na fechadura");
+        assert_eq!(door(&t, Some(1))[2], "Destrancar | 2 Ticks");
+        pick(&mut t, "O grupo sabe que está trancada");
+        pick(&mut t, "O grupo não a tem mais por trancada");
+        pick(&mut t, "Destrancar");
+        assert_eq!(door(&t, Some(1))[2], "Trancar | 2 Ticks");
+        pick(&mut t, "Tirar a chave da fechadura");
+        // o material, no terceiro menu, com os números dele
+        let Does::Menu(m) = adjusts(&t).lines.remove(3).does else {
+            panic!("material")
+        };
+        assert_eq!(m.lines.len(), 5);
+        assert_eq!(m.lines[2].price.as_deref(), Some("Absorção 9, Vida 45"));
+        act(&mut t, &ask(Some(*m), "Carvalho com barra"));
+        assert_eq!(
+            adjusts(&t).title,
+            "Porta: carvalho com barra, Absorção 9, Vida 45"
+        );
+        // os números dela, na caixa
+        let form = |t: &Table| match adjusts(t).lines.pop().unwrap().does {
+            Does::Form(f) => f,
+            other => panic!("{other:?}"),
+        };
+        let write = |f: &crate::breach::Form, n: [&str; 3]| f.intent(&n.map(str::to_owned));
+        let f = form(&t);
+        act(&mut t, &write(&f, ["99", "50", "12"]).unwrap());
+        assert_eq!(
+            adjusts(&t).title,
+            "Porta: carvalho com barra, Absorção 99, Vida 12 de 50"
+        );
+        assert_eq!(door(&t, None)[0], "Porta fechada · danificada");
+        assert!(write(&f, ["9", "45", "46"]).is_err());
+        pick(&mut t, "Consertar");
+        pick(&mut t, "Quebrar");
+        assert_eq!(
+            door(&t, Some(1)),
+            [
+                "Porta quebrada",
+                "Fechar | 2 Ticks x Está quebrada",
+                "Fechar depressa | 1 Tick, faz barulho x Está quebrada",
+                "*Fechar agora x Está quebrada",
+                "*Ajustar…"
+            ]
+        );
+        pick(&mut t, "Consertar");
+        assert_eq!(door(&t, None)[0], "Porta aberta");
+        // o que a tabela já diz não fica como número próprio
+        let f = form(&t);
+        act(&mut t, &write(&f, ["9", "45", "45"]).unwrap());
+        let now = t.board().doors().condition(t.map(), 1).unwrap();
+        assert_eq!((now.make.own, now.hurt), (None, None));
+    }
+
+    /// O que não cabe na porta não chega à mesa: a trancada se quebra num clique só, e o material novo leva os números dele.
+    #[test]
+    fn the_adjustments_fit_the_door() {
+        let mut shut = at(14);
+        act(&mut shut, &door_intent(None, 1, Some(true), false));
+        let lock = ask(Some(adjusts(&shut)), "Trancar");
+        act(&mut shut, &lock);
+        let write = |t: &Table, n: [&str; 3]| match adjusts(t).lines.pop().unwrap().does {
+            Does::Form(f) => f.intent(&n.map(str::to_owned)),
+            other => panic!("{other:?}"),
+        };
+        for broken in [
+            ask(Some(adjusts(&shut)), "Quebrar"),
+            write(&shut, ["4", "25", "0"]).unwrap(),
+        ] {
+            let mut t = shut.clone();
+            act(&mut t, &broken);
+            assert_eq!(said(menu(&t, None, Under::Wall(1)))[0], "Porta quebrada");
+        }
+        assert!(write(&shut, ["10001", "25", "25"]).is_err());
+        assert!(write(&shut, ["10000", "25", "25"]).is_ok());
+        let made = |t: &Table, text: &str| {
+            let m = adjusts(t).lines.into_iter();
+            let line = m.into_iter().find(|l| l.text == "Mudar o material…");
+            match line.unwrap().does {
+                Does::Menu(m) => ask(Some(*m), text),
+                other => panic!("{other:?}"),
+            }
+        };
+        // 22 de 25 de tábuas não cabe nos 20 da leve: ela fica inteira
+        let mut t = shut.clone();
+        act(&mut t, &write(&shut, ["7", "25", "22"]).unwrap());
+        let light = made(&t, "Madeira leve");
+        act(&mut t, &light);
+        let title = "Porta: madeira leve, Absorção 2, Vida 20";
+        assert_eq!(adjusts(&t).title, title);
+        // da secreta que o grupo não conhece não há o que ele saiba
+        let mut t = at(14);
+        act(&mut t, &door_intent(None, 2, Some(true), false));
+        let secret = |t: &Table| {
+            let m = menu(t, None, Under::Wall(2)).unwrap();
+            match m.lines.into_iter().last().unwrap().does {
+                Does::Menu(m) => *m,
+                other => panic!("{other:?}"),
+            }
+        };
+        let lock = ask(Some(secret(&t)), "Trancar");
+        act(&mut t, &lock);
+        assert!(secret(&t).lines.iter().all(|l| !l.text.contains("grupo")));
+    }
+
+    /// Um ataque de 1 Tick de Preparo, 1 de Golpe e 3 de Recuperação.
+    fn strike() -> centelha_grid::clock::Action {
+        use centelha_grid::clock::{Action, ActionKind};
+        use centelha_grid::timing::Timing;
+        Action {
+            timing: Timing::new(1, 1, 3).unwrap(),
+            kind: ActionKind::Strike {
+                charge: false,
+                jumping: false,
+                off_hand_guard: false,
+                dual: false,
+                ranged: false,
+                reload: false,
+            },
+        }
+    }
+
+    /// O golpe se dá no Tick dele, ou fora de hora, com o preço que o Mestre escreve.
+    #[test]
+    fn the_strike_asks_the_numbers() {
+        let mut t = at(14);
+        act(&mut t, &door_intent(None, 1, Some(true), false));
+        let action = strike();
+        act(&mut t, &Intent::Declare { piece: 1, action });
+        act(&mut t, &Intent::CloseTick);
+        let line = |t: &Table| {
+            let m = menu(t, Some(1), Under::Wall(1)).unwrap();
+            m.lines.into_iter().find(|l| l.text == "Golpear…").unwrap()
+        };
+        let write = |t: &Table, said: &[&str]| {
+            let Does::Form(f) = line(t).does else {
+                panic!("a caixa do golpe")
+            };
+            assert_eq!(f.fields.len(), said.len());
+            f.intent(&said.iter().map(|&s| s.to_owned()).collect::<Vec<_>>())
+        };
+        assert_eq!((line(&t).refused, line(&t).price), (None, None));
+        for wrong in [
+            ["", "0", "0"],
+            ["-1", "0", "0"],
+            ["3", "9", "0"],
+            ["3", "0", "x"],
+        ] {
+            assert!(write(&t, &wrong).is_err(), "{wrong:?}");
+        }
+        let hit = write(&t, &["12", "2", "3"]).unwrap();
+        assert_eq!(
+            hit,
+            Intent::StrikeDoor {
+                piece: 1,
+                wall: 1,
+                blow: centelha_grid::board::DoorBlow {
+                    damage: 12,
+                    bonus: 3,
+                    weapon: centelha_grid::door::Weapon::Other,
+                },
+                price: None,
+            }
+        );
+        act(&mut t, &hit);
+        // 12 pela metade, mais 3, menos 4
+        assert!(adjusts(&t).title.ends_with("Vida 20 de 25"));
+        // a linha do golpe oferece o Desfazer enquanto ele é o último que vale
+        let first = t.last_valid().unwrap();
+        assert!(t.undoes(first) && !t.undoes(first - 1));
+        act(&mut t, &Intent::CloseTick);
+        assert!(!t.undoes(first));
+        assert!(t.may_be_last().contains(&first));
+        assert_eq!(line(&t).price.as_deref(), Some("fora de hora"));
+        let paid = write(&t, &["12", "0", "0", "3"]).unwrap();
+        act(&mut t, &paid);
+        assert!(adjusts(&t).title.ends_with("Vida 12 de 25"));
+        // o preço e o golpe saem num Desfazer só
+        let second = t.last_valid().unwrap();
+        assert!(t.undoes(second) && t.undoes(second - 1) && !t.undoes(first));
+        let undo = t.undo_ask(second);
+        act(&mut t, &undo);
+        // o desfeito ainda volta pelo Refazer, até algo novo acontecer
+        assert!(t.may_be_last().contains(&second));
+        let mut later = t.clone();
+        act(&mut later, &Intent::CloseTick);
+        assert!(!later.may_be_last().contains(&second) && later.may_be_last().contains(&first));
+        assert!(adjusts(&t).title.ends_with("Vida 20 de 25"));
+        assert_eq!(line(&t).price.as_deref(), Some("fora de hora"));
+    }
+
+    /// Quem vê a porta de longe pode atirar nela fora de hora: a linha do golpe não se apaga por alcance, e quem decide, na
+    /// caixa, é a arma escolhida.
+    #[test]
+    fn the_far_archer_may_strike_the_door() {
+        let mut t = at(14);
+        act(&mut t, &door_intent(None, 1, Some(true), false));
+        let action = strike();
+        for i in [
+            Intent::Declare { piece: 1, action },
+            Intent::CloseTick,
+            Intent::CloseTick,
+        ] {
+            act(&mut t, &i);
+        }
+        let away = Intent::Reposition {
+            piece: 1,
+            to: centelha_grid::Point::new(100, 450).unwrap(),
+        };
+        act(&mut t, &away);
+        let m = menu(&t, Some(1), Under::Wall(1)).unwrap();
+        let line = m.lines.into_iter().find(|l| l.text == "Golpear…").unwrap();
+        assert_eq!(line.refused, None);
+        assert_eq!(line.price.as_deref(), Some("fora de hora"));
+        let Does::Form(f) = line.does else {
+            panic!("a caixa do golpe")
+        };
+        let with = |weapon: &str| {
+            let i = f.intent(&["12", weapon, "0", "3"].map(str::to_owned));
+            t.tell(&i.unwrap(), None)
+        };
+        assert!(with("3").1);
+        let (why, fits) = with("2");
+        assert!(!fits && why.contains("alcan"), "{why}");
+    }
+
+    /// A caixa dos números não desfaz calada o que mudou na porta com ela aberta: avisa uma vez, e conta com a porta de agora.
+    #[test]
+    fn the_numbers_follow_the_door_that_changed() {
+        let mut t = at(14);
+        act(&mut t, &door_intent(None, 1, Some(true), false));
+        let Does::Form(mut f) = adjusts(&t).lines.pop().unwrap().does else {
+            panic!("a caixa dos números")
+        };
+        assert!(!f.of_the_piece());
+        assert_eq!(f.renew(t.board(), t.map()), None);
+        let lock = ask(Some(adjusts(&t)), "Trancar");
+        act(&mut t, &lock);
+        let said = f.renew(t.board(), t.map()).unwrap();
+        assert!(
+            said.contains("Agora: tábuas, Absorção 4, Vida 25, trancada."),
+            "{said}"
+        );
+        assert_eq!(f.renew(t.board(), t.map()), None);
+        let i = f.intent(&["4", "25", "20"].map(str::to_owned)).unwrap();
+        act(&mut t, &i);
+        assert!(adjusts(&t).title.ends_with("Vida 20 de 25"));
+        assert!(adjusts(&t).lines.iter().any(|l| l.text == "Destrancar"));
     }
 
     /// No modo livre nada gasta Tick: ficam só as linhas que valem na hora.
@@ -260,7 +591,7 @@ mod tests {
         let free = |me, under| said(menu(&t, me, under).and_then(Menu::at_once));
         assert_eq!(
             free(Some(1), Under::Wall(1)),
-            ["Porta aberta", "*Fechar agora"]
+            ["Porta aberta", "*Fechar agora", "*Ajustar…"]
         );
         let floor = Under::Floor {
             at: centelha_grid::Point::new(300, 420).unwrap(),

@@ -158,7 +158,7 @@ export async function checkPlayerAsk({ page, kit, me, other, c, sent, problem })
   let row = (await menuAt(other))?.rows.at(-1);
   if (row?.text !== 'Outra coisa…' || row.off) { problem(`a última linha do menu: ${JSON.stringify(row)}`); return ''; }
   await tap(page, row);
-  const BOX = "document.querySelector('.grid-pedir')";
+  const BOX = "document.querySelector('.grid-pedir:not([data-numeros])')";
   if (!(await must('a caixa não abriu com o foco no texto', `!${BOX}.hidden && document.activeElement === ${BOX}.querySelector('textarea')`))) return '';
   const send = `${BOX}.querySelector('[data-faz=pedir]')`;
   if (!(await ev(page, `${send}.disabled`))) problem('sem texto, dá para pedir');

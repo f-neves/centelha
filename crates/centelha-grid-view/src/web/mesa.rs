@@ -31,7 +31,8 @@ use web_sys::{
 use centelha_grid::board::{Event, EventKind, Intent};
 use centelha_grid::{Point, map::DoorState};
 
-use super::menu::{MenuBox, asks_menu, long_press};
+use super::form::FormBox;
+use super::menu::{MenuBox, asks_menu, long_press, stay_still};
 use super::orders::{Act, Orders};
 use super::pictures::Came;
 use super::stage::{At, Key, Stage, StageIds, Walk, on_frame};
@@ -117,6 +118,8 @@ struct Line {
     open: bool,
     /// Os eventos que ela conta (nenhum: não é de evento).
     seqs: Vec<u64>,
+    /// O golpe numa porta que ela conta: a linha leva o botão que o desfaz.
+    blow: Option<u64>,
 }
 
 impl Line {
@@ -127,6 +130,7 @@ impl Line {
             more: Vec::new(),
             open: false,
             seqs: Vec::new(),
+            blow: None,
         }
     }
 }
@@ -136,7 +140,7 @@ enum LineKind {
     Plain,
     /// A consequência do evento de antes.
     Because,
-    /// O aviso só do Mestre: o esbarrão em peça anotada, o barulho da porta e a peça no vão.
+    /// O aviso só do Mestre: o esbarrão em peça anotada, o golpe, o barulho da porta e a peça no vão.
     Notice,
 }
 
@@ -168,12 +172,35 @@ fn line_el(doc: &Document, l: &Line) -> Option<Element> {
     Some(el)
 }
 
+const UNDO_BLOW: &str = "mesa-desfaz-golpe";
+
+/// O botão da linha de um golpe, que o desfaz.
+fn undo_button(doc: &Document, seq: u64) -> Option<Element> {
+    let b = doc.create_element("button").ok()?;
+    b.set_attribute("type", "button").ok()?;
+    b.set_attribute("class", UNDO_BLOW).ok()?;
+    b.set_text_content(Some("Desfazer o golpe"));
+    listen(b.as_ref(), "click", true, move |_: web_sys::Event| {
+        with(|a| {
+            // a linha pode ter ficado para trás entre o desenho e o clique
+            if a.table.undoes(seq)
+                && let Some(i) = a.table.undo_next()
+            {
+                a.send(i, None);
+            }
+        });
+    });
+    Some(b)
+}
+
 struct Mesa {
     stage: Stage,
     /// O número das peças de nome igual.
     tags: Tags,
     orders: Orders,
     log_el: Option<Element>,
+    /// Os botões das linhas dos golpes, com o evento de cada um.
+    blows: Vec<(u64, Element)>,
     fita_el: Option<Element>,
     selected_el: Option<Element>,
     tick_el: Option<Element>,
@@ -207,6 +234,8 @@ struct Mesa {
     places: Places,
     /// O menu do que está sob o ponteiro ([`menu`]).
     menu: Option<MenuBox>,
+    /// A caixa de números que uma linha do menu abre.
+    form: Option<FormBox>,
     /// O pedido de encerrar ou reabrir está no ar.
     ending: bool,
     /// O modo livre está ligado ([`free`]).
@@ -382,6 +411,7 @@ fn open(
         stage,
         tags,
         log_el: by_id(doc, ids::LOG),
+        blows: Vec::new(),
         fita_el: by_id(doc, ids::FITA),
         selected_el: by_id(doc, ids::SELECTED),
         tick_el: by_id(doc, ids::TICK_N),
@@ -408,6 +438,9 @@ fn open(
         places: Places::default(),
         menu: MenuBox::mount(&canvas, |act| {
             with(|a| a.menu_act(act));
+        }),
+        form: FormBox::mount(&canvas, |sends| {
+            with(|a| a.form_act(sends));
         }),
         ending: false,
         free: false,
@@ -666,6 +699,9 @@ impl Mesa {
         }
         self.closed = closed;
         self.close_menu();
+        if let Some(f) = &mut self.form {
+            f.close();
+        }
         if let Some(doc) = self.stage.win.document() {
             if let Some(e) = by_id(&doc, ids::CLOSED) {
                 let _ = e.toggle_attribute_with_force("hidden", !closed);
@@ -814,11 +850,15 @@ impl Mesa {
         self.launch(text, moved, false)
     }
 
+    /// Por que nenhum gesto sai agora. Um por vez: o próximo espera a resposta, e as peças pararem.
+    fn held(&self) -> Option<&'static str> {
+        let busy = self.waiting.is_some() || self.stage.moving();
+        m::held(self.stuck, self.closed, busy)
+    }
+
     /// Manda o texto: a intenção, ou, com `placing`, o pedido de pôr uma peça.
     fn launch(&mut self, text: String, moved: Option<Walked>, placing: bool) -> bool {
-        // um gesto por vez: o próximo espera a resposta (e as peças pararem), e o registro diz por quê
-        let busy = self.waiting.is_some() || self.stage.moving();
-        if let Some(why) = m::held(self.stuck, self.closed, busy) {
+        if let Some(why) = self.held() {
             self.say(why.to_owned());
             self.refresh_panels();
             return false;
@@ -1053,7 +1093,15 @@ impl Mesa {
                 text = said;
                 self.acts.sent = None;
             }
-            let kind = if row.because {
+            let blow = fresh
+                .iter()
+                .find(|e| {
+                    row.seqs.contains(&e.seq) && matches!(e.kind, EventKind::DoorStruck { .. })
+                })
+                .map(|e| e.seq);
+            let kind = if blow.is_some() {
+                LineKind::Notice
+            } else if row.because {
                 LineKind::Because
             } else {
                 LineKind::Plain
@@ -1065,6 +1113,7 @@ impl Mesa {
                 more: row.more,
                 open,
                 seqs: row.seqs.clone(),
+                blow,
             });
             while let Some(i) = notices.iter().position(|n| row.seqs.contains(&n.seq)) {
                 let n = notices.remove(i);
@@ -1316,6 +1365,10 @@ impl Mesa {
                 LineKind::Notice => "mesa-linha mesa-linha-aviso",
             };
             let _ = row.set_attribute("class", class);
+            if let Some(b) = l.blow.and_then(|seq| undo_button(&doc, seq)) {
+                let _ = row.append_child(&b);
+                self.blows.extend(l.blow.map(|seq| (seq, b)));
+            }
             let _ = el.append_child(&row);
             let notice = l.kind == LineKind::Notice;
             if first.as_ref().is_none_or(|(n, _)| notice && !n)
@@ -1325,6 +1378,27 @@ impl Mesa {
             }
         }
         self.drawn = self.lines.len();
+        // só o último evento se desfaz: o botão aparece na linha dele, e volta à de antes quando ela passa a ser a última
+        if !self.blows.is_empty() {
+            let alive = self.table.may_be_last();
+            self.blows.retain(|(seq, b)| {
+                let stays = alive.contains(seq);
+                if !stays {
+                    b.remove();
+                }
+                stays
+            });
+            let next = self.table.undo_span().filter(|_| !self.closed);
+            let focused = doc.active_element();
+            for (seq, b) in &self.blows {
+                let shown = next.as_ref().is_some_and(|n| n.contains(seq));
+                let _ = b.toggle_attribute_with_force("hidden", !shown);
+            }
+            // o foco que estava no botão que some volta ao tabuleiro
+            if focused.is_some_and(|f| f.class_name() == UNDO_BLOW && f.has_attribute("hidden")) {
+                let _ = self.stage.canvas().focus_with_options(&stay_still());
+            }
+        }
         if let Some((_, row)) = first {
             el.set_scroll_top(row.offset_top());
         }

@@ -3,9 +3,11 @@
 //! pares: saem num gesto só, com ou sem esbarrão depois. O motor é quem aceita (`desfazer` com `ate`); se ele recusa o
 //! bloco, o Desfazer é o de um evento só. O Refazer devolve o último gesto desfeito, e quem junta o que volta é o motor.
 
-use centelha_grid::board::{Event, EventKind, Intent, history, starts_after};
+use std::ops::RangeInclusive;
 
-use super::{Row, Table, capital};
+use centelha_grid::board::{Event, EventKind, Intent, history};
+
+use super::{Row, Table, capital, goes_with};
 
 /// O que sai, ou volta, de uma vez.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,9 +46,7 @@ impl Table {
                 let put = self.put_hidden(seq);
                 let before = seqs.next().filter(|n| n.checked_add(1) == Some(seq));
                 let pair = |n: u64| {
-                    let stops = self
-                        .at(n)
-                        .is_some_and(|(_, p)| starts_after(&p.kind, &e.kind));
+                    let stops = self.at(n).is_some_and(|(_, p)| goes_with(&p.kind, &e.kind));
                     stops || put.is_some()
                 };
                 return Some(Block {
@@ -82,6 +82,26 @@ impl Table {
     pub fn undo_next(&self) -> Option<Intent> {
         let block = self.undo_block().map(|(_, i)| i);
         block.or_else(|| self.last_valid().map(|seq| self.undo_ask(seq)))
+    }
+
+    /// Os eventos que o botão Desfazer, agora, leva: é o que a linha de um deles no registro oferece.
+    pub fn undo_span(&self) -> Option<RangeInclusive<u64>> {
+        match self.undo_next()? {
+            Intent::Undo { seq, until } => Some(seq..=until.unwrap_or(seq)),
+            _ => None,
+        }
+    }
+
+    /// O botão Desfazer, agora, leva o evento `seq`.
+    pub fn undoes(&self, seq: u64) -> bool {
+        self.undo_span().is_some_and(|s| s.contains(&seq))
+    }
+
+    /// Os eventos que ainda podem ser o último: os que valem, e os desfeitos que o Refazer devolve. O que não está aqui não
+    /// volta mais.
+    pub fn may_be_last(&self) -> Vec<u64> {
+        let h = history(self.base.seq(), &self.log).unwrap_or_default();
+        [h.valid, h.undone].concat()
     }
 
     /// A prévia do bloco, em frase.
@@ -177,7 +197,7 @@ impl Table {
         let second = second.filter(|&n| first.checked_add(1) == Some(n));
         let put = second.and_then(|n| self.put_hidden(n));
         let pair = second.filter(|&n| {
-            let starts = |(_, p): (usize, &Event)| starts_after(&e.kind, &p.kind);
+            let starts = |(_, p): (usize, &Event)| goes_with(&e.kind, &p.kind);
             put.is_some() || self.at(n).is_some_and(starts)
         });
         let cause = pair.unwrap_or(first);
