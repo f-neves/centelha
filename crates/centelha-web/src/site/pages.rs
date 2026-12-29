@@ -206,6 +206,8 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
 
     let chapter = current.or_else(|| NAV.iter().find(|n| n.slug == path));
     let numeral = chapter.map_or("", |n| n.numeral);
+    // o Início também tem sumário, mas fica no centro
+    let beside = page.toc.len() >= 2 && !page.path.is_empty();
     let toc = (page.toc.len() >= 2)
         .then(|| view! { <OnThisPage entries=page.toc numeral title=page.title.clone()/> });
     let refs = page.refs.then(|| {
@@ -218,8 +220,6 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
             <RefCards/>
         }
     });
-    // o Início também tem sumário, mas fica no centro
-    let beside = page.toc.len() >= 2 && !page.path.is_empty();
     let article_class = match (page.wide, beside) {
         (true, true) => "wide com-sumario",
         (true, false) => "wide",
