@@ -869,11 +869,13 @@ fn the_round_trip_of_every_variant() {
             wall: 4,
             state: DoorState::Open,
             revealed: true,
+            told: None,
         },
         EventKind::Door {
             wall: 5,
             state: DoorState::Closed,
             revealed: false,
+            told: None,
         },
         EventKind::Entered {
             entries: vec![Entering {

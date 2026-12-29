@@ -94,6 +94,14 @@ pub(crate) const DOOR_SLAM_TIMING: Timing = Timing {
     recovery: 0,
 };
 
+/// A régua de forçar uma fechadura: 10 Ticks de Preparo, e nada mais (regra do autor, 28/12/2026). É a única sem Tick da
+/// Ação, e o [`Timing::new`] a recusa.
+pub(crate) const DOOR_FORCE_TIMING: Timing = Timing {
+    windup: 10,
+    blows: 0,
+    recovery: 0,
+};
+
 /// Em que fase a ação está num Tick, contado da declaração.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TimingPhase {

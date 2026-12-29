@@ -11,7 +11,7 @@
 //!   , as peças escondidas (ADR 0018, fatia d2), cada uma com o número e a marca num byte, e os aliados (fatia d3),
 //!   cada um com o número e as intenções num byte;
 //! - só na versão 4, as portas que não estão como o mapa as fez (`Doors::encode_changed`) e a contagem dos golpes dados
-//!   nelas no Tick, por enquanto sempre 0.
+//!   nelas no Tick, por peça.
 //!
 //! O escritor grava a versão 4 só quando alguma porta difere do mapa, e a 3 em todo o resto: o combate sem porta mexida tem
 //! os bytes e o hash de antes, e o que volta ao mapa volta à 3. A leitura recusa a 4 sem porta nenhuma, para cada estado ter
@@ -45,10 +45,10 @@ mod window;
 pub mod wire;
 
 pub use intent::{
-    ApplyError, Bump, EVENT_VERSION, Entering, Event, EventKind, Going, History, Intent, ROUTE_MAX,
-    Refusal, Role, Stretch, TICK_PATHS_MAX, TickMore, apply, asks_floor, history, placed_hidden,
-    reaches_door, reaches_window, replay, restore, starts_after, stretch, undo, validate,
-    validate_seen,
+    ApplyError, Bump, DoorBlow, EVENT_VERSION, Entering, Event, EventKind, Going, History, Intent,
+    ROUTE_MAX, Refusal, Role, Stretch, TICK_PATHS_MAX, TickMore, apply, asks_floor, history,
+    placed_hidden, reaches_door, reaches_window, replay, restore, starts_after, stretch,
+    strikes_after, undo, validate, validate_seen,
 };
 
 pub use window::{Landing, Through, window_ahead};
@@ -465,6 +465,8 @@ pub struct Board {
     orders: ById<Order>,
     hidden: ById<bool>,
     allies: ById<bool>,
+    /// Quantos golpes cada peça já deu em porta neste Tick. Não é do [`PieceState`]: desfazer só na peça não mexe nele.
+    struck: ById<u32>,
 }
 
 /// Por que o instantâneo foi recusado. Qualquer recusa leva ao mesmo caminho: o estado se refaz pelos eventos.
@@ -582,6 +584,7 @@ impl Board {
             orders: ById::new(),
             hidden: ById::new(),
             allies: ById::new(),
+            struck: ById::new(),
         }
     }
 
@@ -603,6 +606,7 @@ impl Board {
             orders: ById::new(),
             hidden: ById::new(),
             allies: ById::new(),
+            struck: ById::new(),
         };
         b.check()?;
         Ok(b)
@@ -687,7 +691,11 @@ impl Board {
                 .is_some_and(|p| p.owner == Owner::Master)
         };
         let hidden_ok = self.hidden.iter().all(master) && self.allies.iter().all(master);
+        // o golpe contado é de uma peça do tabuleiro. Ela pode já não estar na luta: desfazer só nela até antes de entrar não
+        // devolve o golpe, e o refazer tem de o achar contado
+        let struck_ok = |(&id, &n): (&u32, &u32)| n > 0 && self.pieces.contains(id);
         if orders_ok
+            && self.struck.iter().all(struck_ok)
             && doors_ok
             && hidden_ok
             && self.clock.piece_ids().all(|id| self.pieces.contains(id))
@@ -710,7 +718,9 @@ impl Board {
     /// 2 em `u8`, a contagem em `u32` e, por escondida em ordem de número, a peça em `u32` e a marca em `u8`; sem
     /// nenhuma, nada segue, e o hash é o mesmo de antes da fatia d2. Com aliado, segue o marcador 3 em `u8`, a
     /// contagem em `u32` e, por aliado em ordem de número, a peça em `u32` e as intenções em `u8`; sem nenhum, nada
-    /// segue. Com porta fora de como o mapa a fez, o marcador 4 em `u8` e a lista delas (`Doors::write_changed`). Só para o Mestre, a função e os testes (ADR
+    /// segue. Com porta fora de como o mapa a fez, o marcador 4 em `u8` e a lista delas (`Doors::write_changed`). Com golpe dado
+    /// em porta neste Tick, o marcador 5 em `u8`, a contagem em `u32` e, por peça em ordem de número, ela e os golpes em
+    /// `u32`. Só para o Mestre, a função e os testes (ADR
     /// 0017, item 7).
     pub fn write(&self, c: &mut Canonical) {
         c.u64(self.map).u64(self.seq);
@@ -744,6 +754,18 @@ impl Board {
             c.u8(4);
             self.doors.write_changed(c);
         }
+        if !self.struck.is_empty() {
+            c.u8(5)
+                .u32(u32::try_from(self.struck.len()).unwrap_or(u32::MAX));
+            for (id, blows) in self.struck.iter() {
+                c.u32(*id).u32(*blows);
+            }
+        }
+    }
+
+    /// Se há algo que só a versão 4 do instantâneo guarda.
+    fn is_plain_no_more(&self) -> bool {
+        self.doors.any_changed() || !self.struck.is_empty()
     }
 
     /// O XXH64 do estado ([`Board::write`]).
@@ -757,7 +779,7 @@ impl Board {
     pub fn encode(&self) -> Result<Vec<u8>, BoardError> {
         let mut w = Writer(Vec::new());
         w.0.extend_from_slice(MAGIC);
-        let changed = self.doors.any_changed();
+        let changed = self.is_plain_no_more();
         w.0.push(if changed { VERSION } else { PLAIN_VERSION });
         w.0.extend_from_slice(&self.map.to_le_bytes());
         w.u(self.seq);
@@ -783,8 +805,10 @@ impl Board {
         }
         if changed {
             self.doors.encode_changed(&mut w);
-            // os golpes que cada peça já deu em porta neste Tick, que esta versão ainda não conta
-            w.len(0);
+            w.len(self.struck.len());
+            for (id, blows) in self.struck.iter() {
+                w.u(u64::from(*id)).u(u64::from(*blows));
+            }
         }
         if w.0.len() > MAX_BYTES {
             return Err(BoardError::TooBig);
@@ -848,10 +872,21 @@ impl Board {
         } else {
             ById::new()
         };
+        let mut struck = ById::new();
         if version >= 4 {
             doors.decode_changed(&mut r)?;
-            // a lista dos golpes do Tick só pode vir vazia nesta versão do motor
-            if r.u()? != 0 {
+            let n = len_max(&mut r, 2, MAX_PIECES)?;
+            let mut last: Option<u32> = None;
+            for _ in 0..n {
+                let (id, blows) = (r.u32()?, r.u32()?);
+                if last.is_some_and(|l| l >= id) {
+                    return Err(BoardError::Order);
+                }
+                last = Some(id);
+                struck.insert(id, blows);
+            }
+            // sem nada da parte nova, o estado se grava na versão de antes
+            if struck.is_empty() && !doors.any_changed() {
                 return Err(BoardError::Invalid);
             }
         }
@@ -867,6 +902,7 @@ impl Board {
             orders,
             hidden,
             allies,
+            struck,
         };
         b.check()?;
         Ok(b)

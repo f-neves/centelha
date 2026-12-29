@@ -790,6 +790,7 @@ fn the_ally_at_the_corner() {
         wall: 2,
         state: DoorState::Open,
         revealed: false,
+        told: None,
     };
     let mark = EventKind::Ordered {
         piece: 1,

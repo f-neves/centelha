@@ -11,9 +11,10 @@ use centelha_grid::board::{
     validate, wire,
 };
 use centelha_grid::clock::{Action, ActionKind, Mode, Pace};
-use centelha_grid::door::{DoorAction, DoorUse};
+use centelha_grid::door::{DoorAction, DoorUse, sees_opening};
 use centelha_grid::ground::Support;
 use centelha_grid::map::{DoorState, Map};
+use centelha_grid::sight::Viewer;
 use centelha_grid::tick::Order;
 use centelha_grid::timing::{Timing, TimingPhase};
 use centelha_grid::{Dir, Point};
@@ -167,6 +168,22 @@ impl World {
         }
         false
     }
+}
+
+/// Alguma das peças `ids` vê a porta do canto, está lá dentro, ou a alcança com a mão, mesmo da quina do muro, sem a ver: quem
+/// pode abri-la sabe da chave.
+pub(crate) fn sees_corner(b: &Board, m: &Map, ids: &[u32]) -> bool {
+    let eyes = ids.iter().filter_map(|&id| b.pieces().get(id));
+    let eyes: Vec<Viewer> = eyes
+        .map(|q| Viewer {
+            pos: q.pos,
+            radius: q.radius,
+            foot: 0,
+            height: q.height,
+        })
+        .collect();
+    let near = |v: &Viewer| v.pos.x() < 330 && v.pos.y() < 230;
+    eyes.iter().any(near) || sees_opening(m, &b.doors().states(), &eyes, 6)
 }
 
 pub(crate) type Pick = (u8, usize, i32, i32, u8);

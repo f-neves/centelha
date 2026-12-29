@@ -92,6 +92,8 @@ impl Table {
                     DoorAction::Open => format!("Clique para abrir a {what}"),
                     DoorAction::Close => format!("Clique para fechar a {what}"),
                     DoorAction::Reveal => format!("Clique para revelar a {what} aos jogadores"),
+                    DoorAction::Lock => format!("Clique para trancar a {what}"),
+                    DoorAction::Unlock => format!("Clique para destrancar a {what}"),
                     DoorAction::Pass => {
                         return (format!("Clique para passar pela {what}"), true);
                     }
@@ -120,6 +122,9 @@ impl Table {
                     DoorUse::Open => "o abrir da porta",
                     DoorUse::Close | DoorUse::Slam => "o fechar da porta",
                     DoorUse::Pass => "a passagem pela janela",
+                    DoorUse::Lock => "o trancar da porta",
+                    DoorUse::Unlock => "o destrancar da porta",
+                    DoorUse::Force => "o forçar da fechadura da porta",
                 },
             ),
         });
@@ -266,9 +271,9 @@ mod tests {
     };
     use super::super::*;
     use super::*;
-    use centelha_grid::board::{Going, TickMore};
+    use centelha_grid::board::{DoorBlow, Going, TickMore};
     use centelha_grid::clock::MoveRefusal;
-    use centelha_grid::door::{Condition, Hurt};
+    use centelha_grid::door::{Condition, Hurt, Weapon};
     use centelha_grid::map::{DoorMake, DoorState, Material};
     use centelha_grid::timing::Timing;
 
@@ -674,6 +679,7 @@ mod tests {
             wall: 1,
             state: open,
             revealed: false,
+            told: None,
         };
         let adjusted = |left: Option<u32>, revealed| {
             let whole = left != Some(0);
@@ -690,6 +696,7 @@ mod tests {
                 now: Condition {
                     make,
                     hurt: left.map(|left| Hurt { left, max: 45 }),
+                    told: false,
                 },
             }
         };
@@ -718,6 +725,56 @@ mod tests {
             event_line(&adjusted(Some(0), true)),
             "Porta ajustada: carvalho com barra, Absorção 9, quebrada, revelada aos jogadores."
         );
+        // a tranca, quem a forçou e o golpe
+        let more = TickMore {
+            locks: vec![(1, true, true), (4, false, true)],
+            forced: vec![(4, 1)],
+            ..TickMore::default()
+        };
+        let turned = tick(more);
+        assert_eq!(
+            door_lines(&turned),
+            [
+                "Porta trancada, e o grupo sabe.",
+                "Janela destrancada, e o grupo ainda a tem por trancada."
+            ]
+        );
+        assert!(doors_changed(&turned));
+        let notices = door_notices(&turned);
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].1, 4);
+        let tried = EventKind::Door {
+            wall: 1,
+            state: shut,
+            revealed: false,
+            told: Some(true),
+        };
+        assert_eq!(
+            event_line(&tried),
+            "Porta trancada: não abriu, e o grupo sabe que ela está trancada."
+        );
+        let struck = |state, hurt| EventKind::DoorStruck {
+            piece: 4,
+            wall: 1,
+            blow: DoorBlow {
+                damage: 14,
+                bonus: 3,
+                weapon: Weapon::Axe,
+            },
+            state,
+            revealed: false,
+            hurt,
+            told: None,
+        };
+        let hurt = |left| Some(Hurt { left, max: 25 });
+        for (k, says) in [
+            (struck(shut, None), "não a feriu"),
+            (struck(shut, hurt(9)), "Vida 9 de 25"),
+            (struck(open, hurt(0)), "ela se quebrou e ficou aberta"),
+        ] {
+            assert_eq!(event_line(&k), format!("A peça 4 golpeou a porta: {says}."));
+            assert!(doors_changed(&k));
+        }
     }
 
     #[test]
