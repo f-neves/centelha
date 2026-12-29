@@ -6,22 +6,34 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use centelha_supabase::{ConfigSaved, PreferencesApi};
+use centelha_supabase::{AccountConfig, ConfigSaved, PreferencesApi};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{Document, Element, HtmlInputElement, Storage, Window};
+use web_sys::{Document, Element, FocusOptions, HtmlElement, HtmlInputElement, Storage, Window};
 
+use super::picker::Picker;
 use super::{
     CONFIG_KEY, COPIED_MS, COPIED_TEXT, Config, NO_ACCOUNT_TEXT, SAVE_DEBOUNCE_MS,
     SAVED_ACCOUNT_TEXT, SAVED_HERE_TEXT, SAVED_MS, THEME_KEY, THEME_TOUCHED_KEY, Touched,
     after_account_read, all_colors, button_value, change, colors_html, contrast_html, effective,
-    full_json, js_number, js_text, lit, no_account_html, number, output_text, read_cache, reset,
-    reset_all_colors, reset_theme_colors, set_color, theme_name, to_hex, write_cache,
+    full_json, get_color, js_number, js_text, lit, no_account_html, number, output_text,
+    read_cache, reset, reset_all_colors, reset_theme_colors, set_color, theme_name, to_hex,
+    write_cache,
 };
 use crate::dom::{Debounce, listen};
 
 /// O tema do site quando o `<html>` não diz outro.
 const DEFAULT_THEME: &str = "escuro";
+
+/// A cor que o seletor está mudando, e o que volta se o leitor cancela.
+struct Picking {
+    theme: String,
+    var: String,
+    /// A cor guardada antes de abrir; nada quando valia o padrão.
+    prior: Option<String>,
+    touched: Touched,
+    save_waiting: bool,
+}
 
 struct Screen<A> {
     doc: Document,
@@ -45,6 +57,9 @@ struct Screen<A> {
     save: Rc<Debounce>,
     /// O padrão de cada tema, lido da folha de estilo pela sonda (`coresPadrao`).
     defaults: RefCell<HashMap<String, HashMap<String, String>>>,
+    /// O seletor de cor, feito na primeira vez que se abre.
+    picker: RefCell<Option<Rc<Picker>>>,
+    picking: RefCell<Option<Picking>>,
 }
 
 fn storage(window: &Window) -> Option<Storage> {
@@ -60,7 +75,7 @@ fn all(root: &Document, selector: &str) -> Vec<Element> {
         .collect()
 }
 
-fn closest(target: Option<web_sys::EventTarget>, selector: &str) -> Option<Element> {
+pub(super) fn closest(target: Option<web_sys::EventTarget>, selector: &str) -> Option<Element> {
     target?.dyn_into::<Element>().ok()?.closest(selector).ok()?
 }
 
@@ -219,14 +234,8 @@ impl<A: PreferencesApi + 'static> Screen<A> {
             if let Ok(Some(hex)) = line.query_selector(".cor-hex") {
                 hex.set_text_content(Some(&val));
             }
-            if let Some(input) = line
-                .query_selector("input[type=color]")
-                .ok()
-                .flatten()
-                .and_then(|i| i.dyn_into::<HtmlInputElement>().ok())
-                && input.value().to_ascii_lowercase() != val
-            {
-                input.set_value(&val);
+            if let Ok(Some(b)) = line.query_selector(".cor-abre") {
+                let _ = b.set_attribute("style", &format!("background:{val}"));
             }
         }
         if let Some(c) = self.by_id("cfg-contraste") {
@@ -379,6 +388,129 @@ impl<A: PreferencesApi + 'static> Screen<A> {
         callback.forget();
     }
 
+    /// Abre o seletor na cor do botão.
+    fn pick_color(self: &Rc<Self>, button: &Element) {
+        if self.picker.borrow().is_none() {
+            let (on, end) = (Rc::clone(self), Rc::clone(self));
+            *self.picker.borrow_mut() = Picker::new(
+                &self.doc,
+                move |hex| on.color_picked(hex),
+                move |keep| end.picking_ended(keep),
+            );
+        }
+        let Some(picker) = self.picker.borrow().clone() else {
+            return;
+        };
+        // a vez de antes pode ainda esperar o `close` do navegador
+        picker.finish(false);
+        let var = button.get_attribute("data-cor-abre").unwrap_or_default();
+        let label = all_colors().find(|c| c.var == var).map_or("", |c| c.label);
+        self.follow_theme();
+        let theme = self.theme();
+        let prior = get_color(&self.cfg.borrow(), &theme, &var);
+        let hex = self.color_or_default(prior.as_deref(), &theme, &var);
+        *self.picking.borrow_mut() = Some(Picking {
+            theme,
+            var,
+            prior,
+            touched: self.touched.borrow().clone(),
+            save_waiting: self.save_waiting.get(),
+        });
+        picker.open(button, label, &hex);
+    }
+
+    fn color_or_default(&self, saved: Option<&str>, theme: &str, var: &str) -> String {
+        saved
+            .map(to_hex)
+            .filter(|h| !h.is_empty())
+            .unwrap_or_else(|| {
+                self.theme_defaults(theme)
+                    .get(var)
+                    .cloned()
+                    .unwrap_or_default()
+            })
+    }
+
+    /// Cada cor por que o seletor passa: a página muda na hora, e a conta espera como em qualquer mudança.
+    fn color_picked(self: &Rc<Self>, hex: &str) {
+        {
+            let picking = self.picking.borrow();
+            let Some(p) = picking.as_ref() else {
+                return;
+            };
+            self.touched.borrow_mut().path(&["cores", &p.theme, &p.var]);
+            set_color(&mut self.cfg.borrow_mut(), &p.theme, &p.var, Some(hex));
+        }
+        self.changed();
+    }
+
+    /// O seletor fechou. Cancelado, a cor guardada volta ao que era (ou ao padrão do tema), e o que o leitor não mudou não
+    /// passa por cima do que a conta ainda vai trazer. O foco volta para a linha.
+    fn picking_ended(self: &Rc<Self>, keep: bool) {
+        let Some(p) = self.picking.take() else {
+            return;
+        };
+        let now = get_color(&self.cfg.borrow(), &p.theme, &p.var);
+        if !keep && now != p.prior {
+            set_color(
+                &mut self.cfg.borrow_mut(),
+                &p.theme,
+                &p.var,
+                p.prior.as_deref(),
+            );
+            self.changed();
+            if !self.read_done.get() {
+                *self.touched.borrow_mut() = p.touched;
+                self.save_waiting.set(p.save_waiting);
+            }
+        }
+        if let Ok(Some(b)) = self
+            .doc
+            .query_selector(&format!("button[data-cor-abre=\"{}\"]", p.var))
+            && let Ok(b) = b.dyn_into::<HtmlElement>()
+        {
+            let still = FocusOptions::new();
+            still.set_prevent_scroll(true);
+            let _ = b.focus_with_options(&still);
+        }
+    }
+
+    /// A leitura da conta voltou com o seletor aberto: "antes" passa a ser a cor da conta. `local` é a config desta página,
+    /// com a cor do seletor já dentro.
+    fn picker_meets_account(&self, read: &AccountConfig, local: &Config) {
+        let mut picking = self.picking.borrow_mut();
+        let Some(p) = picking.as_mut() else {
+            return;
+        };
+        let mut without = local.clone();
+        set_color(&mut without, &p.theme, &p.var, p.prior.as_deref());
+        if let (_, Some(cfg)) = after_account_read(read.clone(), &without, &p.touched) {
+            p.prior = get_color(&cfg, &p.theme, &p.var);
+        }
+    }
+
+    /// A caixa em dia com a config que a conta trouxe. Com outro tema, a linha é de outra paleta, e ela fecha.
+    fn refresh_picker(&self) {
+        let Some(picker) = self.picker.borrow().clone() else {
+            return;
+        };
+        let Some((same, now, before)) = self.picking.borrow().as_ref().map(|p| {
+            let saved = get_color(&self.cfg.borrow(), &p.theme, &p.var);
+            (
+                p.theme == self.theme(),
+                self.color_or_default(saved.as_deref(), &p.theme, &p.var),
+                self.color_or_default(p.prior.as_deref(), &p.theme, &p.var),
+            )
+        }) else {
+            return;
+        };
+        if same {
+            picker.meet(&now, &before);
+        } else {
+            picker.finish(true);
+        }
+    }
+
     fn changed(self: &Rc<Self>) {
         self.store();
         self.paint();
@@ -420,17 +552,9 @@ impl<A: PreferencesApi + 'static> Screen<A> {
         }
         if let Some(palette) = self.by_id("cfg-paleta") {
             let me = Rc::clone(self);
-            listen(&palette, "input", move |e| {
-                if let Some(i) = closest(e.target(), "input[data-cor-in]")
-                    && let Ok(input) = i.dyn_into::<HtmlInputElement>()
-                {
-                    let var = input.get_attribute("data-cor-in").unwrap_or_default();
-                    let hex = to_hex(&input.value());
-                    me.follow_theme();
-                    let theme = me.theme();
-                    me.touched.borrow_mut().path(&["cores", &theme, &var]);
-                    set_color(&mut me.cfg.borrow_mut(), &theme, &var, Some(&hex));
-                    me.changed();
+            listen(&palette, "click", move |e| {
+                if let Some(b) = closest(e.target(), "button[data-cor-abre]") {
+                    me.pick_color(&b);
                 }
             });
             let me = Rc::clone(self);
@@ -503,7 +627,7 @@ impl<A: PreferencesApi + 'static> Screen<A> {
     }
 }
 
-fn all_in(root: &Element, selector: &str) -> Vec<Element> {
+pub(super) fn all_in(root: &Element, selector: &str) -> Vec<Element> {
     let Ok(list) = root.query_selector_all(selector) else {
         return Vec::new();
     };
@@ -533,6 +657,8 @@ pub async fn montar<A: PreferencesApi + 'static>(doc: &Document, base: &str, api
         again: Cell::new(false),
         save: Debounce::new(&window, SAVE_DEBOUNCE_MS),
         defaults: RefCell::new(HashMap::new()),
+        picker: RefCell::new(None),
+        picking: RefCell::new(None),
     });
     // o tema trocado pela barra noutra página ainda não subiu: conta como mexido nesta visita (tarefa 123)
     if storage(&window)
@@ -547,7 +673,7 @@ pub async fn montar<A: PreferencesApi + 'static>(doc: &Document, base: &str, api
     let read = match &screen.api {
         Some(api) => api.read_config().await,
         None => centelha_supabase::ConfigRead {
-            config: centelha_supabase::AccountConfig::NoAccount,
+            config: AccountConfig::NoAccount,
             owner: None,
         },
     };
@@ -556,6 +682,7 @@ pub async fn montar<A: PreferencesApi + 'static>(doc: &Document, base: &str, api
     let read = read.config;
     let local = screen.cfg.borrow().clone();
     let touched = screen.touched.borrow().clone();
+    screen.picker_meets_account(&read, &local);
     let (text, merged) = after_account_read(read, &local, &touched);
     if let Some(line) = screen.by_id("cfg-conta") {
         if text == NO_ACCOUNT_TEXT {
@@ -570,6 +697,7 @@ pub async fn montar<A: PreferencesApi + 'static>(doc: &Document, base: &str, api
         screen.store();
     }
     screen.paint();
+    screen.refresh_picker();
     // o que o leitor mexeu durante a leitura sobe agora, já com a conta mesclada
     screen.read_done.set(true);
     if screen.save_waiting.get() {

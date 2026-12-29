@@ -52,9 +52,9 @@
     },
     {
       "arquivo": "pkg/centelha_preferencias_bg.wasm",
-      "base": 128005,
-      "teto": 131000,
-      "motivo": "Atualização de 26/12/2026 (PR 578): a renovação da sessão uma por vez entre as abas, com prazo e com a conferência da conta, +1.815 B sobre os 126.190 B do main no PR 577. 128.005 B com gzip -9, medida do CI do run 52016903249 em 7a991897. Teto de 131.000 B: a base mais 2% (130.566 B), arredondado ao milhar seguinte. Anterior: pacote novo de configuracoes/ (tarefa 105), só essa página o baixa. Base pela medida do CI do PR 333 depois das correções da tarefa 121 (125.230 B, execução 48862457887); teto de 128.000 B: a base mais 2% (127.735 B), arredondado ao milhar seguinte (tarefa 123)."
+      "base": 142624,
+      "teto": 146000,
+      "motivo": "Atualização de 29/12/2026 (tarefa 153, PR 651): o seletor de cor das 20 cores, com HEX, RGB, HSL, conta-gotas e a conta que chega com ele aberto, +14.626 B sobre os 127.998 B do main (run 52460679586). 142.624 B com gzip -9, medida do CI do run 52456567703 em f4a001c0. Teto de 146.000 B: a base mais 2% (145.477 B), arredondado ao milhar seguinte. Anterior: atualização de 26/12/2026 (PR 578): a renovação da sessão uma por vez entre as abas, com prazo e com a conferência da conta, +1.815 B sobre os 126.190 B do main no PR 577. 128.005 B com gzip -9, medida do CI do run 52016903249 em 7a991897. Teto de 131.000 B: a base mais 2% (130.566 B), arredondado ao milhar seguinte. Anterior: pacote novo de configuracoes/ (tarefa 105), só essa página o baixa. Base pela medida do CI do PR 333 depois das correções da tarefa 121 (125.230 B, execução 48862457887); teto de 128.000 B: a base mais 2% (127.735 B), arredondado ao milhar seguinte (tarefa 123)."
     },
     {
       "arquivo": "pkg/centelha_ficha_card_bg.wasm",

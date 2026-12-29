@@ -41,6 +41,9 @@
 mod browser;
 #[cfg(target_arch = "wasm32")]
 pub use browser::montar;
+pub mod color;
+#[cfg(target_arch = "wasm32")]
+mod picker;
 
 use serde_json::{Map, Value};
 
@@ -714,6 +717,13 @@ pub fn set_color(cfg: &mut Config, theme: &str, var: &str, hex: Option<&str>) {
     );
 }
 
+/// A cor guardada de um token no tema; `None` quando vale o padrão.
+#[must_use]
+pub fn get_color(cfg: &Config, theme: &str, var: &str) -> Option<String> {
+    let hex = cfg.get("cores")?.get(theme)?.get(var)?.as_str()?;
+    Some(hex.to_owned())
+}
+
 /// "Restaurar as cores deste tema".
 pub fn reset_theme_colors(cfg: &mut Config, theme: &str) {
     let mut colors = match cfg.get("cores") {
@@ -734,7 +744,7 @@ pub fn reset_all_colors(cfg: &mut Config) {
 }
 
 /// As linhas de cor de um tema (`montaCores`): desenhadas só na abertura e quando o tema muda, porque redesenhar a
-/// cada arrastar fecharia o seletor de cor do navegador. `default_of` é o padrão do tema de cada token.
+/// cada arrastar tiraria do lugar o botão para onde o foco volta. `default_of` é o padrão do tema de cada token.
 #[must_use]
 pub fn colors_html(default_of: impl Fn(&str) -> String) -> String {
     use crate::escape;
@@ -747,7 +757,7 @@ pub fn colors_html(default_of: impl Fn(&str) -> String) -> String {
         ));
         for c in g.colors {
             out.push_str(&format!(
-                "<div class=\"cor-linha\" data-cor=\"{v}\"><input type=\"color\" data-cor-in=\"{v}\" aria-label=\"{rot}\"/>\
+                "<div class=\"cor-linha\" data-cor=\"{v}\"><button type=\"button\" class=\"cor-abre\" data-cor-abre=\"{v}\" aria-haspopup=\"dialog\" aria-label=\"Escolher a cor: {rot}\"></button>\
 <span class=\"cor-txt\"><b>{rot}</b><small>{onde}</small></span><code class=\"cor-hex\"></code>\
 <button type=\"button\" class=\"cor-zerar\" data-cor-zerar=\"{v}\" title=\"Voltar ao padrão do tema ({pad})\" \
 aria-label=\"Voltar {rot} ao padrão\">↺</button></div>",
