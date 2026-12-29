@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use centelha_grid::board::wire;
 use centelha_grid::board::{
     Board, Event, EventKind, Intent, Owner, Piece, Refusal, Role, history, redo_piece, replay,
-    restore, starts_after, undo, undo_piece, validate,
+    restore, starts_after, strikes_after, undo, undo_piece, validate,
 };
 use centelha_grid::clock::{DeclareKey, Mode, Pace};
 use centelha_grid::door::DoorAction;
@@ -109,6 +109,12 @@ pub struct Table {
     /// O que se deduz de cada Tick, pelo número do evento, e os esbarrões do último de que se perguntou ([`links`]).
     tick_facts: RefCell<BTreeMap<u64, links::TickFacts>>,
     tick_bumps: RefCell<Option<links::TickBumps>>,
+}
+
+/// Os dois eventos são de um gesto só, e saem e voltam juntos: a ordem de parar e a ação na porta, ou o preço de fora de hora e o
+/// golpe que ele paga.
+fn goes_with(first: &EventKind, next: &EventKind) -> bool {
+    starts_after(first, next) || strikes_after(first, next)
 }
 
 impl Table {
@@ -345,7 +351,7 @@ impl Table {
             Some(stop)
                 if kind(stop)
                     .zip(kind(seq))
-                    .is_some_and(|(a, b)| starts_after(a, b)) =>
+                    .is_some_and(|(a, b)| goes_with(a, b)) =>
             {
                 Intent::Undo {
                     seq: stop,

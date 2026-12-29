@@ -56,7 +56,7 @@ impl Table {
                 if let Some(t) = self.too_early(intent, why) {
                     return (capital(&t), false);
                 }
-                if matches!(intent, Intent::Door { .. }) {
+                if matches!(intent, Intent::Door { .. } | Intent::StrikeDoor { .. }) {
                     let why = name_opening(self.map(), intent, &why.to_string());
                     return (capital(&why), false);
                 }
@@ -772,8 +772,29 @@ mod tests {
             (struck(shut, hurt(9)), "Vida 9 de 25"),
             (struck(open, hurt(0)), "ela se quebrou e ficou aberta"),
         ] {
-            assert_eq!(event_line(&k), format!("A peça 4 golpeou a porta: {says}."));
+            assert_eq!(
+                event_line(&k),
+                format!("A peça 4 golpeou a porta com machado, dano 14 mais 3 de bônus: {says}.")
+            );
             assert!(doors_changed(&k));
+        }
+        // sem bônus, ela não fala dele; e cada arma tem o seu nome
+        for (weapon, name) in [
+            (Weapon::Axe, "machado"),
+            (Weapon::Impact, "arma de impacto"),
+            (Weapon::Other, "outra arma"),
+            (Weapon::Projectile, "projétil"),
+        ] {
+            let mut k = struck(shut, hurt(9));
+            if let EventKind::DoorStruck { blow, .. } = &mut k {
+                *blow = DoorBlow {
+                    damage: 20,
+                    bonus: 0,
+                    weapon,
+                };
+            }
+            let says = format!("A peça 4 golpeou a porta com {name}, dano 20: Vida 9 de 25.");
+            assert_eq!(event_line(&k), says);
         }
     }
 

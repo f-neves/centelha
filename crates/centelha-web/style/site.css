@@ -3784,6 +3784,8 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 details.mesa-linha > summary { cursor: pointer; }
 details.mesa-linha > div { padding-left: 1.2em; }
 .mesa-linha-aviso { padding-left: .5em; border-left: 3px solid var(--gold); color: var(--ink); font-weight: 600; }
+.mesa-desfaz-golpe { margin-left: .6em; padding: .1rem .5rem; font: inherit; font-weight: 400; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-sm); cursor: pointer; }
+.mesa-desfaz-golpe[hidden] { display: none; }
 .mesa-combate .mesa-rede { margin: 0; font-size: .85rem; }
 .mesa-anotacao { flex: 1 0 100%; display: grid; gap: .3rem; max-width: 46rem; padding-inline: 4px; font-size: .85rem; }
 .mesa-anotacao[hidden] { display: none; }
@@ -3839,7 +3841,13 @@ article > .grid-jogo:has(:is(.grid-menu, .grid-pedir):not([hidden])) { content-v
 .grid-pedir[hidden], .pedidos[hidden], .pedido [hidden] { display: none; }
 .grid-pedir .grid-menu-topo { padding-inline: 0; }
 .grid-pedir label { display: grid; gap: .35rem; }
-.grid-pedir textarea { box-sizing: border-box; width: 100%; resize: vertical; padding: .4rem .5rem; font: inherit; font-size: 1rem; color: #f3ead4; background: rgba(0, 0, 0, .35); border: 1px solid rgba(243, 234, 212, .35); border-radius: 4px; }
+.grid-pedir :is(textarea, input, select) { box-sizing: border-box; width: 100%; padding: .4rem .5rem; font: inherit; font-size: 1rem; color: #f3ead4; background-color: rgba(0, 0, 0, .35); border: 1px solid rgba(243, 234, 212, .35); border-radius: 4px; }
+/* a caixa é escura nos três temas: a seta da escolha é a clara, e o contorno do foco também */
+.grid-pedir select { --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23f3ead4' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); padding-right: 1.9rem; }
+.grid-pedir :is(textarea, input, select):focus-visible { outline: 2px solid #5fe0d8; outline-offset: 2px; border-color: #5fe0d8; box-shadow: none; }
+.grid-pedir textarea { resize: vertical; }
+.grid-pedir label + label { margin-top: .5rem; }
+.grid-pedir option { color: #f3ead4; background: #14120f; }
 .grid-pedir-pe { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; margin-top: .5rem; }
 .grid-pedir .btn { color: #f3ead4; background: transparent; border-color: rgba(243, 234, 212, .45); }
 .grid-pedir .btn[disabled] { opacity: .45; cursor: default; }
@@ -3857,7 +3865,7 @@ article > .grid-jogo:has(:is(.grid-menu, .grid-pedir):not([hidden])) { content-v
 .pedido-ticks { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; }
 .pedido input { box-sizing: border-box; max-width: 100%; font: inherit; font-size: 1rem; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-sm); padding: .2rem .4rem; }
 .pedido-ticks input { width: 4rem; }
-@media (max-width: 900px), (pointer: coarse) { :is(.grid-pedir, .pedido) .btn, .pedido input { min-height: 44px; } }
+@media (max-width: 900px), (pointer: coarse) { :is(.grid-pedir, .pedido) .btn, :is(.grid-pedir, .pedido) :is(input, select) { min-height: 44px; } }
 /* o ponto que o pedido aponta: a etiqueta fica acima dele, com o bico no lugar */
 .grid-pedido { translate: -50% calc(-100% - 9px); border: 1px solid var(--gold); font-size: .8rem; }
 /* o bico: um risco que desce o que a marca subiu, e a ponta */
