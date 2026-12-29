@@ -48,14 +48,17 @@ const STATE = (name) => `(() => {
 
 const box = (page, selector) => page.eval(`(() => { const r = document.querySelector(${q(selector)}).getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
 const mouse = (page, type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: type === 'mouseMoved' ? 0 : 1 });
-/** O clique no meio de um elemento, com ele à vista e sem nada por cima. */
+/** O clique no meio de um elemento, quando ele está à vista e sem nada por cima (o menu lateral sai da frente aos poucos). */
 async function tap(page, selector) {
-  const at = await page.eval(`(() => {
-    const e = document.querySelector(${q(selector)}); if (!e) return null;
-    if (!e.closest('dialog')) e.scrollIntoView({ block: 'center', behavior: 'instant' });
-    const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
-    return { x, y, hit: e.contains(document.elementFromPoint(x, y)) };
-  })()`);
+  let at = null;
+  for (const end = Date.now() + 2000; Date.now() < end && !at?.hit; await sleep(at?.hit ? 0 : 40)) {
+    at = await page.eval(`(() => {
+      const e = document.querySelector(${q(selector)}); if (!e) return null;
+      if (!e.closest('dialog')) e.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+      return { x, y, hit: e.contains(document.elementFromPoint(x, y)) };
+    })()`);
+  }
   if (!at?.hit) return false;
   await mouse(page, 'mousePressed', at.x, at.y);
   await mouse(page, 'mouseReleased', at.x, at.y);
@@ -289,6 +292,7 @@ export async function checkPicker({ page, problem }) {
 /** `read`: espera a leitura da conta. `reload`: abre a página de novo, com a leitura outra vez no caminho. `patches`: o que subiu. */
 export async function checkPickerAccount({ page, account, read, reload, patches, problem }) {
   const ink = () => page.eval(STATE('ink'));
+  const theme = await page.eval('document.documentElement.dataset.theme');
   // aberto antes da leitura e fechado depois: "antes" passa a ser a cor da conta, e é a ela que o Esc volta
   if (!(await openPicker(page, 'ink'))) { problem('o seletor não abriu'); return; }
   await type(page, 'HEX', 0, '#123456');
@@ -303,7 +307,7 @@ export async function checkPickerAccount({ page, account, read, reload, patches,
   if (s.saved !== account || s.page !== account) problem(`o Esc não voltou à cor da conta: ${q(s)}`);
   await until(page, "document.getElementById('cfg-status').textContent === 'Salvo na sua conta.'");
   await sleep(1200);
-  if (patches().at(-1)?.cores?.escuro?.ink !== account) problem(`o que ficou na conta: ${q(patches())}`);
+  if (patches().at(-1)?.cores?.[theme]?.ink !== account) problem(`o que ficou na conta: ${q(patches())}`);
   // mexer e desistir antes de ela voltar: nada sobe, e a cor da conta chega
   const before = patches().length;
   await reload();

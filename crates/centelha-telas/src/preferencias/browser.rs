@@ -401,6 +401,8 @@ impl<A: PreferencesApi + 'static> Screen<A> {
         let Some(picker) = self.picker.borrow().clone() else {
             return;
         };
+        // a vez de antes pode ainda esperar o `close` do navegador
+        picker.finish(false);
         let var = button.get_attribute("data-cor-abre").unwrap_or_default();
         let label = all_colors().find(|c| c.var == var).map_or("", |c| c.label);
         self.follow_theme();

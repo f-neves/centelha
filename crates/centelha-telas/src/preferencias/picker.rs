@@ -503,8 +503,15 @@ impl Picker {
                 me.act(&b.get_attribute("data-cor-faz").unwrap_or_default(), format);
             }
         });
-        // o Esc fecha o `<dialog>` por conta do navegador: a cor de antes volta
+        // o Esc: a cor de antes volta. O navegador pode fechar sem o `cancel`, e aí só o `close` avisa; ele chega depois, e a
+        // caixa já pode estar aberta de novo
         let me = Rc::clone(self);
-        listen(&self.dialog, "close", move |_| me.finish(false));
+        listen(&self.dialog, "cancel", move |_| me.finish(false));
+        let me = Rc::clone(self);
+        listen(&self.dialog, "close", move |_| {
+            if !me.dialog.open() {
+                me.finish(false);
+            }
+        });
     }
 }

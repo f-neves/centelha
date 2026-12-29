@@ -233,7 +233,7 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
     const user = { ...fakeUser('Ana'), id: '00000000-0000-4000-8000-000000000153' };
     ctx.session = { scenario: fakeAuth.register({ user }), kind: 'valida' };
     const account = '#e9e5d7';
-    fakeAuth.configs.set(user.id, { cores: { escuro: { ink: account } } });
+    fakeAuth.configs.set(user.id, { cores: Object.fromEntries(['classico', 'escuro', 'legivel'].map((t) => [t, { ink: account }])) });
     fakeAuth.configDelay.set(user.id, 3000);
     const { page, hydrateMs } = await open(rel);
     const painted = "!window.__p2velha && !!window.centelhaAplicarConfig && document.querySelectorAll('#cfg-contraste .cor-par').length > 0";
