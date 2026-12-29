@@ -2,8 +2,8 @@
 //! muro, e muro não tem menu; o chão com uma peça escondida em cima é chão. Se algo escondido faria a mesa recusar ou
 //! cortar o gesto, a linha fica acesa, e a resposta vem depois, como no clique.
 
-use centelha_grid::board::Intent;
 use centelha_grid::board::preview::window_ahead;
+use centelha_grid::board::{Intent, Landing};
 
 use super::{Aim, Seat};
 use crate::menu::{Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title};
@@ -42,7 +42,18 @@ impl Seat {
                 let passing = crate::window::pass(state, ground, (at, me), wall);
                 let passing = passing.and_then(|(i, from)| {
                     let ahead = window_ahead(&self.view, self.map(), (me, from), wall);
-                    let told = (self.tell(&i, None), self.preview(&i).err());
+                    // o motor recusa a subida antes de olhar as peças: com o relevo, a peça à vista no lugar de chegada
+                    // barraria ou não conforme a altura do chão que o grupo não vê
+                    let told = if ahead == Ok(Landing::Unseen) {
+                        let map = self.map.without_floor();
+                        Seat {
+                            map,
+                            ..self.clone()
+                        }
+                        .tell(&i, None)
+                    } else {
+                        self.tell(&i, None)
+                    };
                     crate::window::line(self.board(), wall, i, ahead, told)
                 });
                 let uses = uses.into_iter().filter_map(line);
@@ -513,7 +524,6 @@ mod tests {
 
     /// De onde a peça 1 passaria, o grupo não vê o chão do outro lado.
     fn blind(s: &Seat) -> bool {
-        use centelha_grid::board::Landing;
         let (scene, ids) = s.scene(&[]);
         let me = ids.iter().position(|&n| n == 1).unwrap();
         let ground = (&crate::board::Board::new(&scene), &scene);
@@ -565,6 +575,43 @@ mod tests {
         assert_eq!(calm(-250), calm(-400));
     }
 
+    /// A peça à vista no lugar de chegada barra igual, seja qual for a altura do chão de lá, que ninguém do grupo vê. Com ele à
+    /// vista, a recusa é a da subida.
+    #[test]
+    fn who_stands_beyond_bars_at_any_height() {
+        let world = |z, at: (i32, i32), foe: (i32, i32), calm| {
+            let mut t = by_the_window(&beyond(0, z), p(at.0, at.1), p(foe.0, foe.1));
+            if calm {
+                let body = *t.piece(1).unwrap();
+                act(&mut t, &Intent::Remove { piece: 1 });
+                act(&mut t, &Intent::Place { piece: 1, body });
+            }
+            t
+        };
+        for (calm, why) in [
+            (false, "O lugar tem muro ou peça"),
+            (true, "O caminho bate num muro ou numa peça"),
+        ] {
+            let there = |z| world(z, (425, 737), (560, 834), calm);
+            let flat = there(0);
+            assert_eq!(window(&flat).refused.as_deref(), Some(why));
+            for z in [0, 49, 50, 51, 119] {
+                let t = there(z);
+                assert!(blind(&seat(&t)));
+                assert_eq!(seat(&t).view.pieces.len(), 3, "{z}");
+                assert_eq!(window(&t), window(&flat), "{z}");
+            }
+            let seen = world(119, NEAR, FAR, calm);
+            assert!(!blind(&seat(&seen)));
+            let l = window(&seen);
+            assert_eq!(
+                l.refused.as_deref(),
+                Some("O caminho não sobe ou não desce ali")
+            );
+            assert!(matches!(l.does, Does::Ask(_)));
+        }
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(128))]
 
@@ -576,8 +623,17 @@ mod tests {
             sill in 0..=100_i32,
             at in (250..445_i32, 200..880_i32),
             foe in (560..700_i32, 700..950_i32),
+            ahead in any::<bool>(),
             calm in any::<bool>(),
         ) {
+            // em metade dos casos, a peça alcança a janela de viés, sem ver o chão de lá; a inimiga está no lugar de chegada ou
+            // perto dele; e um dos dois chãos é alto demais para subir
+            let (za, zb, at, foe) = if ahead {
+                let foe = (531 + foe.0 % 45, 830 + foe.1 % 41 - 20);
+                (za.rem_euclid(51), 51 + zb.rem_euclid(69), (400 + at.0 % 45, 700 + at.1 % 60), foe)
+            } else {
+                (za, zb, at, foe)
+            };
             let world = |z| {
                 let mut t = by_the_window(&beyond(sill, z), p(at.0, at.1), p(foe.0, foe.1));
                 if calm {

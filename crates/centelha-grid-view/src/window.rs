@@ -65,21 +65,18 @@ pub(crate) fn pass(
     Some((intent, from.unwrap_or(p.pos)))
 }
 
-/// A linha de passar pela janela do muro `wall`. `ahead` é o que há do outro lado, `told` é a prévia em texto, e `why`, a recusa
-/// dela, se há.
-///
-/// Sem ver o chão de lá, a recusa que fala da altura dele não aparece: a linha é a mesma, qualquer que ele seja.
+/// A linha de passar pela janela do muro `wall`. `ahead` é o que há do outro lado, e `told`, a prévia em texto. Sem ver o chão
+/// de lá, a prévia tem de sair do mapa sem o chão: a linha é a mesma, qualquer que seja a altura dele.
 pub(crate) fn line(
     board: &Board,
     wall: usize,
     intent: Intent,
     ahead: Result<Landing, Refusal>,
-    (told, why): ((String, bool), Option<Refusal>),
+    told: (String, bool),
 ) -> Option<Line> {
     let text = door_text(&intent)?;
     let shut = board.doors().get(wall)?.state == DoorState::Closed;
     let named = |why: DoorRefusal| (capital(&Refusal::Door(why).to_string()), false);
-    let blind = ahead == Ok(Landing::Unseen) && matches!(why, Some(Refusal::Climb(_)));
     let warning = match ahead {
         Ok(Landing::Level) | Err(_) => None,
         Ok(Landing::Falls(cm)) => {
@@ -90,7 +87,6 @@ pub(crate) fn line(
     };
     let told = match ahead {
         _ if shut => named(DoorRefusal::Shut),
-        _ if blind => (String::new(), true),
         _ => told,
     };
     let mut line = Line::ask(text, intent.clone(), told, None);
