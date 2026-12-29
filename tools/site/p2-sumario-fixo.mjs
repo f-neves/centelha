@@ -118,6 +118,12 @@ export async function checkReading(page, name) {
       await same(`ao rolar (${k} de 7)`);
     }
 
+    // o texto muda de altura sem rolar (o layout preguiçoso faz isso depois da rolagem): a marca segue
+    await ev("(() => { document.documentElement.style.overflowAnchor = 'none'; const d = document.createElement('div'); d.id = 'p2-calco'; d.style.height = '200000px'; document.querySelector('#conteudo > article').prepend(d); return true; })()");
+    if (!(await until(page, "!document.querySelector('#otp-panel a.active')"))) say('com o texto empurrado para baixo sem rolar, a marca ficou no título de antes');
+    await ev("(() => { document.getElementById('p2-calco').remove(); document.documentElement.style.overflowAnchor = ''; return true; })()");
+    if (!(await until(page, "!!document.querySelector('#otp-panel a.active')"))) say('com o texto de volta ao lugar, a marca não voltou');
+
     // janela baixa: a lista rola sozinha até o marcado
     await size(page, 1366, 420);
     await settle(page);

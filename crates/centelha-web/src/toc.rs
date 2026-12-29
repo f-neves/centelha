@@ -141,7 +141,7 @@ mod browser {
 
         // Ao rolar: some ao descer, volta ao subir (e nas pontas da página), e
         // marca a seção do alto da tela.
-        dock(&details);
+        let list = details.clone();
         let last_y = Rc::new(Cell::new(scroll_y()));
         let marked = Cell::new(None);
         let update = move || {
@@ -167,8 +167,9 @@ mod browser {
                 }
             }
         };
+        let update: Rc<dyn Fn()> = Rc::new(update);
+        dock(&list, update.clone());
         update();
-        let update = Rc::new(update);
         let on_scroll = update.clone();
         let scrolls = window_event_listener(leptos::ev::scroll, move |_| on_scroll());
         std::mem::forget(scrolls);
@@ -185,8 +186,10 @@ mod browser {
 
     /// Deixa a lista fixa ao lado do texto, ou volta ao botão, conforme o
     /// espaço; e refaz a conta quando o texto ou a área dele mudam de tamanho
-    /// (a janela, a barra recolhida, as Configurações).
-    fn dock(details: &HtmlDetailsElement) {
+    /// (a janela, a barra recolhida, as Configurações). O `update` refaz a marca
+    /// junto: com o layout preguiçoso, os blocos ganham a altura certa depois
+    /// da rolagem, e o título do alto muda sem outra rolagem que avise.
+    fn dock(details: &HtmlDetailsElement, update: Rc<dyn Fn()>) {
         let Some(document) = details.owner_document() else {
             return;
         };
@@ -205,7 +208,10 @@ mod browser {
             move || place(&details, &article)
         };
         place();
-        let on_resize = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(place);
+        let on_resize = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || {
+            place();
+            update();
+        });
         if let Ok(observer) = ResizeObserver::new(on_resize.as_ref().unchecked_ref()) {
             observer.observe(&content);
             observer.observe(&article);
