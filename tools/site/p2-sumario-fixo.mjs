@@ -12,6 +12,10 @@
 // frente de nada (o fitilho, a borda, os títulos, os riscos, a marca e o botão "Topo"); a marca fica no trecho que está na
 // tela; clicar nos riscos e arrastar levam a página, e a folha não se rearruma até o ponteiro sair; com o Tab, os links
 // vêm na ordem.
+//
+// `checkWide`, a página larga com o sumário (tarefa 161): a 1366, 1536 e 1920 px, o texto fica à esquerda, na margem dos
+// capítulos, com a mesma largura que tem no centro; o sumário aparece a 1536 e a 1920; nada rola de lado; e quem escolheu
+// o centro em Configurações continua com ele.
 // Com `FOTOS=<pasta>`, guarda a página a 1366 e a 1920 px, nos três temas e no Escuro com a paleta Teal.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -54,6 +58,35 @@ export async function checkFixedToc(page, need) {
     if (got.out) problems.push(`sumário fixo a ${width} px: sai da janela`);
     if (need && !got.fixed) problems.push(`sumário fixo a ${width} px: não apareceu`);
   }
+  await size(page, before.w, before.h);
+  await settle(page);
+  return problems;
+}
+
+export async function checkWide(page) {
+  const problems = [];
+  const before = await page.eval('({ w: innerWidth, h: innerHeight })');
+  const read = async (centre) => {
+    await page.eval(`(() => { const r = document.documentElement; ${centre ? "r.dataset.alinha = 'centro'" : 'delete r.dataset.alinha'}; return true; })()`);
+    await settle(page);
+    return page.eval(`(() => {
+      const main = document.getElementById('conteudo'), m = main.getBoundingClientRect(), s = getComputedStyle(main), a = main.querySelector(':scope > article').getBoundingClientRect();
+      const left = a.left - m.left - parseFloat(s.paddingLeft), right = m.right - parseFloat(s.paddingRight) - a.right;
+      return { left, right, width: a.width, fixed: ${FIXED}, side: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+    })()`);
+  };
+  const old = await page.eval('document.documentElement.dataset.alinha ?? null');
+  for (const width of [1366, 1536, 1920]) {
+    await size(page, width);
+    const centre = await read(true), left = await read(false);
+    const say = (m) => problems.push(`página larga a ${width} px: ${m}`);
+    if (Math.abs(centre.left - centre.right) > 1) say(`com o centro escolhido, sobram ${centre.left} px à esquerda e ${centre.right} à direita`);
+    if (Math.abs(left.left) > 1) say(`o texto está a ${left.left} px da margem`);
+    if (Math.abs(left.width - centre.width) > 1) say(`o texto tem ${left.width} px, e no centro ${centre.width}`);
+    if (left.side || centre.side) say('rola de lado');
+    if (width >= 1536 && !left.fixed) say('o sumário não apareceu');
+  }
+  if (old) await page.eval(`(() => { document.documentElement.dataset.alinha = ${JSON.stringify(old)}; return true; })()`);
   await size(page, before.w, before.h);
   await settle(page);
   return problems;

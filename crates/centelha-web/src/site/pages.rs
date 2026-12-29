@@ -218,7 +218,11 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
             <RefCards/>
         }
     });
-    let article_class = if page.wide { "wide" } else { "prose" };
+    let article_class = match (page.wide, page.toc.len() >= 2) {
+        (true, true) => "wide com-sumario",
+        (true, false) => "wide",
+        _ => "prose",
+    };
     // A busca (Pagefind) indexa só o conteúdo (`data-pagefind-body`, como no
     // site atual); a página de não encontrada fica fora do índice.
     // As páginas de fora da busca (`super::out_of_search`) ficam fora inteiras.
