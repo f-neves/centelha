@@ -95,6 +95,11 @@ impl<A: PreferencesApi + 'static> Screen<A> {
         self.doc.get_element_by_id(id)
     }
 
+    /// A paleta em uso.
+    fn palette(&self) -> String {
+        js_text(&effective(&self.cfg.borrow(), "paleta"))
+    }
+
     /// `gravarCache`.
     fn store(&self) {
         let Some(s) = storage(&self.window) else {
@@ -161,13 +166,17 @@ impl<A: PreferencesApi + 'static> Screen<A> {
 
     /// `coresPadrao`: a sonda (uma `<div data-theme>`) casa com o bloco do tema na folha de estilo, mas não com a
     /// folha das cores editadas (`html[data-theme=...]`), e devolve sempre o padrão.
+    /// Cada paleta tem os padrões dela.
     fn theme_defaults(&self, theme: &str) -> HashMap<String, String> {
-        if let Some(m) = self.defaults.borrow().get(theme) {
+        let chosen = self.palette();
+        let key = format!("{chosen}/{theme}");
+        if let Some(m) = self.defaults.borrow().get(&key) {
             return m.clone();
         }
         let mut out = HashMap::new();
         if let (Ok(probe), Some(body)) = (self.doc.create_element("div"), self.doc.body()) {
             let _ = probe.set_attribute("data-theme", theme);
+            let _ = probe.set_attribute("data-paleta", &chosen);
             let _ = probe.set_attribute("style", "position:absolute;left:-9999px;width:0;height:0");
             let _ = body.append_child(&probe);
             if let Ok(Some(cs)) = self.window.get_computed_style(&probe) {
@@ -188,13 +197,11 @@ impl<A: PreferencesApi + 'static> Screen<A> {
             }
             probe.remove();
         }
-        self.defaults
-            .borrow_mut()
-            .insert(theme.to_owned(), out.clone());
+        self.defaults.borrow_mut().insert(key, out.clone());
         out
     }
 
-    /// `pintaCores`: as linhas (desenhadas de novo só quando o tema muda), o hex, a marca de "mexida" e o contraste.
+    /// `pintaCores`: as linhas (desenhadas de novo só quando o tema ou a paleta muda), o hex, a marca de "mexida" e o contraste.
     fn paint_colors(&self) {
         let theme = self.theme();
         if let Some(l) = self.by_id("cor-tema-atual") {
@@ -204,8 +211,12 @@ impl<A: PreferencesApi + 'static> Screen<A> {
         let Some(palette) = self.by_id("cfg-paleta") else {
             return;
         };
-        if palette.get_attribute("data-tema").as_deref() != Some(theme.as_str()) {
+        let chosen = self.palette();
+        if palette.get_attribute("data-tema").as_deref() != Some(theme.as_str())
+            || palette.get_attribute("data-das").as_deref() != Some(chosen.as_str())
+        {
             let _ = palette.set_attribute("data-tema", &theme);
+            let _ = palette.set_attribute("data-das", &chosen);
             palette.set_inner_html(&colors_html(|v| {
                 defaults.get(v).cloned().unwrap_or_default()
             }));

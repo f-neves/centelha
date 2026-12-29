@@ -52,6 +52,21 @@ fn choice(v: &'static str, label: &'static str, small: Option<&'static str>) -> 
     }
 }
 
+/// O botão de uma paleta, com as cinco cores dela.
+fn palette(v: &'static str, label: &'static str, colors: [&'static str; 5]) -> impl IntoView {
+    view! {
+        <button class="btn" data-v=v>
+            {label}
+            <span class="paleta-cores" aria-hidden="true">
+                {colors
+                    .into_iter()
+                    .map(|c| view! { <i style=format!("background:{c}")></i> })
+                    .collect_view()}
+            </span>
+        </button>
+    }
+}
+
 /// O controle deslizante do "Ajuste fino" e a saída dele.
 fn range(
     label: &'static str,
@@ -94,6 +109,15 @@ pub fn PreferencesPage(base: String) -> impl IntoView {
                 <button class="btn" data-tema="classico" title="Pergaminho e safira">"Clássico"</button>
                 <button class="btn" data-tema="escuro" title="Tema escuro">"Escuro"</button>
                 <button class="btn" data-tema="legivel" title="Alto contraste">"Legível"</button>
+            </div>
+        </section>
+
+        <section class="cfg-sec">
+            <h2>"Paleta"</h2>
+            <p class="muted">"O conjunto de cores do site. Cada paleta tem a versão do Clássico e a do Escuro; o Legível é um só, pelo contraste. As cores que você mudou uma a uma, mais abaixo, continuam por cima da paleta."</p>
+            <div class="btn-row" data-presets="paleta" data-tipo="texto">
+                {palette("ouro", "Ouro e ameixa", ["#fbb913", "#44334e", "#191b24", "#234a46", "#f3e9d6"])}
+                {palette("teal", "Teal", ["#3fc9c2", "#0b3b47", "#15171c", "#d9b85f", "#f3e9d2"])}
             </div>
         </section>
 

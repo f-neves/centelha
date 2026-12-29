@@ -1,0 +1,13 @@
+[package]
+name = "centelha-simbolo"
+description = "O símbolo da Centelha na ficha: o desenho de cada nível e a passagem de um nível a outro, em SVG. Sem dependências: o pacote da ficha e o da ficha resumida o usam."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
+
+[lints]
+workspace = true

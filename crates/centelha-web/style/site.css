@@ -45,24 +45,26 @@
 }
 
 /* ---------- Temas ---------- */
+/* A paleta "Ouro e ameixa", a do site (29/12/2026), sobre cinco cores: ouro #fbb913, ameixa #44334e, roxo #191b24, verde-azulado #234a46 e
+   pergaminho #f3e9d6. No Clássico o ouro escurece, e no Escuro o verde clareia, para o texto passar no AA. O Legível não muda. */
 :root, [data-theme='classico'] {
-  --bg: #f3e9d2;
-  --bg-soft: #ece0c0;
-  --panel: #fbf6e7;
-  --panel-2: #f4ebd0;
-  --panel-border: #d8c79c;
-  --ink: #2a2720;
-  --ink-soft: #574f3d;
-  --accent: #00BAB4;
-  --accent-strong: #0B3B47;
-  --accent-soft: #2E8C86;
-  --accent-texto: #26736E; /* mais escura que a do site atual, para o AA (tarefa 062) */
+  --bg: #f3e9d6;
+  --bg-soft: #eadcc1;
+  --panel: #fbf5e7;
+  --panel-2: #f1e5cd;
+  --panel-border: #cfba94;
+  --ink: #2a2130;
+  --ink-soft: #58495f;
+  --accent: #234a46;
+  --accent-strong: #44334e;
+  --accent-soft: #3f7d74;
+  --accent-texto: #234a46;
   --link: var(--accent-strong);
-  --on-accent: #0B3B47;
-  --on-accent-strong: #f6efda;
-  --rule: #cdbd92;
-  --gold: #7D6429;         /* idem */
-  --shadow: rgba(60,45,15,.12);
+  --on-accent: #f3e9d6;
+  --on-accent-strong: #f3e9d6;
+  --rule: #c8b28a;
+  --gold: #7d5806;
+  --shadow: rgba(68,51,78,.16);
   --perigo: #a02017;      /* texto/borda de acao destrutiva */
   --perigo-bg: var(--perigo);   /* mesma acao, preenchida */
   --on-perigo: #ffffff;
@@ -70,35 +72,41 @@
   --accent-hover: var(--accent-strong); /* o ✕ dos diálogos com o ponteiro, sobre --bg-soft (tarefa 066) */
   --dano: #984727;        /* a fraqueza de elemento no card do bestiário: 4,6 ou mais também sobre o fundo dela, 10% de --dano (tarefa 064) */
   --ok: #1d6f33;
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%230B3B47' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2344334e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --nevoa: #44334e;       /* a ameixa no alto do fundo e da barra lateral */
+  --nevoa-alto: 12%;
+  --nevoa-barra: 0%;
 }
 
 [data-theme='escuro'] {
-  --bg: #15171c;
-  --bg-soft: #1b1e25;
-  --panel: #1e222a;
-  --panel-2: #232732;
-  --panel-border: #333a47;
-  --ink: #e9e5d7;
-  --ink-soft: #afa994;
-  --accent: #3fc9c2;
-  --accent-strong: #8fe3dd;
-  --accent-soft: #4fb3ac;
-  --accent-texto: #3fc9c2;
+  --bg: #191b24;
+  --bg-soft: #201f2b;
+  --panel: #262331;
+  --panel-2: #302a3b;
+  --panel-border: #52405e;
+  --ink: #f3e9d6;
+  --ink-soft: #bfb1a6;
+  --accent: #33766c;
+  --accent-strong: #f8d57e;
+  --accent-soft: #5c9f93;
+  --accent-texto: #fbb913;
   --link: var(--accent-strong);
-  --on-accent: #11151f;
-  --on-accent-strong: #11151f;
-  --rule: #39414f;
-  --gold: #d9b85f;
-  --shadow: rgba(0,0,0,.4);
+  --on-accent: #fbf5e7;
+  --on-accent-strong: #191b24;
+  --rule: #57455f;
+  --gold: #fbb913;
+  --shadow: rgba(0,0,0,.45);
   --perigo: #ff9b91;
   --perigo-bg: #c1352c;
   --on-perigo: #ffffff;
-  --on-gold: var(--on-accent);
+  --on-gold: #191b24;
   --accent-hover: var(--accent-texto);
   --dano: #d98a6a;
   --ok: #6fdc92;
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%233fc9c2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23fbb913' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --nevoa: #44334e;
+  --nevoa-alto: 70%;
+  --nevoa-barra: 38%;
 }
 
 [data-theme='legivel'] {
@@ -129,6 +137,58 @@
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23083f3b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --fs-corpo: 1.3125rem;
   --lh-tema: 1.7;
+  --nevoa: var(--bg-soft);
+  --nevoa-alto: 0%;
+  --nevoa-barra: 0%;
+}
+
+/* A paleta "Teal", a de antes: a escolha de Configurações põe `data-paleta` no <html>. O `:where` não conta peso, e as cores que
+   o leitor muda continuam por cima. Uma paleta nova é um par destes blocos e um botão em preferences_page.rs. */
+:where([data-paleta='teal'])[data-theme='classico'] {
+  --bg: #f3e9d2;
+  --bg-soft: #ece0c0;
+  --panel: #fbf6e7;
+  --panel-2: #f4ebd0;
+  --panel-border: #d8c79c;
+  --ink: #2a2720;
+  --ink-soft: #574f3d;
+  --accent: #00BAB4;
+  --accent-strong: #0B3B47;
+  --accent-soft: #2E8C86;
+  --accent-texto: #26736E;
+  --on-accent: #0B3B47;
+  --on-accent-strong: #f6efda;
+  --rule: #cdbd92;
+  --gold: #7D6429;
+  --shadow: rgba(60,45,15,.12);
+  --on-gold: var(--on-accent-strong);
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%230B3B47' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --nevoa: var(--accent);
+  --nevoa-alto: 9%;
+}
+
+:where([data-paleta='teal'])[data-theme='escuro'] {
+  --bg: #15171c;
+  --bg-soft: #1b1e25;
+  --panel: #1e222a;
+  --panel-2: #232732;
+  --panel-border: #333a47;
+  --ink: #e9e5d7;
+  --ink-soft: #afa994;
+  --accent: #3fc9c2;
+  --accent-strong: #8fe3dd;
+  --accent-soft: #4fb3ac;
+  --accent-texto: #3fc9c2;
+  --on-accent: #11151f;
+  --on-accent-strong: #11151f;
+  --rule: #39414f;
+  --gold: #d9b85f;
+  --shadow: rgba(0,0,0,.4);
+  --on-gold: var(--on-accent);
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%233fc9c2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --nevoa: var(--accent);
+  --nevoa-alto: 9%;
+  --nevoa-barra: 0%;
 }
 
 /* ---------- Escala, raio e espaçamento ---------- */
@@ -177,7 +237,8 @@ body {
 
 h1, h2, h3, h4, .cinzel { font-family: 'Cinzel', Georgia, serif; line-height: 1.18; color: var(--accent-texto); }
 h1 { font-size: var(--fs-h1); margin: 0 0 .5em; }
-h2 { font-size: var(--fs-h2); margin: 1.6em 0 .4em; padding-bottom: .2em; border-bottom: 1.5px solid var(--rule); }
+h2 { font-size: var(--fs-h2); margin: 1.6em 0 .4em; padding-bottom: .2em; border-bottom: 1.5px solid var(--rule);
+  border-image: linear-gradient(90deg, var(--gold), color-mix(in srgb, var(--gold) 35%, var(--rule)) 35%, transparent) 1; }
 h3 { font-size: var(--fs-h3); margin: 1.3em 0 .3em; color: var(--accent-strong); }
 h4 { font-size: var(--fs-aux); margin: 1.1em 0 .3em; color: var(--accent-strong); font-variant: small-caps; letter-spacing: .04em; }
 p { margin: 0 0 .8em; }
@@ -187,7 +248,7 @@ strong { color: var(--accent-strong); }
 em { color: var(--ink-soft); }
 hr { border: none; border-top: 1px solid var(--rule); margin: 1.5em 0; }
 
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+:focus-visible { outline: 3px solid var(--accent-texto); outline-offset: 2px; border-radius: var(--r-sm); }
 
 .skip { position: absolute; left: -9999px; top: 0; background: var(--accent); color: var(--on-accent); padding: .5em 1em; z-index: 100; }
 .skip:focus { left: 0; }
@@ -205,7 +266,8 @@ leptos-island, leptos-children { display: contents; }
 
 .shell { display: grid; grid-template-columns: 17rem 1fr; min-height: 100vh; }
 .sidebar {
-  border-right: 1.5px solid var(--rule); background: var(--bg-soft);
+  border-right: 1.5px solid color-mix(in srgb, var(--gold) 45%, var(--rule));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--nevoa) var(--nevoa-barra), var(--bg-soft)), var(--bg-soft) 26rem);
   padding: 1.2rem 1rem 3rem; position: sticky; top: 0; height: 100vh; overflow-y: auto;
 }
 .content { min-width: 0; padding: 1.6rem clamp(1rem, 4vw, 3rem) 6rem; overflow-wrap: break-word; }
@@ -320,12 +382,32 @@ nav.toc { margin-top: 1.2rem; }
 nav.toc .grp { font-variant: small-caps; letter-spacing: .08em; color: var(--ink-soft); font-size: var(--fs-rotulo); margin: 1.1rem 0 .3rem; font-family: 'Cinzel', Georgia, serif; }
 nav.toc a { display: flex; gap: .5rem; align-items: baseline; text-decoration: none; color: var(--ink); padding: .28rem .5rem; border-radius: var(--r-sm); font-size: var(--fs-aux); }
 nav.toc a:hover { background: var(--panel); }
-nav.toc a[aria-current='page'] { background: var(--accent); color: var(--on-accent); }
+nav.toc a[aria-current='page'] { background: var(--accent); color: var(--on-accent); box-shadow: inset 3px 0 0 var(--gold); }
 nav.toc a[aria-current='page'] .num { color: var(--on-accent); }
 nav.toc a .num { color: var(--accent-texto); font-family: 'Cinzel', Georgia, serif; font-size: var(--fs-micro); min-width: 2.1rem; }
 nav.toc a.subcap { padding-left: 2.6rem; font-size: var(--fs-rotulo); color: var(--ink-soft); }
 nav.toc a.subcap .num { min-width: 0; margin-left: -.9rem; }
 nav.toc a.subcap[aria-current='page'] { color: var(--on-accent); }
+
+/* As páginas dos outros capítulos (tarefa 159): fechadas, menos as do capítulo aberto. Sem mouse, fica assim. */
+.cap:not(.atual) > .subcaps { display: none; }
+/* Com mouse, a lista abre com ele (ou com o foco do teclado) no capítulo, só com CSS. São três estados:
+   1. aberta (:hover, :focus-visible, .atual);
+   2. o mouse saiu do capítulo e segue na barra: devia fechar, mas a espera é de dias. Se fechasse, o que está
+      embaixo subiria e o item sob o mouse sairia do lugar;
+   3. o mouse saiu da barra: fecha depois de uma espera curta.
+   O 2 e o 3 têm de ter valores diferentes (0,01px e 0; collapse e hidden, que aqui dão no mesmo): é a troca de valor
+   que faz o navegador largar a espera longa e começar a curta. Não iguale os dois. */
+@media (min-width: 901px) and (hover: hover) {
+  .cap { --cap-alt: 0px; --cap-ver: hidden; --cap-giro: 0deg; --cap-espera: .3s; }
+  .sidebar:hover .cap { --cap-alt: .01px; --cap-ver: collapse; --cap-giro: .01deg; --cap-espera: 999999s; }
+  .sidebar .cap:hover { --cap-alt: 40rem; --cap-ver: visible; --cap-giro: 90deg; --cap-espera: .2s; }
+  .sidebar .cap:has(:focus-visible), .sidebar .cap.atual { --cap-alt: 40rem; --cap-ver: visible; --cap-giro: 90deg; --cap-espera: 0s; }
+  .cap > .subcaps, .cap:not(.atual) > .subcaps { display: block; overflow: clip; overflow-clip-margin: 6px; max-height: var(--cap-alt); visibility: var(--cap-ver);
+    transition: max-height 0s var(--cap-espera), visibility 0s var(--cap-espera); }
+  .cap > a::after { content: "›"; content: "›" / ""; margin-left: auto; padding-inline: .2rem; line-height: 1; opacity: .7; transform: rotate(var(--cap-giro));
+    transition: transform 0s var(--cap-espera); }
+}
 
 .crumbs { font-size: var(--fs-rotulo); color: var(--ink-soft); margin: 0 0 1rem; font-family: 'Cinzel', Georgia, serif; letter-spacing: .02em; }
 .crumbs a { color: var(--accent-texto); text-decoration: none; }
@@ -379,6 +461,15 @@ nav.toc a.subcap[aria-current='page'] { color: var(--on-accent); }
 #otp-panel a.active { border-left-color: var(--accent); color: var(--accent-texto); font-weight: 600; background: color-mix(in srgb, var(--accent) 8%, transparent); }
 @media (min-width: 901px) { #otp-fab, #otp-panel { left: 18rem; } html.sidebar-collapsed #otp-fab, html.sidebar-collapsed #otp-panel { left: .8rem; } }
 body.drawer-open .otp { display: none; }
+/* Com espaço ao lado do texto (a ilha mede), a lista fica fixa ali: todos os tópicos, e os subtópicos só do tópico em
+   que o leitor está. Embaixo sobra o lugar do botão "Topo". */
+.otp.fixo > summary { display: none; }
+.otp.fixo #otp-panel { left: var(--otp-esq); width: var(--otp-larg); box-sizing: border-box; top: 1.6rem; bottom: auto; max-height: calc(100vh - 6rem);
+  z-index: 5; background: none; border: 0; border-left: 1px solid var(--rule); border-radius: 0; box-shadow: none; padding: 0 0 0 .5rem; }
+.otp.fixo #otp-panel::before { content: "Nesta página"; content: "Nesta página" / ""; display: block; padding: 0 .5rem .3rem; font-family: 'Cinzel', Georgia, serif; font-variant: small-caps;
+  letter-spacing: .08em; font-size: var(--fs-rotulo); color: var(--ink-soft); }
+.otp.fixo #otp-panel a.otp-h3:not(.perto) { display: none; }
+.otp.fixo #otp-panel a.otp-h2.perto { color: var(--accent-texto); }
 
 /* A faísca: animada, ou parada no pico para quem pede menos movimento. */
 .tag-orn { color: var(--gold); letter-spacing: .3em; text-align: center; }
@@ -403,7 +494,8 @@ body.drawer-open .otp { display: none; }
 .lead { font-size: 1.12em; }
 .lead::first-letter { font-family: 'Cinzel', Georgia, serif; font-weight: 900; float: left; font-size: 3.1em; line-height: .8; padding: .05em .12em 0 0; color: var(--accent-texto); }
 
-.panel { background: var(--panel); border: 1px solid var(--panel-border); border-radius: var(--r-lg); padding: var(--pad-2) var(--pad-3); box-shadow: 0 1px 2px var(--shadow); }
+.panel { background: var(--panel); border: 1px solid var(--panel-border); border-radius: var(--r-lg); padding: var(--pad-2) var(--pad-3);
+  box-shadow: 0 2px 6px var(--shadow), inset 0 0 0 3px var(--panel), inset 0 0 0 4px color-mix(in srgb, var(--gold) 24%, var(--panel)); }
 .callout { background: var(--panel); border: 1px solid var(--panel-border); border-left: 4px solid var(--accent); border-radius: var(--r-md); padding: var(--pad-2) var(--pad-3); margin: 1em 0; }
 .callout.exemplo { border-left-color: var(--accent-soft); font-style: italic; }
 .callout.regra { border-left-color: var(--gold); }
@@ -421,12 +513,12 @@ a.btn { display: inline-block; }
 
 /* ---------- Tabelas: rolam dentro da caixa, nunca a página ---------- */
 table { width: 100%; border-collapse: collapse; margin: 1em 0; font-size: var(--fs-aux); }
-thead th { background: var(--accent-strong); color: var(--on-accent-strong); font-family: 'Cinzel', Georgia, serif; font-weight: 600; font-size: var(--fs-rotulo); text-align: center; vertical-align: middle; padding: .5rem .6rem; }
-thead th a, thead th a:hover { color: var(--on-accent-strong); text-decoration: underline; }
+thead th { background: var(--accent); color: var(--on-accent); box-shadow: inset 0 -2px 0 var(--gold); font-family: 'Cinzel', Georgia, serif; font-weight: 600; font-size: var(--fs-rotulo); text-align: center; vertical-align: middle; padding: .5rem .6rem; }
+thead th a, thead th a:hover { color: var(--on-accent); text-decoration: underline; }
 /* a marca do glossário no cabeçalho: sem isto o `.ref` ganha da regra de cima e
    sai na cor de destaque sobre o fundo de destaque (ilegível); como no site atual */
-thead th .ref, thead th .anchor { color: var(--on-accent-strong); text-decoration-color: color-mix(in srgb, var(--on-accent-strong) 55%, transparent); }
-thead th .ref:hover { color: var(--on-accent-strong); opacity: .82; }
+thead th .ref, thead th .anchor { color: var(--on-accent); text-decoration-color: color-mix(in srgb, var(--on-accent) 55%, transparent); }
+thead th .ref:hover { color: var(--on-accent); opacity: .82; }
 tbody td, tbody th { padding: .42rem .6rem; border-bottom: 1px solid var(--rule); vertical-align: middle; text-align: center; }
 tbody th { font-family: 'Cinzel', Georgia, serif; font-weight: 600; color: var(--accent-strong); font-size: var(--fs-rotulo); }
 tbody tr:nth-child(even) { background: color-mix(in srgb, var(--accent) 5%, transparent); }
@@ -472,7 +564,7 @@ tbody tr:nth-child(even) { background: color-mix(in srgb, var(--accent) 5%, tran
 .card-kicker { color: var(--accent-texto); font-size: var(--fs-micro); }
 .card-title { font-size: var(--fs-corpo); margin-top: .2rem; }
 .card-tool { font-size: var(--fs-aux); color: var(--accent-texto); }
-.btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.btn.primary { background: var(--gold); color: var(--on-gold); border-color: transparent; }
 .btn-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 
 /* ---------- Glossário ---------- */
@@ -571,7 +663,7 @@ html[data-theme='legivel'] .cfundo { display: none; }
 .cfundo .bg-glow { z-index: -5;
   background:
     radial-gradient(1200px 820px at var(--fundo-cx, 50vw) 116%, color-mix(in srgb, var(--gold) calc(14% * var(--deco-strength, 1)), transparent), transparent 62%),
-    radial-gradient(1000px 700px at var(--fundo-cx, 50vw) -12%, color-mix(in srgb, var(--accent) calc(9% * var(--deco-strength, 1)), transparent), transparent 60%),
+    radial-gradient(1000px 700px at var(--fundo-cx, 50vw) -12%, color-mix(in srgb, var(--nevoa) calc(var(--nevoa-alto) * var(--deco-strength, 1)), transparent), transparent 62%),
     radial-gradient(150% 130% at var(--fundo-cx, 50vw) 42%, transparent 52%, var(--vignette, rgba(0,0,0,.55))); }
 .cfundo .bg-seal { inset: auto; top: 50%; left: var(--fundo-cx, 50vw); translate: -50% -50%;
   width: min(94vw, 780px); height: min(94vw, 780px); z-index: -4;
@@ -639,7 +731,7 @@ main table th.ord.desc .ord-btn::after { content: ' ↓'; opacity: .9; }
 main table th.ord-marca .ord-btn::after { content: '\00a0⇅'; }
 main table th.ord-marca.asc .ord-btn::after { content: '\00a0↑'; }
 main table th.ord-marca.desc .ord-btn::after { content: '\00a0↓'; }
-main table th.ord .ord-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+main table th.ord .ord-btn:focus-visible { outline: 3px solid var(--on-accent); outline-offset: 2px; border-radius: var(--r-sm); }
 /* O hover e o foco (tarefa 120): o texto e a seta continuam legíveis, como no atual depois de 3d5d7fe7 (antes, lá,
    a cor do cabeçalho virava a do fundo do thead e os dois sumiam). Aqui o texto fica na cor do thead, com
    sublinhado, e a seta fica forte; o anel do botão no foco continua. O sublinhado vai no botão, com a seta, não no th: no
@@ -1273,41 +1365,30 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   .cam-tools { margin: 0 0 .5rem; }
   .dot.cap { opacity: .25; cursor: not-allowed; border-style: dotted; } .dot.cap:hover { box-shadow: none; }
 
-  /* CENTELHA. Aqui o marcador não é bolinha, é a faísca da marca: a caixa perde
-     borda e fundo e vira só o berço do SVG, um pouco maior que os 15px das outras
-     porque a faísca é vazada e some se apertada demais. O clique continua chegando
-     no .dot porque o SVG não recebe ponteiro. */
-  .dots[data-kind="centelha"] { gap: 9px 5px; flex-wrap: wrap; justify-content: flex-end; }
+  /* CENTELHA. O símbolo grande é o do nível, e os seis pequenos, embaixo dele, são a régua: um desenho por nível, em ouro até
+     o nível de agora e só em contorno, no teal das bolinhas, depois dele. O clique chega no .dot porque o SVG não recebe
+     ponteiro. As cores são todas dos tokens do tema. */
+  /* --luz, a cor para onde o losango clareia na passagem: o tom mais claro do tema */
+  .cent-desenho { --luz: var(--panel); display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: currentColor; }
+  [data-theme='escuro'] .cent-desenho { --luz: var(--ink); }
+  .cent-desenho .contorno { fill: none; stroke: var(--accent); stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+  [data-theme='escuro'] .cent-desenho .luz { fill: var(--luz); }
+  .tr-r:has(> .cent-simbolo) { flex-direction: column; gap: .5rem; padding: .35rem 0 .5rem; }
+  .cent-simbolo { width: 6rem; height: 6rem; color: var(--gold); }
+  .cent-simbolo:not([data-nivel="0"]) .cent-desenho { animation: cs-respiro 5s cubic-bezier(.4, 0, .6, 1) infinite; }
+  @media (prefers-reduced-motion: reduce) {
+    .cent-simbolo:not([data-nivel="0"]) .cent-desenho { animation: none; }
+  }
+  .dots[data-kind="centelha"] { gap: 5px; }
   .dots[data-kind="centelha"] .dot {
-    width: 19px; height: 19px; border: 0; border-radius: 0; background: none;
-    display: inline-flex; align-items: center; justify-content: center;
-    /* apagada ela vai no teal das outras bolinhas, e não em ouro esmaecido: o ouro
-       passa a significar "acesa" e só. É var(--accent) e não o #3fc9c2 cru porque
-       esse hex já é o próprio token no tema escuro, e no claro o token escurece
-       para #00BAB4, que é o que se enxerga sobre papel */
+    width: 28px; height: 28px; padding: 2px; box-sizing: border-box; border: 0; border-radius: 50%; background: none;
     color: var(--accent);
   }
+  .dots[data-kind="centelha"] .dot:not(.on) .cent-desenho { fill: none; stroke: currentColor; }
+  .dots[data-kind="centelha"] .dot:not(.on) path { vector-effect: non-scaling-stroke; }
   .dots[data-kind="centelha"] .dot.on { background: none; color: var(--gold); }
   .dots[data-kind="centelha"] .dot:hover { box-shadow: none; color: var(--gold); }
-  .dots[data-kind="centelha"] .dot.cap { border-style: none; }
-  .dots[data-kind="centelha"] .dot svg { width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-  /* só a acesa respira; a apagada é o primeiro quadro parado e não leva SMIL nenhum.
-     Mesma curva e mesmos 5s do SMIL, para o brilho não sair de fase com a forma. */
-  .dots[data-kind="centelha"] .dot svg.centelha-spark:not(.apagada) {
-    animation: cs-respiro 5s cubic-bezier(.4, 0, .6, 1) infinite;
-  }
-  @keyframes cs-respiro {
-    0%, 100% { filter: brightness(1) drop-shadow(0 0 0 currentColor); }
-    50% { filter: brightness(1.18) drop-shadow(0 0 .128em currentColor); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .dots[data-kind="centelha"] .dot svg.centelha-spark:not(.apagada) {
-      animation: none; filter: brightness(1.18) drop-shadow(0 0 .128em currentColor);
-    }
-  }
-  /* a apagada fica parada e sem brilho, como no site atual (lá o `cs-respiro` global do CentelhaSpark.astro é
-     escopado e não chega à ficha; aqui o `.centelha-spark` da folha chega, e esta regra o desfaz) */
-  .dots[data-kind="centelha"] .dot svg.centelha-spark.apagada { animation: none; filter: none; }
+  .dots[data-kind="centelha"] .dot.atual { box-shadow: 0 0 0 1.5px var(--gold); }
   .specbtn { background: none; border: none; cursor: pointer; font-size: var(--fs-micro); opacity: .4; margin-left: .35rem; padding: 0; line-height: 1; color: var(--gold); }
   .specbtn:hover, .specbtn.has { opacity: 1; }
   .specpop-h small { font-family: 'EB Garamond'; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--ink-soft); }
@@ -1538,7 +1619,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   .fa-tbl thead th:first-child { white-space: normal; line-height: 1.2; }
   .fa-tbl th { font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink-soft); font-weight: 700; }
   /* o thead herda o fundo --accent-strong da regra global; com --ink-soft dava 1,5:1 */
-  .fa-tbl thead th { color: var(--on-accent-strong); }
+  .fa-tbl thead th { color: var(--on-accent); }
   /* ---------- Equipamento em peças (arsenal e armaduras) ----------
      O personagem POSSUI peças e usa algumas: cada peça é um card com imagem própria,
      números e o botão que a coloca em uso (vestir, ou escolher na mão). */
@@ -1764,7 +1845,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
      cima dava 1,07:1 no Legível e 1,5:1 no Clássico. O par certo desse fundo é o
      --on-accent-strong, o mesmo que a auditoria já usou em .fa-tbl. */
   .bolsa-tbl th { font-family: 'Cinzel'; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .04em;
-    color: var(--on-accent-strong); font-weight: 600; text-align: left; padding: .18rem .35rem; }
+    color: var(--on-accent); font-weight: 600; text-align: left; padding: .18rem .35rem; }
   .bolsa-tbl th:nth-child(2), .bolsa-tbl th:nth-child(3) { width: 4.2rem; }
   .bolsa-tbl th:nth-child(4) { width: 1.7rem; }
   .bolsa-tbl td { padding: .1rem .1rem 0 0; }
@@ -2325,16 +2406,9 @@ html[data-alinha='centro'] .content > article.wide:has(> #mesas-conteudo) { marg
    a semelhança que justifica reaproveitar a moldura. */
 .fr-arte.sem-arte { background: radial-gradient(120% 90% at 50% 15%, #fbf6e7 0%, #efe4c9 62%, #e4d5b2 100%); }
 .fr-capitular { font-size: 4rem; line-height: 1; color: color-mix(in srgb, var(--accent) 62%, #8a6a2f); }
-.fr-cent { position: absolute; left: .4rem; top: .4rem; font-family: 'Cinzel'; font-size: var(--fs-rotulo);
-  font-weight: 600; padding: .12rem .5rem; border-radius: 999px; color: #fff;
-  background: color-mix(in srgb, var(--accent-strong) 90%, #000); }
-/* A faísca vem do sparkSVG, montada em runtime, então não carrega o escopo do
-   CentelhaSpark.astro e precisa da própria regra. Mesmos números do componente. */
-.fr-cent .centelha-spark { display: inline-block; height: .9em; width: auto;
-  vertical-align: -.12em; overflow: visible; animation: cs-respiro 5s cubic-bezier(.4, 0, .6, 1) infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .fr-cent .centelha-spark { animation: none; filter: brightness(1.18) drop-shadow(0 0 .128em currentColor); }
-}
+/* o símbolo da Centelha, no fundo do próprio card: o ouro sozinho some num retrato claro */
+.fr-cent { position: absolute; left: .4rem; top: .4rem; box-sizing: border-box; width: 3.6rem; height: 3.6rem; padding: .4rem;
+  border: 1px solid var(--gold); border-radius: 50%; color: var(--gold); background: var(--panel); }
 
 .fr-corpo { display: flex; flex-direction: column; padding: .7rem .9rem .9rem; }
 .fr-head { display: flex; flex-wrap: wrap; gap: .1rem .5rem; align-items: baseline; }
@@ -3624,6 +3698,9 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .cor-par-txt small { font-family: 'EB Garamond'; font-size: var(--fs-micro); color: var(--ink-soft); }
 .cor-razao { font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink); white-space: nowrap; }
 .cor-acoes { margin-top: 1.1rem; }
+/* as cinco cores de cada paleta, no botão dela */
+.paleta-cores { display: flex; margin-top: .3rem; border: 1px solid var(--panel-border); border-radius: var(--r-sm); overflow: hidden; }
+.paleta-cores i { flex: 1; height: .9rem; min-width: 1.4rem; }
 /* O seletor de cor (tarefa 153). Todas as cores daqui são fixas: a caixa continua usável com o texto e o fundo do site iguais. */
 .cor-seletor { position: fixed; inset: auto; margin: 0; box-sizing: border-box; width: 288px; max-width: calc(100vw - 16px);
   max-height: calc(100dvh - 16px); overflow: auto; padding: 12px; color-scheme: light; background: #fff; color: #1a1a1a;
@@ -4038,7 +4115,7 @@ article > .grid-jogo:has(.mesa-aviso[data-antiga]) { content-visibility: visible
 .fita-grade td.fita-bloco { display: table-cell; height: 2rem; min-width: 2.2rem; text-align: center; vertical-align: middle; margin: 0; cursor: default; }
 .fita-grade td.fita-agora { box-shadow: inset 0 0 0 2px var(--gold); }
 .fita-grade td.fita-passado { border-style: dashed; opacity: 1; }
-.fita-grade td:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.fita-grade td:focus-visible { outline: 3px solid var(--accent-texto); outline-offset: 1px; }
 .fita-grade td.fita-fora { color: var(--ink-soft); }
 /* G017: a Dívida (borda de perigo cheia, já das partes do ensaio) e a Recuperação da queda (fundo de perigo e
    borda pontilhada), cada uma com a sua cor */

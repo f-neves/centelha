@@ -277,7 +277,7 @@ export async function checkMesasPart(env, rel, ctx, viewer) {
     return { nome: t('.fr-nome'), con: t('.fr-con'), badges: [...b.querySelectorAll('.fr-badge')].map((e) => e.textContent),
       injected: b.querySelectorAll('.fr-corpo img').length, xss: window.__p2xss ?? null,
       vida: [...b.querySelectorAll('.fr-stats div')].find((d) => d.querySelector('dt')?.textContent === 'Vida')?.querySelector('dd')?.textContent ?? null,
-      retrato: b.querySelector('.fr-arte img')?.getAttribute('src') ?? null, cent: !!b.querySelector('.fr-cent .centelha-spark'),
+      retrato: b.querySelector('.fr-arte img')?.getAttribute('src') ?? null, cent: [b.querySelector('.fr-cent')?.title ?? null, b.querySelectorAll('.fr-cent .cent-desenho path').length],
       foco: document.activeElement?.classList.contains('fr-x') ?? false, overflow: document.body.style.overflow,
       btn: { text: ${BTN(0)}.textContent, off: ${BTN(0)}.disabled } };
   })()`);
@@ -286,7 +286,7 @@ export async function checkMesasPart(env, rel, ctx, viewer) {
   if (card.con !== '<img src=x onerror="window.__p2xss=1">' || card.injected !== 0 || card.xss !== null) cardSay('o HTML da ficha tem de sair como texto');
   if (JSON.stringify(card.badges) !== JSON.stringify(['Humano', 'Mesa do Norte', '<b>Ana</b>'])) cardSay('as etiquetas: a raça, a mesa e o jogador escapado');
   if (!/^\d+$/.test(card.vida ?? '')) cardSay('a Vida do motor');
-  if (!card.retrato?.startsWith(`${fakeAuth.url}/storage/v1/object/sign/personagens/`) || !card.cent) cardSay('o retrato assinado e a faísca da Centelha');
+  if (!card.retrato?.startsWith(`${fakeAuth.url}/storage/v1/object/sign/personagens/`) || !/^Centelha [0-6]$/.test(card.cent[0]) || card.cent[1] !== (+card.cent[0].slice(9) || 6)) cardSay('o retrato assinado e o símbolo da Centelha');
   if (!card.foco || card.overflow !== 'hidden') cardSay('o foco no fechar e a página travada atrás do modal');
   if (card.btn.text !== 'Ver ficha resumida' || card.btn.off) cardSay('o botão de volta ao normal');
   // o Tab fica no modal (diferença de propósito, acessibilidade)

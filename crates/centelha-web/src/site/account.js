@@ -73,6 +73,7 @@
     put('--cfg-margem', cfg.margem == null ? null : cfg.margem + 'rem');
     put('--deco-strength', cfg.decoForca == null ? null : String(cfg.decoForca));
     de.dataset.fundo = cfg.fundo === 'ficha' ? 'ficha' : 'site';
+    if (cfg.paleta && cfg.paleta !== 'ouro') de.dataset.paleta = cfg.paleta; else delete de.dataset.paleta;
     if (cfg.colunas === 2) de.dataset.colunas = '2'; else delete de.dataset.colunas;
     if (cfg.justificar === false) de.dataset.justif = '0'; else delete de.dataset.justif;
     if (cfg.alinha === 'centro') de.dataset.alinha = 'centro'; else delete de.dataset.alinha;

@@ -45,13 +45,13 @@ const LARGE = {};
 const PAIRS = {
   "nav.toc a[aria-current='page'] .num": { bg: 'accent', why: 'o número da página atual do índice, sobre o fundo do link atual' },
   "nav.toc a.subcap[aria-current='page']": { bg: 'accent', why: 'a subseção atual do índice herda o fundo de nav.toc a[aria-current]' },
-  'thead th a': { bg: 'accent-strong', why: 'link no cabeçalho das tabelas (thead th)' },
-  'thead th a:hover': { bg: 'accent-strong', why: 'link no cabeçalho das tabelas, com o ponteiro em cima' },
-  'thead th .ref': { bg: 'accent-strong', why: 'marca do glossário no cabeçalho das tabelas' },
-  'thead th .anchor': { bg: 'accent-strong', why: 'âncora no cabeçalho das tabelas' },
-  'thead th .ref:hover': { bg: 'accent-strong', why: 'marca do glossário no cabeçalho, com o ponteiro em cima' },
-  '.fa-tbl thead th': { bg: 'accent-strong', why: 'o cabeçalho da tabela de façanhas herda o fundo de thead th' },
-  '.bolsa-tbl th': { bg: 'accent-strong', why: 'os th da bolsa ficam no thead, com o fundo de thead th' },
+  'thead th a': { bg: 'accent', why: 'link no cabeçalho das tabelas (thead th)' },
+  'thead th a:hover': { bg: 'accent', why: 'link no cabeçalho das tabelas, com o ponteiro em cima' },
+  'thead th .ref': { bg: 'accent', why: 'marca do glossário no cabeçalho das tabelas' },
+  'thead th .anchor': { bg: 'accent', why: 'âncora no cabeçalho das tabelas' },
+  'thead th .ref:hover': { bg: 'accent', why: 'marca do glossário no cabeçalho, com o ponteiro em cima' },
+  '.fa-tbl thead th': { bg: 'accent', why: 'o cabeçalho da tabela de façanhas herda o fundo de thead th' },
+  '.bolsa-tbl th': { bg: 'accent', why: 'os th da bolsa ficam no thead, com o fundo de thead th' },
   '#consulta .cs-clear': { bg: 'accent', why: 'botão no cabeçalho da consulta (#consulta .cs-head)' },
   '#consulta .cs-comparar': { bg: 'accent', why: 'botão no cabeçalho da consulta (#consulta .cs-head)' },
   '.barh a': { bg: 'accent', why: 'link na barra de seção (h2.barh)' },
@@ -75,6 +75,17 @@ const NOT_TEXT = {
 };
 const AA = 4.5;
 const AA_LARGE = 3;
+
+// o começo do seletor de uma paleta que não é a padrão (`:where([data-paleta='teal'])[data-theme='escuro']`)
+const PALETTE = /:where\(\[data-paleta='(\w+)'\]\)/g;
+
+/** O CSS de cada paleta: a padrão sem os blocos das outras, e cada outra com os blocos dela valendo como os do tema (vêm
+ * depois, e a última declaração vence). */
+export function palettes(css) {
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const only = (name) => plain.replace(/:where\(\[data-paleta='(\w+)'\]\)([^{}]*)\{[^{}]*\}/g, (all, p) => (p === name ? all.replace(PALETTE, '') : ''));
+  return ['padrão', ...new Set([...plain.matchAll(PALETTE)].map((m) => m[1]))].map((name) => ({ name, css: only(name) }));
+}
 
 /** As declarações `--nome: valor` de cada tema, pelo seletor que o nomeia. */
 export function themes(css) {
@@ -345,7 +356,10 @@ function selfTest() {
   ok(uses.length === 1 && uses[0].selector === 'style em arvore/index.html', 'o style não foi lido: ' + JSON.stringify(uses));
   const p20 = check(withAccent(''), LARGE, { extra: uses }).problems;
   ok(p20.length === 2 && p20.every((p) => p.includes('em style em arvore/index.html')), 'o style não foi conferido: ' + p20.join('; '));
-  console.log('contraste: autoteste ok (20 casos)');
+  // 21. cada paleta é conferida à parte: a cor fraca de uma não passa pela outra, nem a derruba
+  const two = palettes(good + "\n:where([data-paleta='fraca'])[data-theme='escuro'] { --gold: #cccccc; }");
+  ok(two.length === 2 && check(two[0].css).problems.length === 0 && check(two[1].css).problems.some((p) => p.includes('--gold (#cccccc) no tema escuro')), 'as paletas: ' + JSON.stringify(two.map((p) => check(p.css).problems)));
+  console.log('contraste: autoteste ok (21 casos)');
 }
 
 if (process.argv[2] === '--autoteste') {
@@ -367,12 +381,18 @@ if (process.argv[2] === '--autoteste') {
     }
   };
   walk(dist);
-  const { problems, rows } = check(css, LARGE, { extra });
-  for (const r of rows) console.log(`${r.theme.padEnd(9)} --${r.token.padEnd(13)} sobre --${r.background.padEnd(6)} ${fmt(r.ratio).padStart(6)}:1 (mínimo ${fmt(r.need)})`);
+  const problems = [];
+  const rows = [];
+  for (const p of palettes(css)) {
+    const got = check(p.css, LARGE, { extra });
+    problems.push(...got.problems.map((x) => `paleta ${p.name}: ${x}`));
+    rows.push(...got.rows.map((r) => ({ ...r, palette: p.name })));
+  }
+  for (const r of rows) console.log(`${r.palette.padEnd(7)} ${r.theme.padEnd(9)} --${r.token.padEnd(13)} sobre --${r.background.padEnd(6)} ${fmt(r.ratio).padStart(6)}:1 (mínimo ${fmt(r.need)})`);
   if (problems.length) {
     for (const p of problems) console.log(`FALHA ${p}`);
     console.log(`${problems.length} pares abaixo do AA`);
     process.exit(1);
   }
-  console.log(`contraste: os ${rows.length} pares de texto dos três temas passam em AA`);
+  console.log(`contraste: os ${rows.length} pares de texto dos três temas, em cada paleta, passam em AA`);
 }

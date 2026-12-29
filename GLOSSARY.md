@@ -680,7 +680,7 @@ Os códigos do servidor (`over_email_send_rate_limit`, `otp_disabled` e afins) f
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | bolinha, régua de bolinhas | `dot`, `dots` (`dots_html`, `refresh_dots`) | Derivados da ficha (a tela) | `render_derived`, `apply_deriv_col` |
-| faísca (o desenho; não é a Centelha, nível de poder) | `spark_svg` (módulo `spark`) | fecha no clique do fundo (`fecharNoFundo`) | `close_on_backdrop` |
+| faísca (o desenho; não é a Centelha, nível de poder) | `Spark` (`site::pages`, módulo `spark`) | fecha no clique do fundo (`fecharNoFundo`) | `close_on_backdrop` |
 | nome dos pacotes do WebAssembly | `pkg_names` (`PKG_NAME`, `SHEET_PKG_NAME`) | | |
 
 ## Ficha, fatia 3 (acréscimo de 05/12, tarefa 025)

@@ -264,26 +264,6 @@ fn specialty_tip(list: Option<&Value>) -> String {
     }
 }
 
-/// A faísca acesa da marca (`sparkSVG(true)` de `src/lib/centelha-spark.ts`).
-fn spark_svg() -> String {
-    const VALE: &str = "M 512.00 462.00 L 627.47 262.00 L 512.00 62.00 L 396.53 262.00 Z \
-M 555.30 487.00 L 786.24 487.00 L 901.71 287.00 L 670.77 287.00 Z \
-M 555.30 537.00 L 670.77 737.00 L 901.71 737.00 L 786.24 537.00 Z \
-M 512.00 562.00 L 396.53 762.00 L 512.00 962.00 L 627.47 762.00 Z \
-M 468.70 537.00 L 237.76 537.00 L 122.29 737.00 L 353.23 737.00 Z \
-M 468.70 487.00 L 353.23 287.00 L 122.29 287.00 L 237.76 487.00 Z";
-    const PICO: &str = "M 512.00 412.00 L 582.73 237.00 L 512.00 62.00 L 441.27 237.00 Z \
-M 598.60 462.00 L 785.52 435.75 L 901.71 287.00 L 714.79 313.25 Z \
-M 598.60 562.00 L 714.79 710.75 L 901.71 737.00 L 785.52 588.25 Z \
-M 512.00 612.00 L 441.27 787.00 L 512.00 962.00 L 582.73 787.00 Z \
-M 425.40 562.00 L 238.48 588.25 L 122.29 737.00 L 309.21 710.75 Z \
-M 425.40 462.00 L 309.21 313.25 L 122.29 287.00 L 238.48 435.75 Z";
-    let times = " dur=\"5s\" repeatCount=\"indefinite\" calcMode=\"spline\" keyTimes=\"0;0.5;1\" keySplines=\"0.4 0 0.6 1;0.4 0 0.6 1\"/>";
-    format!(
-        "<svg class=\"centelha-spark\" viewBox=\"122.29 62 779.42 900\" aria-hidden=\"true\" focusable=\"false\" fill=\"currentColor\"><g transform=\"translate(512 512)\"><g><animateTransform attributeName=\"transform\" type=\"scale\" values=\"0.96;1;0.96\"{times}<g transform=\"translate(-512 -512)\"><path d=\"{PICO}\"><animate attributeName=\"d\" values=\"{VALE};{PICO};{VALE}\"{times}</path></g></g></g></svg>"
-    )
-}
-
 // ------------------------------------------------------------ o equipamento
 
 /// `armaDoSlot`: a arma de um slot de mão (o item da peça), ou nada.
@@ -518,15 +498,12 @@ pub fn card_html(t: &SheetTables, names: Option<&Value>, sheet: &Value, opts: &O
         " style=\"object-position:{px}% {py}%;transform-origin:{px}% {py}%;transform:scale({pz})\""
     );
 
-    let spark = if r.spark != 0.0 && !r.spark.is_nan() {
-        format!(
-            "<span class=\"fr-cent\" title=\"Centelha {c}\">{} {c}</span>",
-            spark_svg(),
-            c = num(r.spark)
-        )
-    } else {
-        String::new()
-    };
+    // o símbolo do nível, sem o número: ele está nos traços, embaixo. Diferença de propósito (tarefa 157)
+    let spark = format!(
+        "<span class=\"fr-cent\" role=\"img\" aria-label=\"Centelha {c}\" title=\"Centelha {c}\">{}</span>",
+        centelha_simbolo::svg(r.spark as u8),
+        c = num(r.spark)
+    );
     let art = match &opts.retrato {
         Some(src) if !src.is_empty() => format!(
             "<figure class=\"fr-arte retrato-frame\"><img src=\"{}\" alt=\"{}\"{art_style} />{spark}</figure>",

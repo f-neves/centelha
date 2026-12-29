@@ -22,7 +22,8 @@ pub struct NavItem {
     pub slug: &'static str,
     pub title: &'static str,
     pub numeral: &'static str,
-    /// As páginas do capítulo, que só aparecem enquanto se está nele.
+    /// As páginas do capítulo: à mostra enquanto se está nele e, no
+    /// computador, com o mouse ou o foco no capítulo.
     pub sub: &'static [SubItem],
 }
 

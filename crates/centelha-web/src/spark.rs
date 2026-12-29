@@ -1,6 +1,6 @@
 //! A geometria da faísca da marca, num lugar só (`src/lib/centelha-spark.ts`
 //! do site atual): o gerador a desenha no topo das páginas
-//! (`site::pages::Spark`) e a ficha a escreve nas bolinhas da Centelha.
+//! (`site::pages::Spark`). O símbolo da ficha é o do `centelha-simbolo`.
 //!
 //! Seis losangos em torno de (512, 512), respirando entre o anel fechado
 //! (`VALE`) e as pétalas soltas (`PICO`), com os mesmos extremos.
@@ -27,43 +27,3 @@ pub const VIEWBOX: &str = "122.29 62 779.42 900";
 pub const DUR: &str = "5s";
 pub const KEY_TIMES: &str = "0;0.5;1";
 pub const KEY_SPLINES: &str = "0.4 0 0.6 1;0.4 0 0.6 1";
-
-/// `sparkSVG(acesa)`: a faísca como texto de SVG, para a ficha.
-///
-/// Acesa, preenchida e com o morph e a escala em SMIL. Apagada, o primeiro
-/// quadro do ciclo, parado: o vale na escala 0,96, só o contorno, sem SMIL.
-/// Por isso a apagada é outro markup e não uma classe: SMIL não se desliga
-/// por CSS.
-pub fn spark_svg(lit: bool) -> String {
-    let class = if lit {
-        "centelha-spark"
-    } else {
-        "centelha-spark apagada"
-    };
-    let open = format!(
-        "<svg class=\"{class}\" viewBox=\"{VIEWBOX}\" aria-hidden=\"true\" focusable=\"false\""
-    );
-    if !lit {
-        return format!(
-            "{open} fill=\"none\" stroke=\"currentColor\" stroke-width=\"0.75\" vector-effect=\"non-scaling-stroke\" stroke-linejoin=\"round\"><g transform=\"translate(512 512) scale(0.96) translate(-512 -512)\"><path d=\"{VALE}\" vector-effect=\"non-scaling-stroke\"/></g></svg>"
-        );
-    }
-    let times = format!(
-        " dur=\"{DUR}\" repeatCount=\"indefinite\" calcMode=\"spline\" keyTimes=\"{KEY_TIMES}\" keySplines=\"{KEY_SPLINES}\"/>"
-    );
-    format!(
-        "{open} fill=\"currentColor\"><g transform=\"translate(512 512)\"><g><animateTransform attributeName=\"transform\" type=\"scale\" values=\"0.96;1;0.96\"{times}<g transform=\"translate(-512 -512)\"><path d=\"{PICO}\"><animate attributeName=\"d\" values=\"{VALE};{PICO};{VALE}\"{times}</path></g></g></g></svg>"
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_unlit_spark_has_no_animation() {
-        assert!(!spark_svg(false).contains("<animate"));
-        assert!(spark_svg(false).contains("apagada"));
-        assert_eq!(spark_svg(true).matches("<animate").count(), 2);
-    }
-}
