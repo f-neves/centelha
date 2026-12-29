@@ -181,7 +181,9 @@ impl ObjectRefusal {
             Self::DoesNotFit => "o objeto não cabe ali",
             Self::BadNumbers => "a Vida passa da que o objeto tem inteiro",
             Self::Unchanged => "já está assim",
-            Self::NotInSight => "não há objeto assim à vista agora",
+            Self::NotInSight => {
+                "não há objeto assim à vista (para a peça de jogador, vale o que o grupo vê)"
+            }
             Self::Broken => "o objeto já está quebrado",
             Self::OnlyByForce => "golpe não quebra a estátua, só o teste de Romper",
         }

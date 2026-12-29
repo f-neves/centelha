@@ -475,6 +475,20 @@ fn an_unseen_one_in_the_way_is_not_told() {
     assert_eq!(far.err(), Some(Refusal::Reach));
 }
 
+/// Diferença aceita: o golpe entre as duas Absorções danifica a mesa comum e não a de carvalho, e é batendo que se descobre. A
+/// resposta segue a mesma, e só a vista as separa. Abaixo e acima desse trecho, a vista também é igual.
+#[test]
+fn a_weak_blow_may_tell_the_oak() {
+    for (damage, same) in [(2, true), (3, false), (4, false), (5, true)] {
+        let [a, b] = ["mesa", "mesa-de-carvalho"].map(|kind| {
+            let mut s = beside(kind);
+            s.go(PLAYER, &hit(corners(AT, SIZE), damage, 0, Weapon::Axe));
+            s.view()
+        });
+        assert_eq!(a == b, same, "{damage}");
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
     /// Dois mundos que só diferem num objeto que o grupo não vê: o golpe no que ele vê sai igual, e o golpe no contorno do que ele
