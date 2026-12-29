@@ -773,7 +773,6 @@ pub(super) mod tests {
         assert_eq!(s.label(foe), UNKNOWN);
     }
 
-    /// Os nomes em cima das peças: num mundo há outros dois Capangas escondidos, no outro não, e a tela do jogador é a mesma.
     #[test]
     fn the_picture_comes_only_from_the_name_on_show() {
         let row = |id: &str, name: &str, src: &str| [id, name, src].map(str::to_owned);
@@ -792,6 +791,7 @@ pub(super) mod tests {
         assert_eq!(seen(&[(foe + 1, "Lobo")]), None);
     }
 
+    /// Os nomes em cima das peças: num mundo há outros dois Capangas escondidos, no outro não, e a tela do jogador é a mesma.
     #[test]
     fn the_short_names_do_not_tell_of_a_piece_out_of_sight() {
         let foe = {

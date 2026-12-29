@@ -182,8 +182,11 @@ pub fn roll_initiative(bonus: i32, random: f64) -> (i32, u8) {
 
 impl Table {
     /// A imagem da peça: a da criatura de que ela veio, qualquer que seja o nome à mostra. Sem criatura, a do nome que os
-    /// jogadores veem, como na tela deles.
+    /// jogadores veem, como na tela deles. Enquanto não se leu de onde ela veio, nenhuma: o nome à mostra pode ser o de outra.
     pub fn picture<'a>(&self, piece: u32, gallery: &'a Gallery) -> Option<&'a str> {
+        if self.unread.as_ref().is_none_or(|u| u.contains(&piece)) {
+            return None;
+        }
         match self.own(piece).and_then(|p| p.creature.as_ref()) {
             Some(id) => gallery.of_creature(id),
             None => gallery.of_name(self.people.name(piece)),
@@ -228,6 +231,7 @@ impl Table {
     /// A lista do banco chegou, e vale no lugar da que havia.
     pub fn read_own(&mut self, list: Vec<OwnPiece>) {
         self.own = list;
+        self.unread = Some(Vec::new());
     }
 
     /// O nome que só o Mestre vê, pronto para a tela (vazio: nenhum).
@@ -239,10 +243,18 @@ impl Table {
 
     /// Os eventos que entraram mudam as linhas do banco: uma peça posta ganha a dela, o desfazer do pôr a apaga, e o
     /// refazer a devolve. Tirar a peça não mexe na linha.
-    pub fn own_changed(&self, fresh: &[Event]) -> bool {
-        fresh.iter().any(|e| {
-            matches!(e.kind, EventKind::Placed { .. }) || self.placing_turned(&e.kind).is_some()
-        })
+    pub fn own_changed(&mut self, fresh: &[Event]) -> bool {
+        let turned: Vec<u32> = fresh
+            .iter()
+            .filter_map(|e| match &e.kind {
+                EventKind::Placed { piece, .. } => Some(*piece),
+                other => self.placing_turned(other),
+            })
+            .collect();
+        if let Some(unread) = &mut self.unread {
+            unread.extend(&turned);
+        }
+        !turned.is_empty()
     }
 
     /// A peça cujo pôr este evento desfez ou refez, em todas ou só nela. O evento desfeito pode ser, ele mesmo, a volta de
@@ -643,6 +655,8 @@ mod tests {
         let mut made = recorded().remove(5);
         assert_eq!(made.creature, None);
         (wolf.piece, made.piece) = (4, 1);
+        t.people_mut().named(4, "Xorn");
+        assert_eq!(t.picture(4, &gallery), None, "antes da primeira leitura");
         t.read_own(vec![wolf, made]);
         assert_eq!(t.picture(4, &gallery), Some("/lobo"));
         assert_eq!(t.picture(1, &gallery), None);
@@ -683,8 +697,18 @@ mod tests {
             radius: 16,
         };
         let request = wolf.request(number, Point::new(300, 380).unwrap());
+        // a criatura posta com o nome público de outra: nenhuma imagem até a leitura dela chegar
+        let row = |id: &str, name: &str| [id, name, id].map(str::to_owned);
+        let gallery = Gallery::new([row("lobo", "Lobo"), row("xorn", "Xorn")]);
+        t.read_own(Vec::new());
         assert!(go(&mut t, &|id| f.answer_placing(&request, id)));
+        t.people_mut().named(number, "Xorn");
+        t.people_mut().named(1, "Xorn");
+        assert_eq!(t.picture(number, &gallery), None);
+        assert_eq!(t.picture(1, &gallery), Some("xorn"), "a que já se leu");
         t.read_own(ask(&f));
+        assert_eq!(t.picture(number, &gallery), Some("lobo"));
+        t.people_mut().named(number, "");
         assert_eq!(t.label(number), format!("Peça {number} · Lobo · escondida"));
         let send = |i: Intent| {
             let text = intent_text(&i).unwrap();

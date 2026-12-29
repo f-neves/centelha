@@ -10,8 +10,6 @@ use crate::mesa::{Aside, read_own};
 #[derive(Debug, Default)]
 pub(super) struct Reading {
     turn: u32,
-    /// Uma já deu certo: a tela sabe de que criatura é cada peça.
-    pub(super) known: bool,
     /// A última não deu certo: a próxima escolha de peça a repete.
     failed: bool,
 }
@@ -41,7 +39,6 @@ impl Mesa {
         let list = got.and_then(read_own);
         self.own.failed = list.is_none();
         if let Some(list) = list {
-            self.own.known = true;
             self.table.read_own(list);
             self.relabel();
         }

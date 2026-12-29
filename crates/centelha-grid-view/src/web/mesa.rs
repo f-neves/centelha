@@ -1186,13 +1186,11 @@ impl Mesa {
         self.wear();
     }
 
-    /// A imagem de cada peça. Antes de se ler quem é cada uma, nenhuma: o nome à mostra pode não ser o da criatura.
+    /// A imagem de cada peça.
     fn wear(&mut self) {
-        let (table, known) = (&self.table, self.own.known);
-        self.stage.wear(|id, list| {
-            let src = table.picture(id, list).filter(|_| known)?;
-            Some(src.to_owned())
-        });
+        let table = &self.table;
+        self.stage
+            .wear(|id, list| table.picture(id, list).map(str::to_owned));
     }
 
     /// Os painéis fora do canvas: a escolhida, o Tick, a fita, a lista da iniciativa e o registro.

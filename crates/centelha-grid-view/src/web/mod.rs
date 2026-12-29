@@ -2706,18 +2706,15 @@ pub mod mesa;
 mod orders;
 #[cfg(any(feature = "mestre", feature = "jogador"))]
 mod petition;
-// A tela do jogador e o palco das duas páginas do combate (tarefa 145).
 #[cfg(any(feature = "mestre", feature = "jogador"))]
 mod pictures;
+// A tela do jogador e o palco das duas páginas do combate (tarefa 145).
 #[cfg(feature = "jogador")]
 pub mod player;
 #[cfg(any(feature = "mestre", feature = "jogador"))]
 #[cfg_attr(
     not(feature = "mestre"),
-    allow(
-        dead_code,
-        reason = "a tela do jogador ainda não anda, não age e não tem ilustração"
-    )
+    allow(dead_code, reason = "o que só a tela do Mestre usa do palco")
 )]
 mod stage;
 #[cfg(any(feature = "mestre", feature = "jogador"))]
