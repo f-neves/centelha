@@ -132,8 +132,8 @@ fn radius(m: &Value) -> Option<u32> {
     creature_radius(width, m.get("enxame").is_some_and(|v| !v.is_null()))
 }
 
-/// O texto do arquivo: a lista magra, na ordem do `monsters.json`.
-pub fn table_bestiary_json(content_dir: &Path) -> Result<String, SiteError> {
+/// As criaturas do `monsters.json`, na ordem dele.
+pub(super) fn monsters(content_dir: &Path) -> Result<Vec<Value>, SiteError> {
     let path = content_dir.join("data").join("monsters.json");
     let text = std::fs::read_to_string(&path).map_err(io_error(&path))?;
     let monsters: Value = serde_json::from_str(&text).map_err(|e| {
@@ -143,7 +143,15 @@ pub fn table_bestiary_json(content_dir: &Path) -> Result<String, SiteError> {
             reason: e.to_string(),
         })
     })?;
-    let list = monsters.as_array().map_or(&[][..], Vec::as_slice);
+    Ok(match monsters {
+        Value::Array(list) => list,
+        _ => Vec::new(),
+    })
+}
+
+/// O texto do arquivo: a lista magra, na ordem do `monsters.json`.
+pub fn table_bestiary_json(content_dir: &Path) -> Result<String, SiteError> {
+    let list = monsters(content_dir)?;
     let art = CreatureArt::load(content_dir);
     Ok(js_compact(&Value::Array(
         list.iter().map(|m| with_radius(m, &art)).collect(),

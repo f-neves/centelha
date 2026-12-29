@@ -1,7 +1,7 @@
 // As entradas da página `mesa/jogador/` na Prova 2 (tarefa 145): o combate da mesa do lado do jogador. A página pede login e
 // abre `?id=<uuid>` pela função do banco `grid_abrir_do_jogador`, que aqui é de mentira, em `http://127.0.0.1`, com as
 // vistas e os mapas dos jogadores das fixtures da mesa do motor. Nenhum pedido sai da máquina e nenhuma conta é de
-// verdade. As entradas `sem sessão`, `com sessão`, `ao vivo`, `joga`, `encerrado` e `canário` rodam o pacote publicado; as outras, o de prova
+// verdade. As entradas `sem sessão`, `com sessão`, `ao vivo`, `joga`, `encerrado`, `canário` e `imagem` rodam o pacote publicado; as outras, o de prova
 // (`dist-prova/`), que tem também `centelhaJogador.hashDaVista()`. O que cada entrada prova:
 //
 //   sem sessão      a página manda para `entrar/?proximo=<caminho com a consulta>` e não baixa o pacote dela;
@@ -46,6 +46,9 @@
 //   canário         o servidor manda o que não devia (um nome para uma peça fora da vista, campos a mais com o texto de
 //                   uma anotação): nada disso aparece na página, no estado da tela, no console nem no que o navegador
 //                   guarda.
+//   imagem          a imagem da criatura na peça sai só do nome à mostra: sem nome e com um nome qualquer, a página faz os mesmos
+//                   pedidos (a lista, igual para todos) e nenhuma imagem; com o nome da criatura, ela aparece; trocado ou
+//                   escondido o nome, some; mostrado de novo, volta sem outro pedido; e a imagem que falha deixa a peça como era.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
@@ -55,14 +58,15 @@ import { checkLitDoors, checkNoLitWall } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkPull, checkTrace } from './p2-tracar-caminho.mjs';
+import { LIST, WOLF, XORN, photograph, pictureRequests } from './p2-imagem-na-peca.mjs';
 import { checkMenu } from './p2-menu.mjs';
 import { checkWindow } from './p2-passar-pela-janela.mjs';
 import { checkPlayerAsk, installFakePetitions } from './p2-outra-coisa.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'traçar', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'outra coisa', 'porta destacada', 'encerrado', 'respostas', 'canário', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'traçar', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'outra coisa', 'porta destacada', 'encerrado', 'respostas', 'canário', 'imagem', 'celular'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
-const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'traçar', 'gestos', 'tela cheia', 'gaveta', 'encerrado', 'canário'];
+const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'traçar', 'gestos', 'tela cheia', 'gaveta', 'encerrado', 'canário', 'imagem'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
 
 /** A entrada é da página do jogador? */
@@ -177,6 +181,8 @@ export async function checkPlayerPart(env, rel, ctx, viewer) {
     // o aviso de desempenho do SwiftShader, do navegador da prova (o mesmo que a prova do `mesa/combate/` tira), e as
     // respostas de erro que a entrada `não abre` manda de propósito
     const drop = viewer === 'não abre' || viewer === 'em dia' || viewer === 'respostas' || viewer === 'encerrado' ? /GPU stall due to ReadPixels|Failed to load resource: .*(\/rpc\/grid_(abrir|lotes)_do_jogador|\/functions\/v1\/mesa-intencao)/ : /GPU stall due to ReadPixels/;
+    // a imagem que a prova recusa de propósito
+    if (viewer === 'imagem') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/ERR_BLOCKED_BY_CLIENT/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     if (viewer === 'outra coisa') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_pedidos/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     for (let i = ctx.messages.length - 1; i >= 0; i--) if (drop.test(ctx.messages[i]) || (viewer === 'quedas do ensaio' && OFFLINE_ERROR.test(ctx.messages[i]))) ctx.messages.splice(i, 1);
   }
@@ -1218,6 +1224,67 @@ async function runPlayerPart(env, rel, ctx, viewer) {
       await stuck.page.send('Page.navigate', { url: 'about:blank' });
     }
     return `${c.plays.length} pedidos`;
+  }
+
+  if (viewer === 'imagem') {
+    const { c, page } = await table(0, 44);
+    if (!page) return '';
+    const foe = read('vistas/44.json').resposta.vista.pecas.find((p) => !('dono' in p) && !p.aliado).peca;
+    const image = async () => (await state(page)).pecas.find((p) => p.id === foe).imagem;
+    const label = async () => (await state(page)).pecas.find((p) => p.id === foe).nome;
+    const named = async (nome, shows) => {
+      c.rename([{ numero: foe, nome, arte: null }]);
+      if (!(await wait(async () => (await label()) === shows))) problem(`o nome ${JSON.stringify(nome)} não chegou`);
+      await sleep(500);
+      await frame(page);
+    };
+    const asks = async (why, want) => { const now = await pictureRequests(page); if (JSON.stringify(now) !== JSON.stringify(want)) problem(`${why}: a página pediu ${JSON.stringify(now)}, e não ${JSON.stringify(want)}`); };
+    const drawn = async (why, want) => { const ok = await wait(async () => (await image()) === want); if (!ok) problem(`${why}: a peça mostra ${JSON.stringify(await image())}, e não ${JSON.stringify(want)}`); };
+    if (!(await wait(async () => (await pictureRequests(page)).length > 0))) problem('a página não pediu a lista das imagens');
+    await sleep(500);
+    await drawn('sem nome', null);
+    await asks('sem nome', [LIST]);
+    // um nome qualquer, um parecido e o que duas criaturas têm
+    for (const name of ['Fera', 'Lobo velho', 'Urso-pardo']) {
+      await named(name, name);
+      await drawn(`com o nome ${name}`, null);
+      await asks(`com o nome ${name}`, [LIST]);
+    }
+    await photograph(page, 'jogador-tela', 'jogador-sem');
+    await named('XÓRN 2', 'XÓRN 2');
+    await drawn('com o nome da criatura', `${base}${XORN}`);
+    await asks('com o nome da criatura', [LIST, XORN]);
+    await photograph(page, 'jogador-tela', 'jogador-xorn');
+    await named('Lobo', 'Lobo');
+    await drawn('com o nome de outra', `${base}${WOLF}`);
+    await photograph(page, 'jogador-tela', 'jogador-lobo');
+    await named(null, 'Desconhecido');
+    await drawn('com o nome escondido', null);
+    const all = await page.eval('document.documentElement.outerHTML + window.centelhaJogador.estado() + JSON.stringify(Object.entries(localStorage)) + JSON.stringify(Object.entries(sessionStorage))');
+    if (/xorn|lobo/i.test(all.replace(/<script[\s\S]*?<\/script>/g, ''))) problem('com o nome escondido, a página ainda diz que criatura é');
+    await named('Xorn', 'Xorn');
+    await drawn('com o nome de volta', `${base}${XORN}`);
+    await asks('no fim', [LIST, XORN, WOLF]);
+    // a página que abre com o nome já escondido não sabe de nada: só a lista
+    bank.combat(id(1), openedAt(44));
+    const other = await open(`?id=${id(1)}`);
+    if (!(await ready(other))) return '';
+    if (!(await wait(async () => (await pictureRequests(other)).length > 0))) problem('a segunda aba não pediu a lista');
+    await sleep(500);
+    if (JSON.stringify(await pictureRequests(other)) !== JSON.stringify([LIST])) problem(`a segunda aba pediu ${JSON.stringify(await pictureRequests(other))}`);
+    // a imagem que falha e, depois, a lista que falha: a peça fica como era, e a tela segue
+    for (const [n, blocked] of [[2, XORN], [3, LIST]]) {
+      bank.combat(id(n), openedAt(44, { aparencias: [{ numero: foe, nome: 'Xorn', arte: null }] }));
+      const tab = await env.newTab(env.contextId, ctx);
+      await tab.send('Network.enable');
+      await tab.send('Network.setBlockedURLs', { urls: [`*${blocked}*`] });
+      const { page: bad } = await env.openWithIslands(env.contextId, ctx, `${origin}${base}${rel}?id=${id(n)}`, tab);
+      if (!(await ready(bad))) return '';
+      await sleep(1500);
+      const s = await state(bad);
+      if (!s.desenho || s.pecas.some((p) => p.imagem !== null) || !s.pecas.some((p) => p.nome === 'Xorn') || (await notice(bad)) !== null) problem(`sem ${blocked}: ${JSON.stringify(s.pecas)}, aviso ${JSON.stringify(await notice(bad))}`);
+    }
+    return 'só pelo nome à mostra';
   }
 
   if (viewer === 'canário') {
