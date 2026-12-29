@@ -461,6 +461,15 @@ nav.toc a.subcap[aria-current='page'] { color: var(--on-accent); }
 #otp-panel a.active { border-left-color: var(--accent); color: var(--accent-texto); font-weight: 600; background: color-mix(in srgb, var(--accent) 8%, transparent); }
 @media (min-width: 901px) { #otp-fab, #otp-panel { left: 18rem; } html.sidebar-collapsed #otp-fab, html.sidebar-collapsed #otp-panel { left: .8rem; } }
 body.drawer-open .otp { display: none; }
+/* Com espaço ao lado do texto (a ilha mede), a lista fica fixa ali: todos os tópicos, e os subtópicos só do tópico em
+   que o leitor está. Embaixo sobra o lugar do botão "Topo". */
+.otp.fixo > summary { display: none; }
+.otp.fixo #otp-panel { left: var(--otp-esq); width: var(--otp-larg); box-sizing: border-box; top: 1.6rem; bottom: auto; max-height: calc(100vh - 6rem);
+  z-index: 5; background: none; border: 0; border-left: 1px solid var(--rule); border-radius: 0; box-shadow: none; padding: 0 0 0 .5rem; }
+.otp.fixo #otp-panel::before { content: "Nesta página"; content: "Nesta página" / ""; display: block; padding: 0 .5rem .3rem; font-family: 'Cinzel', Georgia, serif; font-variant: small-caps;
+  letter-spacing: .08em; font-size: var(--fs-rotulo); color: var(--ink-soft); }
+.otp.fixo #otp-panel a.otp-h3:not(.perto) { display: none; }
+.otp.fixo #otp-panel a.otp-h2.perto { color: var(--accent-texto); }
 
 /* A faísca: animada, ou parada no pico para quem pede menos movimento. */
 .tag-orn { color: var(--gold); letter-spacing: .3em; text-align: center; }
