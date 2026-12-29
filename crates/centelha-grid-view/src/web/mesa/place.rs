@@ -2,15 +2,13 @@
 //! resposta. As contas e as frases são do [`crate::mesa::place`].
 
 use wasm_bindgen::JsCast;
-use wasm_bindgen::prelude::*;
-use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{
-    Document, Event, HtmlElement, HtmlInputElement, HtmlSelectElement, Response, Window,
-};
+use wasm_bindgen_futures::spawn_local;
+use web_sys::{Document, Event, HtmlElement, HtmlInputElement, HtmlSelectElement};
 
 use centelha_grid::Point;
 use centelha_grid::board::Owner;
 
+use super::super::fetch_text;
 use super::{Armed, Line, LineKind, Mesa, by_id, click, ids, listen, with};
 use crate::mesa::place::{
     Creature, MEDIUM_CM, Origin, Placed, Placing, REACH_MISSING, Sheet, next_name, read_creatures,
@@ -57,18 +55,6 @@ pub(super) struct Places {
     sheets_failed: bool,
     /// O Mestre mexeu no dono ou em "entra escondida" depois da última origem: a lista que chega não os troca.
     by_hand: bool,
-}
-
-/// O texto de um arquivo do site.
-pub(super) async fn fetch_text(win: &Window, url: &str) -> Result<String, JsValue> {
-    let resp: Response = JsFuture::from(win.fetch_with_str(url)).await?.dyn_into()?;
-    if !resp.ok() {
-        return Err(JsValue::from_str(&format!("{url}: {}", resp.status())));
-    }
-    JsFuture::from(resp.text()?)
-        .await?
-        .as_string()
-        .ok_or_else(|| JsValue::from_str("resposta sem texto"))
 }
 
 fn input(doc: &Document, id: &str) -> Option<HtmlInputElement> {

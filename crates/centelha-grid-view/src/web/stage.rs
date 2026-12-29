@@ -6,17 +6,16 @@ use std::cell::{Cell, RefCell};
 
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
-use wasm_bindgen_futures::spawn_local;
 use web_sys::{
-    Element, HtmlCanvasElement, HtmlElement, ImageBitmap, ImageBitmapOptions, KeyboardEvent,
-    PointerEvent, PremultiplyAlpha, ResizeQuality, WheelEvent, Window,
+    Element, HtmlCanvasElement, HtmlElement, KeyboardEvent, PointerEvent, WheelEvent, Window,
 };
 
 use centelha_grid::Point;
 
 use super::drawer;
 use super::gl::Renderer;
-use super::{Config, Drag, MAX_PIXELS, bitmap, by_id, config, context, fetch_blob, show_error};
+use super::pictures::Pictures;
+use super::{Config, Drag, MAX_PIXELS, by_id, config, context, show_error};
 use crate::board::{self, Board, Route};
 use crate::camera::Camera;
 use crate::math::Vec3;
@@ -25,7 +24,7 @@ use crate::num::fixed;
 #[cfg(any(feature = "mestre", feature = "jogador"))]
 use crate::orders::Area;
 use crate::pick::{Hit, pick, ray_region, to_cm};
-use crate::scene::{Art, Scene};
+use crate::scene::Scene;
 use crate::way::{self, Changed, NO_WAY, Way};
 
 /// A velocidade das peças andando na tela, em metros por segundo (só o desenho).
@@ -44,13 +43,6 @@ struct Anim {
     walks: Vec<Walk>,
     started: Option<f64>,
     ms: f64,
-}
-
-/// A ilustração da página.
-#[derive(Debug, Clone)]
-pub(super) struct ArtSrc {
-    pub(super) src: String,
-    pub(super) art: Art,
 }
 
 /// O quadro: um só, guardado para sempre.
@@ -203,10 +195,9 @@ pub(super) struct Stage {
     cam: Camera,
     /// Com a gaveta aberta, a câmera de antes e a que trouxe a peça escolhida para o que sobrou do tabuleiro.
     lent: Option<(Camera, Camera)>,
-    pub(super) arts: Vec<ArtSrc>,
-    r: Option<Renderer>,
-    art_bmp: Vec<Option<ImageBitmap>>,
-    art_queue: Vec<u32>,
+    /// As ilustrações das peças.
+    pub(super) pictures: Pictures,
+    pub(super) r: Option<Renderer>,
     raf_pending: bool,
     chained: bool,
     pub(super) dirty_inst: bool,
@@ -258,38 +249,12 @@ const STOP_PX: f64 = 14.0;
 const STOP_TOUCH_PX: f64 = 22.0;
 const DOUBLE_CLICK_MS: f64 = 400.0;
 
-/// Baixa as ilustrações: `came` recebe cada uma (o índice e a imagem, ou o erro).
-pub(super) fn load_arts(
-    cfg: Config,
-    arts: Vec<ArtSrc>,
-    came: fn(usize, Result<ImageBitmap, JsValue>),
-) {
-    let Some(win) = web_sys::window() else { return };
-    for (i, art) in arts.into_iter().enumerate() {
-        let win = win.clone();
-        spawn_local(async move {
-            let res = async {
-                let blob = fetch_blob(&win, &art.src).await?;
-                let o = ImageBitmapOptions::new();
-                o.set_resize_width(cfg.layer as u32);
-                o.set_resize_height(cfg.layer as u32);
-                o.set_resize_quality(ResizeQuality::High);
-                o.set_premultiply_alpha(PremultiplyAlpha::Premultiply);
-                bitmap(win.create_image_bitmap_with_blob_and_image_bitmap_options(&blob, &o)).await
-            }
-            .await;
-            came(i, res);
-        });
-    }
-}
-
 impl Stage {
     pub(super) fn new(
         win: &Window,
         canvas: HtmlCanvasElement,
         at: &StageIds,
         (scene, ids): (Scene, Vec<u32>),
-        arts: Vec<ArtSrc>,
     ) -> Self {
         let el = |id| {
             win.document()
@@ -300,17 +265,8 @@ impl Stage {
         let error_el = el(at.error);
         let r = match context(&canvas, cfg) {
             Some((ctx, _)) => {
-                let layers = arts.len().max(1);
                 let fog = scene.fog();
-                match Renderer::new(
-                    ctx.clone(),
-                    &scene,
-                    cfg.layer,
-                    layers,
-                    cfg.aa,
-                    cfg.aniso,
-                    &fog,
-                ) {
+                match Renderer::new(ctx.clone(), &scene, cfg.layer, 1, cfg.aa, cfg.aniso, &fog) {
                     Ok(r) => Some(r),
                     Err(e) => {
                         show_error(error_el.as_ref(), &e);
@@ -345,10 +301,8 @@ impl Stage {
             board: Board::new(&scene),
             scene,
             ids,
-            art_bmp: vec![None; arts.len()],
-            arts,
+            pictures: Pictures::default(),
             r,
-            art_queue: Vec::new(),
             raf_pending: false,
             chained: false,
             dirty_inst: true,
@@ -389,20 +343,6 @@ impl Stage {
     /// As peças estão andando na tela.
     pub(super) fn moving(&self) -> bool {
         self.anim.is_some()
-    }
-
-    /// A ilustração `i` chegou (ou não).
-    pub(super) fn art_came(&mut self, i: usize, res: Result<ImageBitmap, JsValue>) {
-        match res {
-            Ok(bmp) => {
-                if let Some(slot) = self.art_bmp.get_mut(i) {
-                    *slot = Some(bmp);
-                    self.art_queue.push(i as u32);
-                    self.request();
-                }
-            }
-            Err(e) => show_error(self.error_el.as_ref(), &e),
-        }
     }
 
     pub(super) fn request(&mut self) {
@@ -1218,26 +1158,6 @@ impl Stage {
         self.chain();
     }
 
-    fn uploads(&mut self) -> bool {
-        let Some(r) = self.r.as_mut() else {
-            return false;
-        };
-        let mut n = 0;
-        while n < 2 {
-            if self.art_queue.is_empty() {
-                break;
-            }
-            let i = self.art_queue.remove(0);
-            if let Some(Some(bmp)) = self.art_bmp.get(i as usize) {
-                let _ = r.upload_art(i, bmp);
-                self.dirty_inst = true;
-            }
-            n += 1;
-        }
-        r.finish_arts();
-        !self.art_queue.is_empty()
-    }
-
     /// O começo do quadro: o tamanho, as ilustrações que chegaram e as peças andando. Diz se há o que desenhar.
     pub(super) fn begin(&mut self, ts: f64) -> bool {
         self.raf_pending = false;
@@ -1538,7 +1458,8 @@ impl Stage {
         Some(self.px(x, y))
     }
 
-    /// Os nomes: o da escolhida, o da peça sob o ponteiro, inteiro, e o curto de cada uma das outras sem ilustração.
+    /// Os nomes: o da escolhida, o da peça sob o ponteiro, inteiro, e o curto de cada uma das outras. A ilustração não
+    /// tira o nome: duas peças da mesma criatura têm a mesma imagem.
     fn place_labels(&mut self) {
         let count = self.scene.pieces.len();
         for l in self.tags.drain(count.min(self.tags.len())..) {
@@ -1549,7 +1470,6 @@ impl Stage {
             self.tags.extend(label.map(Label::new));
         }
         let (selected, hovered) = (self.scene.selected, self.scene.hovered);
-        let r = self.r.as_ref();
         let pieces = &self.scene.pieces;
         // quem tem nome à vista, na ordem de quem escolhe o lugar primeiro
         let mut shown: Vec<(usize, &mut Label)> = Vec::with_capacity(count + 1);
@@ -1562,10 +1482,7 @@ impl Stage {
         }
         let first = shown.len();
         for (i, label) in self.tags.iter_mut().enumerate() {
-            let drawn = pieces
-                .get(i)
-                .is_none_or(|p| r.is_some_and(|r| r.has_art(p.layer)));
-            if drawn || own.contains(&Some(i)) {
+            if own.contains(&Some(i)) {
                 label.put(None);
             } else {
                 shown.push((i, label));
