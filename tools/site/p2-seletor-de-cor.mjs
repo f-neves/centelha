@@ -281,7 +281,7 @@ export async function checkPicker({ page, problem }) {
     };
     await page.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 640, deviceScaleFactor: 2, mobile: true });
     await photo('seletor-telefone');
-    await page.send('Emulation.clearDeviceMetricsOverride');
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 860, deviceScaleFactor: 1, mobile: false });
     for (const theme of ['classico', 'escuro', 'legivel']) {
       await page.eval(`document.querySelector('#cfg-tema [data-tema="${theme}"]').click()`);
       await photo(`seletor-${theme}`);
