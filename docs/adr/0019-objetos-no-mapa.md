@@ -69,7 +69,8 @@ A função de antes não lê o mapa 6, o instantâneo 5, o evento `objeto` nem a
 
 O `custo.test.ts` mede, no log do CI:
 - 200 objetos de 45 cm e 20 peças andando, metade dos objetos fora do lugar do mapa: o Tick, o `filtrar` e os tamanhos, ao lado dos de um mapa sem objeto. Teto: 400 ms, o mesmo do chão visto.
-- O pior desenho para a visão: 200 objetos de 9 m por 4 num mapa de 100 m, com 6 e com 20 olhos de jogador, com o chão na vista e sem ele. Teto: 600 ms, o da intenção. O tempo cresce com o número de olhos.
+- O pior desenho para a visão: 200 objetos de 9 m por 4 num mapa de 100 m, com 6 e com 20 olhos de jogador, com o chão na vista e sem ele. Teto: 600 ms, o da intenção. No CI, 120 ms com 6 e 327 ms com 20.
+- **Limite conhecido:** o tempo cresce com o número de olhos, e nada o trava. Nesse pior desenho, a vista passa dos 600 ms perto de 40 olhos. É uma estimativa: a medida de 20 a 60 olhos numa máquina de mesa, na proporção do CI com 20. A mesa comum tem poucos olhos e objetos menores, e fica longe disso.
 
 ## Consequências
 
