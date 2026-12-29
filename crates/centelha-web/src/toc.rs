@@ -113,6 +113,8 @@ mod browser {
         lines: HtmlElement,
         topic: bool,
         runs: String,
+        /// As linhas já desenhadas, negativas com o tópico recolhido.
+        drawn: Cell<i32>,
     }
 
     /// Trechos da página: o feitio (`t`, `i`, `q`, `l`) e as linhas.
@@ -189,6 +191,7 @@ mod browser {
                         head,
                         runs: lines.get_attribute("data-r").unwrap_or_default(),
                         lines,
+                        drawn: Cell::new(0),
                         topic: link.class_list().contains("otp-h2"),
                         link,
                     });
@@ -435,23 +438,36 @@ mod browser {
             }
             // janela baixa: saem primeiro os riscos dos trechos mais curtos
             let mut over = self.list.scroll_height() - self.list.client_height();
-            while over > 0 {
-                let lines = |i: &usize| total(&self.runs(*i));
-                let shortest = (0..self.rows.len())
+            if over > 0 {
+                let mut shown: Vec<(i32, usize)> = (0..self.rows.len())
                     .filter(|&i| self.rows[i].lines.offset_height() > 0)
-                    .min_by_key(lines);
-                let Some(i) = shortest else { break };
-                let _ = self.rows[i].lines.class_list().add_1("fora");
-                over -= LEAST;
-            }
-            for (i, row) in self.rows.iter().enumerate() {
-                let rows = row.lines.offset_height() / PITCH;
-                if rows > 0 {
-                    row.lines.set_inner_html(&draw(&self.runs(i), rows));
+                    .map(|i| (total(&self.runs(i)), i))
+                    .collect();
+                shown.sort_unstable();
+                for (_, i) in shown {
+                    if over > 0 {
+                        let _ = self.rows[i].lines.class_list().add_1("fora");
+                        over -= LEAST;
+                    }
                 }
             }
             px(&self.rail, "top", f64::from(self.list.offset_top()));
             px(&self.rail, "height", f64::from(self.list.client_height()));
+            // mede tudo antes de escrever: medir e escrever em cada título
+            // refaria o layout da página uma vez por título
+            let room: Vec<i32> = self
+                .rows
+                .iter()
+                .map(|row| row.lines.offset_height() / PITCH)
+                .collect();
+            for (i, row) in self.rows.iter().enumerate() {
+                let rows = room[i];
+                let near = row.link.class_list().contains("perto");
+                let key = if near { rows } else { -rows };
+                if rows > 0 && row.drawn.replace(key) != key {
+                    row.lines.set_inner_html(&draw(&self.runs(i), rows));
+                }
+            }
         }
 
         /// Os trechos que os riscos do título `i` mostram: os dele e, no

@@ -204,11 +204,12 @@ export async function checkMiniature(page, name) {
     for (const id of ids) {
       await goTo(id);
       await crowded(`a ${height} px, em ${id}`);
-      // a marca começa no título que está no alto da tela (menos no fim da página, em que ele não chega lá)
+      // a marca começa no título que está no alto da tela (menos no fim da página, em que ele não chega lá, e
+      // num subtópico curto, em que o tópico seguinte já é o ativo e ele se recolhe)
       const at = await ev(`(() => {
         const a = document.querySelector('#otp-panel a[data-id=${JSON.stringify(id)}]'), m = document.querySelector('.otp-marca').getBoundingClientRect(), v = document.querySelector('.otp-lista').getBoundingClientRect();
         const top = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect().top;
-        return { off: m.top - a.getBoundingClientRect().top, end: Math.abs(top) > 2 || m.bottom >= v.bottom - 2 };
+        return { off: m.top - a.getBoundingClientRect().top, end: !a.getClientRects().length || Math.abs(top) > 2 || m.bottom >= v.bottom - 2 };
       })()`);
       if (!at.end && Math.abs(at.off) > 3) say(`a ${height} px, em ${id}: a marca está a ${Math.round(at.off)} px do título`);
     }
@@ -217,7 +218,7 @@ export async function checkMiniature(page, name) {
   await size(page, 1366, 900);
   await goTo(ids[0]);
   // clicar nos riscos, e arrastar: a página anda, e a folha fica como está
-  const spot = await ev("(() => { const r = [...document.querySelectorAll('.risco')].filter((e) => e.getClientRects().length).at(-1).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
+  const spot = await ev("(() => { const r = [...document.querySelectorAll('a.otp-h2:not(.perto) + .risco')].filter((e) => e.getClientRects().length).at(-3).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
   const layout = () => ev("[...document.querySelectorAll('.otp-lista > *')].filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().top)).join()");
   const [was, y0] = [await layout(), await ev('scrollY')];
   await mouse('mouseMoved', spot.x, spot.y);
