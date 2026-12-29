@@ -493,6 +493,16 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
   if (h.cores !== null || st.mexidas !== 0 || h.cache !== '{"largTexto":60,"fonteCorpo":18}') problem(`o ↺ da cor: ${JSON.stringify({ h, st })}`);
   const saved = await until(page, "document.getElementById('cfg-status').textContent === 'Salvo neste aparelho.'", 5000);
   if (!saved) problem(`sem conta, a gravação não disse "Salvo neste aparelho.": ${JSON.stringify(await ev(page, STATE))}`);
+  // a paleta: o <html>, o cache e os padrões das cores seguem; o tema Clássico, o Escuro e a volta
+  const LOOK = "(() => { const s = getComputedStyle(document.documentElement); return { paleta: document.documentElement.dataset.paleta ?? null, bg: s.getPropertyValue('--bg').trim(), hex: document.querySelector('.cor-linha[data-cor=\"bg\"] .cor-hex').textContent, mexidas: document.querySelectorAll('.cor-linha.mexida').length, acesa: [...document.querySelectorAll('[data-presets=\"paleta\"] [aria-pressed=\"true\"]')].map((b) => b.dataset.v).join() }; })()";
+  const gold = await ev(page, LOOK);
+  await click(page, '[data-presets="paleta"] button[data-v="teal"]');
+  const teal = await ev(page, LOOK);
+  h = await ev(page, HTML);
+  if (gold.paleta !== null || gold.acesa !== 'ouro' || teal.paleta !== 'teal' || teal.acesa !== 'teal' || (theme === 'legivel' ? teal.bg !== gold.bg : teal.bg === gold.bg) || teal.hex !== teal.bg || teal.mexidas !== 0 || !h.cache.includes('"paleta":"teal"')) problem(`a paleta: ${JSON.stringify({ gold, teal, cache: h.cache })}`);
+  await click(page, '[data-presets="paleta"] button[data-v="ouro"]');
+  const again = await ev(page, LOOK);
+  if (JSON.stringify(again) !== JSON.stringify(gold)) problem(`a volta à paleta do site: ${JSON.stringify({ gold, again })}`);
   // restaurar
   await click(page, '#cfg-reset');
   h = await ev(page, HTML);

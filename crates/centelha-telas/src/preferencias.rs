@@ -63,6 +63,9 @@ pub type Config = Map<String, Value>;
 /// Os temas, na ordem do site atual.
 pub const THEMES: [&str; 3] = ["classico", "escuro", "legivel"];
 
+/// A paleta de quem não escolheu outra. O site atual não tem paletas, e por isso ela fica fora de [`defaults`].
+pub const DEFAULT_PALETTE: &str = "ouro";
+
 /// O nome de um tema na tela (`NOME_TEMA`).
 #[must_use]
 pub fn theme_name(theme: &str) -> &'static str {
@@ -138,6 +141,7 @@ pub fn write_cache(cfg: &Config) -> Option<String> {
 pub fn effective(cfg: &Config, key: &str) -> Value {
     match cfg.get(key) {
         Some(v) if !v.is_null() => v.clone(),
+        _ if key == "paleta" => DEFAULT_PALETTE.into(),
         _ => defaults().get(key).cloned().unwrap_or(Value::Null),
     }
 }
@@ -299,7 +303,7 @@ fn js_round(x: f64) -> f64 {
 pub fn button_value(key: &str, raw: &str) -> Value {
     match key {
         "justificar" => Value::Bool(raw == "true"),
-        "alinha" | "barra" | "fundo" => Value::String(raw.to_owned()),
+        "alinha" | "barra" | "fundo" | "paleta" => Value::String(raw.to_owned()),
         _ => number(js_number(raw)),
     }
 }
