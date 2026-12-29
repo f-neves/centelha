@@ -7,7 +7,12 @@
 // subtópicos do tópico atual; o clique leva ao título, com ele à vista no alto, e põe a âncora; o clique fora, o Esc e a
 // escolha não fecham; ao rolar, a marca acompanha e fica à vista na lista; o último título, escolhido, fica marcado;
 // numa janela baixa a lista rola sozinha; com a tabela larga ou sem espaço, volta o botão, fechado.
-// Com `FOTOS=<pasta>`, guarda a página a 1366 e a 1920 px, no Escuro e no Clássico.
+//
+// `checkMiniature`, a folha com a página em miniatura (tarefa 160): em cada tópico, a 650, 768 e 900 px de altura, nada passa na
+// frente de nada (o fitilho, a borda, os títulos, os riscos, a marca e o botão "Topo"); a marca fica no trecho que está na
+// tela; clicar nos riscos e arrastar levam a página, e a folha não se rearruma até o ponteiro sair; com o Tab, os links
+// vêm na ordem.
+// Com `FOTOS=<pasta>`, guarda a página a 1366 e a 1920 px, nos três temas e no Escuro com a paleta Teal.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -139,18 +144,124 @@ export async function checkReading(page, name) {
     if (!(await until(page, FIXED))) say('com o texto de volta ao padrão, a lista não voltou');
     await size(page, 1100);
     if (!(await until(page, `!${FIXED} && !document.getElementById('otp').open`))) say('a 1100 px a lista não deu lugar ao botão');
-    if (process.env.FOTOS) {
-      mkdirSync(process.env.FOTOS, { recursive: true });
-      const theme = await ev('document.documentElement.dataset.theme');
-      await ev(`(() => { document.getElementById(${JSON.stringify(topics[Math.floor(topics.length / 2)].id)}).scrollIntoView({ behavior: 'instant' }); return true; })()`);
-      for (const width of [1366, 1920]) for (const t of ['escuro', 'classico']) {
-        await size(page, width);
-        await ev(`(() => { document.documentElement.dataset.theme = '${t}'; return true; })()`);
-        await sleep(600);
-        writeFileSync(join(process.env.FOTOS, `sumario-${name}-${width}-${t}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
-      }
-      await ev(`(() => { document.documentElement.dataset.theme = ${JSON.stringify(theme)}; return true; })()`);
+  }
+  await ev("(() => { history.replaceState(null, '', location.pathname); scrollTo({ top: 0, behavior: 'instant' }); return true; })()");
+  await size(page, before.w, before.h);
+  await settle(page);
+  return problems;
+}
+
+/** O que está na frente de outra coisa na folha, ou fora do lugar. */
+const CROWDED = `(() => {
+  const panel = document.getElementById('otp-panel'), bad = [];
+  const rect = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+  const p = rect(panel), list = panel.querySelector('.otp-lista'), view = rect(list);
+  const edge = getComputedStyle(panel, '::after');
+  // a borda dupla: a linha de fora e, 4 px para dentro, a de dentro
+  const frame = { l: p.l + parseFloat(edge.left), t: p.t + parseFloat(edge.top), r: p.r - parseFloat(edge.right), b: p.b - parseFloat(edge.bottom) };
+  const inner = { l: frame.l + 5, t: frame.t + 5, r: frame.r - 5, b: frame.b - 5 };
+  const ribbon = rect(panel.querySelector('.otp-fita')), mark = rect(panel.querySelector('.otp-marca')), rail = rect(panel.querySelector('.otp-trilho'));
+  const say = (m) => bad.push(m);
+  if (ribbon.r > frame.l || ribbon.l < p.l) say('o fitilho sai da margem');
+  if (ribbon.b > p.b) say('o fitilho passa do fim da folha');
+  if (p.b > innerHeight || p.r > document.documentElement.clientWidth) say('a folha sai da janela');
+  const things = [...panel.querySelectorAll('.otp-capa > *, .otp-lista > a, .otp-lista > .risco')].filter((e) => e.getClientRects().length).map((e) => ({ e, ...rect(e) }));
+  const cut = (x) => x.b <= view.t + 1 || x.t >= view.b - 1;
+  const seen = things.filter((x) => x.e.closest('.otp-capa') || !cut(x));
+  const name = (x) => (x.e.dataset.id ?? x.e.className) + ' ' + x.e.textContent.slice(0, 20);
+  for (const [i, x] of seen.entries()) {
+    if (x.l < inner.l || x.r > inner.r) say(name(x) + ': por cima da borda');
+    if (x.r > mark.l || x.r > rail.l) say(name(x) + ': embaixo da marca');
+    const next = seen[i + 1];
+    if (next && next.t < x.b - .5) say(name(x) + ': por cima de ' + name(next));
+    if (x.e.scrollWidth > x.e.clientWidth + 1) say(name(x) + ': cortado');
+  }
+  if (seen.length && (seen[0].t < inner.t || view.b > inner.b)) say('o miolo por cima da borda');
+  if (mark.t < view.t - 1 || mark.b > view.b + 1 || mark.r > inner.r + 1) say('a marca fora do trilho');
+  const up = document.querySelector('.topo-btn');
+  if (up?.getClientRects().length) { const u = rect(up); if (u.t < p.b && u.l < p.r && u.r > p.l) say('o botão Topo por cima da folha'); }
+  return [...new Set(bad)];
+})()`;
+
+export async function checkMiniature(page, name) {
+  const problems = [];
+  const say = (m) => problems.push(`folha do sumário (${name}): ${m}`);
+  const ev = (e) => page.eval(e);
+  const before = await ev('({ w: innerWidth, h: innerHeight })');
+  const mouse = (type, x, y) => page.send('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: type === 'mouseMoved' ? 0 : 1 });
+  const ids = await ev("[...document.querySelectorAll('#otp-panel a')].map((a) => a.dataset.id)");
+  const goTo = async (id, share = 0) => {
+    await ev(`(() => { const h = document.getElementById(${JSON.stringify(id)}); scrollTo({ top: h.getBoundingClientRect().top + scrollY - innerHeight * ${share}, behavior: 'instant' }); return true; })()`);
+    await settle(page);
+  };
+  const crowded = async (when) => { for (const m of await ev(CROWDED)) say(`${when}: ${m}`); };
+  for (const height of [650, 768, 900]) {
+    await size(page, 1366, height);
+    if (!(await until(page, FIXED))) { say(`a ${height} px de altura, não apareceu`); continue; }
+    await ev("(() => { scrollTo({ top: 0, behavior: 'instant' }); return true; })()");
+    await settle(page);
+    await crowded(`a ${height} px, no alto`);
+    for (const id of ids) {
+      await goTo(id);
+      await crowded(`a ${height} px, em ${id}`);
+      // a marca começa no título que está no alto da tela (menos no fim da página, em que ele não chega lá, e
+      // num subtópico curto, em que o tópico seguinte já é o ativo e ele se recolhe)
+      const at = await ev(`(() => {
+        const a = document.querySelector('#otp-panel a[data-id=${JSON.stringify(id)}]'), m = document.querySelector('.otp-marca').getBoundingClientRect(), v = document.querySelector('.otp-lista').getBoundingClientRect();
+        const top = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect().top;
+        return { off: m.top - a.getBoundingClientRect().top, end: !a.getClientRects().length || Math.abs(top) > 2 || m.bottom >= v.bottom - 2 };
+      })()`);
+      if (!at.end && Math.abs(at.off) > 3) say(`a ${height} px, em ${id}: a marca está a ${Math.round(at.off)} px do título`);
     }
+  }
+
+  await size(page, 1366, 900);
+  await goTo(ids[0]);
+  // clicar nos riscos, e arrastar: a página anda, e a folha fica como está
+  const spot = await ev("(() => { const r = [...document.querySelectorAll('a.otp-h2:not(.perto) + .risco')].filter((e) => e.getClientRects().length).at(-3).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
+  const layout = () => ev("[...document.querySelectorAll('.otp-lista > *')].filter((e) => e.getClientRects().length).map((e) => Math.round(e.getBoundingClientRect().top)).join()");
+  const [was, y0] = [await layout(), await ev('scrollY')];
+  await mouse('mouseMoved', spot.x, spot.y);
+  await mouse('mousePressed', spot.x, spot.y);
+  await settle(page);
+  const y1 = await ev('scrollY');
+  if (y1 <= y0) say('clicar nos riscos não levou a página');
+  const middle = await ev("(() => { const m = document.querySelector('.otp-marca').getBoundingClientRect(); return m.top + m.height / 2; })()");
+  if (Math.abs(middle - spot.y) > 14) say(`clicar nos riscos pôs a marca a ${Math.round(middle - spot.y)} px do ponteiro`);
+  const start = await ev("document.querySelector('.otp-lista').getBoundingClientRect().top");
+  await mouse('mouseMoved', spot.x, (spot.y + start) / 2);
+  await mouse('mouseMoved', spot.x, start + 4);
+  await settle(page);
+  if ((await ev('scrollY')) >= y1) say('arrastar para cima não subiu a página');
+  if ((await layout()) !== was) say('a folha se rearrumou com o ponteiro nela');
+  await mouse('mouseReleased', spot.x, start + 4);
+  await mouse('mouseMoved', 500, 400);
+  await settle(page);
+  await crowded('depois de arrastar');
+  if (await ev("location.hash !== ''")) say('arrastar pôs uma âncora no endereço');
+
+  // teclado: do primeiro ao último link à vista, na ordem deles
+  await goTo(ids[0]);
+  const shown = await ev("[...document.querySelectorAll('#otp-panel a')].filter((a) => a.getClientRects().length).map((a) => a.dataset.id)");
+  await ev("(() => { document.querySelector('#otp-panel a').focus({ preventScroll: true }); return true; })()");
+  for (const id of shown) {
+    const on = await ev('document.activeElement.dataset.id ?? document.activeElement.tagName');
+    if (on !== id) { say(`o Tab foi a ${on}, e era ${id}`); break; }
+    for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+  }
+  await ev('(() => { document.activeElement.blur(); return true; })()');
+
+  if (process.env.FOTOS) {
+    mkdirSync(process.env.FOTOS, { recursive: true });
+    const old = await ev('({ t: document.documentElement.dataset.theme, p: document.documentElement.dataset.paleta ?? null })');
+    await goTo(ids[Math.floor(ids.length / 2)]);
+    for (const [width, height] of [[1366, 768], [1920, 1000]]) for (const [t, p] of [['escuro', ''], ['classico', ''], ['legivel', ''], ['escuro', 'teal']]) {
+      await size(page, width, height);
+      await ev(`(() => { const d = document.documentElement.dataset; d.theme = '${t}'; if ('${p}') d.paleta = '${p}'; else delete d.paleta; return true; })()`);
+      await sleep(600);
+      writeFileSync(join(process.env.FOTOS, `folha-${name}-${width}-${t}${p && `-${p}`}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    }
+    await ev(`(() => { const d = document.documentElement.dataset, o = ${JSON.stringify(old)}; d.theme = o.t; if (o.p) d.paleta = o.p; else delete d.paleta; return true; })()`);
   }
   await ev("(() => { history.replaceState(null, '', location.pathname); scrollTo({ top: 0, behavior: 'instant' }); return true; })()");
   await size(page, before.w, before.h);

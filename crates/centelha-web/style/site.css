@@ -461,15 +461,55 @@ nav.toc a.subcap[aria-current='page'] { color: var(--on-accent); }
 #otp-panel a.active { border-left-color: var(--accent); color: var(--accent-texto); font-weight: 600; background: color-mix(in srgb, var(--accent) 8%, transparent); }
 @media (min-width: 901px) { #otp-fab, #otp-panel { left: 18rem; } html.sidebar-collapsed #otp-fab, html.sidebar-collapsed #otp-panel { left: .8rem; } }
 body.drawer-open .otp { display: none; }
-/* Com espaço ao lado do texto (a ilha mede), a lista fica fixa ali: todos os tópicos, e os subtópicos só do tópico em
-   que o leitor está. Embaixo sobra o lugar do botão "Topo". */
+/* Com espaço ao lado do texto (a ilha mede), a lista fica fixa ali, como uma folha de livro com a página em miniatura
+   (tarefa 160). Da esquerda para a direita, cada coisa tem a sua faixa, e nada passa na frente de nada: o fitilho na
+   margem (6 a 18 px), a borda dupla (de 23 px em diante), os títulos com os riscos embaixo, e a marca do trecho na tela.
+   A altura se reparte aqui: cada título leva `--l` linhas de 4 px, e o que não cabe encolhe em proporção, até uma linha.
+   Embaixo sobra o lugar do botão "Topo". */
+.otp:not(.fixo) :is(.otp-capa, .risco, .otp-trilho, .otp-marca, .otp-fita) { display: none; }
 .otp.fixo > summary { display: none; }
-.otp.fixo #otp-panel { left: var(--otp-esq); width: var(--otp-larg); box-sizing: border-box; top: 1.6rem; bottom: auto; max-height: calc(100vh - 6rem);
-  z-index: 5; background: none; border: 0; border-left: 1px solid var(--rule); border-radius: 0; box-shadow: none; padding: 0 0 0 .5rem; }
-.otp.fixo #otp-panel::before { content: "Nesta página"; content: "Nesta página" / ""; display: block; padding: 0 .5rem .3rem; font-family: 'Cinzel', Georgia, serif; font-variant: small-caps;
-  letter-spacing: .08em; font-size: var(--fs-rotulo); color: var(--ink-soft); }
-.otp.fixo #otp-panel a.otp-h3:not(.perto) { display: none; }
+.otp.fixo #otp-panel { left: var(--otp-esq); width: var(--otp-larg); box-sizing: border-box; top: 1.4rem; bottom: auto; max-height: calc(100vh - 5.8rem);
+  z-index: 5; display: flex; flex-direction: column; overflow: visible; padding: 18px 25px 15px 37px; border: 0; border-radius: 2px 5px 5px 2px;
+  background: linear-gradient(90deg, var(--shadow), transparent 13%) var(--panel); box-shadow: 0 6px 22px var(--shadow); user-select: none; cursor: grab; touch-action: none; }
+.otp.fixo #otp-panel:active { cursor: grabbing; }
+.otp.fixo #otp-panel::after { content: ''; position: absolute; inset: 6px 6px 6px 23px; border: 1px solid var(--gold); outline: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); outline-offset: -4px; pointer-events: none; }
+.otp-capa { flex: none; text-align: center; font-family: 'Cinzel', Georgia, serif; }
+.otp-capa > span { display: block; font-size: 11.5px; line-height: 1; font-weight: 600; letter-spacing: .1em; color: var(--ink-soft); }
+.otp-capa > b { display: block; margin-top: 4px; font-size: 17px; line-height: 1.2; font-weight: 700; color: var(--accent-texto); overflow-wrap: break-word; text-wrap: balance; }
+.otp-capa > i { display: flex; align-items: center; gap: 7px; margin: 5px 0 7px; color: var(--gold); }
+.otp-capa > i::before, .otp-capa > i::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: .6; }
+.otp-capa svg { width: 12px; height: 13px; }
+.otp.fixo .otp-lista { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; margin-inline: -5px -3px; padding-inline: 5px 3px; }
+.otp.fixo #otp-panel a { flex: none; padding: 1px 0; border: 0; border-radius: 2px; font-size: 13px; line-height: 15px; font-weight: 600; background: none; color: var(--ink); cursor: pointer; }
+.otp.fixo #otp-panel a.otp-h3 { padding-left: 9px; font-size: 12.5px; line-height: 14px; font-weight: 400; color: var(--ink-soft); }
+.otp.fixo #otp-panel a:hover { color: var(--accent-texto); text-decoration: underline; text-underline-offset: 2px; }
 .otp.fixo #otp-panel a.otp-h2.perto { color: var(--accent-texto); }
+.otp.fixo #otp-panel a.active { color: var(--accent-texto); font-weight: 600; background: color-mix(in srgb, var(--accent-texto) var(--realce, 16%), var(--panel)); box-shadow: -4px 0 0 color-mix(in srgb, var(--accent-texto) var(--realce, 16%), var(--panel)), 2px 0 0 color-mix(in srgb, var(--accent-texto) var(--realce, 16%), var(--panel)); }
+.otp.fixo #otp-panel a:focus-visible { outline-width: 2px; outline-offset: -1px; }
+.risco { --n: var(--l); flex: 0 1 calc(var(--n) * 4px); min-height: 4px; max-height: 96px; margin: 3px 0 4px; overflow: hidden; contain: strict; color: var(--ink-soft); opacity: .5; }
+a.otp-h2:not(.perto) + .risco { --n: var(--t); }
+a.perto + .risco { opacity: .95; }
+.otp.fixo #otp-panel a.otp-h3:not(.perto), a.otp-h3:not(.perto) + .risco, a.perto + .risco.nada, .risco.fora { display: none; }
+/* Os riscos: uma linha a cada 4 px (o `PITCH` da ilha), com larguras que variam de quatro em quatro. A última do trecho é curta. */
+.risco > b { --r: linear-gradient(currentColor 1.5px, transparent 0); --alto: calc(100% - 4px); display: block; background: linear-gradient(currentColor, currentColor) 0 calc(100% - 2.5px) / 55% 1.5px no-repeat; position: relative; }
+.risco > b::before { content: ''; position: absolute; inset: 0 0 4px; background: var(--r) 0 0 / 100% 16px repeat-y, var(--r) 0 4px / 96% 16px repeat-y, var(--r) 0 8px / 99% 16px repeat-y, var(--r) 0 12px / 94% 16px repeat-y; }
+.risco > b.i { margin-left: 9px; background: none; }
+.risco > b.i::before { inset: 0; }
+.risco > b.i::after { content: ''; position: absolute; inset: 0 auto 0 -6px; width: 2px; background: var(--r) 0 0 / 100% 4px repeat-y; }
+.risco > b.q { margin-left: 6px; }
+.risco > b.q::after { content: ''; position: absolute; inset: 0 auto 2px -6px; width: 1.5px; background: currentColor; }
+.risco > b.l { background: none; }
+.risco > b.l::before { inset: 0; background: var(--r) 0 0 / 100% 4px repeat-y; mask: linear-gradient(90deg, #000 calc(100% - 5px), transparent 0) 0 0 / calc((100% + 5px) / 4) 100%; }
+.otp-trilho, .otp-marca, .otp-fita { position: absolute; pointer-events: none; }
+.otp-trilho { right: 15.5px; width: 1px; background: var(--gold); opacity: .4; }
+.otp-marca { right: 14px; width: 4px; border-radius: 2px; background: var(--gold); }
+.otp-fita { left: 6px; top: -5px; width: 12px; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 75%, #000), var(--accent-soft) 35%, var(--accent) 75%, color-mix(in srgb, var(--accent) 65%, #000)); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 7px), 0 100%); transition: height .35s ease; }
+/* no verde do Clássico, o realce de 16% deixaria o título em 4,17:1 */
+[data-paleta='teal'][data-theme='classico'] .otp { --realce: 10%; }
+[data-theme='legivel'] .otp.fixo #otp-panel { background: var(--panel); box-shadow: none; outline: 1px solid var(--panel-border); }
+[data-theme='legivel'] .risco { opacity: .75; }
+[data-theme='legivel'] .otp-fita { background: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .otp-fita { transition: none; } }
 
 /* A faísca: animada, ou parada no pico para quem pede menos movimento. */
 .tag-orn { color: var(--gold); letter-spacing: .3em; text-align: center; }
