@@ -389,6 +389,26 @@ nav.toc a.subcap { padding-left: 2.6rem; font-size: var(--fs-rotulo); color: var
 nav.toc a.subcap .num { min-width: 0; margin-left: -.9rem; }
 nav.toc a.subcap[aria-current='page'] { color: var(--on-accent); }
 
+/* As páginas dos outros capítulos (tarefa 159): fechadas, menos as do capítulo aberto. Sem mouse, fica assim. */
+.cap:not(.atual) > .subcaps { display: none; }
+/* Com mouse, a lista abre com ele (ou com o foco do teclado) no capítulo, só com CSS. São três estados:
+   1. aberta (:hover, :focus-visible, .atual);
+   2. o mouse saiu do capítulo e segue na barra: devia fechar, mas a espera é de dias. Se fechasse, o que está
+      embaixo subiria e o item sob o mouse sairia do lugar;
+   3. o mouse saiu da barra: fecha depois de uma espera curta.
+   O 2 e o 3 têm de ter valores diferentes (0,01px e 0; collapse e hidden, que aqui dão no mesmo): é a troca de valor
+   que faz o navegador largar a espera longa e começar a curta. Não iguale os dois. */
+@media (min-width: 901px) and (hover: hover) {
+  .cap { --cap-alt: 0px; --cap-ver: hidden; --cap-giro: 0deg; --cap-espera: .3s; }
+  .sidebar:hover .cap { --cap-alt: .01px; --cap-ver: collapse; --cap-giro: .01deg; --cap-espera: 999999s; }
+  .sidebar .cap:hover { --cap-alt: 40rem; --cap-ver: visible; --cap-giro: 90deg; --cap-espera: .2s; }
+  .sidebar .cap:has(:focus-visible), .sidebar .cap.atual { --cap-alt: 40rem; --cap-ver: visible; --cap-giro: 90deg; --cap-espera: 0s; }
+  .cap > .subcaps, .cap:not(.atual) > .subcaps { display: block; overflow: clip; overflow-clip-margin: 6px; max-height: var(--cap-alt); visibility: var(--cap-ver);
+    transition: max-height 0s var(--cap-espera), visibility 0s var(--cap-espera); }
+  .cap > a::after { content: "›"; content: "›" / ""; margin-left: auto; padding-inline: .2rem; line-height: 1; opacity: .7; transform: rotate(var(--cap-giro));
+    transition: transform 0s var(--cap-espera); }
+}
+
 .crumbs { font-size: var(--fs-rotulo); color: var(--ink-soft); margin: 0 0 1rem; font-family: 'Cinzel', Georgia, serif; letter-spacing: .02em; }
 .crumbs a { color: var(--accent-texto); text-decoration: none; }
 .crumbs a:hover { text-decoration: underline; }
@@ -441,6 +461,15 @@ nav.toc a.subcap[aria-current='page'] { color: var(--on-accent); }
 #otp-panel a.active { border-left-color: var(--accent); color: var(--accent-texto); font-weight: 600; background: color-mix(in srgb, var(--accent) 8%, transparent); }
 @media (min-width: 901px) { #otp-fab, #otp-panel { left: 18rem; } html.sidebar-collapsed #otp-fab, html.sidebar-collapsed #otp-panel { left: .8rem; } }
 body.drawer-open .otp { display: none; }
+/* Com espaço ao lado do texto (a ilha mede), a lista fica fixa ali: todos os tópicos, e os subtópicos só do tópico em
+   que o leitor está. Embaixo sobra o lugar do botão "Topo". */
+.otp.fixo > summary { display: none; }
+.otp.fixo #otp-panel { left: var(--otp-esq); width: var(--otp-larg); box-sizing: border-box; top: 1.6rem; bottom: auto; max-height: calc(100vh - 6rem);
+  z-index: 5; background: none; border: 0; border-left: 1px solid var(--rule); border-radius: 0; box-shadow: none; padding: 0 0 0 .5rem; }
+.otp.fixo #otp-panel::before { content: "Nesta página"; content: "Nesta página" / ""; display: block; padding: 0 .5rem .3rem; font-family: 'Cinzel', Georgia, serif; font-variant: small-caps;
+  letter-spacing: .08em; font-size: var(--fs-rotulo); color: var(--ink-soft); }
+.otp.fixo #otp-panel a.otp-h3:not(.perto) { display: none; }
+.otp.fixo #otp-panel a.otp-h2.perto { color: var(--accent-texto); }
 
 /* A faísca: animada, ou parada no pico para quem pede menos movimento. */
 .tag-orn { color: var(--gold); letter-spacing: .3em; text-align: center; }

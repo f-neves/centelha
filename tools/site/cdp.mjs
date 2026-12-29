@@ -274,6 +274,8 @@ async function openBrowser(executable, extraArgs) {
   const profile = mkdtempSync(join(tmpdir(), 'centelha-cdp-'));
   const proc = spawn(executable, [
     '--headless=new',
+    // um computador com mouse (2 é o `hover` do Blink): a máquina do CI não tem nenhum, e nela `(hover: hover)` não vale
+    '--blink-settings=primaryHoverType=2,availableHoverTypes=2',
     '--remote-debugging-port=0',
     `--user-data-dir=${profile}`,
     '--no-first-run',
