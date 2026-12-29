@@ -33,8 +33,8 @@ const PRESSED: &str = "data-apertado";
 
 /// O que aconteceu na caixa.
 pub(super) enum Act {
-    /// A linha escolhida.
-    Pick(usize),
+    /// A linha escolhida, e a hora do evento que a escolheu.
+    Pick(usize, f64),
     /// A pessoa a fechou.
     Close,
 }
@@ -329,7 +329,7 @@ fn wire(doc: &Document, el: &HtmlElement, (opened, pressed): (&Opened, &Opened),
         if (of.has_attribute(PRESSED) || e.detail() == 0)
             && let Some(i) = row_of(e.target())
         {
-            act(Act::Pick(i));
+            act(Act::Pick(i, e.time_stamp()));
         }
     });
     // a linha sob o ponteiro é a que tem o foco: uma só fica clara
@@ -356,7 +356,7 @@ fn wire(doc: &Document, el: &HtmlElement, (opened, pressed): (&Opened, &Opened),
             "End" => step(&of, Step::Last),
             "Enter" | " " => {
                 if let Some(i) = row_of(e.target()) {
-                    act(Act::Pick(i));
+                    act(Act::Pick(i, e.time_stamp()));
                 }
             }
             "Escape" | "Tab" => act(Act::Close),

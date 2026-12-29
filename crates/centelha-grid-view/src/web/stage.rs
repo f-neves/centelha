@@ -240,7 +240,9 @@ pub(super) struct Stage {
     grab: Option<usize>,
     /// O que dizer do ponto de passagem que se arrasta, ou do que está sob o ponteiro.
     pub(super) stop_told: Option<(String, bool)>,
-    /// Quando entrou o último ponto, em ms: o segundo clique de um clique duplo não o tira.
+    /// A hora do clique ou da tecla de agora, e a do que pôs o último ponto: o segundo clique de um clique duplo não o tira. As
+    /// duas são as dos próprios eventos, que não mudam se a página demora a tratá-los.
+    acted_at: f64,
     put_at: f64,
 }
 
@@ -331,6 +333,7 @@ impl Stage {
             tracer: None,
             grab: None,
             stop_told: None,
+            acted_at: 0.0,
             put_at: f64::NEG_INFINITY,
         }
     }
@@ -697,6 +700,7 @@ impl Stage {
 
     /// O ponteiro soltou sem arrastar: o botão do clique (0, o principal; 2, o da direita).
     pub(super) fn clicked(&mut self, e: &PointerEvent) -> Option<i16> {
+        self.acts(e.time_stamp());
         let d = self.drag.filter(|d| d.has(e.pointer_id()))?;
         // quem arrastou parou noutro lugar
         self.last = Some(e.into());
@@ -790,26 +794,26 @@ impl Stage {
         let (Some(i), Some(of)) = (self.scene.selected, self.chosen()) else {
             return Ok(());
         };
-        let now = self.now();
         self.route_dirty = true;
         let route = self.route_by_way(i, at, false).ok_or(NO_WAY)?;
         let was = self.way.stops().count();
         self.way.add(of, route)?;
         if self.way.stops().count() > was {
-            self.put_at = now;
+            self.put_at = self.acted_at;
         } else if !self.just_put() {
             return Err(way::HERE);
         }
         Ok(())
     }
 
-    fn now(&self) -> f64 {
-        self.win.performance().map_or(0.0, |p| p.now())
+    /// O clique ou a tecla de agora é o do evento de `ms` (o `timeStamp` dele).
+    pub(super) fn acts(&mut self, ms: f64) {
+        self.acted_at = ms;
     }
 
     /// O último ponto acabou de entrar: este clique é o segundo de um clique duplo.
     pub(super) fn just_put(&self) -> bool {
-        self.now() - self.put_at < DOUBLE_CLICK_MS
+        self.acted_at - self.put_at < DOUBLE_CLICK_MS
     }
 
     /// A peça que pode ter um caminho traçado agora. Outra, ou nenhuma, desliga o "Traçar caminho"; e o ponto que se arrastava
@@ -971,6 +975,7 @@ impl Stage {
 
     /// A tecla no tabuleiro. As setas levam o ponto pelo chão, no rumo da câmera, a partir do último ponto ou da peça.
     pub(super) fn key(&mut self, e: &KeyboardEvent) -> Option<Key> {
+        self.acts(e.time_stamp());
         // o Shift pode ter subido com o foco fora da página
         self.set_shift(e.shift_key());
         if e.ctrl_key() || e.alt_key() || e.meta_key() {
