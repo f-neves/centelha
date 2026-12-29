@@ -1336,41 +1336,30 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   .cam-tools { margin: 0 0 .5rem; }
   .dot.cap { opacity: .25; cursor: not-allowed; border-style: dotted; } .dot.cap:hover { box-shadow: none; }
 
-  /* CENTELHA. Aqui o marcador não é bolinha, é a faísca da marca: a caixa perde
-     borda e fundo e vira só o berço do SVG, um pouco maior que os 15px das outras
-     porque a faísca é vazada e some se apertada demais. O clique continua chegando
-     no .dot porque o SVG não recebe ponteiro. */
-  .dots[data-kind="centelha"] { gap: 9px 5px; flex-wrap: wrap; justify-content: flex-end; }
+  /* CENTELHA. O símbolo grande é o do nível, e os seis pequenos, embaixo dele, são a régua: um desenho por nível, em ouro até
+     o nível de agora e só em contorno, no teal das bolinhas, depois dele. O clique chega no .dot porque o SVG não recebe
+     ponteiro. As cores são todas dos tokens do tema. */
+  /* --luz, a cor para onde o losango clareia na passagem: o tom mais claro do tema */
+  .cent-desenho { --luz: var(--panel); display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: currentColor; }
+  [data-theme='escuro'] .cent-desenho { --luz: var(--ink); }
+  .cent-desenho .contorno { fill: none; stroke: var(--accent); stroke-width: 1.25; vector-effect: non-scaling-stroke; }
+  [data-theme='escuro'] .cent-desenho .luz { fill: var(--luz); }
+  .tr-r:has(> .cent-simbolo) { flex-direction: column; gap: .5rem; padding: .35rem 0 .5rem; }
+  .cent-simbolo { width: 6rem; height: 6rem; color: var(--gold); }
+  .cent-simbolo:not([data-nivel="0"]) .cent-desenho { animation: cs-respiro 5s cubic-bezier(.4, 0, .6, 1) infinite; }
+  @media (prefers-reduced-motion: reduce) {
+    .cent-simbolo:not([data-nivel="0"]) .cent-desenho { animation: none; }
+  }
+  .dots[data-kind="centelha"] { gap: 5px; }
   .dots[data-kind="centelha"] .dot {
-    width: 19px; height: 19px; border: 0; border-radius: 0; background: none;
-    display: inline-flex; align-items: center; justify-content: center;
-    /* apagada ela vai no teal das outras bolinhas, e não em ouro esmaecido: o ouro
-       passa a significar "acesa" e só. É var(--accent) e não o #3fc9c2 cru porque
-       esse hex já é o próprio token no tema escuro, e no claro o token escurece
-       para #00BAB4, que é o que se enxerga sobre papel */
+    width: 28px; height: 28px; padding: 2px; box-sizing: border-box; border: 0; border-radius: 50%; background: none;
     color: var(--accent);
   }
+  .dots[data-kind="centelha"] .dot:not(.on) .cent-desenho { fill: none; stroke: currentColor; }
+  .dots[data-kind="centelha"] .dot:not(.on) path { vector-effect: non-scaling-stroke; }
   .dots[data-kind="centelha"] .dot.on { background: none; color: var(--gold); }
   .dots[data-kind="centelha"] .dot:hover { box-shadow: none; color: var(--gold); }
-  .dots[data-kind="centelha"] .dot.cap { border-style: none; }
-  .dots[data-kind="centelha"] .dot svg { width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-  /* só a acesa respira; a apagada é o primeiro quadro parado e não leva SMIL nenhum.
-     Mesma curva e mesmos 5s do SMIL, para o brilho não sair de fase com a forma. */
-  .dots[data-kind="centelha"] .dot svg.centelha-spark:not(.apagada) {
-    animation: cs-respiro 5s cubic-bezier(.4, 0, .6, 1) infinite;
-  }
-  @keyframes cs-respiro {
-    0%, 100% { filter: brightness(1) drop-shadow(0 0 0 currentColor); }
-    50% { filter: brightness(1.18) drop-shadow(0 0 .128em currentColor); }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .dots[data-kind="centelha"] .dot svg.centelha-spark:not(.apagada) {
-      animation: none; filter: brightness(1.18) drop-shadow(0 0 .128em currentColor);
-    }
-  }
-  /* a apagada fica parada e sem brilho, como no site atual (lá o `cs-respiro` global do CentelhaSpark.astro é
-     escopado e não chega à ficha; aqui o `.centelha-spark` da folha chega, e esta regra o desfaz) */
-  .dots[data-kind="centelha"] .dot svg.centelha-spark.apagada { animation: none; filter: none; }
+  .dots[data-kind="centelha"] .dot.atual { box-shadow: 0 0 0 1.5px var(--gold); }
   .specbtn { background: none; border: none; cursor: pointer; font-size: var(--fs-micro); opacity: .4; margin-left: .35rem; padding: 0; line-height: 1; color: var(--gold); }
   .specbtn:hover, .specbtn.has { opacity: 1; }
   .specpop-h small { font-family: 'EB Garamond'; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--ink-soft); }
@@ -2388,16 +2377,9 @@ html[data-alinha='centro'] .content > article.wide:has(> #mesas-conteudo) { marg
    a semelhança que justifica reaproveitar a moldura. */
 .fr-arte.sem-arte { background: radial-gradient(120% 90% at 50% 15%, #fbf6e7 0%, #efe4c9 62%, #e4d5b2 100%); }
 .fr-capitular { font-size: 4rem; line-height: 1; color: color-mix(in srgb, var(--accent) 62%, #8a6a2f); }
-.fr-cent { position: absolute; left: .4rem; top: .4rem; font-family: 'Cinzel'; font-size: var(--fs-rotulo);
-  font-weight: 600; padding: .12rem .5rem; border-radius: 999px; color: #fff;
-  background: color-mix(in srgb, var(--accent-strong) 90%, #000); }
-/* A faísca vem do sparkSVG, montada em runtime, então não carrega o escopo do
-   CentelhaSpark.astro e precisa da própria regra. Mesmos números do componente. */
-.fr-cent .centelha-spark { display: inline-block; height: .9em; width: auto;
-  vertical-align: -.12em; overflow: visible; animation: cs-respiro 5s cubic-bezier(.4, 0, .6, 1) infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .fr-cent .centelha-spark { animation: none; filter: brightness(1.18) drop-shadow(0 0 .128em currentColor); }
-}
+/* o símbolo da Centelha, no fundo do próprio card: o ouro sozinho some num retrato claro */
+.fr-cent { position: absolute; left: .4rem; top: .4rem; box-sizing: border-box; width: 3.6rem; height: 3.6rem; padding: .4rem;
+  border: 1px solid var(--gold); border-radius: 50%; color: var(--gold); background: var(--panel); }
 
 .fr-corpo { display: flex; flex-direction: column; padding: .7rem .9rem .9rem; }
 .fr-head { display: flex; flex-wrap: wrap; gap: .1rem .5rem; align-items: baseline; }

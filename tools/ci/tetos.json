@@ -58,9 +58,9 @@
     },
     {
       "arquivo": "pkg/centelha_ficha_card_bg.wasm",
-      "base": 172908,
-      "teto": 177000,
-      "motivo": "o WebAssembly da ficha resumida (tarefa 072), sem o Leptos e sem o Supabase, que só o clique em \"Ver ficha resumida\" baixa (mesas/; o Grupo da mesa depois): o card, o resumoFicha do motor e a leitura das regras, das Raças e do equipamento de dados/ficha-card.json. 172.908 B com gzip, medida do CI do PR 303 em c51a16f (a local era 172.687 B), já com as regras enxutas do card (tarefa 097: só o que o resumoFicha usa), que tiraram 30.810 B dos 203.497 B com o SheetRules inteiro. Passa dos 130 KB que se esperava: o resto vai no serde_json, no core e no alloc, no js_sys e no motor da ficha. Teto de 177.000 B: a base mais 2% (176.367 B), arredondado ao milhar seguinte."
+      "base": 177746,
+      "teto": 182000,
+      "motivo": "Atualização de 29/12/2026 (tarefa 157, PR 656): o símbolo do nível da Centelha no lugar da faísca com o número, +1.236 B (antes, 176.510 B). 177.746 B com gzip -9, medida do CI do run 52523868091. Teto de 182.000 B: a base mais 2% (181.301 B), arredondado ao milhar seguinte. Anterior: o WebAssembly da ficha resumida (tarefa 072), sem o Leptos e sem o Supabase, que só o clique em \"Ver ficha resumida\" baixa (mesas/; o Grupo da mesa depois): o card, o resumoFicha do motor e a leitura das regras, das Raças e do equipamento de dados/ficha-card.json. 172.908 B com gzip, medida do CI do PR 303 em c51a16f (a local era 172.687 B), já com as regras enxutas do card (tarefa 097: só o que o resumoFicha usa), que tiraram 30.810 B dos 203.497 B com o SheetRules inteiro. Passa dos 130 KB que se esperava: o resto vai no serde_json, no core e no alloc, no js_sys e no motor da ficha. Teto de 177.000 B: a base mais 2% (176.367 B), arredondado ao milhar seguinte."
     },
     {
       "arquivo": "pkg/centelha_recompensa_bg.wasm",

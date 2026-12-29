@@ -41,6 +41,7 @@ mod browser {
     mod saved;
     mod strain;
     mod strength;
+    mod symbol;
     mod tabs;
     mod trait_modal;
 
@@ -663,15 +664,21 @@ mod browser {
                 } else {
                     String::new()
                 };
-                let spark = if kind_name == "centelha" {
-                    crate::spark::spark_svg(d <= value)
+                let (spark, now) = if kind_name == "centelha" {
+                    let level = symbol::level(d);
+                    let now = level == symbol::level(value);
+                    (
+                        centelha_simbolo::svg(level),
+                        if now { " atual" } else { "" },
+                    )
                 } else {
-                    String::new()
+                    (String::new(), "")
                 };
                 let _ = write!(
                     h,
-                    "<span class=\"dot{}{}{}\" data-d=\"{}\"{tip}>{spark}</span>",
+                    "<span class=\"dot{}{}{}{}\" data-d=\"{}\"{tip}>{spark}</span>",
                     if d <= value { " on" } else { "" },
+                    now,
                     if d <= floor { " free" } else { "" },
                     if capped { " cap" } else { "" },
                     num(d)
@@ -744,7 +751,11 @@ mod browser {
                     "<b>{}</b> <small>(0\u{2013}{MAX_SPARK_LEVEL})</small>",
                     refs.link("Centelha")
                 ),
-                &self.dots_html(&sheet, "centelha", "centelha", MAX_SPARK_LEVEL),
+                &(symbol::html(symbol::level(trait_value(
+                    &sheet,
+                    TraitKind::Spark,
+                    "centelha",
+                ))) + &self.dots_html(&sheet, "centelha", "centelha", MAX_SPARK_LEVEL)),
             );
             h.push_str("<h3>Virtudes</h3>");
             for v in &self.lists.virtues {
@@ -1305,21 +1316,16 @@ mod browser {
                 let list = dot.class_list();
                 let _ = list.toggle_with_force("on", lit);
                 let _ = list.toggle_with_force("free", d <= floor);
+                if kind_name == "centelha" {
+                    let now = symbol::level(d) == symbol::level(value);
+                    let _ = list.toggle_with_force("atual", now);
+                }
                 if list.contains("cap") {
                     let _ = dot.set_attribute("title", capped_tip(kind_name, lit));
                 }
-                // A faísca acesa e a apagada são markup diferente (o SMIL não
-                // se desliga por CSS).
-                if kind_name == "centelha" {
-                    let unlit = dot
-                        .query_selector("svg")
-                        .ok()
-                        .flatten()
-                        .is_some_and(|svg| svg.class_list().contains("apagada"));
-                    if unlit == lit {
-                        dot.set_inner_html(&crate::spark::spark_svg(lit));
-                    }
-                }
+            }
+            if kind_name == "centelha" {
+                symbol::go(&self.document, symbol::level(value));
             }
         }
 

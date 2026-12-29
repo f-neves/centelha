@@ -51,6 +51,7 @@ import { COMBAT_ENTRIES, COMBAT_REL, checkCombatPart, isCombatEntry, isProofFile
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkFitaStays } from './p2-fita-parada.mjs';
 import { checkGridFullScreen } from './p2-tela-cheia.mjs';
+import { checkSymbol } from './p2-simbolo.mjs';
 import { PLAYER_ENTRIES, PLAYER_REL, checkPlayerPart, isPlayerEntry } from './p2-mesa-jogador.mjs';
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
 import { PREFS_ENTRIES, PREFS_REL, checkPrefsPart, expectedFailure as prefsFailure, isPrefsEntry } from './p2-preferencias.mjs';
@@ -174,6 +175,7 @@ if (!(shard[1] >= 1 && shard[0] >= 1 && shard[0] <= shard[1])) {
 // chegou a 73,8 s em 10 repetições por build (depuração, quatro abas na
 // ficha); a marca do cabeçalho e as marcas da ficha cheia (até 5 s) passaram
 // para a parte 3, que não passou de 32,5 s.
+// O símbolo da Centelha, que confere a passagem quadro a quadro, é a sexta.
 // O `checkSheet` chama o `sheetHideOnThisPage` antes de todas elas (ver a
 // função); o "Nesta página" é conferido antes dele, na parte 2.
 const SHEET_PARTS = [
@@ -182,6 +184,7 @@ const SHEET_PARTS = [
   [checkSheetIslands, checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived, checkSheetTheadRef, checkSheetFullRefs],
   [checkSheetPhoto, checkSheetRefs, checkSheetFrame],
   [checkSheetArts, checkSheetTraitModal, checkSheetModalNoScroll, checkSheetArsenalFocus],
+  [checkSheetSymbol],
 ];
 // As marcas do glossário na ficha vazia (fatia 11, parte 1): a lista do site
 // atual, tirada do `dist-real` com a ficha sem `localStorage`, na ordem do
@@ -2271,6 +2274,11 @@ async function checkSearch(page, rel) {
     problems.push(`escolher ${target} não levou à âncora: ${await page.eval('location.href')}`);
   }
   return problems;
+}
+
+// O símbolo da Centelha e a passagem entre os níveis (`p2-simbolo.mjs`).
+function checkSheetSymbol(page) {
+  return checkSymbol(page, click);
 }
 
 // As bolinhas da ficha: clique, setas, teto e piso; o XP e os Derivados
