@@ -197,22 +197,6 @@ pub struct Arranged {
     pub left: Option<u32>,
 }
 
-/// O ponto está dentro do contorno convexo, ou na borda dele.
-fn covers(outline: &[Point], at: Point) -> bool {
-    let cross = |(a, b): (&Point, &Point)| {
-        let far = |p: Point, q: Point| (i64::from(q.x() - p.x()), i64::from(q.y() - p.y()));
-        let ((ux, uy), (vx, vy)) = (far(*a, *b), far(*a, at));
-        (ux * vy - uy * vx).signum()
-    };
-    let sides = || {
-        outline
-            .iter()
-            .zip(outline.iter().cycle().skip(1))
-            .map(cross)
-    };
-    sides().all(|s| s >= 0) || sides().all(|s| s <= 0)
-}
-
 /// Os objetos que diferem do mapa, pelo número.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Objects(ById<Kept>);
@@ -283,23 +267,56 @@ impl<'a> Eyes<'a> {
         (eye, z): (Point, i32),
         points: &[(Point, bool)],
         (outline, height, broken): (&[Point], i32, bool),
-        front: &[Sight],
+        front: &[(&[Point], Sight)],
     ) -> bool {
         let ground = &self.ground;
         let floor = crate::map::center(outline).map_or(0, |c| ground.surface_ceil(c));
         let top = floor + if broken { 0 } else { height };
+        // o que tapou o ponto anterior costuma tapar o seguinte: começa por ele
+        let mut last = 0;
         points.iter().any(|&(at, inner)| {
             let foot = ground.surface_ceil(at);
             let low = [foot, foot.midpoint(top).max(foot), top.max(foot) + 1];
-            let heights = if inner { &low[2..] } else { &low[..] };
-            heights.iter().any(|&h| {
-                self.sight.clear_with_height(Some(ground), eye, z, at, h)
-                    && front
-                        .iter()
-                        .all(|f| f.clear_with_height(None, eye, z, at, h))
-            })
+            // as alturas ainda livres: cada objeto da frente tira as que tapa
+            let mut free = if inner {
+                low[2..].to_vec()
+            } else {
+                low.to_vec()
+            };
+            free.retain(|&h| self.sight.clear_with_height(Some(ground), eye, z, at, h));
+            for k in std::iter::once(last).chain(0..front.len()) {
+                if free.is_empty() {
+                    break;
+                }
+                let Some((_, f)) = front.get(k).filter(|(o, _)| !misses(o, eye, at)) else {
+                    continue;
+                };
+                free.retain(|&h| f.clear_with_height(None, eye, z, at, h));
+                if free.is_empty() {
+                    last = k;
+                }
+            }
+            !free.is_empty()
         })
     }
+}
+
+/// O raio de `a` a `b` nem encosta no contorno: todos os vértices ficam do mesmo lado da reta dele, ou além de uma ponta. É a
+/// conta barata antes da visão, e só poupa: quando diz que não encosta, a visão também não acharia nada.
+fn misses(outline: &[Point], a: Point, b: Point) -> bool {
+    let side = |p: &Point| {
+        let (dx, dy) = (i64::from(b.x() - a.x()), i64::from(b.y() - a.y()));
+        let (px, py) = (i64::from(p.x() - a.x()), i64::from(p.y() - a.y()));
+        dx * py - dy * px
+    };
+    let beyond = |of: fn(Point) -> i32| {
+        let (low, high) = (of(a).min(of(b)), of(a).max(of(b)));
+        outline.iter().all(|p| of(*p) < low) || outline.iter().all(|p| of(*p) > high)
+    };
+    beyond(Point::x)
+        || beyond(Point::y)
+        || outline.iter().all(|p| side(p) > 0)
+        || outline.iter().all(|p| side(p) < 0)
 }
 
 /// De quanto em quanto se procura o objeto ao longo de um lado, em cm.
@@ -554,7 +571,7 @@ impl Objects {
     fn hits_piece(board: &Board, map: &Map, outline: &[Point], height: i32) -> bool {
         let walls = crate::map::sides(outline, height, &map.ground());
         let touched = |p: &Piece| {
-            covers(outline, p.pos)
+            crate::map::covers(outline, p.pos)
                 || check_path(p.pass_radius(), &[p.pos, p.pos], &walls, &[], &[]).is_err()
         };
         let mut pieces = board.pieces.iter().map(|(_, p)| p);
@@ -696,6 +713,7 @@ impl Objects {
         }
         let ground = map.ground();
         let (mut walls, mut rubble): (Vec<(Wall, bool)>, Vec<Vec<Point>>) = Default::default();
+        let mut solid = Vec::new();
         for s in self.standing(map).filter(|s| only(s.id)) {
             if s.is_broken() {
                 if s.object.leaves_rubble() {
@@ -705,8 +723,9 @@ impl Objects {
             }
             let sides = crate::map::sides(s.outline, s.height, &ground);
             walls.extend(sides.into_iter().map(|w| (w, s.hides())));
+            solid.push(s.outline.to_vec());
         }
-        Cow::Owned(onto.with_furniture(walls, rubble))
+        Cow::Owned(onto.with_furniture(walls, rubble, solid))
     }
 
     /// Os que algum dos olhos `eyes` vê. A visão `sight` é a do mapa sem objeto nenhum.
@@ -738,18 +757,15 @@ impl Objects {
             order.sort_by(|(m, (a, _)), (n, (b, _))| {
                 (m, a.outline, a.height).cmp(&(n, b.outline, b.height))
             });
-            let mut front: Vec<Sight> = Vec::new();
+            let mut front: Vec<(&[Point], Sight)> = Vec::new();
             for (_, (s, points)) in order {
                 if !eyes.one_sees(eye, points, (s.outline, s.height, s.is_broken()), &front) {
                     continue;
                 }
                 out.insert(s.id);
                 if s.hides() {
-                    front.push(Sight::new(&crate::map::sides(
-                        s.outline,
-                        s.height,
-                        &eyes.ground,
-                    )));
+                    let sides = crate::map::sides(s.outline, s.height, &eyes.ground);
+                    front.push((s.outline, Sight::new(&sides)));
                 }
             }
         }
@@ -865,6 +881,33 @@ impl Objects {
         c.u32(u32::try_from(w.0.len()).unwrap_or(u32::MAX));
         for b in w.0 {
             c.u8(b);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::misses;
+    use crate::geometry::Point;
+    use crate::ground::Ground;
+    use crate::sight::Sight;
+    use proptest::prelude::*;
+
+    proptest! {
+        /// A conta barata só poupa: o raio que ela diz que não encosta no objeto passa livre pelos lados dele.
+        #[test]
+        fn what_misses_is_clear(
+            (x, y) in (0..60_i32, 0..60_i32), (w, h) in (1..40_i32, 1..40_i32),
+            a in (0..100_i32, 0..100_i32), b in (0..100_i32, 0..100_i32),
+        ) {
+            let point = |(x, y): (i32, i32)| Point::new(x, y).ok();
+            let corners = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
+            let outline: Vec<Point> = corners.into_iter().filter_map(point).collect();
+            let (Some(a), Some(b)) = (point(a), point(b)) else { return Ok(()) };
+            let sides = crate::map::sides(&outline, 100, &Ground::default());
+            if misses(&outline, a, b) {
+                prop_assert!(Sight::new(&sides).clear(a, b));
+            }
         }
     }
 }

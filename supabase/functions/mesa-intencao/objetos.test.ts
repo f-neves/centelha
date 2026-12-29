@@ -51,10 +51,16 @@ Deno.test("com a chave desligada, não nasce combate no mapa com objetos, e pôr
   const s = servir(criarDeps());
   try {
     const jwt = await jwtUsuario(U.mestre);
-    const { mesa, mapa } = await novaMesa(COM_OBJETOS);
+    // o motor aceita um BOM no começo do mapa, e a chave também
+    for (const texto of [COM_OBJETOS, `\uFEFF${COM_OBJETOS}`]) {
+      const { mesa, mapa } = await novaMesa(texto);
+      const r = await chamar(s.url, jwt, { acao: "novo_combate", mesa, mapa, sistema: "pgr" });
+      assertEquals([r.status, r.corpo], [200, OBJETOS_DESLIGADOS]);
+      assertEquals(await sql(`select 1 from public.grid_combate where mesa_id = '${mesa}'`), []);
+    }
+    const { mesa, mapa } = await novaMesa(`\uFEFF${MAPA_TEXTO}`);
     const r = await chamar(s.url, jwt, { acao: "novo_combate", mesa, mapa, sistema: "pgr" });
-    assertEquals([r.status, r.corpo], [200, OBJETOS_DESLIGADOS]);
-    assertEquals(await sql(`select 1 from public.grid_combate where mesa_id = '${mesa}'`), []);
+    assertEquals([r.status, typeof r.corpo.combate], [201, "string"], r.texto);
   } finally {
     await s.parar();
   }

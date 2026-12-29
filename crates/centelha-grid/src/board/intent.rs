@@ -1563,7 +1563,7 @@ fn walked(
     Ok(out)
 }
 
-/// O lugar `at` está livre de muro e de peça que barra para a peça `p` (de número `id`, se já está no tabuleiro).
+/// O lugar `at` está livre de muro, de objeto e de peça que barra para a peça `p` (de número `id`, se já está no tabuleiro).
 pub(super) fn fits_place(
     board: &Board,
     map: &Map,
@@ -1571,6 +1571,9 @@ pub(super) fn fits_place(
     at: Point,
 ) -> bool {
     let map = &*board.objects.furnish(map);
+    if map.is_solid(at) {
+        return false;
+    }
     let others: Vec<Shape> = blockers(board, id, p).iter().map(|&(_, s)| s).collect();
     check_path(
         p.pass_radius(),
@@ -1636,6 +1639,9 @@ fn watchers(board: &Board, ground: &Ground) -> Vec<Viewer> {
 /// As recusas da porta vêm como no gesto fora da luta: primeiro as que não leem o estado dela, e a que lê (já aberta, já
 /// fechada) só de quem a alcança. Quem vai fechá-la já é avisado da peça no vão que a seguraria ([`holds`]); de longe, não,
 /// porque ela pode sair antes.
+///
+/// `map` traz só os objetos que quem pede conhece ([`Known`]): o que o grupo não vê não recusa a janela, e quem a barra é o
+/// fechamento do Tick ([`Through::NoRoom`]).
 fn use_order(
     board: &Board,
     map: &Map,
@@ -1779,6 +1785,8 @@ fn stays_as_it_is(
 /// recusa, como no caminho a pé: fora da luta não há salto. Barrada por quem o grupo não vê, a peça nem sai do lugar, para não
 /// parar no vão. Com o chão na vista (`floor`), a que não pode passar para em frente à janela, salvo se uma peça que o grupo vê
 /// já a barraria: aí ela recusa, seja qual for o chão que ele não viu.
+///
+/// `map` traz só os objetos que quem pede conhece ([`Known`]): o outro não recusa, e a peça que esbarra nele fica onde está.
 fn pass_now(
     board: &Board,
     (map, ground): (&Map, &Ground),
@@ -1862,7 +1870,14 @@ fn door(
     // para o jogador, a secreta escondida recusa como o muro, e a porta longe dele não diz se está aberta (ADR 0018,
     // item 11)
     let mut doors = board.doors.clone();
-    let applied = doors.apply(map, actor, action, wall, &watchers);
+    // o objeto que o grupo não vê não tapa a secreta que se abre
+    let applied = doors.apply(
+        &visible(board, map, Audience::Players).0,
+        actor,
+        action,
+        wall,
+        &watchers,
+    );
     if let Err(e) = applied
         && !matches!(
             e,
@@ -2050,7 +2065,15 @@ fn hits_door(
         _ => weapon == Weapon::Projectile,
     };
     let near = || reaches_opening(map, &board.doors, actor, who, p.reach, wall).unwrap_or(false);
-    (shoots || near()) && sees_opening(map, &states, &[who], wall)
+    // para o jogador, só tapa o objeto que o grupo vê: a recusa contaria o outro
+    let sees = || match actor {
+        DoorActor::Player => {
+            let map = &*visible(board, map, Audience::Players).0;
+            sees_opening(map, &states, &[who], wall)
+        }
+        DoorActor::Npc | DoorActor::Master => sees_opening(map, &states, &[who], wall),
+    };
+    (shoots || near()) && sees()
 }
 
 /// Aplica o `porta_golpeada`. `false`, e nada muda, se ele não casa com o estado: a peça que não podia golpear, a Vida que
@@ -2591,7 +2614,14 @@ pub(crate) fn validate_with(
                         path: Vec::new(),
                         speed: p.pace.movement_cm.clamp(0, REACH_MAX),
                     };
-                    let kinds = use_order(board, map, role, (id, &order), group, shown.is_some())?;
+                    let kinds = use_order(
+                        board,
+                        &known.map,
+                        role,
+                        (id, &order),
+                        group,
+                        shown.is_some(),
+                    )?;
                     let wall = asked_wall(board, map, role, *wall)?;
                     if !touches(board, map, id, p, wall) {
                         return Err(Refusal::Reach);
@@ -2606,7 +2636,7 @@ pub(crate) fn validate_with(
                     let id = piece.ok_or(Refusal::NeedsPiece)?;
                     pass_now(
                         board,
-                        (map, &ground),
+                        (&known.map, &ground),
                         role,
                         (id, *wall),
                         group,
@@ -2660,7 +2690,14 @@ pub(crate) fn validate_with(
         }
         Intent::Order { piece, order } => {
             if matches!(order, Order::Use { .. }) {
-                use_order(board, map, role, (*piece, order), group, shown.is_some())?
+                use_order(
+                    board,
+                    &known.map,
+                    role,
+                    (*piece, order),
+                    group,
+                    shown.is_some(),
+                )?
             } else {
                 let p = own(board, role, *piece)?;
                 if board.clock.phase(*piece).is_none() {
@@ -3770,7 +3807,9 @@ fn turned(
         seen_among(&after, map, Audience::Players, &all)
     };
     let watchers = watchers(&after, ground);
-    let sees = |wall| sees_opening(map, &board.doors.states_for_group(map), &watchers, wall);
+    // o que o grupo fica sabendo de uma porta não pode depender de um objeto que ele não vê
+    let near = visible(&after, map, Audience::Players).0;
+    let sees = |wall| sees_opening(&near, &board.doors.states_for_group(map), &watchers, wall);
     for (wall, who) in acting {
         let Some(before) = board.doors.condition(map, wall) else {
             continue;

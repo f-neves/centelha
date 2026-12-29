@@ -638,3 +638,31 @@ Deno.test("um mapa cheio, com 200 objetos e 20 peças andando: o Tick e a vista 
     assert(mediana(2) <= TETO_OBJETOS, `${mediana(2).toFixed(0)} ms passa de ${TETO_OBJETOS} ms`);
   }
 });
+
+/** O pior desenho para a visão: 200 objetos de 9 m por 4 num mapa de 100 m, cada um tapado por vários, e só olhos de jogador. */
+Deno.test("200 objetos de 9 m e muitos olhos de jogador: a vista cabe em 600 ms", () => {
+  const objetos = Array.from({ length: 200 }, (_, i) => {
+    const [x, y] = [100 + (i % 10) * 980, 100 + Math.floor(i / 10) * 490];
+    return { tipo: "caixote", pontos: [[x, y], [x + 900, y], [x + 900, y + 400], [x, y + 400]], altura: 250 };
+  });
+  const mapa = JSON.stringify({ version: 6, nome: "m", fonte: "Centelha", licenca: "x", largura: 10000, altura: 10000, regioes: [], muros: [], beiras: [], objetos });
+  for (const [olhos, memoria] of [[6, ""], [6, "chao"], [20, ""], [20, "chao"]] as const) {
+    let agora: Uint8Array = deBase64(JSON.parse(motor.novo_combate(mapa, "pgr")).instantaneo);
+    const pede = (i: unknown) => resposta(motor.intencao(agora, mapa, "mestre", JSON.stringify(i)));
+    for (let i = 0; i < olhos; i++) {
+      const { corpo, ...resto } = JSON.parse(por(i, [50 + (i % 10) * 980, 50 + ((i * 7) % 20) * 490]));
+      agora = deBase64(pede({ ...resto, corpo: { ...corpo, dono: i, lado: 0 } }).instantaneo);
+    }
+    const vista = JSON.stringify(JSON.parse(motor.vista(agora, mapa, "jogadores", memoria, CHAVE)).vista);
+    const passo = pede({ v: 1, tipo: "virar", peca: 0, direcao: [0, 1] });
+    const tempos = Array.from({ length: 5 }, () => {
+      const inicio = performance.now();
+      const texto = motor.filtrar(vista, deBase64(passo.instantaneo), mapa, "jogadores", JSON.stringify(passo.eventos), CHAVE);
+      const fim = performance.now() - inicio;
+      assert(JSON.parse(texto).vista !== undefined, texto.slice(0, 200));
+      return fim;
+    }).sort((a, b) => a - b);
+    console.log(`custo da vista com 200 objetos de 9 m e ${olhos} olhos${memoria ? ", com o chão" : ""}: mediana ${tempos[2].toFixed(0)} ms, maior ${tempos[4].toFixed(0)}; ${referencia()}`);
+    assert(tempos[2] <= TETO_MS, `${tempos[2].toFixed(0)} ms passa de ${TETO_MS} ms`);
+  }
+});

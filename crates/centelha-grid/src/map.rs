@@ -73,7 +73,7 @@ pub use object::{
     MAX_OBJECTS, MAX_OUTLINE, OBJECT_HEIGHT_MAX, OBJECT_SPAN_MAX, OBJECT_WEIGHT_MAX, Object,
     ObjectKind,
 };
-pub(crate) use object::{center, sides};
+pub(crate) use object::{center, covers, sides};
 pub use opening::{
     DOOR_NUMBER_MAX, DoorMake, DoorState, Material, Opener, Opening, OpeningKind, Toughness,
 };
@@ -355,8 +355,19 @@ pub struct Map {
     openings: Vec<Opening>,
     edges: Vec<Wall>,
     objects: Vec<Object>,
-    /// Com os objetos em jogo já virados em muros e escombros ([`Map::with_furniture`]), quantos muros e regiões eram do arquivo.
-    furnished: Option<(usize, usize)>,
+    /// Os objetos em jogo, quando já viraram muros e escombros ([`Map::with_furniture`]).
+    furnished: Option<Furniture>,
+}
+
+/// O que os objetos em jogo acrescentaram ao mapa ([`Map::with_furniture`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Furniture {
+    /// Quantos muros eram do arquivo.
+    walls: usize,
+    /// Quantas regiões eram do arquivo.
+    regions: usize,
+    /// O contorno de cada objeto inteiro: por dentro ele é cheio, e ninguém cabe ali.
+    solid: Vec<Vec<Point>>,
 }
 
 /// Um ponto `[x, y]` dentro do mapa.
@@ -857,7 +868,7 @@ impl Map {
 
     /// Este mapa sem os objetos postos por [`Map::with_furniture`].
     pub(crate) fn bare(&self) -> Cow<'_, Self> {
-        let Some((walls, regions)) = self.furnished else {
+        let Some(&Furniture { walls, regions, .. }) = self.furnished.as_ref() else {
             return Cow::Borrowed(self);
         };
         let mut m = self.clone();
@@ -868,10 +879,26 @@ impl Map {
         Cow::Owned(m)
     }
 
-    /// Este mapa com os lados dos objetos em jogo, cada um com se tapa, e os escombros deles.
-    pub(crate) fn with_furniture(&self, sides: Vec<(Wall, bool)>, rubble: Vec<Vec<Point>>) -> Self {
+    /// Se o ponto está dentro de um dos objetos postos por [`Map::with_furniture`]. Os lados só barram quem os toca, e no
+    /// meio de um objeto grande não se toca nenhum.
+    pub(crate) fn is_solid(&self, at: Point) -> bool {
+        let solid = self.furnished.iter().flat_map(|f| &f.solid);
+        solid.into_iter().any(|outline| covers(outline, at))
+    }
+
+    /// Este mapa com os lados dos objetos em jogo, cada um com se tapa, os escombros deles e o contorno dos inteiros.
+    pub(crate) fn with_furniture(
+        &self,
+        sides: Vec<(Wall, bool)>,
+        rubble: Vec<Vec<Point>>,
+        solid: Vec<Vec<Point>>,
+    ) -> Self {
         let mut m = self.clone();
-        m.furnished = Some((m.walls.len(), m.regions.len()));
+        m.furnished = Some(Furniture {
+            walls: m.walls.len(),
+            regions: m.regions.len(),
+            solid,
+        });
         for (wall, hides) in sides {
             m.walls.push(wall);
             m.hides.push(hides);

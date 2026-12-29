@@ -23,6 +23,7 @@ A mesa, o baú, a estante e a estátua eram parte do desenho: ninguém os contor
 4. **O que o objeto faz.**
    - Os lados dele viram muros com base e topo, e o motor mede o caminho, o Tick, a visão e a cobertura por eles, sem regra nova.
    - De pé, a mesa e a cadeira barram o caminho e não cobrem: vê-se por baixo. Tombadas, cobrem. O barril, o caixote, a estante e a estátua cobrem de pé.
+   - Por dentro ele é cheio: ninguém é posto no meio de um caixote grande, nem sai de uma janela dentro dele.
    - Quebrado, não barra nem cobre, e deixa escombros, que são terreno difícil. Só a cadeira não deixa.
 
 5. **Os gestos do Mestre**, na hora e sem Ticks: `por_objeto`, `ajustar_objeto` (o lugar, o giro, a queda e a Vida, sempre os quatro) e `tirar_objeto`. Um evento só, `objeto`, com o estado inteiro do objeto depois dele. Pôr em cima de peça de pé é recusado (`lugar_ocupado`).
@@ -36,9 +37,14 @@ A mesa, o baú, a estante e a estátua eram parte do desenho: ninguém os contor
    - o que mudou longe da vista. O objeto lembrado fica como estava da última vez, no lugar antigo, e sai da memória quando o grupo vê o lugar dele, ou outro objeto ali.
 
 8. **Esbarrar.** Só o objeto que o grupo vê agora recusa a rota. No que ele não vê, também no lembrado, a peça anda até encostar e para, como na peça escondida: a resposta é o mesmo `{"ok":true}`. O `esbarrou` com o número do objeto é só do Mestre; o jogador vê a peça parar e, se o objeto fica à vista, o objeto.
+   - **A janela:** o objeto não visto do outro lado não recusa a passagem, nem de perto, nem de longe. Na luta, a peça gasta os Ticks e não passa, como com a peça escondida; fora dela, fica onde está.
+   - **A porta:** o objeto não visto na linha não recusa o golpe da peça de jogador, e não muda o que o grupo fica sabendo de uma porta: a secreta que se abre à vista dele fica conhecida. Para a peça do Mestre, que sabe de todos, o objeto na linha recusa o golpe.
+   - Provas: `tests/objects_doors.rs`, com o chão na vista e sem ele.
 
 9. **O objeto que o grupo não vê não tapa nada.** Tapar o que está atrás contaria ao jogador que há algo ali. Por isso quem monta a vista calcula primeiro os objetos que cada olho vê, do mais perto ao mais longe, e só esses entram no caminho dos raios (`Objects::seen`).
    - **O preço:** um objeto é procurado pelos vértices, por um ponto a cada 50 cm de cada lado, e pelo centro. Por uma fresta mais estreita que 50 cm, o olho pode não achar nenhum desses pontos. O grupo então não vê o objeto, e vê através dele o que está atrás.
+   - O mesmo vale para o vão entre um objeto que o grupo vê e um muro, ou entre dois objetos. E o olho só procura em três alturas: no pé, a meia altura e logo acima do topo. O objeto que só aparece entre elas, por uma fresta deitada, também não é visto.
+   - **Os escombros que o grupo não viu** são terreno difícil para quem passa: no Tick, a peça anda menos. O jogador sente o chão pesado antes de ver por quê, como no terreno difícil comum que ele ainda não viu. Eles não recusam nada.
    - **Na mesa:** a porta do depósito está quase fechada, com um vão de 20 cm entre a folha e um muro. Lá dentro há uma estante, e atrás dela, na mesma linha, um guarda. Se nenhum ponto da estante cai no vão, o jogador vê o guarda, e não a estante que devia escondê-lo. O jogador pode ver uma peça a mais; nunca fica sabendo de um objeto por algo que sumiu. Quando a peça anda um pouco e um ponto da estante aparece, ela entra na vista e o guarda some.
    - **Por que assim:** o contrário (a estante tapar sem aparecer) daria ao jogador um buraco na vista com a forma do que ele não devia saber. Procurar de mais perto encolhe a fresta e custa mais em toda vista.
    - Provas: `an_unseen_object_hides_nothing` (sorteio: tirar do mapa qualquer objeto não visto dá a mesma vista) e `what_crosses_a_slit_unseen_hides_nothing` (a fresta de 20 cm).
@@ -61,7 +67,9 @@ A função de antes não lê o mapa 6, o instantâneo 5, o evento `objeto` nem a
 
 ## Medida
 
-Com 200 objetos e 20 peças andando, metade dos objetos fora do lugar do mapa: o log do `custo.test.ts` dá o tempo do Tick, o do `filtrar` e os tamanhos, ao lado dos de um mapa sem objeto. Teto: 400 ms, o mesmo do chão visto.
+O `custo.test.ts` mede, no log do CI:
+- 200 objetos de 45 cm e 20 peças andando, metade dos objetos fora do lugar do mapa: o Tick, o `filtrar` e os tamanhos, ao lado dos de um mapa sem objeto. Teto: 400 ms, o mesmo do chão visto.
+- O pior desenho para a visão: 200 objetos de 9 m por 4 num mapa de 100 m, com 6 e com 20 olhos de jogador, com o chão na vista e sem ele. Teto: 600 ms, o da intenção. O tempo cresce com o número de olhos.
 
 ## Consequências
 

@@ -132,7 +132,7 @@ fn ends(board: &Board, map: &Map, p: &Piece, wall: usize) -> Result<(Point, Poin
     if !free([p.pos, near], &walls) {
         return Err(Refusal::Reach);
     }
-    if !free([far, far], &walls) {
+    if map.is_solid(far) || !free([far, far], &walls) {
         return Err(Refusal::Occupied);
     }
     if !free([near, far], &others) {

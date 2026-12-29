@@ -250,3 +250,19 @@ pub(crate) fn sides(outline: &[Point], height: i32, ground: &Ground) -> Vec<Wall
         .filter_map(|(a, b)| Wall::new(*a, *b, 0).ok()?.with_heights(foot, top).ok())
         .collect()
 }
+
+/// O ponto está dentro do contorno convexo, ou na borda dele.
+pub(crate) fn covers(outline: &[Point], at: Point) -> bool {
+    let cross = |(a, b): (&Point, &Point)| {
+        let far = |p: Point, q: Point| (i64::from(q.x() - p.x()), i64::from(q.y() - p.y()));
+        let ((ux, uy), (vx, vy)) = (far(*a, *b), far(*a, at));
+        (ux * vy - uy * vx).signum()
+    };
+    let sides = || {
+        outline
+            .iter()
+            .zip(outline.iter().cycle().skip(1))
+            .map(cross)
+    };
+    sides().all(|s| s >= 0) || sides().all(|s| s <= 0)
+}

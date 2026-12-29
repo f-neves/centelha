@@ -98,7 +98,8 @@ export const OBJETOS_DESLIGADOS = { recusa: "objetos_desligados", frase: "Os obj
 /** A versão do mapa que traz os objetos, e a do instantâneo que guarda algum fora do lugar. */
 const MAPA_COM_OBJETOS = 6;
 const INSTANTANEO_COM_OBJETOS = 5;
-const comObjetos = (mapa: string) => JSON.parse(mapa).version >= MAPA_COM_OBJETOS;
+/** O motor pula um BOM no começo do mapa, e o `JSON.parse` não. */
+const comObjetos = (mapa: string) => JSON.parse(mapa.replace(/^\uFEFF/, "")).version >= MAPA_COM_OBJETOS;
 /** O instantâneo em base64 guarda algum objeto? A versão é o byte depois de `CGB`. */
 const guardaObjeto = (base64: string) => atob(base64.slice(0, 8)).charCodeAt(3) >= INSTANTANEO_COM_OBJETOS;
 /** O banco recusou a gravação por ter eventos demais. */
