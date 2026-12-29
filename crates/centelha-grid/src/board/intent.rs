@@ -33,6 +33,7 @@ use crate::geometry::{
     Dir, Point, REACH_MAX, Shape, dist2_segment_segment, length_millis, lerp, prev_turn,
 };
 use crate::ground::{ClimbRefusal, Ground, JumpDown, walked_limit};
+use crate::known::KnownFloor;
 use crate::low::{fits, over_walls};
 use crate::map::{DOOR_NUMBER_MAX, DoorMake, DoorState, Map, Opener, Opening, OpeningKind};
 use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
@@ -1702,14 +1703,15 @@ fn stays_as_it_is(
 
 /// Passar pela janela fora da luta: a `movida` de sempre, só com aquela janela fora dos muros. A descida que só se faz caindo
 /// recusa, como no caminho a pé: fora da luta não há salto. Barrada por quem o grupo não vê, a peça nem sai do lugar, para não
-/// parar no vão. Com o chão na vista (`shown`), a que não pode passar para em frente à janela.
+/// parar no vão. Com o chão na vista (`floor`), a que não pode passar para em frente à janela, salvo se uma peça que o grupo vê
+/// já a barraria: aí ela recusa, seja qual for o chão que ele não viu.
 fn pass_now(
     board: &Board,
     (map, ground): (&Map, &Ground),
     role: Role,
     (piece, wall): (u32, usize),
     group: &dyn Fn() -> Seen,
-    shown: Option<&Map>,
+    floor: Option<Shown<'_>>,
 ) -> Result<Vec<EventKind>, Refusal> {
     let p = own(board, role, piece)?;
     let wall = asked_wall(board, map, role, wall)?;
@@ -1722,14 +1724,32 @@ fn pass_now(
     if is_done(&board.doors, map, wall, DoorUse::Pass) {
         return Err(Refusal::Door(DoorRefusal::Shut));
     }
+    let shown = floor.map(|f| f.map);
     let mut window = map.walls().get(wall);
-    let route = if shown.is_some() {
+    let walk = |route: &[Point], window: Option<&Wall>| {
+        let who = (piece, p);
+        passes(
+            board,
+            map,
+            (ground, group),
+            role,
+            who,
+            (route, window),
+            shown,
+        )
+    };
+    let route = if let Some(floor) = floor {
         let mut route = gap(board, map, p, wall)?.route;
         // a que o chão de lá ou o peitoril não deixa passar andando para em frente à janela
         if !matches!(
             way(board, (map, ground), p, wall),
             Ok(Way { drop: None, .. })
         ) {
+            // o que o grupo ainda não viu, no chão do caminho ou na altura do peitoril: as peças que ele vê recusam antes, como
+            // se ela passasse, ou a resposta contaria o que há ali
+            if floor.known.misses(&route) || floor.map.walls().get(wall) != window {
+                walk(&route, window)?;
+            }
             route.pop();
             window = None;
         }
@@ -1737,15 +1757,7 @@ fn pass_now(
     } else {
         way(board, (map, ground), p, wall)?.route
     };
-    let (path, into) = passes(
-        board,
-        map,
-        (ground, group),
-        role,
-        (piece, p),
-        (&route, window),
-        shown,
-    )?;
+    let (path, into) = walk(&route, window)?;
     stays(&(path.clone(), into))?;
     let path = if into.is_some() { Vec::new() } else { path };
     walked((piece, p), (board, map, ground), role, (path, into))
@@ -2149,6 +2161,15 @@ pub fn validate(
     )
 }
 
+/// O que o grupo sabe do chão, no combate em que ele vem na vista ([`validate_seen`]).
+#[derive(Clone, Copy)]
+pub(crate) struct Shown<'a> {
+    /// O mapa sem o chão, com as alturas dos muros que ele já viu.
+    map: &'a Map,
+    /// Por onde ele já viu o chão.
+    known: &'a KnownFloor,
+}
+
 /// Das peças dadas, as que o grupo via antes da intenção.
 pub(crate) type Before<'a> = &'a dyn Fn(&BTreeSet<u32>) -> BTreeSet<u32>;
 
@@ -2172,7 +2193,11 @@ pub fn validate_seen(
     let shown = map.without_floor().with_wall_heights(floor, &origin);
     let group = || seen_now(board, map, Audience::Players);
     let before = |ids: &BTreeSet<u32>| seen_among(board, map, Audience::Players, ids);
-    validate_with(board, map, role, intent, (&group, &before), Some(&shown))
+    let shown = Shown {
+        map: &shown,
+        known: floor.known(),
+    };
+    validate_with(board, map, role, intent, (&group, &before), Some(shown))
 }
 
 /// Se a [`validate_seen`] pode responder outra coisa que o [`validate`] à intenção: só o que anda ou passa por uma janela olha
@@ -2218,20 +2243,21 @@ pub fn asks_floor(intent: &Intent) -> bool {
 
 /// O `validate` com o que o grupo vê dado por `group`, e, das peças dadas, as que ele vê por `before`: o
 /// `validate` calcula os dois pela vista do estado, e a prévia os lê da vista que o navegador tem. O `group` só o
-/// jogador lê (o alvo da ordem e o que recusa a rota); o `before`, a conferência do alvo que sai da vista. Com `shown`, o mapa
-/// sem o chão, só ele recusa, e o chão de verdade corta ([`validate_seen`]).
+/// jogador lê (o alvo da ordem e o que recusa a rota); o `before`, a conferência do alvo que sai da vista. Com `floor`, só o mapa
+/// sem o chão recusa, e o chão de verdade corta ([`validate_seen`]).
 pub(crate) fn validate_with(
     board: &Board,
     map: &Map,
     role: Role,
     intent: &Intent,
     (group, before): (&dyn Fn() -> Seen, Before<'_>),
-    shown: Option<&Map>,
+    floor: Option<Shown<'_>>,
 ) -> Result<Vec<Event>, Refusal> {
     if board.map != Board::map_hash(map) {
         return Err(Refusal::MapMismatch);
     }
     let ground = map.ground();
+    let shown = floor.map(|f| f.map);
     let level = shown.map(|m| (m, m.ground()));
     let asked = match &level {
         Some((m, g)) => (board, *m, g),
@@ -2492,7 +2518,7 @@ pub(crate) fn validate_with(
                 }
                 _ if passes => {
                     let id = piece.ok_or(Refusal::NeedsPiece)?;
-                    pass_now(board, (map, &ground), role, (id, *wall), group, shown)?
+                    pass_now(board, (map, &ground), role, (id, *wall), group, floor)?
                 }
                 _ => vec![door(board, map, &ground, role, (*piece, *wall, *action))?],
             }
