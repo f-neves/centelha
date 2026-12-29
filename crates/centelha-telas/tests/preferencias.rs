@@ -78,9 +78,9 @@ fn writing_the_cache() {
 fn the_palette_is_not_in_the_current_site_defaults() {
     let mut cfg = Config::new();
     assert_eq!(effective(&cfg, "paleta"), Value::from("ouro"));
-    assert!(p::lit(&cfg, "paleta", "ouro"));
+    assert!(lit(&cfg, "paleta", "ouro"));
     p::change(&mut cfg, "paleta", Some(p::button_value("paleta", "teal")));
-    assert!(p::lit(&cfg, "paleta", "teal") && !p::lit(&cfg, "paleta", "ouro"));
+    assert!(lit(&cfg, "paleta", "teal") && !lit(&cfg, "paleta", "ouro"));
     assert_eq!(write_cache(&cfg).as_deref(), Some(r#"{"paleta":"teal"}"#));
 }
 
