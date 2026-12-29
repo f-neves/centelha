@@ -5692,6 +5692,9 @@ fn no_refusal_carries_a_piece_number() {
             | DoorRefusal::Broken
             | DoorRefusal::LockNeedsShut
             | DoorRefusal::BadNumbers
+            | DoorRefusal::NoKey
+            | DoorRefusal::NotTheBlow
+            | DoorRefusal::BlowsSpent
             | DoorRefusal::Unchanged => "nada",
         }
     }

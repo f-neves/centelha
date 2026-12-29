@@ -133,7 +133,32 @@ impl Table {
                 wall,
                 state,
                 revealed,
-            } => door_line(opening_noun(self.map(), *wall), *state, *revealed),
+                told,
+            } => {
+                let what = opening_noun(self.map(), *wall);
+                if *told == Some(true) {
+                    // só a tentativa a deixa como estava
+                    format!("{what} trancada: não abriu, e o grupo sabe que ela está trancada.")
+                } else {
+                    door_line(what, *state, *revealed)
+                }
+            }
+            EventKind::DoorStruck {
+                piece,
+                wall,
+                revealed,
+                hurt,
+                ..
+            } => {
+                let what = opening_noun(self.map(), *wall);
+                let shown = shown_words(*revealed);
+                let left = match hurt {
+                    None => "não a feriu".to_owned(),
+                    Some(h) if h.left == 0 => "ela se quebrou e ficou aberta".to_owned(),
+                    Some(h) => format!("Vida {} de {}", h.left, h.max),
+                };
+                format!("{} golpeou a {what}: {left}{shown}.", self.who(*piece))
+            }
             EventKind::DoorAdjusted {
                 wall,
                 revealed,
@@ -315,7 +340,20 @@ impl Table {
             };
             format!("{} {what}.", capital(&self.who(id)))
         });
-        users.chain(doors).chain(windows).collect()
+        let locks = more.locks.iter().map(|&(wall, locked, told)| {
+            let state = if locked { "trancada" } else { "destrancada" };
+            let group = match (locked, told) {
+                (true, true) => ", e o grupo sabe",
+                (true, false) => ", e o grupo não sabe",
+                (false, true) => ", e o grupo ainda a tem por trancada",
+                (false, false) => "",
+            };
+            capital(&format!(
+                "{} {state}{group}.",
+                opening_noun(self.map(), wall)
+            ))
+        });
+        users.chain(doors).chain(locks).chain(windows).collect()
     }
 
     /// Os avisos do Tick fechado, que só o Mestre recebe, com a peça de cada um para o destaque: o barulho de quem fechou a
@@ -340,7 +378,15 @@ impl Table {
             );
             (text, id)
         });
-        noise.chain(in_gap).collect()
+        let forced = more.forced.iter().map(|&(id, wall)| {
+            let what = opening_noun(self.map(), wall);
+            let text = format!(
+                "Aviso: {} acabou de forçar a fechadura da {what}. Quem age rola: se ela cedeu, ajuste a {what}.",
+                self.who(id)
+            );
+            (text, id)
+        });
+        noise.chain(in_gap).chain(forced).collect()
     }
 
     /// As portas que alguém quis fechar no evento `seq` (o Tick ou o completar) e ficaram abertas, com quem está no vão. O
@@ -386,13 +432,17 @@ impl Table {
             return Vec::new();
         };
         match &e.kind {
-            EventKind::Door { wall, .. } | EventKind::DoorAdjusted { wall, .. } => vec![*wall],
+            EventKind::Door { wall, .. }
+            | EventKind::DoorAdjusted { wall, .. }
+            | EventKind::DoorStruck { wall, .. } => vec![*wall],
             EventKind::Bumped {
                 into: Bump::Wall(wall),
                 ..
             } => vec![*wall],
             EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. } => {
                 let changed = more.doors.iter().map(|d| d.0);
+                let changed = changed.chain(more.locks.iter().map(|l| l.0));
+                let changed = changed.chain(more.forced.iter().map(|f| f.1));
                 let facts = self.tick_facts(c, seq);
                 let held = facts.held.iter().map(|h| h.wall);
                 let mut doors: Vec<usize> = changed.chain(facts.reached).chain(held).collect();
@@ -431,12 +481,16 @@ fn door_line(what: &str, state: DoorState, revealed: bool) -> String {
         DoorState::Open => "aberta",
         DoorState::Closed => "fechada",
     };
-    let shown = if revealed {
+    let shown = shown_words(revealed);
+    format!("{what} {state}{shown}.")
+}
+
+fn shown_words(revealed: bool) -> &'static str {
+    if revealed {
         ", revelada aos jogadores"
     } else {
         ""
-    };
-    format!("{what} {state}{shown}.")
+    }
 }
 
 /// Como o Mestre deixou a porta ou janela, `what`. Só ele lê: os números não vão ao jogador.
@@ -457,11 +511,7 @@ fn adjusted_line(what: &str, now: &Condition, revealed: bool) -> String {
     };
     let lock = if now.make.locked { ", trancada" } else { "" };
     let key = if now.make.key { ", com chave" } else { "" };
-    let shown = if revealed {
-        ", revelada aos jogadores"
-    } else {
-        ""
-    };
+    let shown = shown_words(revealed);
     let absorption = full.absorption;
     format!("{what} ajustada: {made}, Absorção {absorption}, {life}{lock}{key}{shown}.")
 }
@@ -471,10 +521,11 @@ pub fn doors_changed(k: &EventKind) -> bool {
     match k {
         EventKind::Door { .. }
         | EventKind::DoorAdjusted { .. }
+        | EventKind::DoorStruck { .. }
         | EventKind::Reverted { .. }
         | EventKind::Restored { .. } => true,
         EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. } => {
-            !more.doors.is_empty()
+            !(more.doors.is_empty() && more.locks.is_empty())
         }
         _ => false,
     }

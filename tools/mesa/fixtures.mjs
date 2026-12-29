@@ -141,6 +141,7 @@ play('cenario-porta-fechada');
 play('cenario-porta-aberta');
 // a da porta que o Mestre tranca, fere, quebra e conserta
 play('cenario-porta-ajustada');
+play('cenario-porta-golpeada');
 
 // As recusas.
 for (const name of list('recusas')) {

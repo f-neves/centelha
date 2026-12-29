@@ -979,7 +979,9 @@ impl Mesa {
                     if hash.is_none()
                         || !matches!(
                             e.kind,
-                            EventKind::Door { .. } | EventKind::DoorAdjusted { .. }
+                            EventKind::Door { .. }
+                                | EventKind::DoorAdjusted { .. }
+                                | EventKind::DoorStruck { .. }
                         )
                     {
                         doors.extend(self.table.doors_told(e.seq));

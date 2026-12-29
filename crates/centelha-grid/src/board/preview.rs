@@ -13,8 +13,10 @@
 //!   fechada, a prévia corta a rota no contato com ela, mesmo que no servidor esteja aberta e a rota passe; se o mapa
 //!   a traz aberta e no servidor está fechada, a prévia passa e o servidor corta (o muro do `esbarrou` da prévia
 //!   vem no número do mapa dos jogadores);
-//! - a porta trancada não vem dita na vista: a prévia a abre, e o servidor recusa fora da luta, ou deixa a peça gastar o
-//!   tempo sem a abrir, na luta;
+//! - a vista só diz que a porta está trancada quando o grupo já sabe, e pode ser notícia velha: a prévia a abre sempre, e
+//!   quem diz se ela cedeu é o servidor. Pela mesma razão, trancar ou destrancar a que parece já estar assim passa na
+//!   prévia, sem nenhum evento;
+//! - o golpe numa porta sai na prévia com os números de uma porta inteira qualquer: ela só diz se a peça pode golpear;
 //! - a peça do jogador que o Mestre pôs no vão de uma secreta aberta e não revelada está, no mapa dos jogadores, sobre um
 //!   muro comum: a prévia recusa a rota, e o servidor a deixa sair;
 //! - o aliado escondido, olho do grupo que não está na vista, não conta para as portas vistas agora;
@@ -36,6 +38,7 @@ use super::view::{Audience, Seen, View, seen_now, sees_floor};
 use super::window::{Landing, landing_point};
 use super::{Board, EventKind, Intent, Owner, Piece, Refusal, Role, Stretch};
 use crate::clock::{ById, Clock, Pace, PieceClock};
+use crate::door::DoorRefusal;
 use crate::geometry::Point;
 use crate::map::{Map, OpeningKind};
 use crate::tick::Order;
@@ -88,7 +91,7 @@ pub fn board_of(view: &View, players: &Map) -> Board {
     }
     for d in &view.doors {
         b.doors.set(players, d.wall, d.state, false);
-        b.doors.wear(players, d.wall, d.wear);
+        b.doors.as_known(players, d.wall, (d.wear, d.locked, d.key));
     }
     b
 }
@@ -108,8 +111,11 @@ pub fn preview(
         doors: seen_now(&board, players, Audience::Players).doors,
     };
     let before = |ids: &BTreeSet<u32>| ids.intersection(&pieces).copied().collect();
-    validate_with(&board, players, role, intent, (&group, &before), None)
-        .map(|events| events.into_iter().map(|e| e.kind).collect())
+    match validate_with(&board, players, role, intent, (&group, &before), None) {
+        // que a tranca já está assim, a vista não sabe
+        Err(Refusal::Door(DoorRefusal::Unchanged)) => Ok(Vec::new()),
+        done => done.map(|events| events.into_iter().map(|e| e.kind).collect()),
+    }
 }
 
 /// Até onde a peça vai neste Tick com a ordem de ir `order` ([`super::stretch`]), pelo que a vista diz: a porta que o

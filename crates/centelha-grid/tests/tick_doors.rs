@@ -269,6 +269,7 @@ impl Table {
             wall,
             state: DoorState::Open,
             revealed: false,
+            told: None,
         };
         self.put(kind).unwrap_or_else(|w| bad(&w.to_string()));
     }

@@ -233,6 +233,7 @@ fn more_mut(more: &mut TickMore, f: &dyn Fn(u32) -> u32) {
         *piece = f(*piece);
     }
     order_by(&mut more.windows, |w| u64::from(w.0));
+    pairs_mut(&mut more.forced, f);
     for (_, piece) in more.noise.iter_mut().chain(&mut more.in_gap) {
         *piece = f(*piece);
     }
@@ -297,6 +298,7 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
             }
             going_mut(going, f);
         }
+        EventKind::DoorStruck { piece, .. } => *piece = f(*piece),
         EventKind::Door { .. }
         | EventKind::DoorAdjusted { .. }
         | EventKind::Reverted { .. }
@@ -371,6 +373,7 @@ pub fn renumber_intent(intent: &Intent, f: &dyn Fn(u32) -> u32) -> Intent {
         | Intent::RedoPiece { piece }
         | Intent::PlaceHidden { piece, .. }
         | Intent::Ally { piece, .. }
+        | Intent::StrikeDoor { piece, .. }
         | Intent::Unally { piece } => *piece = f(*piece),
         Intent::Door { piece, .. } => *piece = piece.map(f),
         Intent::Initiative { rolls } => {

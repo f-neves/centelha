@@ -1,7 +1,7 @@
 //! Os `caminhos` do `tick`: a leitura estrita, a ida e volta, o tamanho, e a prova de que nada muda por causa deles, nem
 //! no estado nem no que vai ao jogador. O `seguem` está em `tick_going.rs`, e as portas, em `tick_doors.rs`.
 
-use centelha_grid::board::batch::{ViewBatch, filter};
+use centelha_grid::board::batch::{ViewBatch, filter, narrate};
 use centelha_grid::board::number::renumber_kind;
 use centelha_grid::board::view::{Audience, project};
 use centelha_grid::board::wire::{
@@ -9,10 +9,11 @@ use centelha_grid::board::wire::{
     hash_text, log_from_json,
 };
 use centelha_grid::board::{
-    Board, Event, EventKind, Going, Intent, Owner, Piece, Role, TICK_END, TICK_PATH_POINTS_MAX,
-    TICK_PATHS_MAX, Through, TickMore, apply, replay, undo, validate,
+    Board, DoorBlow, Event, EventKind, Going, Intent, Owner, Piece, Role, TICK_END,
+    TICK_PATH_POINTS_MAX, TICK_PATHS_MAX, Through, TickMore, apply, replay, undo, validate,
 };
 use centelha_grid::clock::{Mode, MoveRefusal, Pace};
+use centelha_grid::door::Weapon;
 use centelha_grid::ground::{JumpDown, Support};
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
@@ -162,6 +163,11 @@ fn the_largest_fits() {
         land: far,
         height: i32::MIN,
     };
+    // a maior queda que cabe entre dois chãos de um mapa
+    let real = JumpDown {
+        height: 65_534,
+        ..drop
+    };
     // quem saltou não segue: cada peça traz o salto, ou a recusa e a ordem que continua, que são menos
     let word = MoveRefusal::NotFirstTick;
     let path = (0..TICK_PATH_POINTS_MAX).map(|k| match k {
@@ -171,13 +177,13 @@ fn the_largest_fits() {
     });
     // cada porta que muda tem quem age nela, e quem age não anda nem salta
     let walls = |n: usize| (0..n).map(|k| 99_999 - 200 + k);
-    let kind = |leapt: u32, doors: usize, windows: u32| EventKind::TickClosed {
+    let kind = |leapt: u32, doors: usize, windows: u32, locks: usize| EventKind::TickClosed {
         tick: u32::MAX,
         positions: ids(1024).map(|k| (k, far)).collect(),
         refused: ids(1024 - leapt).map(|k| (k, word)).collect(),
         drops: ids(1024)
             .skip(1024 - leapt as usize)
-            .map(|k| (k, drop))
+            .map(|k| (k, if locks > 0 { real } else { drop }))
             .collect(),
         more: TickMore {
             going: ids(1024 - leapt)
@@ -189,6 +195,9 @@ fn the_largest_fits() {
                 .collect(),
             noise: walls(doors).zip(ids(1024)).collect(),
             in_gap: walls(doors).zip(ids(1024)).collect(),
+            // a que se fecha à vista do grupo pode mudar o que ele sabe da tranca
+            locks: walls(locks).map(|w| (w, false, false)).collect(),
+            forced: Vec::new(),
             windows: ids(windows).map(|k| (k, 99_999, Through::Passed)).collect(),
             paths: ids(u32::try_from(TICK_PATHS_MAX).unwrap_or(0))
                 .map(|k| (k, path.clone().collect()))
@@ -197,17 +206,19 @@ fn the_largest_fits() {
     };
     let mut sizes = Vec::new();
     let cases = [
-        (1024, 0, 0),
-        (824, 200, 0),
-        (512, 0, 0),
-        (1, 0, 0),
-        (0, 0, 0),
+        (1024, 0, 0, 0),
+        (824, 200, 0, 0),
+        (512, 0, 0, 0),
+        (1, 0, 0, 0),
+        (0, 0, 0, 0),
+        // o mesmo, e em todas muda também o que o grupo sabe da tranca: com a queda mais larga que o motor faz
+        (824, 200, 0, 200),
     ];
-    for (leapt, doors, windows) in cases {
+    for (leapt, doors, windows, locks) in cases {
         let event = Event {
             v: 1,
             seq: 9_007_199_254_740_991,
-            kind: kind(leapt, doors, windows),
+            kind: kind(leapt, doors, windows, locks),
         };
         let json = spaced(&text(&event));
         assert!(json.len() <= MAX_JSON_BYTES, "{}", json.len());
@@ -217,7 +228,7 @@ fn the_largest_fits() {
     }
     println!("{sizes:?} de {MAX_JSON_BYTES} B");
     // o maior é o de 200 portas que se fecham com barulho sobre alguém, e todas as outras peças saltando
-    assert_eq!(sizes.iter().max(), sizes.get(1), "{sizes:?}");
+    assert_eq!(sizes[..5].iter().max(), sizes.get(1), "{sizes:?}");
 }
 
 /// Um tabuleiro cheio com todas as peças passando por janelas e caindo do outro lado, no mesmo Tick, também cabe, com as
@@ -432,6 +443,48 @@ fn the_narration_refuses_them() {
     assert!(plain.is_ok(), "{plain:?}");
     let got = batch_from_json(&batch(r#","caminhos":[[1,[[0,0,0],[1,1,1],[0,0,2]]]]"#));
     assert!(matches!(got, Err(WireError::UnknownField(_))), "{got:?}");
+    // a tranca de verdade e quem forçou a fechadura são do Mestre
+    for rest in [r#","trancas":[[1,true,true]]"#, r#","forcadas":[[1,1]]"#] {
+        let got = batch_from_json(&batch(rest));
+        assert!(matches!(got, Err(WireError::UnknownField(_))), "{got:?}");
+    }
+}
+
+/// O golpe na porta traz o número do muro do Mestre e a Vida: não vai na narração, nem de escrever, nem de ler.
+#[test]
+fn a_blow_on_a_door_is_never_narrated() {
+    let struck = EventKind::DoorStruck {
+        piece: 1,
+        wall: 1,
+        blow: DoorBlow {
+            damage: 14,
+            bonus: 3,
+            weapon: Weapon::Axe,
+        },
+        state: DoorState::Closed,
+        revealed: false,
+        hurt: None,
+        told: None,
+    };
+    let m = field();
+    let mut board = Board::new(&m, Mode::Pgr);
+    let place = Intent::Place {
+        piece: 1,
+        body: body(100, Owner::Player(7)),
+    };
+    let mut events =
+        validate(&board, &m, Role::Master, &place).unwrap_or_else(|w| bad(&w.to_string()));
+    for e in &events {
+        apply(&mut board, &m, e).unwrap_or_else(|w| bad(&w.to_string()));
+    }
+    let view = project(&board, &m, Audience::Players, None);
+    for e in &mut events {
+        e.kind = struck.clone();
+    }
+    assert!(!events.is_empty());
+    assert_eq!(narrate(Audience::Players, &board, &view, &events), []);
+    let text = r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":[],"narracao":[{"tipo":"porta_golpeada","peca":1,"muro":1,"estado":"fechada","revelou":false,"ferida":null}]}"#;
+    assert!(batch_from_json(text).is_err());
 }
 
 /// O lote não os escreve, mesmo que cheguem à narração.
@@ -454,6 +507,8 @@ fn the_batch_never_writes_them() {
             passed: 0,
         }],
         paths: vec![(1, vec![(p(0, 0), 0), (p(1, 1), 1)])],
+        locks: vec![(1, true, true)],
+        forced: vec![(1, 1)],
         ..TickMore::default()
     };
     let plain = batch_to_json(&batch(TickMore::default()));

@@ -724,6 +724,7 @@ fn the_narration_table() {
             wall: 1,
             state: DoorState::Open,
             revealed: false,
+            told: None,
         },
         EventKind::Reverted { seq: 3 },
     ]
@@ -1266,6 +1267,8 @@ fn the_batch_json() {
                 ends: (p(500, 400), p(500, 500)),
                 state: DoorState::Open,
                 wear: Wear::Whole,
+                locked: false,
+                key: false,
             }]),
         ],
         narration: Vec::new(),
@@ -1499,6 +1502,8 @@ fn arb_view() -> impl Strategy<Value = View> {
                             DoorState::Closed
                         },
                         wear: Wear::Whole,
+                        locked: false,
+                        key: false,
                     });
                 }
             }

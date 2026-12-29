@@ -866,6 +866,8 @@ fn the_wire_is_strict() {
             noise: vec![(1, 1)],
             in_gap: vec![(1, 3)],
             windows: vec![(1, 4, Through::Passed)],
+            locks: vec![(1, true, true)],
+            forced: vec![(1, 1)],
             paths: vec![(1, vec![(p(3, 4), 0), (p(7, 8), 1000)])],
             users: vec![],
         },

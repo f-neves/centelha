@@ -1267,6 +1267,42 @@ impl Clock {
         }
     }
 
+    /// Quem chega ao fim de forçar uma fechadura neste Tick, o último do Preparo: a peça e o muro.
+    pub(crate) fn forcing_ends(&self) -> impl Iterator<Item = (u32, usize)> + '_ {
+        let next = self.tick.saturating_add(1);
+        self.pieces.iter().filter_map(move |(&id, p)| {
+            let r = p.running.as_ref()?;
+            let ActionKind::Door {
+                wall,
+                what: DoorUse::Force,
+            } = r.action.kind
+            else {
+                return None;
+            };
+            let ends =
+                self.phase_of(p) == TimingPhase::Windup && r.phase(next) == TimingPhase::Idle;
+            ends.then_some((id, wall))
+        })
+    }
+
+    /// Quantos golpes de ataque a peça pode dar neste Tick, sem contar os que já deu: um no Tick de Golpe, e, na versão
+    /// simplificada, todos os da ação no Tick em que ela a declara, que é quando a mesa os rola.
+    pub(crate) fn blows_now(&self, piece: u32) -> u32 {
+        let time = self.pieces.get(piece);
+        let Some((p, r)) = time.and_then(|p| Some((p, p.running.as_ref()?))) else {
+            return 0;
+        };
+        let strikes = matches!(r.action.kind, ActionKind::Strike { .. });
+        match (self.mode, self.phase_of(p)) {
+            _ if !strikes => 0,
+            (Mode::Pgr, TimingPhase::Blow(_)) => 1,
+            (Mode::Simplified, TimingPhase::Windup) if r.declared_at == self.tick => {
+                r.action.timing.blows()
+            }
+            _ => 0,
+        }
+    }
+
     /// Quem age numa porta: a peça, o muro e o que ela faz.
     pub(crate) fn at_doors(&self) -> impl Iterator<Item = (u32, usize, DoorUse)> + '_ {
         self.pieces
@@ -1285,7 +1321,7 @@ impl Clock {
     /// - Golpe saltando: −2 a mais no Preparo, no Golpe e na Recuperação;
     /// - Corrida: −4 em todos os Ticks dela;
     /// - Salto: 0;
-    /// - porta: −2 no Preparo e −4 no Tick da Ação (regra do autor, 25/12/2026);
+    /// - porta: −2 no Preparo e −4 no Tick da Ação (regra do autor, 25/12/2026), e −4 em todos ao forçar a fechadura;
     /// - a outra ação ([`ActionKind::Other`]): a do ataque comum, −2, −4 e −2 (regra do autor, 26/12/2026);
     /// - livre e dívida: o que vale até a próxima ação: o −4 de quem correu e, na simplificada, o −2 por golpe
     ///   do último ataque (combate.md, "Rajada": "−6 até a sua próxima ação" na Rajada de 3);
@@ -1317,11 +1353,14 @@ impl Clock {
             (
                 phase,
                 Some(Action {
-                    kind: ActionKind::Door { .. } | ActionKind::Other,
+                    kind: kind @ (ActionKind::Door { .. } | ActionKind::Other),
                     ..
                 }),
             ) => {
-                if matches!(phase, TimingPhase::Blow(_)) {
+                // forçar a fechadura cobra o do Golpe em todos os Ticks (regra do autor, 28/12/2026)
+                let forces =
+                    matches!(kind, ActionKind::Door { what, .. } if what == DoorUse::Force);
+                if forces || matches!(phase, TimingPhase::Blow(_)) {
                     -4
                 } else {
                     -2
@@ -1356,7 +1395,8 @@ impl Clock {
     /// - a ação: `u8` 0 sem ação; ou 1 e então o tipo (`u8`: 0 ataque, 1 Corrida, 2 Salto, 4 outra), o Preparo, os Golpes,
     ///   a Recuperação e o Tick da declaração (`u32`), os sinais do ataque num `u8` (Investida 1, saltando 2,
     ///   guarda da outra mão 4, dupla 8, recarga 16, a distância 32), o número de pausas do espelho (`u32`) e cada uma, início e Ticks (`u32`);
-    ///   na ação de porta (tipo 3), os sinais são o que se faz (0 abrir, 1 fechar, 2 fechar depressa, 3 passar), e o muro (`u32`)
+    ///   na ação de porta (tipo 3), os sinais são o que se faz (0 abrir, 1 fechar, 2 fechar depressa, 3 passar,
+    ///   4 trancar, 5 destrancar, 6 forçar), e o muro (`u32`)
     ///   vem no fim;
     /// - a dívida (`u32`), as travas num `u8` (ação fora de hora usada 1, já agiu 2), os Ticks correndo
     ///   (`u32`), a Defesa até a próxima ação (`i32`), o Tick da desistência (`u8` 0, ou 1 e o `u32`), os
