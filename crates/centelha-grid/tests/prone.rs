@@ -495,9 +495,43 @@ fn a_made_up_event_does_not_apply() {
     refuses(&w, closed(&w, vec![(2, true)]));
 }
 
+/// Uma pequena e uma grande no mesmo Tick: cada uma procura até onde a sua medida deixa.
+#[test]
+fn each_searches_its_own_reach() {
+    let m = map("", "");
+    let big = Piece {
+        standing: false,
+        ..wide(700, 500, 100)
+    };
+    let list = [
+        (1, down(200, 500, ME)),
+        (2, big),
+        (3, piece(200, 500, FOE)),
+        (4, wide(700, 500, 120)),
+    ];
+    let mut w = world(&m, &list);
+    enter(&mut w, &m, 1);
+    go(&mut w, &m, PLAYER, &stand(1, Rise::Action));
+    go(&mut w, &m, Role::Master, &stand(2, Rise::Action));
+    close(&mut w, &m);
+    assert_eq!(risen(&close(&mut w, &m)), [(1, true), (2, true)]);
+    assert_eq!((at(&w, 1), at(&w, 2)), ((150, 500, true), (480, 500, true)));
+}
+
 /// O JSON dos gestos e dos eventos vai e volta igual.
 #[test]
 fn the_wire_keeps_them() {
+    // a peça é de uma lista ou da outra, e cada lista vem em ordem
+    let tick = |rest: &str| {
+        let text = format!(
+            r#"{{"v":1,"seq":4,"tipo":"tick","tick":2,"posicoes":[],"recusas":[],"saltos":[],{rest}}}"#
+        );
+        wire::event_from_json(&text).is_ok()
+    };
+    assert!(tick(r#""levantaram":[1,4],"sem_lugar":[3]"#));
+    assert!(!tick(r#""levantaram":[1,4],"sem_lugar":[4]"#));
+    assert!(!tick(r#""levantaram":[4,1]"#));
+    assert!(!tick(r#""sem_lugar":[]"#));
     for how in [Rise::Action, Rise::OffBeat, Rise::Now] {
         let it = stand(4, how);
         let text = wire::intent_to_json(&it).unwrap_or_default();

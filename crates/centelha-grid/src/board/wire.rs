@@ -41,8 +41,8 @@ use super::{
     Rise, Role, TICK_END, TICK_PATH_POINTS_MAX, TICK_PATHS_MAX, Through, TickMore,
 };
 use crate::clock::{
-    Action, ActionKind, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal, OffBeat,
-    Pace, PieceClock, Running,
+    Action, ActionKind, ById, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal,
+    OffBeat, Pace, PieceClock, Running,
 };
 use crate::door::{Condition, DoorAction, DoorRefusal, DoorUse, Hurt, Weapon, Wear};
 use crate::geometry::{COORD_MAX, Dir, Point};
@@ -2356,22 +2356,19 @@ fn read_doors_of_tick(f: &Fields<'_>) -> Result<TickMore, WireError> {
     if !increasing(forced.iter().map(|p| p.0)) {
         return Err(WireError::BadValue("forcadas"));
     }
-    let mut risen = Vec::new();
+    let mut risen = ById::new();
     for (key, up) in RISEN {
-        let ids = some_list(f, key, MAX_PIECES)?.iter();
-        let ids: Vec<(u32, bool)> = ids
-            .map(|v| Ok((u32_of(v, key)?, up)))
-            .collect::<Result<_, WireError>>()?;
-        if !increasing(ids.iter().map(|r| r.0)) {
-            return Err(WireError::BadValue(key));
+        let mut last = None;
+        for v in some_list(f, key, MAX_PIECES)? {
+            let id = u32_of(v, key)?;
+            // em ordem, e a mesma peça nas duas listas não vale
+            if last >= Some(id) || risen.insert(id, up).is_some() {
+                return Err(WireError::BadValue(key));
+            }
+            last = Some(id);
         }
-        risen.extend(ids);
     }
-    // a mesma peça nas duas listas não vale
-    risen.sort_unstable();
-    if !increasing(risen.iter().map(|r| r.0)) {
-        return Err(WireError::BadValue(RISEN[1].0));
-    }
+    let risen = risen.iter().map(|(&id, &up)| (id, up)).collect();
     if !increasing(windows.iter().map(|w| w.0)) {
         return Err(WireError::BadValue("janelas"));
     }

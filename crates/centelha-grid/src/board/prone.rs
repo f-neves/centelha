@@ -5,14 +5,13 @@
 //! número da peça, e o que o grupo não vê só a muda quando ocupa o próprio lugar escolhido: no caminho até lá, não conta.
 
 use std::cell::{OnceCell, RefCell};
-use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use super::intent::{blockers, clock, master, on_top, own, walls_for};
 use super::view::{Audience, Seen, seen_now};
 use super::{Board, Bump, EventKind, Owner, Piece, Refusal, Role};
 use crate::clock::{Action, ActionKind, ById, ClockEvent, OffBeat};
-use crate::geometry::{Point, Shape};
+use crate::geometry::{COORD_MAX, Point, Shape};
 use crate::ground::Ground;
 use crate::map::Map;
 use crate::path::{Wall, check_path};
@@ -111,7 +110,8 @@ struct Sight<'a> {
     walls: OnceCell<Vec<Wall>>,
     known_walls: OnceCell<Vec<Wall>>,
     ground: OnceCell<Ground>,
-    grids: RefCell<ById<Rc<Grid>>>,
+    /// A da última procura: quase todas são do mesmo tamanho.
+    grid: RefCell<Option<Rc<Grid>>>,
 }
 
 impl<'a> Sight<'a> {
@@ -123,7 +123,7 @@ impl<'a> Sight<'a> {
             walls: OnceCell::new(),
             known_walls: OnceCell::new(),
             ground: OnceCell::new(),
-            grids: RefCell::default(),
+            grid: RefCell::default(),
         }
     }
 
@@ -165,24 +165,24 @@ impl<'a> Sight<'a> {
     }
 
     fn grid(&self, reach: i32) -> Rc<Grid> {
-        let key = reach.unsigned_abs();
-        let mut grids = self.grids.borrow_mut();
-        if let Some(grid) = grids.get(key) {
+        let mut last = self.grid.borrow_mut();
+        if let Some(grid) = last.as_ref().filter(|g| g.reach == reach) {
             return Rc::clone(grid);
         }
         let grid = Rc::new(Grid::new(reach));
-        grids.insert(key, Rc::clone(&grid));
+        *last = Some(Rc::clone(&grid));
         grid
     }
 }
 
 /// Os pontos em volta de uma peça, do mais perto ao mais longe.
 struct Grid {
+    reach: i32,
     step: i32,
-    /// Quantos passos para cada lado.
+    /// Quantos passos para cada lado, no máximo [`STEPS_MAX`].
     n: i32,
-    /// O quadrado da distância e os passos em x e em y.
-    list: Vec<(i32, i32, i32)>,
+    /// Cada ponto num número só, na ordem da procura: o quadrado da distância e os passos em x e em y, a partir de `-n`.
+    list: Vec<u64>,
 }
 
 impl Grid {
@@ -190,20 +190,40 @@ impl Grid {
     fn new(reach: i32) -> Self {
         let step = STEP * ((reach - 1) / (STEP * STEPS_MAX) + 1);
         let n = reach / step;
-        let side = -n..=n;
-        let mut list: Vec<(i32, i32, i32)> = side
-            .clone()
-            .flat_map(|i| side.clone().map(move |j| (i * i + j * j, i, j)))
-            .filter(|&(d, ..)| d > 0 && d <= n * n)
-            .collect();
+        let mut list = Vec::new();
+        for i in -n..=n {
+            for j in -n..=n {
+                let d = i * i + j * j;
+                if d > 0 && d <= n * n {
+                    list.push(packed(&[(d, 32), (i + n, 16), (j + n, 16)]));
+                }
+            }
+        }
         list.sort_unstable();
-        Self { step, n, list }
+        Self {
+            reach,
+            step,
+            n,
+            list,
+        }
+    }
+
+    /// Os passos em x e em y de um ponto da lista.
+    fn steps(&self, point: u64) -> (i32, i32) {
+        let part = |v: u64| i32::try_from(v & 0xffff).unwrap_or(0) - self.n;
+        (part(point >> 16), part(point))
     }
 
     /// O índice do ponto no quadrado de lado `2n + 1`.
     fn index(&self, i: i32, j: i32) -> usize {
         usize::try_from((i + self.n) * (2 * self.n + 1) + j + self.n).unwrap_or(usize::MAX)
     }
+}
+
+/// Os números de `parts`, cada um com os seus bits, num só: a ordem dele é a deles, do primeiro ao último.
+fn packed(parts: &[(i32, u32)]) -> u64 {
+    let one = |out: u64, &(v, bits): &(i32, u32)| (out << bits) | u64::try_from(v).unwrap_or(0);
+    parts.iter().fold(0, one)
 }
 
 /// Onde a peça pode ficar de pé.
@@ -316,7 +336,7 @@ impl<'a> Spots<'a> {
         };
         let others = self.others.iter().filter(|o| close(o.0));
         let others: Vec<_> = others.filter(|o| !known || knows(o.0)).copied().collect();
-        let on: BTreeSet<u32> = on_top(r, at, &others).collect();
+        let on: Vec<u32> = on_top(r, at, &others).collect();
         Around {
             on_way: others
                 .iter()
@@ -358,9 +378,9 @@ impl<'a> Spots<'a> {
                 }
             }
         }
-        let list = grid.list.iter();
-        list.filter(|&&(_, i, j)| !taken[grid.index(i, j)])
-            .filter_map(|&(_, i, j)| at(i, j))
+        let list = grid.list.iter().map(|&point| grid.steps(point));
+        list.filter(|&(i, j)| !taken[grid.index(i, j)])
+            .filter_map(|(i, j)| at(i, j))
             .find(|&at| self.is_free(around, at))
     }
 
@@ -422,23 +442,30 @@ pub(super) fn raise(
     }
     if who.len() > 1 {
         let sight = Sight::new(&after, map);
-        let key = |id: &u32| {
-            let at = after.pieces.get(*id);
-            let at = at.map(|p| (p.pos.x(), p.pos.y(), p.radius, p.height));
-            (!sight.has(*id), at, *id)
+        // o lugar vai de -COORD_MAX a COORD_MAX, e no fim o índice, que é a ordem do número
+        let key = |(k, id): (usize, &u32)| {
+            let p = after.pieces.get(*id)?;
+            let far = |v: i32| (v + COORD_MAX, 16);
+            let k = i32::try_from(k).unwrap_or(0);
+            let hidden = i32::from(!sight.has(*id));
+            let (x, y) = (far(p.pos.x()), far(p.pos.y()));
+            Some(packed(&[(hidden, 1), x, y, (p.radius, 13), (k, 12)]))
         };
-        who.sort_by_cached_key(key);
+        let mut keys: Vec<u64> = who.iter().enumerate().filter_map(key).collect();
+        keys.sort_unstable();
+        let nth = |k: &u64| who.get(usize::try_from(k & 0xfff).unwrap_or(0)).copied();
+        who = keys.iter().filter_map(nth).collect();
     }
     let before = after.clone();
     // a vista é a de antes de se levantarem: a ordem entre eles não a muda
     let sight = Sight::new(&before, map);
-    let mut out = Vec::with_capacity(who.len());
+    let mut out = ById::new();
     for id in who {
         let Some(&p) = after.pieces.get(id) else {
             continue;
         };
         let to = Spots::new(&after, map, (id, &p), &sight).first();
-        out.push((id, to.is_some()));
+        out.insert(id, to.is_some());
         let Some(to) = to else {
             continue;
         };
@@ -455,8 +482,7 @@ pub(super) fn raise(
             }
         }
     }
-    out.sort_unstable();
-    out
+    out.iter().map(|(&id, &up)| (id, up)).collect()
 }
 
 /// O `levantaram` do evento é o de quem se levanta: as mesmas peças, em ordem.

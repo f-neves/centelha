@@ -95,6 +95,9 @@ Deno.test("a chave desligada depois não para o combate em que alguém já caiu,
     await c.faz(FECHAR);
     const [tick] = await c.faz(FECHAR);
     assertEquals(tick.levantaram, [1]);
+    // a ação ainda tem a Recuperação: a 6 fica até ela acabar
+    assertEquals(versao((await estado(c.combate)).instantaneo), 6);
+    await c.faz(FECHAR);
     assertEquals(versao((await estado(c.combate)).instantaneo), 3);
     await c.faz(cair(1));
     await c.faz(levantar(1, "agora"));
