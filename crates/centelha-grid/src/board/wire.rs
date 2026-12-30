@@ -31,6 +31,7 @@ use super::batch::{
     Change, ViewBatch, apply_batch as apply_view_batch, canonical, filter_with as filter_view,
 };
 use super::number::{Key, renumber_batch, renumber_intent, renumber_view, to_audience, to_engine};
+use super::objects::{Arranged, Kept, KnownObject};
 use super::view::{
     Audience, KnownDoor, LastSeen, Memory, Own, SeenPiece, VIEW_VERSION, View, project_with,
 };
@@ -44,10 +45,13 @@ use crate::clock::{
     Pace, PieceClock, Running,
 };
 use crate::door::{Condition, DoorAction, DoorRefusal, DoorUse, Hurt, Weapon, Wear};
-use crate::geometry::{Dir, Point};
+use crate::geometry::{COORD_MAX, Dir, Point};
 use crate::ground::{JumpDown, Support};
 use crate::json::{self, Json, JsonError};
-use crate::map::{DoorMake, DoorState, MAX_OPENINGS, Map, Material, Toughness};
+use crate::map::{
+    DoorMake, DoorState, MAX_OBJECTS, MAX_OPENINGS, Map, Material, Object, ObjectKind, Pose,
+    Toughness,
+};
 use crate::tick::Order;
 use crate::timing::TimingPhase;
 
@@ -619,6 +623,103 @@ fn read_make(v: &Json) -> Result<DoorMake, WireError> {
     })
 }
 
+/// O objeto como o mapa o descreve ([`Object`]).
+fn write_object(o: &mut Out, b: &Object) {
+    o.open().key("tipo").word(b.kind.word());
+    o.key("pontos").points(&b.outline);
+    o.key("altura").int(i64::from(b.height));
+    if let Some(kg) = b.own_weight {
+        o.key("peso").int(i64::from(kg));
+    }
+    if let Some(own) = b.own {
+        o.key("absorcao").int(i64::from(own.absorption));
+        o.key("vida").int(i64::from(own.life));
+    }
+    o.close();
+}
+
+/// Lê o objeto como o mapa o lê: as mesmas chaves e os mesmos limites.
+fn read_object(v: &Json) -> Result<Object, WireError> {
+    Object::read(v, COORD_MAX, COORD_MAX).map_err(|_| WireError::BadValue("objeto"))
+}
+
+fn write_fallen(o: &mut Out, fallen: Option<Dir>) {
+    o.key("tombado");
+    match fallen {
+        None => o.null(),
+        Some(d) => o.dir(d),
+    };
+}
+
+fn read_fallen(f: &Fields<'_>) -> Result<Option<Dir>, WireError> {
+    match f.get("tombado")? {
+        Json::Null => Ok(None),
+        _ => f.dir("tombado").map(Some),
+    }
+}
+
+/// O que se guarda de um objeto: `null` ou `{"posto","lugar","ferida","fora"}`.
+fn write_object_now(o: &mut Out, kept: Option<&Kept>) {
+    let Some(k) = kept else {
+        o.null();
+        return;
+    };
+    o.open().key("posto");
+    match &k.added {
+        None => {
+            o.null();
+        }
+        Some(b) => write_object(o, b),
+    }
+    o.key("lugar");
+    match &k.pose {
+        None => {
+            o.null();
+        }
+        Some(p) => {
+            o.open().key("centro").point(p.center);
+            o.key("giro").dir(p.turn);
+            write_fallen(o, p.fallen);
+            o.key("pontos").points(&p.outline);
+            o.key("altura").int(i64::from(p.height)).close();
+        }
+    }
+    write_hurt(o, k.hurt);
+    o.key("fora").flag(k.gone).close();
+}
+
+/// O inverso do [`write_object_now`]. Se serve ao mapa, quem confere é o aplicar.
+fn read_object_now(v: &Json) -> Result<Option<Kept>, WireError> {
+    if matches!(v, Json::Null) {
+        return Ok(None);
+    }
+    let f = Fields::of(v, "agora", &["posto", "lugar", "ferida", "fora"], &[])?;
+    let added = match f.get("posto")? {
+        Json::Null => None,
+        b => Some(read_object(b)?),
+    };
+    let pose = match f.get("lugar")? {
+        Json::Null => None,
+        p => {
+            let keys = ["centro", "giro", "tombado", "pontos", "altura"];
+            let g = Fields::of(p, "lugar", &keys, &[])?;
+            Some(Pose {
+                center: g.point("centro")?,
+                turn: g.dir("giro")?,
+                fallen: read_fallen(&g)?,
+                outline: g.points("pontos")?,
+                height: g.i32("altura")?,
+            })
+        }
+    };
+    Ok(Some(Kept {
+        added,
+        pose,
+        hurt: read_hurt(&f)?,
+        gone: f.flag("fora")?,
+    }))
+}
+
 /// O nome do evento no formato.
 pub fn event_name(kind: &EventKind) -> &'static str {
     match kind {
@@ -631,6 +732,7 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::Door { .. } => "porta",
         EventKind::DoorAdjusted { .. } => "porta_ajustada",
         EventKind::DoorStruck { .. } => "porta_golpeada",
+        EventKind::ObjectSet { .. } => "objeto",
         EventKind::Entered { .. } => "entrada",
         EventKind::Ordered { .. } => "ordem",
         EventKind::TickClosed { .. } => "tick",
@@ -754,6 +856,7 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             match into {
                 Bump::Piece(q) => o.key("peca").int(i64::from(*q)),
                 Bump::Wall(w) => o.key("muro").index(*w),
+                Bump::Object(n) => o.key("objeto").int(i64::from(*n)),
             };
             o.close().key("pos").point(*pos);
         }
@@ -839,6 +942,10 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             write_hurt(o, now.hurt);
             // sem o campo, o grupo não a tem por trancada
             write_told(o, now.told.then_some(true));
+        }
+        EventKind::ObjectSet { id, now } => {
+            o.key("objeto").int(i64::from(*id)).key("agora");
+            write_object_now(o, now.as_ref());
         }
         EventKind::Entered { entries } => {
             o.key("entradas").list();
@@ -1087,6 +1194,9 @@ pub fn intent_name(i: &Intent) -> &'static str {
         Intent::Fall { .. } => "queda",
         Intent::Door { .. } => "porta",
         Intent::AdjustDoor { .. } => "ajustar_porta",
+        Intent::AddObject { .. } => "por_objeto",
+        Intent::ArrangeObject { .. } => "ajustar_objeto",
+        Intent::RemoveObject { .. } => "tirar_objeto",
         Intent::StrikeDoor { .. } => "golpear_porta",
         Intent::Initiative { .. } => "iniciativa",
         Intent::Order { .. } => "ordem",
@@ -1221,6 +1331,20 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
                 Some(n) => o.int(i64::from(*n)),
             };
             write_told(&mut o, *told);
+        }
+        Intent::AddObject { object } => {
+            o.key("corpo");
+            write_object(&mut o, object);
+        }
+        Intent::ArrangeObject { id, to } => {
+            o.key("objeto").int(i64::from(*id));
+            o.key("centro").point(to.center).key("giro").dir(to.turn);
+            write_fallen(&mut o, to.fallen);
+            o.key("resta");
+            opt_u32(&mut o, to.left);
+        }
+        Intent::RemoveObject { id } => {
+            o.key("objeto").int(i64::from(*id));
         }
         Intent::Initiative { rolls } => {
             o.key("rolagens").list();
@@ -1430,7 +1554,8 @@ fn name_version(name: &str) -> u8 {
     match name {
         "escondida" | "mostrada" | "aliado" | "sem_aliado" | "esbarrou" | "esbarroes_omitidos"
         | "porta_ajustada" | "ajustar_porta" | "porta_golpeada" | "golpear_porta" | "esconder"
-        | "mostrar" | "por_escondida" | "aliar" | "desaliar" => 2,
+        | "mostrar" | "por_escondida" | "aliar" | "desaliar" | "objeto" | "por_objeto"
+        | "ajustar_objeto" | "tirar_objeto" => 2,
         _ => EVENT_VERSION,
     }
 }
@@ -1615,7 +1740,7 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
     })
 }
 
-const EVENT_NAMES: [&str; 22] = [
+const EVENT_NAMES: [&str; 23] = [
     "colocada",
     "retirada",
     "movida",
@@ -1625,6 +1750,7 @@ const EVENT_NAMES: [&str; 22] = [
     "porta",
     "porta_ajustada",
     "porta_golpeada",
+    "objeto",
     "entrada",
     "ordem",
     "tick",
@@ -1725,6 +1851,7 @@ fn kind_from(
         "porta_golpeada" => &[
             "peca", "muro", "dano", "bonus", "arma", "estado", "revelou", "ferida", "sabem",
         ],
+        "objeto" => &["objeto", "agora"],
         "entrada" => &["entradas"],
         "ordem" => &["peca", "ordem"],
         "tick" if with_positions => &[
@@ -1810,6 +1937,10 @@ fn kind_from(
                         told => told.is_some(),
                     },
                 },
+            },
+            "objeto" => EventKind::ObjectSet {
+                id: f.u32("objeto")?,
+                now: read_object_now(f.get("agora")?)?,
             },
             "entrada" => {
                 let mut entries = Vec::new();
@@ -1897,10 +2028,13 @@ fn seq_of(v: &Json) -> Result<u64, WireError> {
     u64::try_from(n).map_err(|_| WireError::OutOfRange("seq"))
 }
 
-/// O `em` do `esbarrou`: `{"peca": n}` ou `{"muro": n}`.
+/// O `em` do `esbarrou`: `{"peca": n}`, `{"muro": n}` ou `{"objeto": n}`.
 fn read_bump(v: &Json) -> Result<Bump, WireError> {
     if let Ok(f) = Fields::of(v, "em", &["peca"], &[]) {
         return Ok(Bump::Piece(f.u32("peca")?));
+    }
+    if let Ok(f) = Fields::of(v, "em", &["objeto"], &[]) {
+        return Ok(Bump::Object(f.u32("objeto")?));
     }
     let f = Fields::of(v, "em", &["muro"], &[])?;
     Ok(Bump::Wall(wall(&f)?))
@@ -2221,7 +2355,7 @@ pub fn log_from_json(text: &str) -> Result<Vec<Event>, WireError> {
     Ok(out)
 }
 
-const INTENT_NAMES: [&str; 29] = [
+const INTENT_NAMES: [&str; 32] = [
     "por",
     "tirar",
     "mover",
@@ -2238,6 +2372,9 @@ const INTENT_NAMES: [&str; 29] = [
     "porta",
     "ajustar_porta",
     "golpear_porta",
+    "por_objeto",
+    "ajustar_objeto",
+    "tirar_objeto",
     "iniciativa",
     "ordem",
     "fechar_tick",
@@ -2271,6 +2408,9 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         "porta" => &["peca", "muro", "acao"],
         "ajustar_porta" => &["muro", "feitio", "resta", "sabem"],
         "golpear_porta" => &["peca", "muro", "dano", "bonus", "arma", "preco"],
+        "por_objeto" => &["corpo"],
+        "ajustar_objeto" => &["objeto", "centro", "giro", "tombado", "resta"],
+        "tirar_objeto" => &["objeto"],
         "iniciativa" => &["rolagens"],
         "ordem" => &["peca", "ordem"],
         "fechar_tick" => &[],
@@ -2357,6 +2497,21 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
             wall: wall(&f)?,
             blow: read_blow(&f)?,
             price: read_opt_u32(&f, "preco")?,
+        },
+        "por_objeto" => Intent::AddObject {
+            object: read_object(f.get("corpo")?)?,
+        },
+        "ajustar_objeto" => Intent::ArrangeObject {
+            id: f.u32("objeto")?,
+            to: Arranged {
+                center: f.point("centro")?,
+                turn: f.dir("giro")?,
+                fallen: read_fallen(&f)?,
+                left: read_opt_u32(&f, "resta")?,
+            },
+        },
+        "tirar_objeto" => Intent::RemoveObject {
+            id: f.u32("objeto")?,
         },
         "iniciativa" => {
             let mut rolls = Vec::new();
@@ -2717,7 +2872,74 @@ fn write_view(o: &mut Out, v: &View) {
         o.key("chao");
         floor::write(o, f);
     }
+    if !v.objects.is_empty() {
+        o.key("objetos");
+        write_known_objects(o, &v.objects);
+    }
     o.close();
+}
+
+/// Os objetos da vista: `{"tipo","pontos","altura"}`, com `tombado`, `dano` e `lembrado` só quando há.
+fn write_known_objects(o: &mut Out, list: &[KnownObject]) {
+    o.list();
+    for k in list {
+        o.open().key("tipo").word(k.kind.word());
+        o.key("pontos").points(&k.outline);
+        o.key("altura").int(i64::from(k.height));
+        if k.fallen {
+            o.key("tombado").flag(true);
+        }
+        match k.wear {
+            Wear::Whole => {}
+            Wear::Damaged => {
+                o.key("dano").word(DOOR_WEAR[0]);
+            }
+            Wear::Broken => {
+                o.key("dano").word(DOOR_WEAR[1]);
+            }
+        }
+        if k.remembered {
+            o.key("lembrado").flag(true);
+        }
+        o.close();
+    }
+    o.end();
+}
+
+/// Os objetos da vista, na ordem dela, sem repetir e sem passar do teto.
+fn read_known_objects(list: &[Json]) -> Result<Vec<KnownObject>, WireError> {
+    if list.len() > MAX_OBJECTS {
+        return Err(WireError::BadValue("objetos"));
+    }
+    let mut out: Vec<KnownObject> = Vec::new();
+    for v in list {
+        let head = ["tipo", "pontos", "altura"];
+        let g = Fields::of(v, "objeto", &head, &["tombado", "dano", "lembrado"])?;
+        // o que falta é `false`, e escrito daria outro texto para a mesma vista
+        let only_true = |key: &'static str| match g.has(key) {
+            true if !g.flag(key)? => Err(WireError::BadValue(key)),
+            has => Ok(has),
+        };
+        let kind = ObjectKind::ALL.get(g.word("tipo", &ObjectKind::WORDS)?);
+        let known = KnownObject {
+            kind: *kind.ok_or(WireError::BadValue("tipo"))?,
+            outline: g.points("pontos")?,
+            height: g.i32("altura")?,
+            fallen: only_true("tombado")?,
+            wear: match g.has("dano") {
+                false => Wear::Whole,
+                _ if g.word("dano", &DOOR_WEAR)? == 0 => Wear::Damaged,
+                _ => Wear::Broken,
+            },
+            remembered: only_true("lembrado")?,
+        };
+        let after = out.last().is_none_or(|l| l.order() < known.order());
+        if !known.is_valid() || !after {
+            return Err(WireError::BadValue("objetos"));
+        }
+        out.push(known);
+    }
+    Ok(out)
 }
 
 /// A vista em texto canônico (veja o módulo).
@@ -2883,7 +3105,7 @@ fn read_view(v: &Json) -> Result<View, WireError> {
             "portas",
             "marcas",
         ],
-        &["chao"],
+        &["chao", "objetos"],
     )?;
     match f.get("v")? {
         Json::Int(n) if *n == i64::from(VIEW_VERSION) => {}
@@ -2927,6 +3149,16 @@ fn read_view(v: &Json) -> Result<View, WireError> {
             Some(floor::read(f.get("chao")?)?)
         } else {
             None
+        },
+        objects: if f.has("objetos") {
+            let list = read_known_objects(f.list("objetos")?)?;
+            // a lista vazia não se escreve
+            if list.is_empty() {
+                return Err(WireError::BadValue("objetos"));
+            }
+            list
+        } else {
+            Vec::new()
         },
     })
 }
@@ -2972,6 +3204,10 @@ fn write_change(o: &mut Out, c: &Change) {
         Change::Floor(gain) => {
             o.word("chao").key("chao");
             floor::write_gain(o, gain);
+        }
+        Change::Objects(list) => {
+            o.word("objetos").key("objetos");
+            write_known_objects(o, list);
         }
     }
     o.close();
@@ -3037,6 +3273,7 @@ fn read_change(v: &Json) -> Result<Change, WireError> {
         "marca" => &["peca", "pos", "tick"],
         "portas" => &["portas"],
         "chao" => &["chao"],
+        "objetos" => &["objetos"],
         _ => return Err(WireError::BadValue("op")),
     };
     let f = Fields::of(v, "mudanca", &["op"], keys)?;
@@ -3051,6 +3288,7 @@ fn read_change(v: &Json) -> Result<Change, WireError> {
             pos: f.point("pos")?,
             tick: f.u32("tick")?,
         }),
+        "objetos" => Change::Objects(read_known_objects(f.list("objetos")?)?),
         "chao" => Change::Floor(floor::read_gain(f.get("chao")?)?),
         _ => Change::Doors(read_doors(f.list("portas")?)?),
     })
@@ -3173,6 +3411,7 @@ fn door_code(r: DoorRefusal) -> &'static str {
 pub fn refusal_code(r: &Refusal) -> String {
     let plain = match r {
         Refusal::Clock(c) => return format!("relogio_{}", clock_code(*c)),
+        Refusal::Object(e) => return format!("objeto_{}", e.code()),
         Refusal::Door(d) => return format!("porta_{}", door_code(*d)),
         Refusal::Move(m) => return format!("passo_{}", move_refusal_word(*m)),
         Refusal::MapMismatch => "mapa_errado",
@@ -3460,6 +3699,9 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
         | Intent::Fall { .. }
         | Intent::Initiative { .. }
         | Intent::AdjustDoor { .. }
+        | Intent::AddObject { .. }
+        | Intent::ArrangeObject { .. }
+        | Intent::RemoveObject { .. }
         | Intent::CloseTick
         | Intent::Undo { .. }
         | Intent::Restore { .. }
@@ -4187,6 +4429,7 @@ mod tests {
             doors: Vec::new(),
             marks: Vec::new(),
             floor: None,
+            objects: Vec::new(),
         })
     }
 

@@ -1465,6 +1465,50 @@ proptest! {
     }
 }
 
+/// Quem pararia sobre a aliada que não andou não vai para o lado dela: recua pelo próprio caminho até o último ponto a
+/// 2 cm ou mais de encostar, mesmo que um lugar em volta fique mais perto. A aliada com ordem de ir aonde já está também
+/// não andou. Se ela chegou ali neste Tick, aí sim a outra vai para o lado.
+#[test]
+fn who_would_stop_on_a_still_ally_steps_back() {
+    // (raio da 1, raio da 2, começo da 2, destino da 2, onde recua, onde fica ao lado)
+    let cases = [
+        (1, 2, p(0, -52), p(2, 0), p(1, -5), p(4, 0)),
+        (47, 5, p(22, -443), p(38, 11), p(36, -41), p(49, 21)),
+    ];
+    for (r1, r2, start, end, back, beside) in cases {
+        let run = |from: Point, ordered: bool| {
+            let one = Body {
+                pos: from,
+                radius: r1,
+                ..body(0, 0, 0, 0)
+            };
+            let two = Body {
+                pos: start,
+                radius: r2,
+                ..body(0, 0, 0, 0)
+            };
+            let go = |dest| Order::GoTo {
+                dest,
+                speed: 1000,
+                jump: false,
+            };
+            let mut orders = BTreeMap::from([(2, go(end))]);
+            if ordered {
+                orders.insert(1, go(p(0, 0)));
+            }
+            let out = resolve_tick(
+                &BTreeMap::from([(1, one), (2, two)]),
+                &orders,
+                Field::default(),
+            );
+            assert_eq!(at(&out, 1), p(0, 0));
+            at(&out, 2)
+        };
+        assert_eq!((run(p(0, 0), false), run(p(0, 0), true)), (back, back));
+        assert_eq!(run(p(-300, 0), true), beside);
+    }
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 4_000, max_global_rejects: 40_000, ..ProptestConfig::default() })]
 
@@ -1486,6 +1530,8 @@ proptest! {
         // a 2 chega sobre a 1
         let end = p((off * cos) as i32, (off * sin) as i32);
         let mut bodies = BTreeMap::from([(1, with(x1, y1, r1)), (2, with(x2, y2, r2))]);
+        // a 1 que já começa no destino não andou, e a regra é outra: `who_would_stop_on_a_still_ally_steps_back`
+        prop_assume!((x1, y1) != (0, 0));
         prop_assume!(far(p(x1, y1), p(x2, y2)) >= gap);
         // com o começo da 2 sobre o lugar da 1, a 2 pode voltar a ele, e aí é a 1 que sai
         prop_assume!(far(p(0, 0), p(x2, y2)) >= gap);

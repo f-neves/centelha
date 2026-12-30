@@ -38,9 +38,11 @@
 //! (`super::number`, ADR 0018, item 13), e até a fatia d inteira a vista não vai a nenhum jogador: o formato da
 //! vista só congela quando ela for ao primeiro jogador.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use super::floor::{FLOOR_BYTES, FLOOR_BYTES_MAX, FLOOR_WORK, Glance, SeenFloor};
+use super::objects::KnownObject;
 use super::{
     Board, Owner, Piece,
     intent::{at_hand, viewer},
@@ -167,6 +169,8 @@ pub struct View {
     pub marks: Vec<LastSeen>,
     /// O chão visto; `None` no combate de antes dele, em que o mapa dos jogadores traz o chão inteiro.
     pub floor: Option<SeenFloor>,
+    /// Os objetos que o grupo vê e os de que se lembra, em ordem do que se sabe deles.
+    pub objects: Vec<KnownObject>,
 }
 
 /// O que a projeção sabe de antes.
@@ -242,21 +246,32 @@ fn body(id: u32, p: &Piece, ally: bool, own: Option<Own>) -> SeenPiece {
     }
 }
 
-/// As peças que a audiência vê no mapa dos jogadores `players` com as portas `states`, e os olhos do grupo. É a
-/// parte da vista que não depende das portas conhecidas nem da vista anterior.
-fn sighted(
+/// O mapa só com os objetos que a audiência vê no lugar, e quais são. É por ele que se calcula tudo o que ela vê: o objeto fora da
+/// vista não tapa nada, ou o que falta na vista contaria que ele está ali. Serve o mapa com ou sem os objetos já postos.
+pub(super) fn visible<'a>(
     board: &Board,
-    players: &Map,
-    states: &[(usize, DoorState)],
+    map: &'a Map,
     audience: Audience,
-) -> (Vec<SeenPiece>, Vec<Viewer>) {
+) -> (Cow<'a, Map>, BTreeSet<u32>) {
+    if map.objects().is_empty() && board.objects().is_empty() {
+        return (Cow::Borrowed(map), BTreeSet::new());
+    }
+    let bare = map.bare();
+    let (players, _) = board.doors().players_map(&bare);
+    let sight = players.sight_with(&board.doors().players_states(&bare));
     let ground = players.ground();
-    let sight = players.sight_with(states);
-    sighted_with(board, (&ground, &sight), audience, &|_| true)
+    let eyes = board.pieces().iter();
+    let eyes = eyes.filter(|&(&id, p)| is_eye(audience, board, id, p));
+    let party: Vec<Viewer> = eyes.map(|(_, p)| viewer(&ground, p)).collect();
+    let ids = board.objects().seen(&bare, &sight, &party);
+    let with = board
+        .objects()
+        .furnish_onto(&bare, &bare, &|id| ids.contains(&id));
+    (Cow::Owned(with.into_owned()), ids)
 }
 
-/// O [`sighted`] que só olha as peças que `only` aceita (os olhos do grupo são todos), com o chão e a visão do mapa dos
-/// jogadores já montados.
+/// As peças que a audiência vê, das que `only` aceita, e os olhos do grupo, que são todos, com o chão e a visão do mapa dos
+/// jogadores já montados. É a parte da vista que não depende das portas conhecidas nem da vista anterior.
 fn sighted_with(
     board: &Board,
     (ground, sight): (&Ground, &Sight),
@@ -338,7 +353,14 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
     let previous = memory.view();
     let (players, origin) = board.doors().players_map(map);
     let states = board.doors().players_states(map);
-    let (ground, sight) = (players.ground(), players.sight_with(&states));
+    // só o objeto à vista tapa, e só a visão o conhece: o que mais sai do mapa (o chão, os muros da ordem que se esconde) sai do
+    // mapa sem ele
+    let (furnished, near) = visible(board, map, audience);
+    let solid_map = match &furnished {
+        Cow::Borrowed(_) => Cow::Borrowed(&players),
+        Cow::Owned(m) => Cow::Owned(board.doors().players_map(m).0),
+    };
+    let (ground, sight) = (players.ground(), solid_map.sight_with(&states));
     let (mut pieces, party) = sighted_with(board, (&ground, &sight), audience, &|_| true);
     let clock = board.clock();
     let seen: BTreeSet<u32> = pieces.iter().map(|q| q.piece).collect();
@@ -419,7 +441,7 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
             .find(|d| d.is_some_and(|d| d.ends == ends))
             .and_then(Option::take);
         let condition = conditions.iter().find(|c| c.0 == wall);
-        let (state, wear) = if sees_gap_middle(&players, &states, &party, wall) {
+        let (state, wear) = if sees_gap_middle(&solid_map, &states, &party, wall) {
             let now = states.iter().find(|&&(i, _)| i == wall);
             let now = now.map_or(o.initial(), |&(_, s)| s);
             if now == DoorState::Open {
@@ -435,10 +457,10 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
             state,
             wear,
             locked: condition.is_some_and(|c| c.2.told) && state == DoorState::Closed,
-            key: condition.is_some_and(|c| c.2.make.key && at_hand(board, map, c.1)),
+            key: condition.is_some_and(|c| c.2.make.key && at_hand(board, &furnished, c.1)),
         });
     }
-    let place = (&players, &ground, &states[..]);
+    let place = (&*solid_map, &ground, &states[..]);
     for wall in doors_given_away(board, place, &pieces, &doors) {
         if let Some(d) = doors.iter_mut().find(|d| d.wall == wall) {
             d.state = DoorState::Open;
@@ -448,10 +470,15 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
     // o braço sem o chão fica direto aqui: o navegador só passa por ele, e o pacote dele sai sem a conta do chão
     let floor = match memory {
         Memory::Nothing => None,
-        Memory::Floor | Memory::View(_) => {
-            floor_now(board, (&players, &ground), (&pieces, &doors, open), memory)
-        }
+        Memory::Floor | Memory::View(_) => floor_now(
+            board,
+            (&players, &solid_map, &ground),
+            (&pieces, &doors, open),
+            memory,
+        ),
     };
+    let before = previous.map_or(&[][..], |v| &v.objects);
+    let objects = board.objects().known(map, (&sight, &party, &near), before);
     View {
         audience,
         tick: clock.tick(),
@@ -460,6 +487,7 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
         doors,
         marks,
         floor,
+        objects,
     }
 }
 
@@ -553,7 +581,7 @@ fn doors_given_away(
 /// O chão visto de agora: o de antes, com o que as peças à vista ensinam. `None` se a vista anterior não o leva.
 fn floor_now(
     board: &Board,
-    (players, ground): (&Map, &Ground),
+    (players, solid, ground): (&Map, &Map, &Ground),
     (pieces, doors, open): (&[SeenPiece], &[KnownDoor], Vec<usize>),
     memory: Memory<'_>,
 ) -> Option<SeenFloor> {
@@ -567,7 +595,7 @@ fn floor_now(
     let glance = Glance {
         players,
         ground,
-        sight: &players.sight_with(&shown_open(players, &eyes, open)),
+        sight: &solid.sight_with(&shown_open(solid, &eyes, open)),
         eyes: &eyes,
         others: &others,
         doors: previous.is_none_or(|p| p.doors != doors),
@@ -678,6 +706,7 @@ pub(crate) fn seen_among(
     audience: Audience,
     ids: &BTreeSet<u32>,
 ) -> BTreeSet<u32> {
+    let map = &*visible(board, map, audience).0;
     let (players, _) = board.doors().players_map(map);
     let states = board.doors().players_states(map);
     let (ground, sight) = (players.ground(), players.sight_with(&states));
@@ -693,14 +722,19 @@ pub struct Seen {
     pub pieces: BTreeSet<u32>,
     /// As aberturas com o meio do vão à vista ([`sees_gap_middle`]), nos números dos muros de `map`.
     pub doors: BTreeSet<usize>,
+    /// Os objetos à vista, pelo número do motor.
+    pub objects: BTreeSet<u32>,
 }
 
 /// As peças e as aberturas que a audiência vê agora. O `validate` do jogador lê só isto: a porta fechada que o
 /// grupo não vê não recusa a rota, ela a corta (ADR 0018, item 11).
 pub fn seen_now(board: &Board, map: &Map, audience: Audience) -> Seen {
+    let (map, objects) = visible(board, map, audience);
+    let map = &*map;
     let (players, origin) = board.doors().players_map(map);
     let states = board.doors().players_states(map);
-    let (pieces, party) = sighted(board, &players, &states, audience);
+    let (ground, sight) = (players.ground(), players.sight_with(&states));
+    let (pieces, party) = sighted_with(board, (&ground, &sight), audience, &|_| true);
     let doors = players
         .openings()
         .iter()
@@ -713,6 +747,7 @@ pub fn seen_now(board: &Board, map: &Map, audience: Audience) -> Seen {
     Seen {
         pieces: pieces.iter().map(|q| q.piece).collect(),
         doors,
+        objects,
     }
 }
 
@@ -751,7 +786,8 @@ impl View {
     ///   danificadas, 4 quebrada; mais 8 na que o grupo tem por trancada, e mais 16 com a chave à vista).
     /// - A marca: a peça (`u32`), x e y (`i32`) e o Tick (`u32`).
     ///
-    /// Com o chão visto, seguem um `u8` 1 e os bytes dele. Sem ele, nada: a vista de antes tem os bytes de antes.
+    /// Com o chão visto, seguem um `u8` 1 e os bytes dele. Com objetos, um `u8` 2, a contagem (`u32`) e cada um
+    /// (o tipo, os sinais, a altura e os pontos). Sem um e sem outro, nada: a vista de antes tem os bytes de antes.
     pub fn write(&self, c: &mut Canonical) {
         c.u8(VIEW_VERSION);
         c.u8(match self.audience {
@@ -845,6 +881,12 @@ impl View {
         if let Some(floor) = &self.floor {
             c.u8(1);
             floor.write(c);
+        }
+        if !self.objects.is_empty() {
+            c.u8(2).u32(len32(self.objects.len()));
+            for k in &self.objects {
+                k.write(c);
+            }
         }
     }
 

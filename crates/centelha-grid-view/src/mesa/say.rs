@@ -3,10 +3,11 @@
 //!
 //! Aqui elas saem como no meio da frase ("a peça 3 virou", "Lobo virou"); quem as põe no começo passa pelo `capital`.
 
+use centelha_grid::board::objects::Kept;
 use centelha_grid::board::{Bump, Event, EventKind, Going, Intent, Owner, Refusal, Through};
 use centelha_grid::clock::{ActionKind, ClockEvent};
 use centelha_grid::door::Condition;
-use centelha_grid::map::DoorState;
+use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
 
 use super::{Table, comma};
@@ -176,6 +177,7 @@ impl Table {
                 now,
                 ..
             } => adjusted_line(opening_noun(self.map(), *wall), now, *revealed),
+            EventKind::ObjectSet { id, now } => object_line(self.map(), *id, now.as_ref()),
             EventKind::Entered { entries } => {
                 let list: Vec<String> = entries
                     .iter()
@@ -243,6 +245,7 @@ impl Table {
                 let into = match into {
                     Bump::Piece(other) => self.on(*other),
                     Bump::Wall(_) => "na porta".to_owned(),
+                    Bump::Object(_) => "num objeto".to_owned(),
                 };
                 format!("{} esbarrou {into} e parou.", self.who(*piece))
             }
@@ -520,9 +523,38 @@ fn adjusted_line(what: &str, now: &Condition, revealed: bool) -> String {
     format!("{what} ajustada: {made}, Absorção {absorption}, {life}{lock}{key}{shown}.")
 }
 
-/// O evento mudou alguma porta: o desenho delas se refaz. O desfazer e o refazer podem ter mexido numa.
+/// Como o Mestre deixou o objeto: a linha é dele, com a Vida.
+fn object_line(map: &Map, id: u32, now: Option<&Kept>) -> String {
+    let index = usize::try_from(id).unwrap_or(usize::MAX);
+    let native = map.objects().get(index);
+    let object = now.and_then(|k| k.added.as_ref()).or(native);
+    let what = object.map_or("Objeto", |o| crate::things::kind_name(o.kind));
+    let Some(k) = now else {
+        return match native {
+            Some(_) => format!("{what}: como no mapa, sem estrago."),
+            None => format!("{what} fora de jogo."),
+        };
+    };
+    if k.gone {
+        return format!("{what} fora de jogo.");
+    }
+    let place = match &k.pose {
+        Some(p) if p.fallen.is_some() => "no chão, de lado",
+        _ => "de pé",
+    };
+    let life = match k.hurt {
+        None => "sem estrago".to_owned(),
+        Some(h) if h.left == 0 => return format!("{what}: em pedaços."),
+        Some(h) => format!("Vida {} de {}", h.left, h.max),
+    };
+    format!("{what}: {place}, {life}.")
+}
+
+/// O evento mudou alguma porta ou algum objeto: o desenho deles se refaz. O desfazer e o refazer podem ter mexido numa.
 pub fn doors_changed(k: &EventKind) -> bool {
     match k {
+        // o objeto se desenha com os muros
+        EventKind::ObjectSet { .. } => true,
         EventKind::Door { .. }
         | EventKind::DoorAdjusted { .. }
         | EventKind::DoorStruck { .. }
@@ -934,5 +966,36 @@ mod tests {
         go(&mut t, &show_intent(3));
         assert_eq!(last(&t), "Lobo deixou de se esconder.");
         assert!(t.doors_told(t.seq()).is_empty() && t.doors_told(999).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod object_tests {
+    use super::object_line;
+    use centelha_grid::board::objects::Kept;
+    use centelha_grid::door::Hurt;
+    use centelha_grid::map::Map;
+
+    #[test]
+    #[allow(clippy::panic)]
+    fn the_object_line() {
+        let text = r#"{"version":6,"nome":"m","fonte":"Centelha","licenca":"x","largura":900,"altura":900,"regioes":[],
+            "muros":[],"beiras":[],"objetos":[{"tipo":"barril","pontos":[[100,100],[160,100],[160,160]],"altura":90}]}"#;
+        let map = Map::from_json(text).unwrap_or_else(|e| panic!("mapa: {e}"));
+        let hurt = |left| Some(Hurt { left, max: 25 });
+        let line = |k: Option<Kept>| object_line(&map, 0, k.as_ref());
+        assert_eq!(line(None), "Barril: como no mapa, sem estrago.");
+        let with = |left| Kept {
+            hurt: hurt(left),
+            ..Kept::default()
+        };
+        assert_eq!(line(Some(with(9))), "Barril: de pé, Vida 9 de 25.");
+        assert_eq!(line(Some(with(0))), "Barril: em pedaços.");
+        let gone = Kept {
+            gone: true,
+            ..Kept::default()
+        };
+        assert_eq!(line(Some(gone)), "Barril fora de jogo.");
+        assert_eq!(object_line(&map, 4, None), "Objeto fora de jogo.");
     }
 }

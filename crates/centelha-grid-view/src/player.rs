@@ -188,9 +188,11 @@ impl Seat {
         self.sent != other.sent
     }
 
-    /// As portas ou os muros de `other` não são os daqui: o desenho deles muda.
+    /// As portas, os objetos ou os muros de `other` não são os daqui: o desenho deles muda.
     pub fn walls_differ(&self, other: &Self) -> bool {
-        self.view.doors != other.view.doors || self.map != other.map
+        self.view.doors != other.view.doors
+            || self.view.objects != other.view.objects
+            || self.map != other.map
     }
 
     /// O hash da vista, em 16 dígitos hexadecimais.
@@ -312,6 +314,7 @@ impl Seat {
             &|id| self.label(id),
             arts,
         );
+        crate::things::furnish(&mut scene, &self.board, &self.map, &self.view.objects);
         for (p, &id) in scene.pieces.iter_mut().zip(&ids) {
             p.tag = self.tag(id);
         }

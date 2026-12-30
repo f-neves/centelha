@@ -1,0 +1,44 @@
+{
+  "version": 6,
+  "nome": "Taverna",
+  "fonte": "Centelha",
+  "licenca": "a definir pelo autor",
+  "largura": 1200,
+  "altura": 1000,
+  "regioes": [
+    {"tipo": "piso", "pontos": [[0, 0], [1200, 0], [1200, 1000], [0, 1000]]}
+  ],
+  "muros": [
+    {"de": [0, 0], "ate": [1200, 0], "espessura": 20, "tapa": true},
+    {"de": [1200, 0], "ate": [1200, 1000], "espessura": 20, "tapa": true},
+    {"de": [1200, 1000], "ate": [700, 1000], "espessura": 20, "tapa": true},
+    {"de": [500, 1000], "ate": [0, 1000], "espessura": 20, "tapa": true},
+    {"de": [0, 1000], "ate": [0, 600], "espessura": 20, "tapa": true},
+    {"de": [0, 400], "ate": [0, 0], "espessura": 20, "tapa": true},
+    {"de": [850, 0], "ate": [850, 400], "espessura": 20, "tapa": true},
+    {"de": [850, 520], "ate": [850, 1000], "espessura": 20, "tapa": true},
+    {"de": [500, 1000], "ate": [700, 1000], "espessura": 20, "tipo": "porta", "estado": "fechada", "secreta": false, "quem_abre": "todos"},
+    {"de": [850, 400], "ate": [850, 520], "espessura": 20, "tipo": "porta", "estado": "fechada", "secreta": false, "quem_abre": "todos"},
+    {"de": [0, 400], "ate": [0, 600], "espessura": 20, "tipo": "janela", "estado": "fechada", "secreta": false, "quem_abre": "todos"}
+  ],
+  "beiras": [],
+  "objetos": [
+    {"tipo": "mesa", "pontos": [[200, 200], [350, 200], [350, 280], [200, 280]], "altura": 80},
+    {"tipo": "cadeira", "pontos": [[250, 130], [295, 130], [295, 175], [250, 175]], "altura": 90},
+    {"tipo": "cadeira", "pontos": [[250, 305], [295, 305], [295, 350], [250, 350]], "altura": 90},
+    {"tipo": "mesa", "pontos": [[200, 680], [350, 680], [350, 760], [200, 760]], "altura": 80},
+    {"tipo": "cadeira", "pontos": [[250, 610], [295, 610], [295, 655], [250, 655]], "altura": 90},
+    {"tipo": "cadeira", "pontos": [[250, 785], [295, 785], [295, 830], [250, 830]], "altura": 90},
+    {"tipo": "mesa-de-carvalho", "pontos": [[560, 220], [650, 220], [650, 420], [560, 420]], "altura": 80},
+    {"tipo": "barril", "pontos": [[810, 48], [810, 72], [792, 90], [768, 90], [750, 72], [750, 48], [768, 30], [792, 30]], "altura": 90},
+    {"tipo": "barril", "pontos": [[740, 48], [740, 72], [722, 90], [698, 90], [680, 72], [680, 48], [698, 30], [722, 30]], "altura": 90},
+    {"tipo": "estante", "pontos": [[560, 20], [680, 20], [680, 60], [560, 60]], "altura": 200},
+    {"tipo": "estatua", "pontos": [[400, 460], [480, 460], [480, 540], [400, 540]], "altura": 200},
+    {"tipo": "caixote", "pontos": [[1100, 60], [1180, 60], [1180, 110], [1100, 110]], "altura": 50},
+    {"tipo": "caixote", "pontos": [[1100, 120], [1180, 120], [1180, 170], [1100, 170]], "altura": 50},
+    {"tipo": "bau-com-ferragens", "pontos": [[1090, 900], [1180, 900], [1180, 960], [1090, 960]], "altura": 60},
+    {"tipo": "barril", "pontos": [[950, 48], [950, 72], [932, 90], [908, 90], [890, 72], [890, 48], [908, 30], [932, 30]], "altura": 90},
+    {"tipo": "barril", "pontos": [[1020, 48], [1020, 72], [1002, 90], [978, 90], [960, 72], [960, 48], [978, 30], [1002, 30]], "altura": 90},
+    {"tipo": "estante", "pontos": [[900, 940], [1020, 940], [1020, 980], [900, 980]], "altura": 200}
+  ]
+}

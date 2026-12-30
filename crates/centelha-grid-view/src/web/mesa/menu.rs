@@ -3,7 +3,7 @@
 
 use centelha_grid::board::Intent;
 
-use super::Mesa;
+use super::{Armed, Mesa};
 use crate::board;
 use crate::menu::{Does, Menu, Under, who_line};
 use crate::pick::Hit;
@@ -67,6 +67,7 @@ impl Mesa {
         let under = match (hit, &ways) {
             (Hit::Piece(i), _) => self.stage.ids.get(i).map(|&id| Under::Piece(id)),
             (Hit::Wall(w), _) => Some(Under::Wall(w)),
+            (Hit::Thing(i), _) => self.stage.scene.things.get(i).map(|t| Under::Thing(t.id)),
             (Hit::Floor { .. }, ways) => ways.as_ref().map(|(at, stop, pass)| Under::Floor {
                 at: *at,
                 stop: stop.as_ref(),
@@ -141,6 +142,11 @@ impl Mesa {
                 }
             }
             Does::Stay => {}
+            Does::Carry(carry) => {
+                self.arm(Some(Armed::Object(carry)));
+                self.say(carry.ask().to_owned());
+                self.refresh_panels();
+            }
             Does::Choose(id) => self.select(self.stage.index_of(id)),
             // esta linha é só de quem joga
             #[cfg(feature = "jogador")]

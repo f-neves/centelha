@@ -1206,3 +1206,15 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 | as linhas do quadro | `sheet_lines` | os eventos que mudam as linhas do banco | `own_changed` |
 | um ataque da peça | `Attack`, `Choice::Own` | os ataques dela na lista de ações | `own_weapons` |
 | o que se soma ao dado da Iniciativa | `initiative_bonus` | rolar quem falta | `roll_the_rest` |
+
+## Os objetos no mapa (acréscimo de 29/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| objeto (do mapa) | `Object`, `ObjectKind` | o contorno | `outline` |
+| os objetos em jogo | `Objects` (`board/objects.rs`) | o que se guarda de um | `Kept` |
+| o lugar, o giro e a queda | `Pose` | tombado | `fallen` |
+| os lados e os escombros postos no mapa | `furnish` | escombros | `leaves_rubble`, `rubble_at` |
+| o objeto como o grupo o conhece | `KnownObject` | lembrado | `remembered` |
+| pôr, ajustar e tirar | `AddObject`, `ArrangeObject`, `RemoveObject` | como o Mestre o quer | `Arranged` |
+| o objeto na tela | `Thing` (`things.rs`) | o que o Mestre leva ou tomba | `Carry` |

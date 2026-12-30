@@ -524,6 +524,7 @@ fn the_strict_reading() {
     assert!(apply_batch(&fresh, &split).is_err());
     let bare = View {
         floor: None,
+        objects: Vec::new(),
         ..fresh
     };
     assert!(apply_batch(&bare, &lot).is_err());

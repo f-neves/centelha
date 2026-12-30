@@ -309,6 +309,8 @@ pub mod orders;
 #[cfg(feature = "mesa")]
 pub mod petition;
 #[cfg(feature = "mesa")]
+pub mod things;
+#[cfg(feature = "mesa")]
 pub mod unread;
 #[cfg(feature = "mesa")]
 pub mod way;

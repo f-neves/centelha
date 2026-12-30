@@ -10,7 +10,7 @@
 //! | caminho | posição (3), distância percorrida (1) | 16 por vértice |
 
 use crate::math::Vec3;
-use crate::scene::{Region, Scene, Slope, Wall, region_at};
+use crate::scene::{Region, Scene, Slope, Thing, Wall, region_at};
 
 /// Escreve `f32` em bytes.
 #[derive(Debug, Default)]
@@ -119,7 +119,68 @@ fn frame(w: &Wall) -> [Wall; 4] {
     ]
 }
 
-/// Os muros e as faces das plataformas: caixas sem a tampa de baixo, 10 triângulos cada. A porta, a janela e a
+/// A grossura do tampo e das pernas da mesa e da cadeira, em metros.
+const BOARD_M: f32 = 0.07;
+/// Quanto o objeto sob o ponteiro clareia.
+const LIT: f32 = 1.35;
+
+/// Um objeto: o contorno dele em pé, com a tampa e sem o fundo. A mesa de pé é o tampo e uma perna em cada canto.
+fn thing(b: &mut Bytes, t: &Thing, lit: bool) {
+    let look = 2.0 * t.look.code();
+    let shine = if lit { LIT } else { 1.0 };
+    let n = t.outline.len();
+    let bottom = if t.legs {
+        (t.top - BOARD_M).max(t.base)
+    } else {
+        t.base
+    };
+    let at = |(x, z): (f32, f32), y: f32| Vec3::new(x, y, z);
+    let Some(&first) = t.outline.first() else {
+        return;
+    };
+    let mut put = |q: Vec3, light: f32| {
+        b.v3(q).f((light * shine).min(1.9) + look);
+    };
+    for i in 1..n.saturating_sub(1) {
+        for p in [first, t.outline[i], t.outline[i + 1]] {
+            put(at(p, t.top), 1.0);
+        }
+    }
+    let middle = t
+        .outline
+        .iter()
+        .fold((0.0, 0.0), |a, p| (a.0 + p.0, a.1 + p.1));
+    let middle = (middle.0 / n as f32, middle.1 / n as f32);
+    for (&p, &q) in t.outline.iter().zip(t.outline.iter().cycle().skip(1)) {
+        // a luz da face, pelo lado para onde ela olha
+        let (mut nx, mut nz) = (q.1 - p.1, p.0 - q.0);
+        if nx * (p.0 - middle.0) + nz * (p.1 - middle.1) < 0.0 {
+            (nx, nz) = (-nx, -nz);
+        }
+        let len = crate::math::sqrt(nx * nx + nz * nz).max(1e-6);
+        let light = 0.62 + 0.25 * (nx * 0.6 - nz * 0.8) / len;
+        let face = [at(p, bottom), at(q, bottom), at(q, t.top), at(p, t.top)];
+        for i in [0, 1, 2, 0, 2, 3] {
+            put(face[i], light);
+        }
+    }
+    for &(x, z) in t.outline.iter().filter(|_| t.legs) {
+        // um pouco para dentro do canto
+        let (x, z) = (x + (middle.0 - x) * 0.12, z + (middle.1 - z) * 0.12);
+        let leg = Wall {
+            a: (x - BOARD_M * 0.5, z),
+            b: (x + BOARD_M * 0.5, z),
+            base: t.base,
+            height: bottom - t.base,
+            thickness: BOARD_M,
+            hides: false,
+            heights_cm: None,
+        };
+        wall_box(b, &leg, t.look.code());
+    }
+}
+
+/// Os muros, os objetos e as faces das plataformas: caixas sem a tampa de baixo, 10 triângulos cada. A porta, a janela e a
 /// porta secreta (no modo Mestre) levam o material próprio, e a porta aberta é a folha girada (G015).
 /// Cada porta destacada leva a moldura, 4 caixas a mais.
 pub fn walls(scene: &Scene) -> (Bytes, i32) {
@@ -137,7 +198,11 @@ pub fn walls(scene: &Scene) -> (Bytes, i32) {
     for w in &frames {
         wall_box(&mut b, w, LOOK_FRAME);
     }
-    (b, (count * 30) as i32)
+    for (i, t) in scene.things.iter().enumerate() {
+        thing(&mut b, t, scene.lit_thing == Some(i));
+    }
+    let n = b.len() / 16;
+    (b, n as i32)
 }
 
 fn state(scene: &Scene, i: usize) -> f32 {

@@ -2,7 +2,7 @@
 //! Número que não está aqui nem no livro não entra no motor.
 
 use crate::door::Weapon;
-use crate::map::Material;
+use crate::map::{Material, ObjectKind, Toughness};
 
 /// O que cada porta aguenta: `(material, Absorção, Vida)` (regra do autor, 28/12/2026). Mudar um número não mexe no combate
 /// gravado: a porta já ferida guarda a Vida que resta e a que tinha inteira.
@@ -51,6 +51,31 @@ pub(crate) fn door_damage(
     } else {
         through
     }
+}
+
+/// Uma linha de [`OBJECTS`]: o tipo, o peso em kg e a Absorção com a Vida.
+pub type ObjectLine = (ObjectKind, Option<u32>, Option<(u32, u32)>);
+
+/// O que cada objeto pesa e aguenta (regra do autor, 29/12/2026). A estátua de pedra não cai a
+/// golpe, só no Romper 30, e o peso dela é o que o mapa disser.
+pub const OBJECTS: [ObjectLine; 8] = [
+    (ObjectKind::Chair, Some(5), Some((0, 5))),
+    (ObjectKind::Table, Some(40), Some((2, 20))),
+    (ObjectKind::OakTable, Some(100), Some((4, 25))),
+    (ObjectKind::Crate, Some(40), Some((4, 25))),
+    (ObjectKind::BoundChest, Some(60), Some((6, 35))),
+    (ObjectKind::Barrel, Some(100), Some((4, 25))),
+    (ObjectKind::Shelf, Some(120), Some((2, 20))),
+    (ObjectKind::Statue, None, None),
+];
+
+/// O peso e a resistência do tipo em [`OBJECTS`].
+pub(crate) fn object_numbers(kind: ObjectKind) -> (Option<u32>, Option<Toughness>) {
+    let line = OBJECTS.iter().find(|l| l.0 == kind);
+    line.map_or((None, None), |l| {
+        let own = l.2.map(|(absorption, life)| Toughness { absorption, life });
+        (l.1, own)
+    })
 }
 
 /// CB13 (R63, pergunta 119): "colado" é estar a até 1 m, de borda a borda, igual para todos os Tamanhos.

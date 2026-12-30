@@ -87,6 +87,7 @@ impl Eyes {
     fn rest(&self) -> View {
         View {
             floor: None,
+            objects: Vec::new(),
             ..self.view.clone()
         }
     }

@@ -1449,6 +1449,7 @@ fn arb_view() -> impl Strategy<Value = View> {
                 doors: Vec::new(),
                 marks: Vec::new(),
                 floor: None,
+                objects: Vec::new(),
             };
             for (i, &(state, k, standing, own, side)) in slots.iter().enumerate() {
                 let id = u32::try_from(i).unwrap_or(0) + 1;

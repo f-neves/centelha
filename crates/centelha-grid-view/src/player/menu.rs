@@ -10,6 +10,17 @@ use crate::breach::{lock_uses, probe, strike_line};
 use crate::menu::{Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title};
 
 impl Seat {
+    /// O que se diz do objeto `id`, que é o lugar dele na vista.
+    fn thing(&self, id: u32) -> Option<String> {
+        let known = self.view.objects.get(usize::try_from(id).ok()?)?;
+        let s = self
+            .board()
+            .objects()
+            .standing(self.map())
+            .find(|s| s.id == id)?;
+        Some(crate::things::title(&s, known.remembered))
+    }
+
     /// O menu do que está sob o ponteiro. `chosen` é a peça escolhida: o lugar dela na cena e o número. Nada, se não há o
     /// que fazer ali.
     pub fn menu(&self, ground: Ground, chosen: Option<(usize, u32)>, under: Under) -> Option<Menu> {
@@ -67,6 +78,24 @@ impl Seat {
                     strike_line(state.1, (me, wall), told, false)
                 });
                 Menu::new(title, uses.chain(passing).chain(strike).collect())
+            }
+            // só o título: o que a peça faz com o objeto ainda não existe
+            Under::Thing(id) => {
+                let title = self.thing(id)?;
+                Some(Menu {
+                    title,
+                    lines: Vec::new(),
+                })
+            }
+            Under::Remembered { id, stop } => {
+                let title = self.thing(id)?;
+                let walk = chosen.zip(stop);
+                let walk = walk.and_then(|((_, me), r)| Some((self.go(me, &r.points)?, r.cost)));
+                let walk = walk.map(|(i, cost)| ask("Andar até aqui", i, cost));
+                Some(Menu {
+                    title,
+                    lines: walk.into_iter().collect(),
+                })
             }
             Under::Floor { at, stop, pass } => {
                 let (_, me) = chosen?;
@@ -146,13 +175,22 @@ mod tests {
             (Under::Floor { at, .. }, Some((i, _))) => tiles.route_on(scene, i, &[], at, stop),
             _ => None,
         };
-        let (stop, pass) = (way(true), way(false));
+        let (mut stop, pass) = (way(true), way(false));
         let what = match what {
             Under::Floor { at, .. } => Under::Floor {
                 at,
                 stop: stop.as_ref(),
                 pass: pass.as_ref(),
             },
+            Under::Remembered { id, .. } => {
+                let at = scene.things.iter().find(|t| t.id == id).unwrap().middle();
+                let at = p((at.0 * 100.0) as i32, (at.1 * 100.0) as i32);
+                stop = me.and_then(|(i, _)| tiles.route_on(scene, i, &[], at, true));
+                Under::Remembered {
+                    id,
+                    stop: stop.as_ref(),
+                }
+            }
             _ => what,
         };
         s.menu((tiles, scene), me, what)
@@ -178,6 +216,48 @@ mod tests {
         std::iter::once(m.title)
             .chain(m.lines.into_iter().map(line))
             .collect()
+    }
+
+    /// O objeto diz ao jogador o que se vê, e nunca a madeira, o peso ou a Vida; o que ele só lembra se desenha à parte.
+    #[test]
+    fn an_object_tells_only_what_shows() {
+        use crate::scene::ThingLook;
+        let mut json: serde_json::Value = serde_json::from_str(&map()).unwrap();
+        json["version"] = 6.into();
+        let outline = [[60, 60], [140, 60], [140, 120], [60, 120]];
+        json["objetos"] =
+            serde_json::json!([{ "tipo": "bau-com-ferragens", "pontos": outline, "altura": 60 }]);
+        let mut t = fight(&json.to_string());
+        let is = crate::things::now(t.board(), t.map(), 0).unwrap();
+        let to = centelha_grid::board::objects::Arranged {
+            left: Some(3),
+            ..is
+        };
+        act(&mut t, &Intent::ArrangeObject { id: 0, to });
+        let mut s = seat(&t);
+        assert_eq!(s.view.objects.len(), 1);
+        let shown = |s: &Seat| {
+            let m = menu(s, Some(1), Under::Thing(0)).unwrap();
+            assert!(m.lines.is_empty());
+            (m.title, s.scene(&[]).0.things[0].look)
+        };
+        let title = "Caixote ou baú · com estrago";
+        assert_eq!(shown(&s), (title.to_owned(), ThingLook::Wood));
+        let before = s.clone();
+        s.view.objects[0].remembered = true;
+        assert!(s.walls_differ(&before));
+        let title = format!("{title} · visto antes");
+        assert_eq!(shown(&s), (title, ThingLook::Remembered));
+        assert!(menu(&s, Some(1), Under::Thing(1)).is_none());
+        // no lugar do lembrado, a peça escolhida pode tentar ir; sem peça, só o título
+        let memory = Under::Remembered { id: 0, stop: None };
+        let said = said(menu(&s, Some(1), memory));
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(
+            said[1].starts_with("Andar até aqui") && !said[1].contains(" x "),
+            "{said:?}"
+        );
+        assert!(menu(&s, None, memory).unwrap().lines.is_empty());
     }
 
     #[test]

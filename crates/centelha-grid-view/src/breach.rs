@@ -4,6 +4,8 @@
 //! A tela de quem joga só sabe o que a vista diz: que a porta está trancada, quando o grupo já sabe, e a chave, com a peça à
 //! porta. Nenhum texto daqui conta a ele a Absorção, a Vida ou que arma serve.
 
+#[cfg(feature = "mestre")]
+use centelha_grid::board::objects::Arranged;
 use centelha_grid::board::{Board, DoorBlow, Intent};
 use centelha_grid::door::{Condition, DoorAction, DoorUse, Weapon};
 use centelha_grid::map::{DOOR_NUMBER_MAX, DoorMake, DoorState, Map, Material, Toughness};
@@ -45,6 +47,13 @@ enum Asks {
     Toughness {
         wall: usize,
         now: Condition,
+    },
+    /// A Vida do objeto `id`, que está como `now` e tem `whole` inteiro.
+    #[cfg(feature = "mestre")]
+    Life {
+        id: u32,
+        now: Arranged,
+        whole: u32,
     },
 }
 
@@ -132,6 +141,21 @@ impl Form {
         }
     }
 
+    /// A caixa da Vida do objeto `id`.
+    #[cfg(feature = "mestre")]
+    pub(crate) fn object_life(id: u32, now: Arranged, whole: u32) -> Self {
+        Self {
+            title: "Vida do objeto".to_owned(),
+            note: "Só você a vê. Em 0, ele fica em pedaços.",
+            fields: vec![Field::Number {
+                label: "Vida que resta",
+                value: now.left.unwrap_or(whole).to_string(),
+            }],
+            go: "Ajustar",
+            asks: Asks::Life { id, now, whole },
+        }
+    }
+
     /// A caixa é de um gesto da peça escolhida, e não do que o Mestre muda na porta.
     pub const fn of_the_piece(&self) -> bool {
         matches!(self.asks, Asks::Strike { .. })
@@ -141,6 +165,16 @@ impl Form {
     /// segundo "Ajustar" vale.
     #[cfg(feature = "mestre")]
     pub fn renew(&mut self, board: &Board, map: &Map) -> Option<String> {
+        if let Asks::Life { id, now, .. } = &mut self.asks {
+            let Some(today) = crate::things::now(board, map, *id) else {
+                return Some("O objeto já não está no mapa.".to_owned());
+            };
+            if *now == today {
+                return None;
+            }
+            *now = today;
+            return Some("O objeto mudou com a caixa aberta. Confira e mande de novo.".to_owned());
+        }
         let Asks::Toughness { wall, now } = &mut self.asks else {
             return None;
         };
@@ -190,6 +224,16 @@ impl Form {
                     blow,
                     price,
                 })
+            }
+            #[cfg(feature = "mestre")]
+            Asks::Life { id, now, whole } => {
+                let left = number(0)?;
+                if left > whole {
+                    return Err("A Vida que resta não passa da inteira.".to_owned());
+                }
+                let left = (left < whole).then_some(left);
+                let to = Arranged { left, ..now };
+                Ok(Intent::ArrangeObject { id, to })
             }
             Asks::Toughness { wall, now } => {
                 let own = Toughness {

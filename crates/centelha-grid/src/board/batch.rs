@@ -32,6 +32,7 @@
 use std::fmt;
 
 use super::floor::FloorGain;
+use super::objects::KnownObject;
 use super::view::{Audience, KnownDoor, LastSeen, Memory, SeenPiece, View, project_with};
 use super::{Board, Event, EventKind, MAX_PIECES, Owner, TickMore, intent::is_turn};
 use crate::clock::{ActionKind, ClockEvent};
@@ -57,10 +58,12 @@ pub enum Change {
     Doors(Vec<KnownDoor>),
     /// `chao`: o que o chão visto ganhou.
     Floor(FloorGain),
+    /// `objetos`: a lista inteira, nova.
+    Objects(Vec<KnownObject>),
 }
 
 impl Change {
-    /// O grupo da mudança na ordem canônica (0 o Tick, ... 6 as portas, 7 o chão) e o número dentro dele.
+    /// O grupo da mudança na ordem canônica (0 o Tick, ... 6 as portas, 7 o chão, 8 os objetos) e o número dentro dele.
     pub fn rank(&self) -> (u8, u32) {
         match self {
             Self::Tick(_) => (0, 0),
@@ -71,6 +74,7 @@ impl Change {
             Self::Marked(m) => (5, m.piece),
             Self::Doors(_) => (6, 0),
             Self::Floor(_) => (7, 0),
+            Self::Objects(_) => (8, 0),
         }
     }
 }
@@ -206,6 +210,9 @@ pub fn diff(a: &View, b: &View) -> Vec<Change> {
     {
         out.push(Change::Floor(gain));
     }
+    if a.objects != b.objects {
+        out.push(Change::Objects(b.objects.clone()));
+    }
     out
 }
 
@@ -277,6 +284,12 @@ pub fn apply_batch(v: &View, batch: &ViewBatch) -> Result<View, BatchError> {
                     return Err(BatchError::Same);
                 }
                 out.doors.clone_from(list);
+            }
+            Change::Objects(list) => {
+                if *list == out.objects {
+                    return Err(BatchError::Same);
+                }
+                out.objects.clone_from(list);
             }
             Change::Floor(gain) => {
                 let grown = out.floor.as_ref().and_then(|f| f.grown(gain));

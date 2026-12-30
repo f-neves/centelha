@@ -107,6 +107,55 @@ pub struct Wall {
     pub heights_cm: Option<(i32, i32)>,
 }
 
+/// De que o objeto é feito no desenho.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ThingLook {
+    Stone,
+    Wood,
+    Rubble,
+    /// O jogador não o vê agora: é de quando o viu.
+    Remembered,
+}
+
+impl ThingLook {
+    /// O código do material no vértice, depois dos de [`Look::code`] e do da moldura.
+    pub fn code(self) -> f32 {
+        match self {
+            Self::Stone => 0.0,
+            Self::Wood => 6.0,
+            Self::Rubble => 7.0,
+            Self::Remembered => 8.0,
+        }
+    }
+}
+
+/// Um objeto do mapa: um contorno convexo no chão (x, z), em metros, da altura `base` à `top`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Thing {
+    /// O número no tabuleiro desta tela. No do jogador, é o lugar dele na vista.
+    pub id: u32,
+    pub outline: Vec<(f32, f32)>,
+    pub base: f32,
+    pub top: f32,
+    /// De pé sobre pernas: a mesa e a cadeira, que deixam ver por baixo.
+    pub legs: bool,
+    /// Em pedaços: chão que se pisa, e não uma coisa em que se clica.
+    pub broken: bool,
+    pub look: ThingLook,
+}
+
+impl Thing {
+    /// O meio do contorno, em metros.
+    pub fn middle(&self) -> (f32, f32) {
+        let n = self.outline.len().max(1) as f32;
+        let sum = self
+            .outline
+            .iter()
+            .fold((0.0, 0.0), |a, p| (a.0 + p.0, a.1 + p.1));
+        (sum.0 / n, sum.1 / n)
+    }
+}
+
 /// O tamanho de uma ilustração, em pixels, e o nome da criatura.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Art {
@@ -242,6 +291,10 @@ pub struct Scene {
     /// As faces verticais das plataformas (desenhadas com os muros, sem clique).
     pub sides: Vec<Wall>,
     pub pieces: Vec<Piece>,
+    /// Os objetos do mapa, só no combate.
+    pub things: Vec<Thing>,
+    /// O objeto sob o ponteiro, mais claro no desenho.
+    pub lit_thing: Option<usize>,
     pub areas: Vec<AreaShape>,
     /// O caminho fantasma até o ponteiro, já na altura do chão (vazio sem peça escolhida).
     pub path: Vec<Vec3>,
@@ -311,6 +364,11 @@ impl Scene {
         let on = |p: &Piece| far(p.pos.x, p.pos.z) <= p.width * 0.5;
         if let Some(i) = self.pieces.iter().position(on) {
             return Some(Hit::Piece(i));
+        }
+        let spot = (cm.0 as f32 / 100.0, cm.1 as f32 / 100.0);
+        let under = |t: &Thing| !t.broken && crate::pick::covers(&t.outline, spot);
+        if let Some(i) = self.things.iter().position(under) {
+            return Some(Hit::Thing(i));
         }
         (0..self.walls.len())
             .filter(|&i| self.look(i) != Look::Stone)
@@ -786,6 +844,8 @@ pub fn fixed(count: usize, arts: &[Art]) -> Scene {
         difficult: difficult(),
         sides,
         pieces,
+        things: Vec::new(),
+        lit_thing: None,
         areas: Vec::new(),
         path: Vec::new(),
         selected: (count > 0).then_some(0),
@@ -811,6 +871,8 @@ pub fn single_card(art: &Art) -> Scene {
         difficult: Vec::new(),
         sides: Vec::new(),
         pieces: vec![card],
+        things: Vec::new(),
+        lit_thing: None,
         areas: Vec::new(),
         path: Vec::new(),
         selected: None,
