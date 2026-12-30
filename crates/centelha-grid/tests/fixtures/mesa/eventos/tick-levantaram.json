@@ -1,0 +1,1 @@
+{"v":1,"seq":48,"tipo":"tick","tick":9,"posicoes":[{"peca":1,"pos":[250,200]}],"recusas":[],"saltos":[],"levantaram":[1,4],"sem_lugar":[3],"caminhos":[[1,[[300,200,0],[250,200,1000]]]]}

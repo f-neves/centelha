@@ -13,7 +13,8 @@
 // mesa aos jogadores; sem ela, a ação `jogada` não existe), MESA_CHAO (`1` faz o
 // combate NOVO nascer sem mostrar aos jogadores o chão que o grupo não viu; os que já
 // existem seguem como nasceram, com ela ou sem ela), MESA_OBJETOS (`1` deixa nascer combate em mapa com
-// objetos e o Mestre pôr objetos nos outros; o que já tem segue) e MESA_VARREDURA (`1`
+// objetos e o Mestre pôr objetos nos outros; o que já tem segue), MESA_CAIDO (`1` deixa derrubar
+// peças e levantá-las; o combate em que isso já aconteceu segue) e MESA_VARREDURA (`1`
 // apaga as imagens órfãs das peças a cada combate novo; `varredura.ts`).
 
 import * as cola from "./centelha_mesa.js";
@@ -74,7 +75,12 @@ const handler = criarHandler({
     motor,
     fichas,
     banco,
-    config: { ...PADRAO, chao: Deno.env.get("MESA_CHAO") === "1", objetos: Deno.env.get("MESA_OBJETOS") === "1" },
+    config: {
+      ...PADRAO,
+      chao: Deno.env.get("MESA_CHAO") === "1",
+      objetos: Deno.env.get("MESA_OBJETOS") === "1",
+      caido: Deno.env.get("MESA_CAIDO") === "1",
+    },
     agora: () => performance.now(),
     dormir: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     acaso: () => Math.random(),
