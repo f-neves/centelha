@@ -76,7 +76,12 @@
   --nevoa: #44334e;       /* a ameixa no alto do fundo e da barra lateral */
   --nevoa-alto: 12%;
   --nevoa-barra: 0%;
-  --sumario-sub: #86662a;   /* a folha ao lado do texto (tarefa 166): os títulos são --gold; aqui os subtítulos e o trecho atual */
+  /* a lista ao lado do texto (tarefa 166): o fitilho, a letra, as bordas com o título, o fio à direita, o fundo e o trecho atual */
+  --sumario-fita: #67477d;
+  --sumario-letra: var(--gold);
+  --sumario-borda: var(--gold);
+  --sumario-barra: var(--gold);
+  --sumario-fundo: transparent;
   --sumario-agora: #1f5a53;
 }
 
@@ -109,7 +114,11 @@
   --nevoa: #44334e;
   --nevoa-alto: 70%;
   --nevoa-barra: 38%;
-  --sumario-sub: #d3b16b;
+  --sumario-fita: #1f4a44;
+  --sumario-letra: #c8921a;
+  --sumario-borda: var(--gold);
+  --sumario-barra: #c8921a;
+  --sumario-fundo: transparent;
   --sumario-agora: #86cdc0;
 }
 
@@ -144,7 +153,11 @@
   --nevoa: var(--bg-soft);
   --nevoa-alto: 0%;
   --nevoa-barra: 0%;
-  --sumario-sub: var(--gold);
+  --sumario-fita: #67477d;
+  --sumario-letra: var(--gold);
+  --sumario-borda: var(--gold);
+  --sumario-barra: var(--gold);
+  --sumario-fundo: var(--panel);
   --sumario-agora: var(--accent-strong);
 }
 
@@ -171,7 +184,11 @@
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%230B3B47' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --nevoa: var(--accent);
   --nevoa-alto: 9%;
-  --sumario-sub: var(--gold);
+  --sumario-fita: var(--accent);
+  --sumario-letra: var(--gold);
+  --sumario-borda: var(--gold);
+  --sumario-barra: var(--gold);
+  --sumario-fundo: transparent;
   --sumario-agora: var(--accent-texto);
 }
 
@@ -197,7 +214,11 @@
   --nevoa: var(--accent);
   --nevoa-alto: 9%;
   --nevoa-barra: 0%;
-  --sumario-sub: var(--gold);
+  --sumario-fita: var(--accent);
+  --sumario-letra: var(--gold);
+  --sumario-borda: var(--gold);
+  --sumario-barra: var(--gold);
+  --sumario-fundo: transparent;
   --sumario-agora: var(--accent-texto);
 }
 
@@ -483,20 +504,20 @@ nav.toc a.subcap[aria-current='page'] { color: var(--on-accent); }
 #otp-panel a.active { border-left-color: var(--accent); color: var(--accent-texto); font-weight: 600; background: color-mix(in srgb, var(--accent) 8%, transparent); }
 @media (min-width: 901px) { #otp-fab, #otp-panel { left: 18rem; } html.sidebar-collapsed #otp-fab, html.sidebar-collapsed #otp-panel { left: .8rem; } }
 body.drawer-open .otp { display: none; }
-/* Com espaço ao lado do texto (a ilha mede), a lista fica fixa ali, como uma folha de livro com todos os títulos (tarefas 160
-   e 166). Da esquerda para a direita, cada coisa tem a sua faixa, e nada passa na frente de nada: o fitilho na margem (6 a
+/* Com espaço ao lado do texto (a ilha mede), a lista fica fixa ali, com todos os títulos, num quadro sobre a página (tarefas
+   160 e 166). As cores são as variáveis `--sumario-*` de cada tema. Da esquerda para a direita, cada coisa tem a sua faixa, e nada passa na frente de nada: o fitilho na margem (6 a
    18 px), a borda dupla (de 23 px em diante), os títulos, e o fio que diz quanto falta da lista, só quando ela não cabe.
    Embaixo sobra o lugar do botão "Topo". No toque, só a lista rola, e a página nunca. */
 .otp:not(.fixo) :is(.otp-capa, .otp-trilho, .otp-marca, .otp-fita) { display: none; }
 .otp.fixo > summary { display: none; }
 .otp.fixo #otp-panel { left: var(--otp-esq); width: var(--otp-larg); box-sizing: border-box; top: 1.4rem; bottom: auto; max-height: calc(100vh - 5.8rem);
   z-index: 5; display: flex; flex-direction: column; overflow: visible; padding: 18px 25px 17px 37px; border: 0; border-radius: 2px 5px 5px 2px;
-  background: linear-gradient(90deg, var(--shadow), transparent 13%) var(--panel); box-shadow: 0 6px 22px var(--shadow); user-select: none; touch-action: pinch-zoom; }
-.otp.fixo #otp-panel::after { content: ''; position: absolute; inset: 6px 6px 6px 23px; border: 1px solid var(--gold); outline: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); outline-offset: -4px; pointer-events: none; }
+  background: var(--sumario-fundo); box-shadow: none; user-select: none; touch-action: pinch-zoom; }
+.otp.fixo #otp-panel::after { content: ''; position: absolute; inset: 6px 6px 6px 23px; border: 1px solid var(--sumario-borda); outline: 1px solid color-mix(in srgb, var(--sumario-borda) 45%, transparent); outline-offset: -4px; pointer-events: none; }
 .otp-capa { flex: none; text-align: center; font-family: 'Cinzel', Georgia, serif; }
-.otp-capa > span { display: block; font-size: 11.5px; line-height: 1; font-weight: 600; letter-spacing: .1em; color: var(--ink-soft); }
-.otp-capa > b { display: block; margin-top: 4px; font-size: 17px; line-height: 1.2; font-weight: 700; color: var(--accent-texto); overflow-wrap: break-word; text-wrap: balance; }
-.otp-capa > i { display: flex; align-items: center; gap: 7px; margin: 5px 0 7px; color: var(--gold); }
+.otp-capa > span { display: block; font-size: 11.5px; line-height: 1; font-weight: 600; letter-spacing: .1em; color: color-mix(in srgb, var(--sumario-borda) 70%, var(--ink)); }
+.otp-capa > b { display: block; margin-top: 4px; font-size: 17px; line-height: 1.2; font-weight: 700; color: var(--sumario-borda); overflow-wrap: break-word; text-wrap: balance; }
+.otp-capa > i { display: flex; align-items: center; gap: 7px; margin: 5px 0 7px; color: var(--sumario-borda); }
 .otp-capa > i::before, .otp-capa > i::after { content: ''; flex: 1; height: 1px; background: currentColor; opacity: .6; }
 .otp-capa svg { width: 12px; height: 13px; }
 .otp.fixo .otp-lista { flex: 0 1 auto; min-height: 0; position: relative; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 24px; scrollbar-width: none; margin-inline: -5px -3px; padding-inline: 5px 3px; }
@@ -504,21 +525,19 @@ body.drawer-open .otp { display: none; }
 .otp.fixo .otp-lista.mais-acima { mask-image: linear-gradient(transparent, #000 22px); }
 .otp.fixo .otp-lista.mais-abaixo { mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
 .otp.fixo .otp-lista.mais-acima.mais-abaixo { mask-image: linear-gradient(transparent, #000 22px, #000 calc(100% - 22px), transparent); }
-.otp.fixo #otp-panel a { display: block; min-height: 0; margin-top: 5px; padding: 2.5px 0; border: 0; border-radius: 2px; font-size: 15.5px; line-height: 17px; font-weight: 600; background: none; color: var(--gold); }
+.otp.fixo #otp-panel a { display: block; min-height: 0; margin-top: 5px; padding: 2.5px 0; border: 0; border-radius: 2px; font-size: 15.5px; line-height: 17px; font-weight: 600; background: none; color: var(--sumario-letra); }
 .otp.fixo #otp-panel a:first-child { margin-top: 0; }
-.otp.fixo #otp-panel a.otp-h3 { margin-top: 0; padding: 2px 0 2px 14px; font-size: 13.5px; line-height: 15px; font-weight: 400; font-style: italic; color: var(--sumario-sub); }
+.otp.fixo #otp-panel a.otp-h3 { margin-top: 0; padding: 2px 0 2px 14px; font-size: 13.5px; line-height: 15px; font-weight: 400; font-style: italic; color: color-mix(in srgb, var(--sumario-letra) 88%, var(--ink)); }
 .otp.fixo #otp-panel a:is(:hover, .perto, .active) { color: var(--sumario-agora); }
 .otp.fixo #otp-panel a.otp-h3.active { -webkit-text-stroke: .35px currentColor; }
 .otp.fixo #otp-panel a:focus-visible { outline-width: 2px; outline-offset: -1px; }
 .otp-trilho, .otp-marca, .otp-fita { position: absolute; pointer-events: none; }
-.otp-trilho { right: 15.5px; width: 1px; background: var(--gold); opacity: .4; }
-.otp-marca { right: 14px; width: 4px; border-radius: 2px; background: var(--gold); }
+.otp-trilho { right: 15.5px; width: 1px; background: var(--sumario-barra); opacity: .4; }
+.otp-marca { right: 14px; width: 4px; border-radius: 2px; background: var(--sumario-barra); }
 .otp:not(.rola) :is(.otp-trilho, .otp-marca) { display: none; }
-.otp-fita { left: 6px; top: -5px; width: 12px; background: linear-gradient(90deg, #452f56, #8d67a6 35%, #67477d 75%, #452f56); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 7px), 0 100%); transition: height .35s ease; }
-/* a paleta Teal não tem roxo: o fitilho segue o tom dela */
-[data-paleta='teal']:not([data-theme='legivel']) .otp-fita { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 75%, #000), var(--accent-soft) 35%, var(--accent) 75%, color-mix(in srgb, var(--accent) 65%, #000)); }
-[data-theme='legivel'] .otp.fixo #otp-panel { background: var(--panel); box-shadow: none; outline: 1px solid var(--panel-border); }
-[data-theme='legivel'] .otp-fita { background: #67477d; }
+.otp-fita { left: 6px; top: -5px; width: 12px; background: linear-gradient(90deg, color-mix(in srgb, var(--sumario-fita) 68%, #000), color-mix(in srgb, var(--sumario-fita) 72%, #fff) 35%, var(--sumario-fita) 75%, color-mix(in srgb, var(--sumario-fita) 68%, #000)); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 7px), 0 100%); transition: height .35s ease; }
+[data-theme='legivel'] .otp.fixo #otp-panel { outline: 1px solid var(--panel-border); }
+[data-theme='legivel'] .otp-fita { background: var(--sumario-fita); }
 @media (prefers-reduced-motion: reduce) { .otp-fita { transition: none; } }
 
 /* A faísca: animada, ou parada no pico para quem pede menos movimento. */
