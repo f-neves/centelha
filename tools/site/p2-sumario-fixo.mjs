@@ -197,6 +197,8 @@ const CROWDED = `(() => {
   const things = [...panel.querySelectorAll('.otp-capa > *, .otp-lista > a')].filter((e) => e.getClientRects().length).map((e) => ({ e, ...rect(e) }));
   const cut = (x) => x.b <= view.t + 1 || x.t >= view.b - 1;
   const seen = things.filter((x) => x.e.closest('.otp-capa') || !cut(x));
+  // o link que a ponta da lista corta só conta no pedaço à vista
+  for (const x of seen) if (!x.e.closest('.otp-capa')) { x.t = Math.max(x.t, view.t); x.b = Math.min(x.b, view.b); }
   const name = (x) => (x.e.dataset.id ?? x.e.className) + ' ' + x.e.textContent.slice(0, 20);
   for (const [i, x] of seen.entries()) {
     if (x.l < inner.l || x.r > inner.r) say(name(x) + ': por cima da borda');
@@ -271,7 +273,10 @@ export async function checkPanel(page, name) {
   // no toque, igual: o dedo na lista e na capa
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
   for (const [where, y] of [['na lista', at.list], ['de novo na lista', at.list], ['na capa', at.cover]]) {
-    await page.send('Input.synthesizeScrollGesture', { x: Math.round(at.x), y: Math.round(y), yDistance: where === 'na capa' ? -30 : -200, gestureSourceType: 'touch', speed: 1200, preventFling: true });
+    const touch = (type, dy) => page.send('Input.dispatchTouchEvent', { type, touchPoints: dy === null ? [] : [{ x: at.x, y: y - dy, id: 1 }] });
+    await touch('touchStart', 0);
+    for (let k = 1; k <= 8; k++) { await touch('touchMove', k * (where === 'na capa' ? 4 : 20)); await sleep(16); }
+    await touch('touchEnd', null);
     await settle(page);
     const now = await state();
     if (now.y !== start.y) say(`o dedo ${where} levou a página de ${start.y} a ${now.y}`);

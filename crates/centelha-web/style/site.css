@@ -185,11 +185,11 @@
   --nevoa: var(--accent);
   --nevoa-alto: 9%;
   --sumario-fita: var(--accent);
-  --sumario-letra: var(--gold);
-  --sumario-borda: var(--gold);
+  --sumario-letra: #70591f;   /* o --gold mais escuro: sem fundo atrás, ele cairia do AA onde as brumas passam */
+  --sumario-borda: #70591f;
   --sumario-barra: var(--gold);
   --sumario-fundo: transparent;
-  --sumario-agora: var(--accent-texto);
+  --sumario-agora: var(--accent-strong);
 }
 
 :where([data-paleta='teal'])[data-theme='escuro'] {
