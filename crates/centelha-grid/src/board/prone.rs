@@ -1,0 +1,496 @@
+//! Cair e levantar-se (ADR 0020). O Mestre derruba na hora; levantar-se é uma ação ([`STAND_TIMING`]), ou os mesmos Ticks fora de
+//! hora, e o Mestre também levanta na hora, sem gastar nada.
+//!
+//! **O lugar.** Quem tem alguém de pé por cima se levanta no lugar livre mais perto ([`Spots::first`]). A escolha não olha o
+//! número da peça, e o que o grupo não vê só a muda quando ocupa o próprio lugar escolhido: no caminho até lá, não conta.
+
+use std::cell::{OnceCell, RefCell};
+use std::collections::BTreeSet;
+use std::rc::Rc;
+
+use super::intent::{blockers, clock, master, on_top, own, walls_for};
+use super::view::{Audience, Seen, seen_now};
+use super::{Board, Bump, EventKind, Owner, Piece, Refusal, Role};
+use crate::clock::{Action, ActionKind, ById, ClockEvent, OffBeat};
+use crate::geometry::{Point, Shape};
+use crate::ground::Ground;
+use crate::map::Map;
+use crate::path::{Wall, check_path};
+use crate::tick::{PATH_POINTS_MAX, TICK_END, TickOutcome};
+use crate::timing::{STAND_TIMING, TimingPhase};
+
+/// Como a peça se levanta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rise {
+    /// A ação, de quem está livre. Fora da luta, na hora.
+    Action,
+    /// Fora de hora: paga os Ticks da ação e fica de pé já.
+    OffBeat,
+    /// O Mestre a põe de pé já, sem gastar Ticks.
+    Now,
+}
+
+/// Até onde se procura o lugar, além do bastante para sair de baixo de quem está por cima, em cm: "um lugar livre ao lado"
+/// (Combate, *Derrubar*).
+const BESIDE: i32 = 100;
+
+/// De quanto em quanto se procura, em cm, e quantos passos, no máximo, para cada lado.
+const STEP: i32 = 5;
+const STEPS_MAX: i32 = 60;
+
+/// A ação de se levantar.
+pub(super) const STAND: Action = Action {
+    timing: STAND_TIMING,
+    kind: ActionKind::Stand,
+};
+
+/// O Mestre derruba a peça. O que ela fazia segue: quem está Caído age normalmente. O enxame não cai.
+pub(super) fn down(board: &Board, role: Role, piece: u32) -> Result<EventKind, Refusal> {
+    master(role)?;
+    let p = own(board, role, piece)?;
+    if p.swarm.is_some() {
+        return Err(Refusal::SwarmStays);
+    }
+    if !p.standing {
+        return Err(Refusal::AlreadyDown);
+    }
+    Ok(EventKind::Downed { piece })
+}
+
+/// A peça se levanta, ou começa a se levantar. Sem lugar, quem age já recebe a recusa, e nada se gasta; na ação, o lugar só se
+/// procura no Tick da Ação.
+pub(super) fn stand(
+    board: &Board,
+    map: &Map,
+    role: Role,
+    (piece, how): (u32, Rise),
+) -> Result<Vec<EventKind>, Refusal> {
+    if how == Rise::Now {
+        master(role)?;
+    }
+    let p = own(board, role, piece)?;
+    if p.standing {
+        return Err(Refusal::AlreadyUp);
+    }
+    let fights = board.clock.phase(piece).is_some();
+    let mut out = Vec::new();
+    if how == Rise::OffBeat {
+        let what = OffBeat::Other {
+            ticks: STAND_TIMING.speed(),
+        };
+        out.push(clock(board, map, ClockEvent::OffBeat { piece, what })?);
+    } else if how == Rise::Action && fights {
+        let action = STAND;
+        out.push(clock(board, map, ClockEvent::Declare { piece, action })?);
+        return Ok(out);
+    }
+    let sight = Sight::new(board, map);
+    let spots = Spots::new(board, map, (piece, p), &sight);
+    if let Some(to) = spots.first() {
+        let to = (to != p.pos).then_some(to);
+        out.push(EventKind::Stood { piece, to });
+        return Ok(out);
+    }
+    // o jogador não ouve que o lugar acabou por causa de algo que o grupo não vê: a peça fica no chão, e só o Mestre sabe por quê
+    match spots.kept_down_by().filter(|_| role != Role::Master) {
+        Some(into) => {
+            let pos = p.pos;
+            out.push(EventKind::Bumped { piece, into, pos });
+            Ok(out)
+        }
+        None => Err(Refusal::Occupied),
+    }
+}
+
+/// O que não muda enquanto as peças se levantam: o que o grupo vê, o que barra, o chão e a ordem da procura. Cada parte só se calcula
+/// se alguém precisar, e uma vez só.
+struct Sight<'a> {
+    board: &'a Board,
+    map: &'a Map,
+    seen: OnceCell<Seen>,
+    walls: OnceCell<Vec<Wall>>,
+    known_walls: OnceCell<Vec<Wall>>,
+    ground: OnceCell<Ground>,
+    grids: RefCell<ById<Rc<Grid>>>,
+}
+
+impl<'a> Sight<'a> {
+    fn new(board: &'a Board, map: &'a Map) -> Self {
+        Self {
+            board,
+            map,
+            seen: OnceCell::new(),
+            walls: OnceCell::new(),
+            known_walls: OnceCell::new(),
+            ground: OnceCell::new(),
+            grids: RefCell::default(),
+        }
+    }
+
+    fn get(&self) -> &Seen {
+        self.seen
+            .get_or_init(|| seen_now(self.board, &self.map.bare(), Audience::Players))
+    }
+
+    /// O grupo vê a peça. A de jogador, sempre, e a escondida, nunca, sem a conta da vista.
+    fn has(&self, id: u32) -> bool {
+        let player = |p: &Piece| matches!(p.owner, Owner::Player(_));
+        self.board.pieces.get(id).is_some_and(player)
+            || (!self.board.hidden.contains(id) && self.get().pieces.contains(&id))
+    }
+
+    /// O que barra. Com `known`, sem os objetos que o grupo não vê.
+    fn walls(&self, known: bool) -> &[Wall] {
+        if !known
+            || self
+                .board
+                .objects
+                .standing(&self.map.bare())
+                .next()
+                .is_none()
+        {
+            let all = || walls_for(self.board, self.map, false, &[]);
+            return self.walls.get_or_init(all);
+        }
+        self.known_walls.get_or_init(|| {
+            let bare = self.map.bare();
+            let seen = |id: u32| self.get().objects.contains(&id);
+            let map = self.board.objects.furnish_onto(&bare, &bare, &seen);
+            walls_for(self.board, &map, false, &[])
+        })
+    }
+
+    fn ground(&self) -> &Ground {
+        self.ground.get_or_init(|| self.map.ground())
+    }
+
+    fn grid(&self, reach: i32) -> Rc<Grid> {
+        let key = reach.unsigned_abs();
+        let mut grids = self.grids.borrow_mut();
+        if let Some(grid) = grids.get(key) {
+            return Rc::clone(grid);
+        }
+        let grid = Rc::new(Grid::new(reach));
+        grids.insert(key, Rc::clone(&grid));
+        grid
+    }
+}
+
+/// Os pontos em volta de uma peça, do mais perto ao mais longe.
+struct Grid {
+    step: i32,
+    /// Quantos passos para cada lado.
+    n: i32,
+    /// O quadrado da distância e os passos em x e em y.
+    list: Vec<(i32, i32, i32)>,
+}
+
+impl Grid {
+    /// Até `reach` cm. Quem é grande procura de passo maior: os pontos não passam de uns 12 mil.
+    fn new(reach: i32) -> Self {
+        let step = STEP * ((reach - 1) / (STEP * STEPS_MAX) + 1);
+        let n = reach / step;
+        let side = -n..=n;
+        let mut list: Vec<(i32, i32, i32)> = side
+            .clone()
+            .flat_map(|i| side.clone().map(move |j| (i * i + j * j, i, j)))
+            .filter(|&(d, ..)| d > 0 && d <= n * n)
+            .collect();
+        list.sort_unstable();
+        Self { step, n, list }
+    }
+
+    /// O índice do ponto no quadrado de lado `2n + 1`.
+    fn index(&self, i: i32, j: i32) -> usize {
+        usize::try_from((i + self.n) * (2 * self.n + 1) + j + self.n).unwrap_or(usize::MAX)
+    }
+}
+
+/// Onde a peça pode ficar de pé.
+struct Spots<'a> {
+    board: &'a Board,
+    map: &'a Map,
+    piece: u32,
+    p: &'a Piece,
+    sight: &'a Sight<'a>,
+    /// As de pé, com o número.
+    others: Vec<(u32, Shape)>,
+}
+
+/// O que barra em volta da peça.
+struct Around {
+    /// O que barra no lugar.
+    walls: Vec<Wall>,
+    others: Vec<(u32, Shape)>,
+    /// O que barra no caminho até ele.
+    way: Vec<Wall>,
+    on_way: Vec<Shape>,
+    /// Até onde se procura.
+    reach: i32,
+}
+
+impl<'a> Spots<'a> {
+    fn new(
+        board: &'a Board,
+        map: &'a Map,
+        (piece, p): (u32, &'a Piece),
+        sight: &'a Sight<'a>,
+    ) -> Self {
+        Self {
+            others: blockers(board, Some(piece), p),
+            board,
+            map,
+            piece,
+            p,
+            sight,
+        }
+    }
+
+    /// Ninguém de pé por cima da peça.
+    fn clear(&self) -> bool {
+        on_top(self.p.radius, self.p.pos, &self.others)
+            .next()
+            .is_none()
+    }
+
+    /// O primeiro lugar livre: o dela, se ninguém está por cima; senão, o mais perto, e no empate o de menor x, e depois o de
+    /// menor y.
+    fn first(&self) -> Option<Point> {
+        if self.clear() {
+            return Some(self.p.pos);
+        }
+        self.search(&self.around(false))
+    }
+
+    /// O que o grupo não vê e ocupa o lugar que ele acharia livre. `None` se também para ele não há lugar.
+    fn kept_down_by(&self) -> Option<Bump> {
+        let known = self.around(true);
+        let over = on_top(self.p.radius, self.p.pos, &known.others).next();
+        let at = match over {
+            None => self.p.pos,
+            Some(_) => self.search(&known)?,
+        };
+        let piece = on_top(self.p.radius, at, &self.others).next();
+        let object = || {
+            let bars = self.board.objects.bars(&self.map.bare(), &|_| true);
+            let hit = |w: &Wall| {
+                let w = std::slice::from_ref(w);
+                check_path(self.p.pass_radius(), &[at, at], w, &[], &[]).is_err()
+            };
+            bars.into_iter().find(|(_, w)| hit(w)).map(|b| b.0)
+        };
+        piece
+            .map(Bump::Piece)
+            .or_else(|| object().map(Bump::Object))
+    }
+
+    /// O que está em volta. Com `known`, só o que o grupo vê.
+    fn around(&self, known: bool) -> Around {
+        let (r, at) = (self.p.radius, self.p.pos);
+        // de quem o grupo não vê, tudo conta: o lugar dela ele também não vê
+        let blind = !self.sight.has(self.piece);
+        let knows = |id: u32| blind || self.sight.has(id);
+        let mut over: Vec<u32> = on_top(r, at, &self.others).collect();
+        if over.iter().any(|&id| knows(id)) {
+            over.retain(|&id| knows(id));
+        }
+        let radius = |id: &u32| self.board.pieces.get(*id).map_or(0, |q| q.radius);
+        let widest = over.iter().map(radius).max().unwrap_or(0);
+        let reach = widest + r + BESIDE;
+        let near = |w: &&Wall| {
+            let far = reach + r + w.thickness();
+            let apart = |a: i32, b: i32, c: i32| a.min(b) > c + far || a.max(b) < c - far;
+            !apart(w.a().x(), w.b().x(), at.x()) && !apart(w.a().y(), w.b().y(), at.y())
+        };
+        let walls = |known| {
+            let walls = self.sight.walls(known).iter();
+            walls.filter(near).copied().collect::<Vec<Wall>>()
+        };
+        let way = walls(!blind);
+        let close = |id: u32| {
+            self.board.pieces.get(id).is_some_and(|q| {
+                let far = i64::from(reach + r + q.radius);
+                let (x, y) = (q.pos.x() - at.x(), q.pos.y() - at.y());
+                i64::from(x).abs() <= far && i64::from(y).abs() <= far
+            })
+        };
+        let others = self.others.iter().filter(|o| close(o.0));
+        let others: Vec<_> = others.filter(|o| !known || knows(o.0)).copied().collect();
+        let on: BTreeSet<u32> = on_top(r, at, &others).collect();
+        Around {
+            on_way: others
+                .iter()
+                .filter(|o| knows(o.0) && !on.contains(&o.0))
+                .map(|o| o.1)
+                .collect(),
+            walls: if known { way.clone() } else { walls(false) },
+            others,
+            way,
+            reach,
+        }
+    }
+
+    fn search(&self, around: &Around) -> Option<Point> {
+        let (from, r) = (self.p.pos, self.p.pass_radius());
+        let grid = self.sight.grid(around.reach);
+        let at =
+            |i: i32, j: i32| Point::new(from.x() + i * grid.step, from.y() + j * grid.step).ok();
+        // os pontos que cada uma de pé toma: cada uma só olha os que lhe ficam perto. Encostar não é invadir
+        let mut taken = vec![false; grid.index(grid.n, grid.n) + 1];
+        for q in around
+            .others
+            .iter()
+            .filter_map(|o| self.board.pieces.get(o.0))
+        {
+            let limit = r + q.radius;
+            let far = limit / grid.step + 1;
+            let (x, y) = (q.pos.x() - from.x(), q.pos.y() - from.y());
+            let side = |c: i32| {
+                let k = c.div_euclid(grid.step);
+                (k - far).max(-grid.n)..=(k + far + 1).min(grid.n)
+            };
+            let apart = |a: i32, b: i32| i64::from(a - b).pow(2);
+            for i in side(x) {
+                let dx = apart(i * grid.step, x);
+                for j in side(y) {
+                    let over = dx + apart(j * grid.step, y) < i64::from(limit).pow(2);
+                    taken[grid.index(i, j)] |= over;
+                }
+            }
+        }
+        let list = grid.list.iter();
+        list.filter(|&&(_, i, j)| !taken[grid.index(i, j)])
+            .filter_map(|&(_, i, j)| at(i, j))
+            .find(|&at| self.is_free(around, at))
+    }
+
+    /// Nem muro nem objeto no lugar, e nada no caminho até ele. As peças de pé no lugar, quem já olhou foi a procura.
+    fn is_free(&self, around: &Around, at: Point) -> bool {
+        let (r, from) = (self.p.pass_radius(), self.p.pos);
+        let inside = |v: i32, size: i32| v >= r && v <= size - r;
+        inside(at.x(), self.map.width())
+            && inside(at.y(), self.map.height())
+            && !self.map.is_solid(at)
+            && check_path(r, &[at, at], &around.walls, &[], &[]).is_ok()
+            && check_path(r, &[from, at], &around.way, &around.on_way, &[]).is_ok()
+            && self
+                .sight
+                .ground()
+                .check_climb(self.p.body().steps(), &[from, at])
+                .is_ok()
+    }
+}
+
+/// Quem está se levantando e ainda não ficou de pé: no Preparo ou no Tick da Ação.
+pub(super) fn is_rising(board: &Board, piece: u32) -> bool {
+    let stands = board.clock.action(piece) == Some(STAND);
+    let phase = board.clock.phase(piece);
+    stands && matches!(phase, Some(TimingPhase::Windup | TimingPhase::Blow(_)))
+}
+
+/// Quem se levanta no fechamento deste Tick, em ordem de número.
+pub(super) fn rising_now(board: &Board) -> Vec<u32> {
+    let blow = |id: &u32| matches!(board.clock.phase(*id), Some(TimingPhase::Blow(_)));
+    let ids = board.clock.piece_ids();
+    ids.filter(|&id| is_rising(board, id))
+        .filter(blow)
+        .collect()
+}
+
+/// Põe de pé as peças `who` onde elas terminaram em `tick`, que ganha os lugares novos, com as portas de `after`, o estado do
+/// fim. Devolve o `levantaram` do evento: cada uma e se ficou de pé.
+///
+/// Escolhe primeiro quem o grupo vê, e entre esses quem está no menor x, e depois no menor y; os que ele não vê vêm depois, e
+/// não mudam o lugar dos outros. Só as do mesmo ponto e do mesmo tamanho se separam pelo número. Quem caiu de um salto neste Tick segue no chão.
+pub(super) fn raise(
+    mut after: Board,
+    map: &Map,
+    tick: &mut TickOutcome,
+    who: Vec<u32>,
+) -> Vec<(u32, bool)> {
+    let mut who: Vec<u32> = who
+        .into_iter()
+        .filter(|id| !tick.drops.contains_key(id))
+        .collect();
+    if who.is_empty() {
+        return Vec::new();
+    }
+    for (&id, &at) in &tick.positions {
+        if let Some(p) = after.pieces.get_mut(id) {
+            p.pos = at;
+        }
+    }
+    if who.len() > 1 {
+        let sight = Sight::new(&after, map);
+        let key = |id: &u32| {
+            let at = after.pieces.get(*id);
+            let at = at.map(|p| (p.pos.x(), p.pos.y(), p.radius, p.height));
+            (!sight.has(*id), at, *id)
+        };
+        who.sort_by_cached_key(key);
+    }
+    let before = after.clone();
+    // a vista é a de antes de se levantarem: a ordem entre eles não a muda
+    let sight = Sight::new(&before, map);
+    let mut out = Vec::with_capacity(who.len());
+    for id in who {
+        let Some(&p) = after.pieces.get(id) else {
+            continue;
+        };
+        let to = Spots::new(&after, map, (id, &p), &sight).first();
+        out.push((id, to.is_some()));
+        let Some(to) = to else {
+            continue;
+        };
+        if let Some(q) = after.pieces.get_mut(id) {
+            q.pos = to;
+            q.standing = true;
+        }
+        if to != p.pos {
+            tick.positions.insert(id, to);
+            let path = tick.paths.entry(id).or_insert_with(|| vec![(p.pos, 0)]);
+            path.push((to, TICK_END));
+            if path.len() > PATH_POINTS_MAX {
+                tick.paths.remove(&id);
+            }
+        }
+    }
+    out.sort_unstable();
+    out
+}
+
+/// O `levantaram` do evento é o de quem se levanta: as mesmas peças, em ordem.
+pub(super) fn raised_fits(list: &[(u32, bool)], who: impl Iterator<Item = u32>) -> bool {
+    who.eq(list.iter().map(|r| r.0))
+}
+
+/// Põe de pé quem o evento diz.
+pub(super) fn lift(board: &mut Board, list: &[(u32, bool)]) {
+    for &(id, _) in list.iter().filter(|r| r.1) {
+        if let Some(p) = board.pieces.get_mut(id) {
+            p.standing = true;
+        }
+    }
+}
+
+/// A peça de pé cai onde está. O enxame não cai.
+pub(super) fn apply_down(board: &mut Board, piece: u32) -> bool {
+    let p = board.pieces.get_mut(piece);
+    let p = p.filter(|p| p.standing && p.swarm.is_none());
+    p.map(|p| p.standing = false).is_some()
+}
+
+/// A peça fica de pé, em `to` se mudou de lugar. A ação de se levantar que ela ainda fazia acaba.
+pub(super) fn apply_stand(board: &mut Board, piece: u32, to: Option<Point>) -> bool {
+    let rising = is_rising(board, piece);
+    let p = board.pieces.get_mut(piece);
+    let Some(p) = p.filter(|p| !p.standing && to != Some(p.pos)) else {
+        return false;
+    };
+    p.standing = true;
+    p.pos = to.unwrap_or(p.pos);
+    if rising {
+        board.clock.stop(piece);
+    }
+    true
+}

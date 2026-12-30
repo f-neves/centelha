@@ -198,6 +198,10 @@ fn the_largest_fits() {
             // a que se fecha à vista do grupo pode mudar o que ele sabe da tranca
             locks: walls(locks).map(|w| (w, false, false)).collect(),
             forced: Vec::new(),
+            // quem salta ou age numa porta não se levanta no mesmo Tick
+            risen: ids(if doors > 0 { 0 } else { 1024 - leapt })
+                .map(|k| (k, false))
+                .collect(),
             windows: ids(windows).map(|k| (k, 99_999, Through::Passed)).collect(),
             paths: ids(u32::try_from(TICK_PATHS_MAX).unwrap_or(0))
                 .map(|k| (k, path.clone().collect()))

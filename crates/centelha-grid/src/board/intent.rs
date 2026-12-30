@@ -20,6 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::floor::SeenFloor;
 use super::objects::{Arranged, Kept, ObjectRefusal, Objects};
 use super::one::{PieceState, apply_back};
+use super::prone::{self, Rise};
 use super::view::{Audience, Seen, hides_order, seen_among, seen_now, visible};
 use super::window::{Crossing, Through, Way, barred, crossings, gap, way};
 use super::{Board, MAX_PIECES, Owner, Piece};
@@ -81,6 +82,9 @@ pub struct TickMore {
     /// `forcadas`: quem acabou uma tentativa de forçar uma fechadura, em ordem de peça, e o muro. A porta não muda: o Mestre
     /// diz se cedeu. É só dele.
     pub forced: Vec<(u32, usize)>,
+    /// `levantaram` e `sem_lugar`: quem estava no Tick da Ação de se levantar, em ordem de peça, e se ficou de pé. O lugar novo vai nas
+    /// posições. É só do Mestre.
+    pub risen: Vec<(u32, bool)>,
     /// `caminhos`: por onde andou cada peça, em ordem de peça ([`TickOutcome::paths`]). É só o desenho: nenhuma regra o
     /// lê, e o último trecho pode cruzar um muro, na peça que o assentamento pôs ali.
     pub paths: Vec<(u32, Vec<(Point, u16)>)>,
@@ -371,6 +375,18 @@ pub enum Intent {
         /// A peça.
         piece: u32,
     },
+    /// O Mestre derruba a peça: ela fica Caída onde está, na hora. Versão 2.
+    Down {
+        /// A peça.
+        piece: u32,
+    },
+    /// A peça se levanta. Versão 2.
+    Stand {
+        /// A peça.
+        piece: u32,
+        /// Como.
+        how: Rise,
+    },
 }
 
 impl Intent {
@@ -387,7 +403,9 @@ impl Intent {
             | Self::ArrangeObject { .. }
             | Self::RemoveObject { .. }
             | Self::StrikeDoor { .. }
-            | Self::StrikeObject { .. } => 2,
+            | Self::StrikeObject { .. }
+            | Self::Down { .. }
+            | Self::Stand { .. } => 2,
             _ => EVENT_VERSION,
         }
     }
@@ -447,6 +465,18 @@ pub enum EventKind {
         piece: u32,
         /// O destino.
         to: Point,
+    },
+    /// `caida`: o Mestre derrubou a peça.
+    Downed {
+        /// A peça.
+        piece: u32,
+    },
+    /// `de_pe`: a peça ficou de pé fora do fechamento do Tick, e o lugar novo, se mudou.
+    Stood {
+        /// A peça.
+        piece: u32,
+        /// O lugar.
+        to: Option<Point>,
     },
     /// `virada`: a direção.
     Faced {
@@ -643,6 +673,8 @@ impl EventKind {
             | Self::ObjectSet { .. }
             | Self::ObjectStruck { .. }
             | Self::Bumped { .. }
+            | Self::Downed { .. }
+            | Self::Stood { .. }
             | Self::BumpsOmitted { .. } => 2,
             _ => EVENT_VERSION,
         }
@@ -744,6 +776,14 @@ pub enum Refusal {
     AlreadyAlly,
     /// O NPC não é aliado.
     NotAlly,
+    /// A peça já está Caída.
+    AlreadyDown,
+    /// A peça já está de pé.
+    AlreadyUp,
+    /// O enxame não cai.
+    SwarmStays,
+    /// Levantar-se se pede pela intenção própria ([`Intent::Stand`]), e não se declara.
+    StandByGesture,
     /// Há uma peça no vão da porta que se quer fechar, e o grupo a vê.
     InGap,
     /// Com o chão na vista: a peça já está encostada no chão que a barra, e não sai do lugar. Não diz o que é.
@@ -799,6 +839,10 @@ impl fmt::Display for Refusal {
                     "faz tempo demais que nada mexe nesta peça: desfaça por todos, ou acerte-a no modo livre"
                 }
                 Self::NothingToComplete => "a peça não tem ordem nem ação para completar",
+                Self::AlreadyDown => "a peça já está caída",
+                Self::AlreadyUp => "a peça já está de pé",
+                Self::SwarmStays => "o enxame não cai",
+                Self::StandByGesture => "levantar-se tem gesto próprio, e não se declara",
                 Self::AlreadyHidden => "a peça já está escondida",
                 Self::NotHidden => "a peça não está escondida",
                 Self::PlayerPiece => "a peça de jogador não se esconde nem é aliada",
@@ -849,7 +893,7 @@ impl std::error::Error for ApplyError {}
 
 /// A peça que quem pede pode usar: o Mestre, qualquer uma que exista; o jogador, só a dele, com a mesma recusa
 /// para a de outro e a que não existe.
-fn own(board: &Board, role: Role, piece: u32) -> Result<&Piece, Refusal> {
+pub(super) fn own(board: &Board, role: Role, piece: u32) -> Result<&Piece, Refusal> {
     match role {
         Role::Master => board.pieces.get(piece).ok_or(Refusal::UnknownPiece),
         Role::Player(m) => board
@@ -860,7 +904,7 @@ fn own(board: &Board, role: Role, piece: u32) -> Result<&Piece, Refusal> {
     }
 }
 
-fn master(role: Role) -> Result<(), Refusal> {
+pub(super) fn master(role: Role) -> Result<(), Refusal> {
     if role == Role::Master {
         Ok(())
     } else {
@@ -869,7 +913,7 @@ fn master(role: Role) -> Result<(), Refusal> {
 }
 
 /// O relógio aceita o evento? Confere numa cópia.
-fn clock(board: &Board, map: &Map, event: ClockEvent) -> Result<EventKind, Refusal> {
+pub(super) fn clock(board: &Board, map: &Map, event: ClockEvent) -> Result<EventKind, Refusal> {
     if let ClockEvent::OffBeat { piece, .. } = event
         && silent(board, map, piece)
         && let Some(phase) = board.clock.phase(piece)
@@ -910,6 +954,12 @@ fn apply_clock(board: &mut Board, map: &Map, event: ClockEvent) -> bool {
             board.orders.remove(piece);
         }
         return starts;
+    }
+    if let ClockEvent::Declare { piece, action } = event
+        && action.kind == ActionKind::Stand
+        && (action != prone::STAND || board.pieces.get(piece).is_none_or(|p| p.standing))
+    {
+        return false;
     }
     let quiet = match event {
         ClockEvent::OffBeat { piece, .. } if silent(board, map, piece) => return false,
@@ -2466,6 +2516,8 @@ pub fn asks_floor(intent: &Intent) -> bool {
         | Intent::Show { .. }
         | Intent::Ally { .. }
         | Intent::Unally { .. }
+        | Intent::Down { .. }
+        | Intent::Stand { .. }
         | Intent::Complete { .. } => false,
     }
 }
@@ -2614,8 +2666,13 @@ pub(crate) fn validate_with(
                 facing: *facing,
             }]
         }
+        Intent::Down { piece } => vec![prone::down(board, role, *piece)?],
+        Intent::Stand { piece, how } => prone::stand(board, map, role, (*piece, *how))?,
         Intent::Declare { piece, action } => {
             own(board, role, *piece)?;
+            if action.kind == ActionKind::Stand {
+                return Err(Refusal::StandByGesture);
+            }
             vec![clock(
                 board,
                 map,
@@ -2986,6 +3043,14 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
             out_of_reach(board, map, *piece);
             fits
         }
+        EventKind::Downed { piece } => prone::apply_down(board, *piece),
+        EventKind::Stood { piece, to } => {
+            let fits = prone::apply_stand(board, *piece, *to);
+            if fits {
+                out_of_reach(board, map, *piece);
+            }
+            fits
+        }
         EventKind::Faced { piece, facing } => board
             .pieces
             .get_mut(*piece)
@@ -3105,8 +3170,11 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
             let (Some(doors), Some(clock)) = (doors, clock) else {
                 return false;
             };
+            let rising = prone::rising_now(board).into_iter();
+            let rising = rising.filter(|id| !drops.iter().any(|d| d.0 == *id));
             let fits = going
                 && *tick == board.clock.tick()
+                && prone::raised_fits(&more.risen, rising)
                 && positions.iter().all(|(id, _)| board.pieces.contains(*id));
             if fits {
                 for (id, at) in positions {
@@ -3114,6 +3182,7 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
                         p.pos = *at;
                     }
                 }
+                prone::lift(board, &more.risen);
                 board.doors = doors;
                 board.clock = clock;
                 board.orders = orders;
@@ -3545,6 +3614,8 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
     cross(board, &mut out.tick, &crossed);
     let mut turned = doors_turned(board, (map, ground), &out.tick);
     turned.windows = told(&crossed);
+    let who = prone::rising_now(board);
+    turned.risen = risen(board, map, &mut out.tick, (who, &turned));
     let mut users = Vec::new();
     let going: Vec<Going> = orders
         .iter()
@@ -3618,6 +3689,23 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
     all
 }
 
+/// Quem se levanta das peças `who`, depois de todos andarem, com as portas que mudaram em `turned`: o `levantaram` do evento.
+fn risen(
+    board: &Board,
+    map: &Map,
+    tick: &mut TickOutcome,
+    (who, turned): (Vec<u32>, &TickMore),
+) -> Vec<(u32, bool)> {
+    if who.is_empty() {
+        return Vec::new();
+    }
+    let mut after = board.clone();
+    for &(wall, state, revealed) in &turned.doors {
+        after.doors.set(map, wall, state, revealed);
+    }
+    prone::raise(after, map, tick, who)
+}
+
 /// Completa já o que a peça tem por fazer (só o Mestre). As outras ficam paradas, e o Tick não muda.
 ///
 /// - A ordem de movimento anda inteira de uma vez ([`resolve_whole`]), com os muros, as portas, o chão e as peças de
@@ -3625,6 +3713,7 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
 ///   fase dela tem neste Tick, e acaba, como no fechamento: ir até lá contaria onde a escondida está. Quem não anda (o passo 0) fica onde está. A ordem acaba.
 /// - A ação em curso conta como feita, e a peça fica livre no Tick de agora (`Clock::finish`).
 /// - A porta, a da ação ou a da ordem de usar, muda já ([`used`]).
+/// - Quem está se levantando completa só isso, e fica de pé: a ordem de movimento dela é do que vem depois, e fica.
 ///
 /// A ordem de parar não é o que completar, e fica: ela acaba com o Tick, como sempre.
 fn complete(
@@ -3635,7 +3724,8 @@ fn complete(
     before: Before<'_>,
 ) -> Result<Vec<EventKind>, Refusal> {
     let me = board.pieces.get(piece).ok_or(Refusal::UnknownPiece)?;
-    let order = board.orders.get(piece).filter(|o| !halts(o));
+    let rising = prone::is_rising(board, piece);
+    let order = board.orders.get(piece).filter(|o| !halts(o) && !rising);
     if order.is_none() && board.clock.action(piece).is_none() {
         return Err(Refusal::NothingToComplete);
     }
@@ -3665,11 +3755,13 @@ fn complete(
     let used = used(board, map, (piece, ends(&out)), None);
     let crossed = crossings(board, (map, ground), &out.positions, used.iter().copied());
     cross(board, &mut out, &crossed);
-    let to = ends(&out);
     let drops: Vec<(u32, JumpDown)> = out.drops.iter().map(|(&id, &d)| (id, d)).collect();
     let mut more = turned(board, (map, ground), &out, used.into_iter());
     more.paths = out.paths.clone().into_iter().collect();
     more.windows = told(&crossed);
+    let who = rising.then_some(piece).into_iter().collect();
+    more.risen = risen(board, map, &mut out, (who, &more));
+    let to = ends(&out);
     let mut done = EventKind::Completed {
         piece,
         to,
@@ -3710,6 +3802,8 @@ fn used(
         ..*me
     };
     let ordered = match board.orders.get(piece) {
+        // quem se levanta completa só isso
+        _ if prone::is_rising(board, piece) => None,
         Some(&Order::Use { wall, what, .. })
             if passed.map_or_else(
                 || touches(board, map, piece, &there, wall),
@@ -3741,12 +3835,14 @@ fn apply_completed(
     let Some(&me) = board.pieces.get(piece) else {
         return false;
     };
-    let order = board.orders.get(piece).filter(|o| !halts(o));
+    let rising = prone::is_rising(board, piece);
+    let order = board.orders.get(piece).filter(|o| !halts(o) && !rising);
     let passed = more.windows.iter().any(|w| w.2 == Through::Passed);
     let fits = (order.is_some()
-        || (board.clock.action(piece).is_some() && (to.is_none() || passed)))
+        || (board.clock.action(piece).is_some() && (to.is_none() || passed || rising)))
+        && prone::raised_fits(&more.risen, rising.then_some(piece).into_iter())
         && to != Some(me.pos)
-        && (drops.is_empty() || (drops.len() == 1 && to.is_some()))
+        && (drops.is_empty() || (drops.len() == 1 && to.is_some() && !rising))
         && drops.iter().all(|d| d.0 == piece)
         && more.users.is_empty()
         && more.paths.iter().all(|p| p.0 == piece)
@@ -3787,6 +3883,7 @@ fn apply_completed(
     if let (Some(p), Some(at)) = (board.pieces.get_mut(piece), to) {
         p.pos = at;
     }
+    prone::lift(board, &more.risen);
     for (id, order) in marks {
         board.orders.insert(id, order);
     }
@@ -4462,6 +4559,8 @@ pub(super) fn may_hide(kind: &EventKind) -> bool {
         EventKind::Removed { .. }
         | EventKind::Moved { .. }
         | EventKind::Repositioned { .. }
+        | EventKind::Downed { .. }
+        | EventKind::Stood { .. }
         | EventKind::Door { .. }
         | EventKind::DoorAdjusted { .. }
         | EventKind::DoorStruck { .. }
@@ -4585,12 +4684,15 @@ pub fn starts_after(stop: &EventKind, next: &EventKind) -> bool {
     }
 }
 
-/// `next` é o golpe na porta ou no objeto que o ataque fora de hora `paid` acabou de pagar: os dois são de uma intenção só.
+/// `next` é o golpe na porta ou no objeto, ou o ficar de pé, que a ação fora de hora `paid` acabou de pagar: os dois são de uma
+/// intenção só.
 pub fn strikes_after(paid: &EventKind, next: &EventKind) -> bool {
     match (paid, next) {
         (
             EventKind::Clock(ClockEvent::OffBeat { piece, what }),
-            EventKind::DoorStruck { piece: who, .. } | EventKind::ObjectStruck { piece: who, .. },
+            EventKind::DoorStruck { piece: who, .. }
+            | EventKind::ObjectStruck { piece: who, .. }
+            | EventKind::Stood { piece: who, .. },
         ) => piece == who && matches!(what, OffBeat::Other { .. }),
         _ => false,
     }

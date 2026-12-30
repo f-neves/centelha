@@ -10,24 +10,26 @@ O motor já sabe que uma peça caída não barra o caminho e é mais baixa, mas 
 
 1. **Cair** (`cair {peca}`). Só do Mestre, na hora e sem Ticks, em qualquer peça de pé. A peça fica onde está. O que ela fazia não muda: quem está Caído age normalmente (Combate, *Derrubar*). O evento é `caida {peca}`. O enxame não cai.
 
-2. **Levantar-se** (`levantar {peca, agora}`). Do dono da peça ou do Mestre.
-   - **Como ação:** Velocidade 3, em 1/1/1. A peça fica de pé no fechamento do Tick da Ação, com as peças já paradas. Sem a penalidade de ataque na Defesa; o que vale contra o Caído continua até ela estar de pé. A divisão em 1/1/1 é leitura, e fica num ponto só do código.
-   - **Fora de hora:** quem está na Recuperação paga 3 Ticks, pelas travas de toda ação fora de hora, e fica de pé na hora (Combate, *O tempo de cada ataque*).
-   - **Na hora, sem Ticks** (`agora`): só do Mestre.
-   - Quem já está de pé é recusado.
+2. **Levantar-se** (`levantar {peca, como}`). Do dono da peça ou do Mestre.
+   - **`acao`:** Velocidade 3, em 1/1/1. A peça fica de pé no fechamento do Tick da Ação, com as peças já paradas. Sem a penalidade de ataque na Defesa; o que vale contra o Caído continua até ela estar de pé. Não anda no Preparo nem no Tick da Ação, e a ordem de movimento dela espera. A divisão em 1/1/1 é leitura, e fica num ponto só do código (`STAND_TIMING`). Fora da luta, na hora.
+   - **`fora_de_hora`:** quem está na Recuperação paga 3 Ticks, pelas travas de toda ação fora de hora, e fica de pé na hora (Combate, *O tempo de cada ataque*). Como todo fora de hora, quem o declara é o Mestre.
+   - **`agora`**, sem Ticks: só do Mestre.
+   - Quem já está de pé é recusado. O `declarar` não aceita esta ação: só o gesto próprio, que confere o lugar e a chave.
+   - "Completar já" a põe de pé, e completa só isso: a ordem de movimento fica para depois.
 
-3. **O lugar.** Se há alguém de pé onde a peça se levantaria, ela vai para o lugar livre mais perto, pelo mesmo preço (Combate, *Derrubar*).
-   - Livre é sem muro, porta fechada, objeto nem peça de pé na base dela, e sem nenhum deles no caminho reto até lá.
-   - Procura-se em anéis de 5 cm, da menor distância à maior, até 3 m. No empate, o menor x e depois o menor y. Não depende do número da peça.
-   - A peça de jogador escolhe pelo que o grupo vê. Se no escolhido há algo que o grupo não vê, ela vai para o seguinte da mesma ordem. O jogador só recebe o lugar final; **limite aceito**, como na peça que esbarra numa escondida.
+3. **O lugar.** Se há alguém de pé onde a peça se levantaria, ela vai para o lugar livre mais perto, pelo mesmo preço (Combate, *Derrubar*: "um lugar livre ao lado").
+   - Livre é sem muro, porta fechada, objeto nem peça de pé na base dela, e sem nenhum deles no caminho reto até lá. Quem já está por cima dela não barra o caminho: só o lugar.
+   - Procura-se de 5 em 5 cm, da menor distância à maior, até o bastante para sair de baixo de quem está por cima (o raio do maior deles mais o dela) e mais 1 m. Acima de 3 m de procura, só com quem é muito grande, o passo cresce de 5 em 5 cm, para a conta caber no Tick. No empate, o menor x e depois o menor y. Não depende do número da peça.
+   - O que o grupo não vê só conta quando ocupa o próprio lugar: aí a peça vai para o seguinte da mesma ordem. No caminho até lá, não conta. O jogador só recebe o lugar final; **limite aceito**, como na peça que esbarra numa escondida. De quem o grupo não vê, tudo conta.
    - Dois que se levantam no mesmo Tick: escolhe primeiro o de menor x, depois o de menor y. Quem o grupo não vê escolhe por último e não muda o lugar de quem ele vê.
-   - Sem lugar livre, a peça continua Caída e gastou a ação. A disputa com quem está em cima é rolada na mesa, e o Mestre põe o resultado com os gestos dele.
+   - Sem lugar livre: na ação, a peça continua Caída, e os Ticks se gastaram. Nos gestos que valem na hora, é a recusa `lugar_ocupado`, e nada se gasta. Se o que falta é por algo que o grupo não vê, o jogador não ouve a recusa: paga, a peça continua no chão, e o Mestre recebe o `esbarrou`.
+   - Quem quer ficar e disputar o lugar com quem está em cima diz na mesa e rola: o Mestre põe a peça de pé com o `agora`, ou a deixa Caída.
 
-4. **Os eventos.** `caida {peca}` e `de_pe {peca, lugar}` nos gestos sem relógio. No fechamento do Tick, o `tick` ganha a chave `levantaram`, só quando há alguém: a peça e o lugar, ou nada se ficou no chão.
+4. **Os eventos.** `caida {peca}` e `de_pe {peca, lugar}`, com `lugar` `null` se ela não mudou, nos gestos que valem na hora. No fechamento do Tick e na `completada`, só quando há alguém: `levantaram`, os que ficaram de pé, e `sem_lugar`, os que não acharam onde. O lugar novo vai nas `posicoes` (ou no `destino`), com o caminho. Tudo isso é só do Mestre. Quem cai de um salto no mesmo Tick segue no chão.
 
 5. **O instantâneo.**
    - O "Caída" **que fica** já cabe no formato de hoje: é o byte do "de pé" de cada peça. A peça caída não muda a versão, e a função anterior a lê.
-   - A versão 6 só é escrita enquanto alguém está se levantando: a ação em curso tem um tipo novo. Quando ela acaba, o instantâneo volta à versão de antes, com os mesmos bytes.
+   - A versão 6 só é escrita enquanto a ação de se levantar está em curso, que é um tipo novo. Quando ela acaba, o instantâneo volta à versão de antes, com os mesmos bytes. A 6 traz todas as partes, também as vazias, e a leitura a recusa sem ninguém se levantando.
 
 6. **A chave `MESA_CAIDO`**, na função `mesa-intencao`, desligada por padrão; só `1` liga. Desligada, `cair` e `levantar` são recusados. O combate que já tem um evento deles segue, para a partida não travar no meio. Tombar um objeto pedirá esta chave e a `MESA_OBJETOS`.
    - No CI, só as combinações que vão existir em produção: as duas desligadas, só a `MESA_OBJETOS` e as duas ligadas.
@@ -37,7 +39,7 @@ O motor já sabe que uma peça caída não barra o caminho e é mais baixa, mas 
 
 ## Voltar à função anterior
 
-Ela não lê os eventos `caida`, `de_pe` e o `tick` com `levantaram`, nem o instantâneo 6. Uma consulta conta os combates com qualquer um deles, no histórico, no base e no instantâneo. O combate só com peça que entrou caída não conta: a função anterior o lê.
+Ela não lê os eventos `caida`, `de_pe`, a declaração de se levantar e o `tick` com `levantaram` ou `sem_lugar`, nem o instantâneo 6. A consulta `supabase/tests/combates_com_caidos.sql` conta os combates com qualquer um deles, no histórico, no base e no instantâneo. O combate só com peça que entrou caída não conta: a função anterior o lê.
 
 ## Provas
 
