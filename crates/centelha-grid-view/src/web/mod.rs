@@ -37,6 +37,7 @@ use web_sys::{
 use centelha_grid::ground::Support;
 
 use self::gl::{Aa, Renderer};
+use crate::aim::Aim;
 use crate::board::{self, Board, Route};
 use crate::camera::{Camera, FOV_DEG, radians};
 use centelha_grid::map::OpeningKind;
@@ -50,8 +51,7 @@ use crate::num::fixed;
 use crate::pick::{Hit, pick};
 use crate::sala;
 use crate::scene::{self, Art, FRAME, Scene};
-use crate::strike;
-use crate::tick::{self as ticks, AreaHit, Move, Plan, Plans, Tool};
+use crate::tick::{self as ticks, Move, Plan, Plans, Tool};
 use crate::vision::{self, Vision};
 
 /// O teto de pixels do desenho (1920 × 1080): acima disso, o canvas é desenhado menor e esticado.
@@ -260,11 +260,9 @@ struct App {
     /// A etiqueta da faixa de voo de cada peça (G011), escondida no chão, e a faixa de cada uma, do motor.
     band_els: Vec<HtmlElement>,
     bands: Vec<centelha_grid::elevation::FlightBand>,
-    /// A escolhida está em terreno alto contra a peça sob o ponteiro (do motor), quando há as duas.
-    high: Option<bool>,
-    /// O alcance e a cobertura da escolhida contra a peça sob o ponteiro (G013, do motor), quanto a última consulta
-    /// levou, em ms, e quantas consultas houve: a cobertura roda por consulta, não por quadro.
-    target: Option<strike::Target>,
+    /// O golpe na peça sob o ponteiro e a ferramenta de área.
+    aim: Aim,
+    /// Quanto a última leitura do golpe levou, em ms, e quantas houve: a cobertura roda por consulta, não por quadro.
     target_ms: f64,
     target_queries: u32,
     quality_el: Option<Element>,
@@ -316,8 +314,6 @@ struct App {
     /// O caminho até `goal` com o que o motor disse; refeito no próximo quadro quando `route_dirty`.
     route: Option<Route>,
     route_dirty: bool,
-    /// O lado do ataque da escolhida contra a peça sob o ponteiro (do motor) e o setor marcado no anel dela.
-    side: Option<centelha_grid::Side>,
     /// As ordens guardadas, por peça, até o Tick.
     plans: Plans,
     anim: Option<Anim>,
@@ -326,12 +322,6 @@ struct App {
     /// O desenho das ordens guardadas mudou (refeito no próximo quadro, com o caminho fantasma).
     plans_dirty: bool,
     mode: Mode,
-    /// A ferramenta de área ligada, o último ponto do chão sob o ponteiro e o que a área pega (do motor).
-    tool: Option<Tool>,
-    aim: Option<centelha_grid::Point>,
-    area_hits: Vec<AreaHit>,
-    /// A origem da área desenhada: o centro da Explosão ou a frente de quem lança (R70), de onde o muro tapa.
-    area_origin: Option<centelha_grid::Point>,
     area_dirty: bool,
     /// "Saltar para baixo" ligado: a régua e a ordem de ir saltam a descida que barra (G011).
     jump: bool,
@@ -627,8 +617,7 @@ pub fn start() {
         labels,
         band_els,
         bands,
-        high: None,
-        target: None,
+        aim: Aim::default(),
         target_ms: 0.0,
         target_queries: 0,
         quality_el: by_id(&doc, ids::QUALITY),
@@ -673,16 +662,11 @@ pub fn start() {
         goal: None,
         route: None,
         route_dirty: false,
-        side: None,
         plans: Vec::new(),
         anim: None,
         orders: 0,
         plans_dirty: false,
         mode: Mode::Go,
-        tool: None,
-        aim: None,
-        area_hits: Vec::new(),
-        area_origin: None,
         area_dirty: false,
         jump: false,
         jump_el: by_id(&doc, ids::JUMP),
@@ -940,8 +924,8 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
             match e.key().as_str() {
                 "Escape" => {
                     let had = with(|a| {
-                        let had = a.tool.is_some() || a.scene.selected.is_some();
-                        if a.tool.is_some() {
+                        let had = a.aim.tool.is_some() || a.scene.selected.is_some();
+                        if a.aim.tool.is_some() {
                             a.set_tool(None);
                         } else {
                             a.select(None);
@@ -1017,7 +1001,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
             let t: &web_sys::EventTarget = btn.as_ref();
             listen(t, "click", true, move |_: web_sys::Event| {
                 with(|a| {
-                    let next = (a.tool != Some(tool)).then_some(tool);
+                    let next = (a.aim.tool != Some(tool)).then_some(tool);
                     a.set_tool(next);
                 });
             });
@@ -1178,29 +1162,14 @@ impl App {
 
     /// O lado do ataque da escolhida contra a peça sob o ponteiro, pelo motor.
     fn refresh_side(&mut self) {
-        self.side = match (self.scene.selected, self.scene.hovered) {
-            (Some(a), Some(t)) if a != t => board::side(&self.scene, a, t),
-            _ => None,
-        };
-        self.high = match (self.scene.selected, self.scene.hovered) {
-            (Some(a), Some(t)) if a != t => elevation::high(&self.scene, &self.board, a, t),
-            _ => None,
-        };
-        self.target = match (self.scene.selected, self.scene.hovered) {
-            (Some(a), Some(t)) if a != t => {
-                let t0 = self.perf.now();
-                let got = strike::target(&self.scene, &self.board, self.vision.sight(), a, t);
-                self.target_ms = self.perf.now() - t0;
-                self.target_queries += 1;
-                got
-            }
-            _ => None,
-        };
-    }
-
-    /// O setor marcado no anel da peça sob o ponteiro.
-    fn mark(&self) -> Option<(usize, u8)> {
-        Some((self.scene.hovered?, board::side_index(self.side?)))
+        let t0 = self.perf.now();
+        let pair = self.scene.selected.zip(self.scene.hovered);
+        let sight = self.vision.sight();
+        self.aim.read_strike(&self.scene, &self.board, sight, pair);
+        if self.aim.target.is_some() {
+            self.target_ms = self.perf.now() - t0;
+            self.target_queries += 1;
+        }
     }
 
     fn select(&mut self, piece: Option<usize>) {
@@ -1236,7 +1205,7 @@ impl App {
         }
         if self.route_dirty {
             let t0 = self.perf.now();
-            self.route = match (self.scene.selected, self.goal, self.tool) {
+            self.route = match (self.scene.selected, self.goal, self.aim.tool) {
                 (Some(i), Some(g), None) => self.board.route_with(&self.scene, i, g, self.jump),
                 _ => None,
             };
@@ -1676,7 +1645,7 @@ impl App {
     }
 
     fn set_tool(&mut self, tool: Option<Tool>) {
-        self.tool = tool;
+        self.aim.tool = tool;
         if let Some(doc) = self.win.document() {
             for (id, t) in ids::TOOLS.iter().zip([Tool::Burst, Tool::Fan, Tool::Line]) {
                 if let Some(b) = by_id(&doc, id) {
@@ -1696,36 +1665,11 @@ impl App {
             return;
         }
         self.area_dirty = false;
-        let caster = self
-            .scene
-            .selected
-            .and_then(|i| self.scene.pieces.get(i))
-            .and_then(|p| board::point(p.cm));
-        let area = match (self.tool, self.aim) {
-            (Some(Tool::Burst), Some(at)) => Tool::Burst.area(at, at),
-            (Some(t), Some(at)) => caster.and_then(|c| t.area(c, at)),
-            _ => None,
-        };
-        self.area_hits = area
-            .map(|a| ticks::hits(&self.scene, a, self.scene.selected, self.vision.sight()))
-            .unwrap_or_default();
-        self.area_origin = area.map(centelha_grid::area::Area::origin);
-        self.scene.areas = area.map(ticks::shape).into_iter().collect();
+        self.aim.read_area(&mut self.scene, self.vision.sight());
         if let Some(r) = self.r.as_ref() {
             r.set_areas(&self.scene.areas);
         }
         self.dirty_inst = true;
-    }
-
-    /// A faixa de cada peça na área (para o anel), pelo índice.
-    fn bands(&self) -> Vec<u8> {
-        let mut out = vec![0; self.scene.pieces.len()];
-        for h in &self.area_hits {
-            if let Some(b) = out.get_mut(h.piece) {
-                *b = ticks::band_index(h.band);
-            }
-        }
-        out
     }
 
     fn pointer_down(&mut self, e: &PointerEvent) {
@@ -1754,9 +1698,9 @@ impl App {
                 _ => None,
             };
             self.set_goal(floor);
-            if floor.is_some() && floor != self.aim {
-                self.aim = floor;
-                if self.tool.is_some() {
+            if floor.is_some() && floor != self.aim.at {
+                self.aim.at = floor;
+                if self.aim.tool.is_some() {
                     self.area_dirty = true;
                     self.request();
                 }
@@ -1794,7 +1738,7 @@ impl App {
         match self.pick_at(e) {
             Some(Hit::Piece(i))
                 if self.mode != Mode::Go
-                    && self.tool.is_none()
+                    && self.aim.tool.is_none()
                     && self.scene.selected.is_some_and(|s| s != i) =>
             {
                 self.order_piece(i);
@@ -1809,7 +1753,7 @@ impl App {
             }
             Some(Hit::Floor { x_cm, z_cm, .. }) => {
                 if let Some(g) = board::point((x_cm, z_cm))
-                    && self.tool.is_none()
+                    && self.aim.tool.is_none()
                 {
                     self.order(g);
                 }
@@ -1968,9 +1912,9 @@ impl App {
         self.step_anim(ts);
         self.refresh_route();
         self.refresh_area();
-        let mark = self.mark();
+        let mark = self.aim.sector();
         let bands = if self.dirty_inst {
-            self.bands()
+            self.aim.bands(self.scene.pieces.len())
         } else {
             Vec::new()
         };
@@ -2138,24 +2082,12 @@ impl App {
     /// Com o atacante em terreno alto contra a peça apontada (G011), a marca "terreno alto", sem número.
     fn place_ruler(&self) {
         let Some(el) = &self.ruler_el else { return };
-        let what = if let (Some(side), Some(t)) = (self.side, self.scene.hovered) {
-            self.scene.pieces.get(t).map(|p| {
-                let mark = if self.high == Some(true) {
-                    " · terreno alto"
-                } else {
-                    ""
-                };
-                let aim = self.target.map(strike::target_text).unwrap_or_default();
-                (p.pos, format!("{}{mark}{aim}", board::side_text(side)))
-            })
-        } else if let (Some(tool), Some(at)) = (self.tool, self.aim.filter(|_| self.anim.is_none()))
-        {
-            let p = self.scene.foot((at.x(), at.y()));
-            let drawn = !self.scene.areas.is_empty();
-            Some((
-                p,
-                ticks::area_text(&self.scene, tool, &self.area_hits, drawn),
-            ))
+        let aimed = self
+            .aim
+            .said(&self.scene)
+            .filter(|_| self.aim.side.is_some() || self.anim.is_none());
+        let what = if aimed.is_some() {
+            aimed
         } else if let Some(route) = self.route.as_ref().filter(|_| self.anim.is_none()) {
             self.scene
                 .path
@@ -2174,7 +2106,7 @@ impl App {
         if el.get_attribute("data-nome").as_deref() != Some(text.as_str()) {
             let _ = el.set_attribute("data-nome", &text);
         }
-        let ok = if self.side.is_some() || self.tool.is_some() {
+        let ok = if self.aim.side.is_some() || self.aim.tool.is_some() {
             "1"
         } else {
             match self.route.as_ref().map(|r| r.outcome) {
@@ -2312,7 +2244,7 @@ impl App {
             Some(r) => self.route_state(o, r),
         }
         json::key(o, "lado");
-        match self.side {
+        match self.aim.side {
             None => o.push_str("null"),
             Some(side) => json::quoted(o, board::side_text(side)),
         }
@@ -2389,39 +2321,7 @@ impl App {
         });
         o.push(']');
         json::key(o, "area");
-        match self.tool {
-            None => o.push_str("null"),
-            Some(t) => {
-                o.push_str("{\"tipo\":");
-                json::quoted(o, t.name());
-                o.push_str(",\"desenho\":");
-                json::put(o, self.scene.areas.len());
-                o.push_str(",\"origem\":");
-                match self.area_origin {
-                    None => o.push_str("null"),
-                    Some(p) => json::pair(o, p.x(), p.y()),
-                }
-                o.push_str(",\"pega\":[");
-                json::list(o, &self.area_hits, |o, h| {
-                    o.push('[');
-                    json::put(o, h.piece);
-                    o.push(',');
-                    json::put(o, h.millis);
-                    o.push(',');
-                    json::put(o, ticks::band_index(h.band));
-                    o.push(']');
-                });
-                o.push_str("],\"texto\":");
-                let text = ticks::area_text(
-                    &self.scene,
-                    t,
-                    &self.area_hits,
-                    !self.scene.areas.is_empty(),
-                );
-                json::quoted(o, &text.replace('"', "'"));
-                o.push('}');
-            }
-        }
+        self.aim.area_json(o, &self.scene);
         json::key(o, "vistas");
         o.push('[');
         json::list(o, [0, 1], |o, side| {
@@ -2511,7 +2411,7 @@ impl App {
         json::key(o, "nao_age");
         json::put(o, self.board.plummet);
         json::key(o, "terreno_alto");
-        json::opt(o, self.high);
+        json::opt(o, self.aim.high);
         json::key(o, "faixas");
         o.push('[');
         json::list(o, &self.bands, |o, &b| {
@@ -2519,20 +2419,7 @@ impl App {
         });
         o.push(']');
         json::key(o, "alvo");
-        match self.target {
-            None => o.push_str("null"),
-            Some(t) => {
-                o.push_str("{\"alcanca\":");
-                json::put(o, t.reaches);
-                o.push_str(",\"cobertura\":");
-                json::quoted(o, strike::cover_name(t.cover.level));
-                o.push_str(",\"milesimos\":");
-                json::put(o, t.cover.millis);
-                o.push_str(",\"limitrofe\":");
-                json::put(o, t.cover.borderline);
-                o.push('}');
-            }
-        }
+        self.aim.target_json(o);
         json::key(o, "alvo_ms");
         o.push_str(&fixed(self.target_ms, 3));
         json::key(o, "alvo_consultas");

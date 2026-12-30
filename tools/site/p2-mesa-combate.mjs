@@ -53,6 +53,8 @@
 //   rede gestos     os de encerrar e reabrir, no pacote publicado: encerrado, o gesto não sai, e o retorno diz isso;
 //   objetos         o `p2-objetos.mjs`, no mapa da versão 6: tombar, quebrar, pôr e tirar pelo menu;
 //   janela          o `p2-passar-pela-janela.mjs`, no mesmo nível: um clique no menu, e a ordem de passar;
+//   régua           o `p2-regua-do-mestre.mjs`, do passo 04: o lado, o alcance e a cobertura de quem está sob o ponteiro, e a
+//                   Explosão, o Leque e a Linha; nada sai da tela;
 //   modo livre      na luta, do passo 14: ligado, arrastar a peça a põe noutro lugar, uma vez atrás da outra, sem girar a
 //                   câmera e sem mexer no Tick; a porta abre pelo Mestre com a peça escolhida longe; o lugar ocupado é
 //                   recusado; Esc larga a peça onde estava; e, desligado, arrastar volta a girar a câmera.
@@ -168,6 +170,7 @@ import { checkMenu } from './p2-menu.mjs';
 import { OBJECTS_MAP, checkMasterObjects, swapMap } from './p2-objetos.mjs';
 import { checkWindow } from './p2-passar-pela-janela.mjs';
 import { checkStrike } from './p2-golpear-porta.mjs';
+import { checkGauge } from './p2-regua-do-mestre.mjs';
 import { MASTER_PETITIONS, checkMasterAsks, holdAnswers, installFakePetitions } from './p2-outra-coisa.mjs';
 
 //
@@ -192,7 +195,7 @@ import { MASTER_PETITIONS, checkMasterAsks, holdAnswers, installFakePetitions } 
 export const COMBAT_REL = 'mesa/combate/';
 /** O que se diz da linha escolhida depois que a mesa mudou. */
 const STALE = 'A mesa mudou com o menu aberto: abra de novo e escolha.';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'traçar', 'traçar na luta', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'golpear', 'objetos', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede imagem', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede declarar', 'explica', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'traçar', 'traçar na luta', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'golpear', 'régua', 'objetos', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede imagem', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede declarar', 'explica', 'celular'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -842,6 +845,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (undo !== 'Desfaz: a peça 3 saiu do mapa.' || undo !== s.previaDesfazer) problem(`a prévia do Desfazer depois do tirar: ${JSON.stringify(undo)}`);
     await away(page);
     return `hash ${s.hash}`;
+  }
+
+  if (viewer === 'régua') {
+    const page = await openStep(4);
+    if (!page) return '';
+    await checkGauge({ page, kit: gestures, problem });
+    return 'o golpe e as três áreas, só na tela';
   }
 
   if (viewer === 'mover') {

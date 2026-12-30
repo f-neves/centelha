@@ -1201,7 +1201,7 @@ mod tests {
         let v = Vision::new(&s, &b);
         // a explosão ao lado da peça 0 alcança a base da 1, mas o muro está no meio
         let at = p(620, 800);
-        let area = Tool::Burst.area(at, at).expect("área");
+        let area = Tool::Burst.area(None, at).expect("área");
         let base1 = Shape::circle(point(s.pieces[1].cm).expect("p"), TOKEN_R_CM).expect("s");
         assert!(fraction_inside(base1, area) > 0, "sem muro, a 1 entraria");
         let h = hits(&s, area, None, v.sight());
@@ -1209,7 +1209,7 @@ mod tests {
         assert!(h.iter().any(|h| h.piece == 0));
         // o trecho que não tapa deixa a explosão passar: no centro da 7, ao norte, ela pega a 6, ao sul
         let at = point(s.pieces[7].cm).expect("p");
-        let area = Tool::Burst.area(at, at).expect("área");
+        let area = Tool::Burst.area(None, at).expect("área");
         let h = hits(&s, area, None, v.sight());
         assert!(h.iter().any(|h| h.piece == 6), "a grade não tapa: {h:?}");
         // e a visão: a 6 vê a 7 pela grade; a 0 não vê a 1; o jogador não vê a 9, e a régua não a conta
@@ -1225,7 +1225,9 @@ mod tests {
     fn the_fan_starts_in_front_of_the_caster_against_the_wall() {
         let s = scene(&arts(16)).expect("sala");
         let c = point(s.pieces[0].cm).expect("p");
-        let area = Tool::Fan.area(c, p(c.x() + 300, c.y())).expect("leque");
+        let area = Tool::Fan
+            .area(Shape::circle(c, TOKEN_R_CM).ok(), p(c.x() + 300, c.y()))
+            .expect("leque");
         assert_eq!(area.origin(), p(c.x() + TOKEN_R_CM, c.y()));
     }
 

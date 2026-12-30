@@ -4,6 +4,7 @@
 //! fica atrás da feature `web` (o módulo `web`). Nada daqui decide regra: posição, distância, custo e lado vêm do motor
 //! (`centelha-grid`), em centímetros inteiros; o `f32` fica só no desenho e na câmera (plano do Grid, §6.1).
 
+pub mod aim;
 pub mod board;
 pub mod camera;
 pub mod doors;
@@ -190,6 +191,8 @@ pub mod ids {
         /// O modo livre: o botão que o liga, e o selo por cima do tabuleiro.
         pub const FREE_MODE: &str = "mesa-livre";
         pub const FREE_NOTE: &str = "mesa-livre-selo";
+        /// As ferramentas de área, na ordem da demonstração: Explosão, Leque, Linha.
+        pub const TOOLS: [&str; 3] = ["mesa-area-explosao", "mesa-area-leque", "mesa-area-linha"];
         pub const REVEAL: &str = "mesa-revelar";
         pub const HIDE: &str = "mesa-esconder";
         pub const MARK: &str = "mesa-marca";

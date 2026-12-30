@@ -51,12 +51,14 @@ use crate::num::fixed;
 use crate::orders::{shift_hint, use_door};
 use crate::pick::Hit;
 use crate::things;
+use crate::tick::Tool;
 use crate::unread::{APART, MAYBE_IN, OLD_PAGE, Unread};
 use crate::way;
 
 mod act;
 mod end;
 mod free;
+mod gauge;
 mod initiative;
 mod menu;
 mod notes;
@@ -85,6 +87,8 @@ enum Armed {
     Door,
     /// O objeto que espera o clique no chão.
     Object(things::Carry),
+    /// Medir uma área: a régua a mostra, e nenhum clique manda nada.
+    Area(Tool),
 }
 
 impl Armed {
@@ -95,6 +99,7 @@ impl Armed {
             Self::Reveal => "revelar",
             Self::Door => "porta",
             Self::Object(_) => "objeto",
+            Self::Area(tool) => tool.name(),
         }
     }
 }
@@ -217,6 +222,7 @@ struct Mesa {
     /// Pede a conferência com o servidor quando uma resposta chega com buraco de número.
     on_gap: Option<Rc<dyn Fn()>>,
     armed: Option<Armed>,
+    gauge: gauge::Gauge,
     waiting: Option<Sent>,
     /// O combate está encerrado: nenhum gesto sai.
     closed: bool,
@@ -427,6 +433,7 @@ fn open(
         transport,
         on_gap,
         armed: None,
+        gauge: gauge::Gauge::default(),
         waiting: None,
         closed: false,
         sent: Vec::new(),
@@ -572,6 +579,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     click(doc, ids::REPOSITION, |a| a.toggle_arm(Armed::Reposition));
     click(doc, ids::REVEAL, |a| a.toggle_arm(Armed::Reveal));
     click(doc, ids::MASTER_DOOR, |a| a.toggle_arm(Armed::Door));
+    gauge::wire(doc);
     super::trace::wire(doc, ids::WAY, |act| {
         with(|a| a.trace(act));
     });
@@ -764,17 +772,19 @@ impl Mesa {
 
     fn arm(&mut self, what: Option<Armed>) {
         self.armed = what;
-        self.stage.free_aim = what == Some(Armed::Place);
+        self.stage.free_aim = matches!(what, Some(Armed::Place | Armed::Area(_)));
         self.stage.way().clear();
         self.show_places();
         // o painel conta os pontos
         self.refresh_panels();
         if let Some(doc) = self.stage.win.document() {
-            for (id, a) in [
+            let tools = ids::TOOLS.into_iter().zip(gauge::TOOLS.map(Armed::Area));
+            let buttons = [
                 (ids::REPOSITION, Armed::Reposition),
                 (ids::REVEAL, Armed::Reveal),
                 (ids::MASTER_DOOR, Armed::Door),
-            ] {
+            ];
+            for (id, a) in buttons.into_iter().chain(tools) {
                 if let Some(b) = by_id(&doc, id) {
                     let on = if what == Some(a) { "true" } else { "false" };
                     let _ = b.set_attribute("aria-pressed", on);
@@ -790,8 +800,15 @@ impl Mesa {
             return;
         }
         self.look_under();
+        let again = self.stage.route_dirty;
         self.refresh_route();
-        let bands = self.notes.bands(&self.stage.ids);
+        self.refresh_gauge(again);
+        // com a área no chão, o anel diz a faixa de cada uma, e não a marca do aviso
+        let bands = if self.gauge.aim.tool.is_some() {
+            self.gauge.aim.bands(self.stage.ids.len())
+        } else {
+            self.notes.bands(&self.stage.ids)
+        };
         self.stage.draw(&bands);
         self.place_marks();
         self.place_petitions();
@@ -815,6 +832,7 @@ impl Mesa {
         self.stage.preview = match (self.armed, self.stage.goal) {
             _ if told.is_some() => told,
             _ if let Some((id, at)) = loose => self.free_trial(id, at),
+            (Some(Armed::Area(_)), _) => None,
             (Some(Armed::Place), Some(g)) => self.trial(g),
             (Some(Armed::Reposition), Some(g)) => {
                 self.stage.selected_id().zip(snap(g)).map(|(id, to)| {
@@ -1242,6 +1260,7 @@ impl Mesa {
             }
         }
         self.stage.replace(scene, ids, walks, doors_changed);
+        self.gauge.outdate();
         self.wear();
     }
 
@@ -1515,7 +1534,7 @@ impl Mesa {
             return self.take_stop(k);
         }
         match self.under(e.into()) {
-            Some(Hit::Piece(i)) if self.armed.is_none() => {
+            Some(Hit::Piece(i)) if self.armed.is_none() || self.measuring().is_some() => {
                 let next = if self.stage.scene.selected == Some(i) {
                     None
                 } else {
@@ -1528,7 +1547,9 @@ impl Mesa {
                     self.floor_click(g, e.shift_key());
                 }
             }
-            Some(Hit::Wall(w)) => self.wall_click(w, e.shift_key()),
+            Some(Hit::Wall(w)) if self.measuring().is_none() => {
+                self.wall_click(w, e.shift_key());
+            }
             Some(Hit::Thing(_)) => {
                 self.menu_at((f64::from(e.client_x()), f64::from(e.client_y())));
             }
@@ -1536,7 +1557,7 @@ impl Mesa {
             None => {
                 self.cancel();
             }
-            Some(Hit::Piece(_)) => {}
+            Some(Hit::Piece(_) | Hit::Wall(_)) => {}
         }
         self.stage.request();
     }
@@ -1561,7 +1582,7 @@ impl Mesa {
                     self.send(reposition_intent(id, to), None);
                 }
             }
-            Some(Armed::Reveal | Armed::Door) => {}
+            Some(Armed::Reveal | Armed::Door | Armed::Area(_)) => {}
             Some(Armed::Object(carry)) => {
                 let intent = things::carried(self.table.board(), self.table.map(), carry, g);
                 let Some(intent) = intent else { return };
@@ -1753,7 +1774,7 @@ impl Mesa {
         );
         let opt = |v: Option<String>| v.unwrap_or_else(|| "null".to_owned());
         format!(
-            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"previaRefazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{},\"passagens\":{},\"tracando\":{},\"arrastando\":{},\"livre\":{},\"levando\":{},\"muro\":{},\"destaque\":{},\"portasDitas\":{}}}",
+            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"previaRefazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{},\"passagens\":{},\"tracando\":{},\"arrastando\":{},\"livre\":{},\"levando\":{},\"muro\":{},\"destaque\":{},\"portasDitas\":{},{}}}",
             opt(self
                 .stage
                 .scene
@@ -1797,6 +1818,7 @@ impl Mesa {
             opt(self.stage.wall.map(|w| w.to_string())),
             self.stage.lit_json(),
             list(self.stage.told.iter().map(usize::to_string).collect()),
+            self.gauge_json(),
         )
     }
 }

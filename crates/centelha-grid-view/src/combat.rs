@@ -59,6 +59,8 @@ pub fn scene_of(
             q.reach = p.reach;
             q.tall_cm = p.height;
             q.size_cm = (2 * p.radius, 2 * p.radius);
+            q.radius = p.radius;
+            q.swarm = p.swarm.is_some();
             q.support = p.support;
             Some(q)
         })

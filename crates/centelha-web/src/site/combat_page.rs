@@ -158,6 +158,8 @@ fn HowToUse() -> impl IntoView {
                 <li><b>"Pôr uma peça: "</b>"escolha a criatura, a ficha ou os três números da improvisada, e clique no tabuleiro. Pelo teclado, as setas levam o ponto e Enter põe. A criatura e a improvisada entram escondidas, a não ser que você desmarque."</li>
                 <li><b>"Reposicionar, Revelar uma porta e Porta pelo Mestre "</b>"armam o próximo clique no tabuleiro."</li>
                 <li><b>"Modo livre: "</b>"ligado, arraste uma peça para pô-la noutro lugar, ou clique no chão com ela escolhida, e clique nas portas de onde quiser. Nada disso gasta Tick. Ele fica ligado até você desligar. A peça continua sem caber em cima de outra ou dentro de um muro."</li>
+                <li><b>"Medir um ataque: "</b>"com uma peça escolhida, aponte outra. A régua diz se o ataque vem pela frente, pelo flanco ou pelas costas, se alcança e quanto a outra está coberta. Os objetos do mapa ainda não entram na cobertura."</li>
+                <li><b>"Medir uma área: "</b>"Explosão, Leque e Linha desenham a área no chão e dizem quem ela pega. O Leque e a Linha saem da peça escolhida. É só uma régua: nada se grava, ninguém mais vê, e o clique no chão não manda a peça. Esc, ou o mesmo botão, desliga."</li>
                 <li><b>"Desfazer: "</b>"desfaz o último acontecimento, um por vez. O Tick sai inteiro, com os esbarrões dele."</li>
                 <li><b>"Refazer: "</b>"traz de volta o que você acabou de desfazer, um gesto por vez. Depois de um acontecimento novo, não há mais o que refazer."</li>
                 <li><b>"Nome e anotação: "</b>"o nome é o que os jogadores veem. A anotação só você lê: se a peça de um jogador esbarrar nesta, o texto volta no registro e as duas ficam em destaque."</li>
@@ -338,6 +340,11 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                 // fora da barra: ela enche a última linha com a peça escolhida, e um botão a mais ali a quebraria, tirando o tabuleiro do lugar
                 <button type="button" class="btn mini" id=ids::END>"Encerrar o combate"</button>
                 <button type="button" class="btn mini mesa-livre" id=ids::FREE_MODE aria-pressed="false" title="Mudar o mapa sem gastar Tick">"Modo livre"</button>
+                <span class="grid-grupo mesa-areas" role="group" aria-label="Medir uma área">
+                    <button type="button" class="btn mini" id=ids::TOOLS[0] aria-pressed="false" title="Mede 3 m em volta do ponto. Nada se grava">"Explosão"</button>
+                    <button type="button" class="btn mini" id=ids::TOOLS[1] aria-pressed="false" title="Mede 6 m da frente da peça escolhida. Nada se grava">"Leque"</button>
+                    <button type="button" class="btn mini" id=ids::TOOLS[2] aria-pressed="false" title="Mede 10 m da frente da peça escolhida. Nada se grava">"Linha"</button>
+                </span>
                 <p class="muted mesa-rede" id=ids::NET_NOTE role="status" hidden></p>
                 <p class="mesa-aviso" id=ids::NOTICE role="status">"Abrindo o combate…"</p>
                 <div class="grid-ordens" role="group" aria-label="Ações do Mestre">

@@ -6,7 +6,7 @@ use centelha_grid::elevation::{FlightBand, flight_band, high_ground};
 use centelha_grid::sight::Viewer;
 
 use crate::board::{Board, point};
-use crate::scene::{Scene, TOKEN_R_CM};
+use crate::scene::Scene;
 
 /// A peça `i` como o motor a lê: o centro e a base, o pé e a altura do corpo. No chão, o pé é o `floor_at`; quem
 /// voa conta do chão exato sob o centro (`surface_ceil`, como o motor sobe o pé), mais o quanto voa: numa rampa,
@@ -23,7 +23,7 @@ pub fn viewer(scene: &Scene, board: &Board, i: usize) -> Option<Viewer> {
     });
     Some(Viewer {
         pos,
-        radius: TOKEN_R_CM,
+        radius: p.radius,
         foot: floor.saturating_add(p.fly_cm()),
         height: p.body_height(),
     })
