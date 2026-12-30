@@ -600,6 +600,34 @@ function mapaDeObjetos(n: number): string {
   return JSON.stringify(n === 0 ? { version: 4, ...base } : { version: 6, ...base, objetos });
 }
 
+/** Metade das 1.024 peças caídas, cada uma embaixo de uma de pé, coladas umas nas outras: quase ninguém acha lugar. */
+Deno.test("512 peças se levantando no mesmo Tick, apertadas, cabem no teto de 600 ms", () => {
+  const mapa = mapaDeObjetos(0).replaceAll("2000", "10000");
+  let agora: Uint8Array = deBase64(JSON.parse(motor.novo_combate(mapa, "pgr")).instantaneo);
+  const pede = (i: unknown) => agora = deBase64(resposta(motor.intencao(agora, mapa, "mestre", JSON.stringify(i))).instantaneo);
+  for (let i = 0; i < 1024; i++) {
+    const { corpo, ...resto } = JSON.parse(por(i, [100 + (i % 32) * 50, 100 + Math.floor((i % 512) / 32) * 50]));
+    pede({ ...resto, corpo: { ...corpo, de_pe: i >= 512, dono: i % 2 ? "mestre" : i % 4 } });
+  }
+  pede({ v: 1, tipo: "iniciativa", rolagens: Array.from({ length: 1024 }, (_, i) => ({ peca: i, iniciativa: 10, d6: 0 })) });
+  const levantar = (peca: number) => ({ v: 2, tipo: "levantar", peca, como: "acao" });
+  const recusa = () => JSON.parse(motor.intencao(agora, mapa, "mestre", JSON.stringify(levantar(0)))).recusa;
+  for (let n = 0; n < 30 && recusa(); n++) pede({ v: 1, tipo: "fechar_tick" });
+  for (let i = 0; i < 512; i++) pede(levantar(i));
+  pede({ v: 1, tipo: "fechar_tick" });
+  const vista = JSON.stringify(JSON.parse(motor.vista(agora, mapa, "jogadores", "", CHAVE)).vista);
+  const tempos = Array.from({ length: 5 }, () => {
+    const inicio = performance.now();
+    const tick = resposta(motor.intencao(agora, mapa, "mestre", '{"v":1,"tipo":"fechar_tick"}'));
+    motor.filtrar(vista, deBase64(tick.instantaneo), mapa, "jogadores", JSON.stringify(tick.eventos), CHAVE);
+    const { levantaram, sem_lugar } = tick.eventos[0] as unknown as { levantaram: number[]; sem_lugar: number[] };
+    assertEquals(levantaram.length + sem_lugar.length, 512);
+    return performance.now() - inicio;
+  }).sort((a, b) => a - b);
+  console.log(`custo de 512 se levantando: mediana ${tempos[2].toFixed(0)} ms, maior ${tempos[4].toFixed(0)}; ${referencia()}`);
+  assert(tempos[2] <= TETO_MS, `${tempos[2].toFixed(0)} ms passa de ${TETO_MS} ms`);
+});
+
 Deno.test("um mapa cheio, com 200 objetos e 20 peças andando: o Tick e a vista cabem em 400 ms", () => {
   const TETO_OBJETOS = 400;
   for (const n of [0, 200]) {

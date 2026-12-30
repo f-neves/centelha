@@ -123,7 +123,7 @@ pub fn PreferencesPage(base: String) -> impl IntoView {
 
         <section class="cfg-sec">
             <h2>"Fundo do site"</h2>
-            <p class="muted">"O " <strong>"Fundo Arcano"</strong> ": brumas de teal e ouro, brasas subindo devagar e o círculo de invocação ao pé da página. É decoração, então o texto vem primeiro: onde ele aparece, a área de leitura ganha uma superfície mais calma por cima. O tema " <strong>"Legível"</strong> " não o mostra em nenhum caso, porque existe para o contraste máximo."</p>
+            <p class="muted">"O " <strong>"Fundo Arcano"</strong> ": brumas coloridas, brasas subindo devagar e o círculo de invocação ao pé da página. É decoração, então o texto vem primeiro: onde ele aparece, a área de leitura ganha uma superfície mais calma por cima. O tema " <strong>"Legível"</strong> " não o mostra em nenhum caso, porque existe para o contraste máximo."</p>
             <div class="btn-row" data-presets="fundo" data-tipo="texto">
                 {choice("site", "Site inteiro", None)}
                 {choice("ficha", "Apenas na Ficha", None)}

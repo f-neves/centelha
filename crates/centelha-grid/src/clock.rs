@@ -25,7 +25,7 @@ use crate::codec::{Reader, Writer};
 use crate::door::DoorUse;
 use crate::hash::Canonical;
 use crate::tick::{Body, Field, Order, TickOutcome, resolve_tick_full};
-use crate::timing::{MAX_CYCLE_TICKS, Timing, TimingPhase};
+use crate::timing::{MAX_CYCLE_TICKS, STAND_TIMING, Timing, TimingPhase};
 
 /// O sistema de tempo da mesa (combate.md, "Dois sistemas de tempo"). A régua P/G/R é a mesma nos dois (L6); o
 /// Simultâneo é o P/G/R rodando Tick a Tick, e não um terceiro sistema.
@@ -72,6 +72,9 @@ pub enum ActionKind {
         /// O que a peça faz.
         what: DoorUse,
     },
+    /// Levantar-se do chão (Combate, *Derrubar*): a peça não anda, a Defesa não muda, e ela fica de pé no Tick da Ação. A régua é
+    /// sempre a [`STAND_TIMING`].
+    Stand,
     /// O que o jogador descreveu e o Mestre aceitou com um preço em Ticks (regra do autor, 26/12/2026): o passo e a Defesa
     /// são os do ataque comum, com um Tick de Ação só. O motor não sabe o que é: quem muda o tabuleiro é o Mestre.
     Other,
@@ -84,6 +87,10 @@ impl ActionKind {
         match self {
             Self::Door { what, .. } => {
                 let t = what.timing();
+                ((windup, blows, recovery) == (t.windup(), t.blows(), t.recovery())).then_some(t)
+            }
+            Self::Stand => {
+                let t = STAND_TIMING;
                 ((windup, blows, recovery) == (t.windup(), t.blows(), t.recovery())).then_some(t)
             }
             Self::Other if blows != 1 => None,
@@ -596,6 +603,8 @@ pub enum MoveRefusal {
     NotEntered,
     /// Quem abre ou fecha uma porta não anda, no Preparo nem no Tick da Ação.
     Door,
+    /// Quem está se levantando não anda até acabar.
+    Rising,
 }
 
 impl fmt::Display for MoveRefusal {
@@ -610,6 +619,7 @@ impl fmt::Display for MoveRefusal {
             Self::Reload => "a besta recarrega parada: para andar, desista da recarga",
             Self::NotEntered => "a peça ainda não entrou na luta",
             Self::Door => "a peça está na porta, e não anda até acabar",
+            Self::Rising => "a peça está se levantando, e não anda até acabar",
         })
     }
 }
@@ -726,7 +736,7 @@ pub struct Clock {
     pieces: ById<PieceClock>,
 }
 
-/// O tipo da ação (`u8`: 0 ataque, 1 Corrida, 2 Salto, 3 porta) e os sinais do ataque (Investida 1, saltando 2, guarda da
+/// O tipo da ação (`u8`: 0 ataque, 1 Corrida, 2 Salto, 3 porta, 4 outra, 5 levantar-se) e os sinais do ataque (Investida 1, saltando 2, guarda da
 /// outra mão 4, dupla 8, recarga 16, a distância 32), ou o que se faz com a porta, como no hash.
 fn action_bytes(kind: ActionKind) -> (u8, u8) {
     match kind {
@@ -750,6 +760,7 @@ fn action_bytes(kind: ActionKind) -> (u8, u8) {
         ActionKind::Jump => (2, 0),
         ActionKind::Door { what, .. } => (3, what.byte()),
         ActionKind::Other => (4, 0),
+        ActionKind::Stand => (5, 0),
     }
 }
 
@@ -772,6 +783,7 @@ fn action_kind(kind: u8, flags: u8) -> Result<ActionKind, BoardError> {
             Ok(ActionKind::Door { wall: 0, what })
         }
         (4, 0) => Ok(ActionKind::Other),
+        (5, 0) => Ok(ActionKind::Stand),
         _ => Err(BoardError::Invalid),
     }
 }
@@ -1303,6 +1315,15 @@ impl Clock {
         }
     }
 
+    /// Alguém está se levantando: só a versão 6 do instantâneo guarda a ação.
+    pub(crate) fn has_risers(&self) -> bool {
+        let stands = |p: &PieceClock| {
+            let running = p.running.as_ref();
+            running.is_some_and(|r| r.action.kind == ActionKind::Stand)
+        };
+        self.pieces.iter().any(|(_, p)| stands(p))
+    }
+
     /// Quem age numa porta: a peça, o muro e o que ela faz.
     pub(crate) fn at_doors(&self) -> impl Iterator<Item = (u32, usize, DoorUse)> + '_ {
         self.pieces
@@ -1320,7 +1341,7 @@ impl Clock {
     /// - ataque na Recuperação: −2 por golpe dado (a Guarda sob pressão), nos dois sistemas;
     /// - Golpe saltando: −2 a mais no Preparo, no Golpe e na Recuperação;
     /// - Corrida: −4 em todos os Ticks dela;
-    /// - Salto: 0;
+    /// - Salto e levantar-se: 0;
     /// - porta: −2 no Preparo e −4 no Tick da Ação (regra do autor, 25/12/2026), e −4 em todos ao forçar a fechadura;
     /// - a outra ação ([`ActionKind::Other`]): a do ataque comum, −2, −4 e −2 (regra do autor, 26/12/2026);
     /// - livre e dívida: o que vale até a próxima ação: o −4 de quem correu e, na simplificada, o −2 por golpe
@@ -1346,7 +1367,7 @@ impl Clock {
             (
                 _,
                 Some(Action {
-                    kind: ActionKind::Jump,
+                    kind: ActionKind::Jump | ActionKind::Stand,
                     ..
                 }),
             ) => 0,
@@ -1392,7 +1413,7 @@ impl Clock {
     /// Escreve o relógio no hash, nesta ordem: o Tick (`u32`), o sistema (`u8`: 0 P/G/R, 1 simplificada), o
     /// número de peças (`u32`) e, peça a peça em ordem de número:
     /// - o número (`u32`);
-    /// - a ação: `u8` 0 sem ação; ou 1 e então o tipo (`u8`: 0 ataque, 1 Corrida, 2 Salto, 4 outra), o Preparo, os Golpes,
+    /// - a ação: `u8` 0 sem ação; ou 1 e então o tipo (`u8`: 0 ataque, 1 Corrida, 2 Salto, 4 outra, 5 levantar-se), o Preparo, os Golpes,
     ///   a Recuperação e o Tick da declaração (`u32`), os sinais do ataque num `u8` (Investida 1, saltando 2,
     ///   guarda da outra mão 4, dupla 8, recarga 16, a distância 32), o número de pausas do espelho (`u32`) e cada uma, início e Ticks (`u32`);
     ///   na ação de porta (tipo 3), os sinais são o que se faz (0 abrir, 1 fechar, 2 fechar depressa, 3 passar,
@@ -1580,6 +1601,9 @@ impl Clock {
             // quem abre ou fecha uma porta não anda, salvo o que pagou para sair da área
             (_, Some(ActionKind::Door { .. })) => {
                 return paid.map(Some).ok_or(MoveRefusal::Door);
+            }
+            (_, Some(ActionKind::Stand)) => {
+                return paid.map(Some).ok_or(MoveRefusal::Rising);
             }
             _ => {}
         }

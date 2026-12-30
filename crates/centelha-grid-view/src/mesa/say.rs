@@ -185,6 +185,11 @@ impl Table {
                 let (who, what) = (self.who(*piece), what.to_lowercase());
                 format!("{who} golpeou {what} com {}: {left}.", blow_words(*blow))
             }
+            EventKind::Downed { piece } => format!("{} caiu.", self.who(*piece)),
+            EventKind::Stood { piece, to } => {
+                let place = to.map_or("", |_| ", no lugar livre mais perto");
+                format!("{} se levantou{place}.", self.who(*piece))
+            }
             EventKind::DoorAdjusted {
                 wall,
                 revealed,
@@ -381,7 +386,20 @@ impl Table {
                 opening_noun(self.map(), wall)
             ))
         });
-        users.chain(doors).chain(locks).chain(windows).collect()
+        let risen = more.risen.iter().map(|&(id, up)| {
+            let what = if up {
+                "se levantou"
+            } else {
+                "não se levantou: não havia lugar"
+            };
+            format!("{} {what}.", capital(&self.who(id)))
+        });
+        users
+            .chain(doors)
+            .chain(locks)
+            .chain(windows)
+            .chain(risen)
+            .collect()
     }
 
     /// Os avisos do Tick fechado, que só o Mestre recebe, com a peça de cada um para o destaque: o barulho de quem fechou a

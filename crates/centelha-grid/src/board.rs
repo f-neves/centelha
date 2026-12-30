@@ -43,6 +43,7 @@ pub mod number;
 pub mod objects;
 mod one;
 pub mod preview;
+mod prone;
 pub mod view;
 mod window;
 pub mod wire;
@@ -54,6 +55,7 @@ pub use intent::{
     strikes_after, undo, validate, validate_seen,
 };
 
+pub use prone::Rise;
 pub use window::{Landing, Through, window_ahead};
 
 pub use one::{PIECE_LOG_BYTES_MAX, PieceState, redo_piece, undo_piece};
@@ -63,8 +65,12 @@ pub use crate::tick::{PATH_POINTS_MAX as TICK_PATH_POINTS_MAX, TICK_END};
 /// A marca do começo do instantâneo.
 const MAGIC: &[u8; 3] = b"CGB";
 
-/// A versão do formato que o escritor grava. A leitura aceita também a 1 e a 2.
-pub const VERSION: u8 = 5;
+/// A última versão do formato, a de quem tem alguém se levantando ([`crate::clock::ActionKind::Stand`]): traz todas as partes, também as
+/// vazias. A leitura aceita todas, desde a 1.
+pub const VERSION: u8 = 6;
+
+/// A versão de quem tem objeto mexido, e ninguém se levantando.
+const OBJECTS_VERSION: u8 = 5;
 
 /// A versão de quem tem porta mexida ou golpe contado, e nenhum objeto mexido.
 const DOORS_VERSION: u8 = 4;
@@ -703,7 +709,13 @@ impl Board {
         // o golpe contado é de uma peça do tabuleiro. Ela pode já não estar na luta: desfazer só nela até antes de entrar não
         // devolve o golpe, e o refazer tem de o achar contado
         let struck_ok = |(&id, &n): (&u32, &u32)| n > 0 && self.pieces.contains(id);
+        // quem ainda se levanta está no chão
+        let on_the_floor = |id: u32| {
+            let p = self.pieces.get(id);
+            !prone::is_rising(self, id) || p.is_some_and(|p| !p.standing)
+        };
         if orders_ok
+            && self.clock.piece_ids().all(on_the_floor)
             && self.struck.iter().all(struck_ok)
             && doors_ok
             && hidden_ok
@@ -802,10 +814,12 @@ impl Board {
     pub fn encode(&self) -> Result<Vec<u8>, BoardError> {
         let mut w = Writer(Vec::new());
         w.0.extend_from_slice(MAGIC);
-        let furniture = !self.objects.is_empty();
+        let rising = self.clock.has_risers();
+        let furniture = rising || !self.objects.is_empty();
         let changed = furniture || self.is_plain_no_more();
         w.0.push(match () {
-            () if furniture => VERSION,
+            () if rising => VERSION,
+            () if furniture => OBJECTS_VERSION,
             () if changed => DOORS_VERSION,
             () => PLAIN_VERSION,
         });
@@ -922,14 +936,18 @@ impl Board {
             }
         }
         let mut objects = Objects::default();
-        if version >= VERSION {
+        if version >= OBJECTS_VERSION {
             objects = Objects::decode(&mut r)?;
-            if objects.is_empty() {
+            if version == OBJECTS_VERSION && objects.is_empty() {
                 return Err(BoardError::Invalid);
             }
         }
         if r.at != bytes.len() {
             return Err(BoardError::Trailing);
+        }
+        // quem se levanta só vai na versão 6, e ela só existe para isso
+        if clock.has_risers() != (version >= VERSION) {
+            return Err(BoardError::Invalid);
         }
         let b = Self {
             map: u64::from_le_bytes(map),

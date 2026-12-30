@@ -11,7 +11,7 @@
 //  * Falha do servidor é sempre `erro_do_servidor`, sem dizer qual. O log leva o código.
 
 import { deBase64 } from "./motor.ts";
-import { type Deps, erro, estadoDemais, EVENTOS_DEMAIS, insistir, passouDoTeto, prepararGravacao, refazer } from "./nucleo.ts";
+import { CAIDO_DESLIGADO, caidoDesligado, type Deps, erro, estadoDemais, EVENTOS_DEMAIS, insistir, passouDoTeto, prepararGravacao, refazer } from "./nucleo.ts";
 import { vistaRefeita } from "./projecao.ts";
 import type { Carga, Resposta, RespostaMotorJogador } from "./tipos.ts";
 
@@ -70,6 +70,7 @@ async function tentar(
     return { status: 200, corpo: { recusa: jogador.recusa, frase: jogador.frase } };
   }
 
+  if (await caidoDesligado(deps, p.combate, resposta.eventos)) return { status: 200, corpo: CAIDO_DESLIGADO };
   const gravacao = prepararGravacao(deps, carga, resposta);
   if (typeof gravacao === "string") return falha(gravacao);
   try {
