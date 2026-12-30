@@ -828,6 +828,74 @@ fn an_unseen_object_in_the_place_still_counts() {
     assert_ne!(place("[[400,495],[415,495],[415,505],[400,505]]"), free);
 }
 
+/// O lugar em que a peça 1, com a 2 por cima, se levanta ao lado da porta `door`, no mapa com `rest`, e tudo o que o jogador recebe.
+/// `seen` diz se o grupo vê a porta.
+fn beside_door(
+    me: Owner,
+    (open, secret, rest): (bool, bool, &str),
+    seen: bool,
+) -> ((i32, i32, bool), String) {
+    let door = format!(
+        r#"{{"de":[465,450],"ate":[465,550],"espessura":10,"tipo":"porta","estado":"fechada","secreta":{secret},"quem_abre":"todos"}}"#
+    );
+    let m = map(&format!("{door}{rest}"), "");
+    let mut w = World::new(Board::new(&m, centelha_grid::clock::Mode::Pgr), &m);
+    if open {
+        // antes de haver quem a veja: a secreta se abre sem se revelar
+        let it = Intent::Door {
+            piece: None,
+            wall: 0,
+            action: centelha_grid::door::DoorAction::Open,
+        };
+        go(&mut w, &m, Role::Master, &it);
+        let door = w.board.doors().get(0).map(|d| (d.state, d.revealed));
+        assert_eq!(door, Some((centelha_grid::map::DoorState::Open, false)));
+    }
+    let list = [
+        (1, down(500, 500, me)),
+        (2, piece(500, 500, FOE)),
+        (9, piece(500, 100, ME)),
+    ];
+    for (piece, body) in list {
+        go(&mut w, &m, Role::Master, &Intent::Place { piece, body });
+    }
+    let rolls = list.iter().map(|q| (q.0, 12, 6)).collect();
+    go(&mut w, &m, Role::Master, &Intent::Initiative { rolls });
+    let now = centelha_grid::board::view::seen_now(&w.board, &m, Audience::Players);
+    assert!(now.pieces.is_superset(&BTreeSet::from([1, 2])), "{now:?}");
+    assert_eq!(now.doors.contains(&0), seen);
+    enter(&mut w, &m, 1);
+    let role = if me == ME { PLAYER } else { Role::Master };
+    go(&mut w, &m, role, &stand(1, Rise::Action));
+    close(&mut w, &m);
+    assert_eq!(risen(&close(&mut w, &m)), [(1, true)]);
+    let view = centelha_grid::board::view::project(&w.board, &m, Audience::Players, None);
+    let pieces: Vec<_> = view.pieces.iter().map(|q| (q.piece, q.pos)).collect();
+    (at(&w, 1), format!("{pieces:?}"))
+}
+
+/// A secreta aberta que o grupo não conhece é o muro que ele vê: a peça não se levanta do outro lado, e o lugar é o da fechada.
+#[test]
+fn an_unknown_secret_door_is_a_wall() {
+    let free = (450, 500, true);
+    for me in [ME, FOE] {
+        let shut = beside_door(me, (false, true, ""), false);
+        assert_ne!(shut.0, free);
+        assert_eq!(beside_door(me, (true, true, ""), false), shut);
+    }
+    // a comum aberta e à vista deixa passar
+    assert_eq!(beside_door(ME, (true, false, ""), true).0, free);
+}
+
+/// A porta que o grupo não vê, aberta ou fechada, dá o mesmo lugar.
+#[test]
+fn a_door_out_of_sight_does_not_tell_its_state() {
+    let shade = format!(",{}", wall((300, 300), (486, 300)).replace("false", "true"));
+    let place = |open| beside_door(FOE, (open, false, &shade), false);
+    assert_eq!(place(true), place(false));
+    assert_ne!(place(true).0, (450, 500, true));
+}
+
 /// A porta que se fecha no mesmo Tick já barra o lugar do outro lado.
 #[test]
 fn the_door_shut_in_the_same_tick_counts() {

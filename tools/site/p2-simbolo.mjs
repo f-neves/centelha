@@ -114,7 +114,8 @@ export async function checkSymbol(page, click) {
   await ev('(() => { window.__old = true; location.reload(); return true; })()');
   await page.waitFor(opened, 30000).catch(() => say('a ficha não abriu de novo'));
   await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
-  await page.waitFor(`Math.round(scrollY) === ${before}`, 5000).catch(() => {});
+  // espera o evento, e não o `scrollY`: a posição muda antes, e o evento só sai no quadro seguinte (tarefa 165)
+  await page.waitFor(`window.__p2volta.at(-1) === ${before}`, 15000).catch(() => {});
   const back = await ev('window.__p2volta');
   if (back.length !== 1 || back[0] !== before) say(`ao recarregar, a página deslizou até o lugar de antes em vez de voltar de uma vez: ${q(back.slice(0, 12))}, e era só ${before}`);
   await stands(3, 'ao abrir a ficha guardada');
