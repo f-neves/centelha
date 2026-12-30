@@ -822,24 +822,21 @@ fn hides_between(w: &Wall, eye: Point, ez: i32, to: Point, z: i32) -> bool {
         })
 }
 
-/// O maior número da [`thin_hides_between`], ou menos: `4·l²·d`, em que `l` é a maior diferença entre duas coordenadas e `d`, a maior
-/// entre duas alturas. Dá menos de 2^55, e o `i64` vai a 2^63. Se um dos limites crescer até não caber, isto não compila.
-///
-/// Os dois limites são de quem faz a conta, e não do mapa: o [`Point`] só existe em ±[`COORD_MAX`], seja o olho, o ponto que se
-/// olha ou o vértice de um objeto (que o contorno e a queda também dão em `Point`), e toda altura entra presa a ±[`HEIGHT_CLAMP`].
-/// Por isso nada chega aqui fora deles, e não há caso que precise voltar à conta de 128 bits. A espessura não entra: é zero.
-const THIN_MAX: i64 = {
-    let (l, d) = (2 * COORD_MAX as i64, 2 * HEIGHT_CLAMP as i64);
-    let Some(n) = (4 * l * l).checked_mul(d) else {
-        panic!("a conta do muro sem espessura não cabe no i64")
-    };
-    n
+// O maior número da `thin_hides_between` não passa de `4·l²·d`, em que `l` é a maior diferença entre duas coordenadas e `d`, a maior
+// entre duas alturas. Dá menos de 2^55, e o `i64` vai a 2^63. Se um dos limites crescer e a folga acabar, isto não compila.
+//
+// Os dois limites são de quem faz a conta, e não do mapa: o `Point` só existe em ±`COORD_MAX`, seja o olho, o ponto que se olha ou o
+// vértice de um objeto (que o contorno e a queda também dão em `Point`), e toda altura entra presa a ±`HEIGHT_CLAMP`. Por isso nada
+// chega à conta fora deles, e não há caso que precise voltar à de 128 bits. A espessura não entra: é zero.
+const _: () = {
+    let (l, d) = (2 * COORD_MAX as i128, 2 * HEIGHT_CLAMP as i128);
+    assert!(4 * l * l * d < 1 << 55);
 };
 
 /// O [`hides_between`] do muro sem espessura, que é o lado de um objeto: a mesma conta, em `i64`, que no WebAssembly custa uma
 /// fração do `i128`. Ela cabe porque sem espessura não sobra nenhum quadrado: a distância só serve se for zero.
 ///
-/// Com `l` e `d` de [`THIN_MAX`], e tudo medido a partir do olho: `rx·n` e `ax·d` vão a `l·d`, e `vx`, a `2·l·d`; `u`, a soma de
+/// Com o `l` e o `d` da conferência acima, e tudo medido a partir do olho: `rx·n` e `ax·d` vão a `l·d`, e `vx`, a `2·l·d`; `u`, a soma de
 /// dois `vx·abx`, vai a `4·l²·d`, que é o maior. `len2`, `rr`, `den`, `tn` e `sn` vão a `2·l²`, e vezes `d`, a `2·l²·d`.
 fn thin_hides_between(w: &Wall, eye: Point, ez: i32, to: Point, z: i32) -> bool {
     let clamp = |v: i32| i64::from(v.clamp(-HEIGHT_CLAMP, HEIGHT_CLAMP));
@@ -872,7 +869,8 @@ fn thin_hides_between(w: &Wall, eye: Point, ez: i32, to: Point, z: i32) -> bool 
         }
         vx * aby == vy * abx
     };
-    if on(lo) || on(hi) {
+    // a outra ponta não precisa: se ela está no eixo e esta não, o raio cruza o eixo, ou passa por uma ponta dele, no meio do pedaço
+    if on(lo) {
         return true;
     }
     let within = |n: i64, m: i64| n * d >= lo * m && n * d <= hi * m;
@@ -1158,7 +1156,7 @@ fn blocks_scaled(w: &Wall, p: P, q: P, scale: i128) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        HEIGHT_CLAMP, Sight, THIN_MAX, Viewer, blocks_scaled, column_heights, hides_between,
+        HEIGHT_CLAMP, Sight, Viewer, blocks_scaled, column_heights, hides_between,
         thin_hides_between,
     };
     use crate::geometry::{COORD_MAX, Point};
@@ -1227,14 +1225,11 @@ mod tests {
         }
     }
 
-    /// Nos cantos do que um ponto e uma altura podem ser, a conta não estoura (as provas correm com a soma conferida), e dá o mesmo.
+    /// Nos cantos do que um ponto e uma altura podem ser, a conta não estoura (só prova com a soma conferida, a do perfil de
+    /// desenvolvimento), e dá o mesmo.
+    #[cfg(debug_assertions)]
     #[test]
     fn the_thin_wall_fits_at_the_largest_numbers() {
-        assert!(
-            cfg!(debug_assertions),
-            "sem a soma conferida, isto não prova"
-        );
-        assert!(THIN_MAX < 1 << 55);
         let far = [-COORD_MAX, 1, COORD_MAX];
         let at = |k: usize| p(far[k % 3], far[k / 3]);
         let high = [i32::MIN, -HEIGHT_CLAMP, 0, HEIGHT_CLAMP, i32::MAX];
