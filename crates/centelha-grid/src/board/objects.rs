@@ -871,8 +871,10 @@ impl Objects {
         out.dedup();
         let eyes = Eyes::new(map, sight, eyes);
         let kept = before.iter().filter(|k| {
-            !eyes.see(&k.outline, k.height, k.wear == Wear::Broken)
-                && !out.iter().any(|o| overlaps(&o.outline, &k.outline))
+            // sai o que cai numa das duas perguntas. Nenhuma muda nada nem lê o que a outra achou: a ordem não muda a resposta, só o
+            // tempo. Primeiro a barata: o que ainda se vê encosta em si mesmo, e nem chega à visão
+            !out.iter().any(|o| overlaps(&o.outline, &k.outline))
+                && !eyes.see(&k.outline, k.height, k.wear == Wear::Broken)
         });
         let mut kept: Vec<KnownObject> = kept.cloned().collect();
         for k in &mut kept {
@@ -972,11 +974,170 @@ impl Objects {
 
 #[cfg(test)]
 mod tests {
-    use super::misses;
-    use crate::geometry::Point;
-    use crate::ground::Ground;
-    use crate::sight::Sight;
+    use std::collections::BTreeSet;
+
+    use super::{Arranged, Eyes, KnownObject, Objects, misses, overlaps};
+    use crate::board::intent::viewer;
+    use crate::board::view::Audience;
+    use crate::board::{Board, Intent, Owner, Piece, Role, apply, validate, view};
+    use crate::clock::{Mode, Pace};
+    use crate::door::Wear;
+    use crate::geometry::{Dir, Point};
+    use crate::ground::{Ground, Support};
+    use crate::map::Map;
+    use crate::sight::{Sight, Viewer};
     use proptest::prelude::*;
+
+    /// O sorteio das provas daqui: de 0 a `n` - 1.
+    fn draw(seed: &mut u64, n: i32) -> i32 {
+        *seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        i32::try_from((*seed >> 33) % u64::from(n.unsigned_abs())).unwrap_or(0)
+    }
+
+    /// O Mestre faz o gesto, se ele couber.
+    fn play(b: &mut Board, m: &Map, i: &Intent) -> bool {
+        let events = validate(b, m, Role::Master, i).unwrap_or_default();
+        events.iter().all(|e| apply(b, m, e).is_ok()) && !events.is_empty()
+    }
+
+    /// Move, gira, tomba, quebra ou conserta um objeto qualquer.
+    fn stir(b: &mut Board, m: &Map, seed: &mut u64) {
+        let turns = [(1, 0), (1, 1), (0, 1), (3, 1)];
+        let turn = |seed: &mut u64| {
+            let (x, y) = turns[usize::try_from(draw(seed, 4)).unwrap_or(0)];
+            Dir::new(x, y).ok()
+        };
+        let id = draw(seed, 12);
+        let place = (120 + id % 4 * 250, 120 + id / 4 * 350);
+        let away = draw(seed, 3) == 0;
+        let (x, y) = if away {
+            (draw(seed, 1000), draw(seed, 1000))
+        } else {
+            place
+        };
+        let (Ok(center), Some(way)) = (Point::new(x, y), turn(seed)) else {
+            return;
+        };
+        let to = Arranged {
+            center,
+            turn: way,
+            fallen: if draw(seed, 3) == 0 { turn(seed) } else { None },
+            left: (draw(seed, 4) == 0).then_some(0),
+        };
+        let id = u32::try_from(id).unwrap_or(0);
+        play(b, m, &Intent::ArrangeObject { id, to });
+    }
+
+    /// A lembrança como era antes: a conta cara de todos, a barata de todos, e só então quem fica.
+    fn kept_the_long_way(
+        eyes: &Eyes<'_>,
+        seen: &[KnownObject],
+        before: &[KnownObject],
+    ) -> (Vec<Vec<Point>>, [u32; 3]) {
+        let looks: Vec<bool> = before
+            .iter()
+            .map(|k| eyes.see(&k.outline, k.height, k.wear == Wear::Broken))
+            .collect();
+        let under: Vec<bool> = before
+            .iter()
+            .map(|k| seen.iter().any(|o| overlaps(&o.outline, &k.outline)))
+            .collect();
+        let mut count = [0; 3];
+        let mut kept = Vec::new();
+        for ((k, look), under) in before.iter().zip(looks).zip(under) {
+            match (look, under) {
+                (false, false) => {
+                    count[0] += 1;
+                    kept.push(k.outline.clone());
+                }
+                (true, false) => count[1] += 1,
+                (false, true) => count[2] += 1,
+                (true, true) => {}
+            }
+        }
+        kept.sort();
+        kept.dedup();
+        (kept, count)
+    }
+
+    /// A lembrança não depende de qual das duas perguntas vem antes: em salas sorteadas, com o que se lembra movido, tombado e
+    /// quebrado sem ninguém ver, fica o mesmo que na conta inteira.
+    #[test]
+    fn the_memory_is_the_same_in_any_order() {
+        let things: Vec<String> = (0..12)
+            .map(|i| {
+                let (x, y) = (60 + i % 4 * 250, 80 + i / 4 * 350);
+                let (x1, y1) = (x + 120, y + 80);
+                format!(r#"{{"tipo":"caixote","pontos":[[{x},{y}],[{x1},{y}],[{x1},{y1}],[{x},{y1}]],"altura":{}}}"#, 60 + 20 * i)
+            })
+            .collect();
+        let text = format!(
+            r#"{{"version":6,"nome":"m","fonte":"Centelha","licenca":"x","largura":1000,"altura":1000,"regioes":[],"muros":[
+            {{"de":[500,0],"ate":[500,600],"espessura":10,"tapa":true}}],"beiras":[],"objetos":[{}]}}"#,
+            things.join(",")
+        );
+        let map = Map::from_json(&text).unwrap_or_else(|e| panic!("mapa: {e}"));
+        let facing = Dir::new(1, 0).unwrap_or_else(|_| panic!("direção"));
+        let (seed, mut count) = (&mut 7_u64, [0_u32; 3]);
+        for _ in 0..400 {
+            let mut board = Board::new(&map, Mode::Pgr);
+            for piece in 0..2 {
+                let Ok(pos) = Point::new(30 + draw(seed, 940), 30 + draw(seed, 940)) else {
+                    continue;
+                };
+                let body = Piece {
+                    pos,
+                    radius: 20,
+                    facing,
+                    standing: true,
+                    side: 0,
+                    overhead_lift: 60,
+                    reach: 100,
+                    height: 170,
+                    support: Support::Biped,
+                    owner: Owner::Player(7),
+                    pace: Pace {
+                        movement_cm: 400,
+                        dash_cm: 700,
+                        run_cm: 900,
+                    },
+                    key: None,
+                    swarm: None,
+                };
+                play(&mut board, &map, &Intent::Place { piece, body });
+            }
+            // o que o grupo lembra: como as coisas estavam
+            (0..6).for_each(|_| stir(&mut board, &map, seed));
+            let before: Vec<KnownObject> = board
+                .objects()
+                .standing(&map)
+                .map(|s| KnownObject::of(&s))
+                .collect();
+            // e o que mudou desde então
+            (0..8).for_each(|_| stir(&mut board, &map, seed));
+            let (furnished, ids): (_, BTreeSet<u32>) =
+                view::visible(&board, &map, Audience::Players);
+            let (ground, sight) = (map.ground(), furnished.sight_with(&[]));
+            let party: Vec<Viewer> = board
+                .pieces()
+                .iter()
+                .map(|(_, p)| viewer(&ground, p))
+                .collect();
+            let objects: &Objects = board.objects();
+            let known = objects.known(&map, (&sight, &party, &ids), &before);
+            let (mut kept, seen): (Vec<_>, Vec<_>) = known.into_iter().partition(|k| k.remembered);
+            let (want, n) = kept_the_long_way(&Eyes::new(&map, &sight, &party), &seen, &before);
+            kept.sort_by(|a, b| a.outline.cmp(&b.outline));
+            kept.dedup_by(|a, b| a.outline == b.outline);
+            let got: Vec<Vec<Point>> = kept.into_iter().map(|k| k.outline).collect();
+            assert_eq!(got, want);
+            (0..3).for_each(|i| count[i] += n[i]);
+        }
+        // os que ficam, os que saem só por se ver o lugar, e os que saem só por haver outro em cima
+        assert!(count.iter().all(|&n| n > 50), "{count:?}");
+    }
 
     proptest! {
         /// A conta barata só poupa: o raio que ela diz que não encosta no objeto passa livre pelos lados dele.

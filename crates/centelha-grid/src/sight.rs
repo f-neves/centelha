@@ -215,6 +215,7 @@ impl Sight {
     fn clear_at(&self, eye: Point, ez: i32, to: Point, z: i32) -> bool {
         self.clear_with(eye, to, |w| match w.heights() {
             None => Self::blocks(w, eye, to),
+            Some(_) if w.thickness == 0 => thin_hides_between(w, eye, ez, to, z),
             Some(_) => hides_between(w, eye, ez, to, z),
         })
     }
@@ -821,6 +822,77 @@ fn hides_between(w: &Wall, eye: Point, ez: i32, to: Point, z: i32) -> bool {
         })
 }
 
+// O maior número da `thin_hides_between` não passa de `4·l²·d`, em que `l` é a maior diferença entre duas coordenadas e `d`, a maior
+// entre duas alturas. Dá menos de 2^55, e o `i64` vai a 2^63. Se um dos limites crescer e a folga acabar, isto não compila.
+//
+// Os dois limites são de quem faz a conta, e não do mapa: o `Point` só existe em ±`COORD_MAX`, seja o olho, o ponto que se olha ou o
+// vértice de um objeto (que o contorno e a queda também dão em `Point`), e toda altura entra presa a ±`HEIGHT_CLAMP`. Por isso nada
+// chega à conta fora deles, e não há caso que precise voltar à de 128 bits. A espessura não entra: é zero.
+const _: () = {
+    let (l, d) = (2 * COORD_MAX as i128, 2 * HEIGHT_CLAMP as i128);
+    assert!(4 * l * l * d < 1 << 55);
+};
+
+/// O [`hides_between`] do muro sem espessura, que é o lado de um objeto: a mesma conta, em `i64`, que no WebAssembly custa uma
+/// fração do `i128`. Ela cabe porque sem espessura não sobra nenhum quadrado: a distância só serve se for zero.
+///
+/// Com o `l` e o `d` da conferência acima, e tudo medido a partir do olho: `rx·n` e `ax·d` vão a `l·d`, e `vx`, a `2·l·d`; `u`, a soma de
+/// dois `vx·abx`, vai a `4·l²·d`, que é o maior. `len2`, `rr`, `den`, `tn` e `sn` vão a `2·l²`, e vezes `d`, a `2·l²·d`.
+fn thin_hides_between(w: &Wall, eye: Point, ez: i32, to: Point, z: i32) -> bool {
+    let clamp = |v: i32| i64::from(v.clamp(-HEIGHT_CLAMP, HEIGHT_CLAMP));
+    let (base, top) = (clamp(w.base), clamp(w.top));
+    let (ez, dz) = (clamp(ez), clamp(z) - clamp(ez));
+    let (lo, hi, d) = match dz.cmp(&0) {
+        Ordering::Equal if base <= ez && ez <= top => (0, 1, 1),
+        Ordering::Equal => return false,
+        Ordering::Greater => (base - ez, top - ez, dz),
+        Ordering::Less => (ez - top, ez - base, -dz),
+    };
+    let (lo, hi) = (lo.max(0), hi.min(d));
+    if lo > hi {
+        return false;
+    }
+    let v = |p: Point| (i64::from(p.x() - eye.x()), i64::from(p.y() - eye.y()));
+    // tudo a partir do olho
+    let ((rx, ry), (ax, ay), (bx, by)) = (v(to), v(w.a), v(w.b));
+    let (abx, aby) = (bx - ax, by - ay);
+    let len2 = abx * abx + aby * aby;
+    // a ponta do pedaço em t = n / d está no eixo
+    let on = |n: i64| {
+        let (vx, vy) = (rx * n - ax * d, ry * n - ay * d);
+        let u = vx * abx + vy * aby;
+        if len2 == 0 || u <= 0 {
+            return vx == 0 && vy == 0;
+        }
+        if u >= len2 * d {
+            return rx * n == bx * d && ry * n == by * d;
+        }
+        vx * aby == vy * abx
+    };
+    // a outra ponta não precisa: se ela está no eixo e esta não, o raio cruza o eixo, ou passa por uma ponta dele, no meio do pedaço
+    if on(lo) {
+        return true;
+    }
+    let within = |n: i64, m: i64| n * d >= lo * m && n * d <= hi * m;
+    let den = rx * aby - ry * abx;
+    if den != 0 {
+        let (tn, sn) = (ax * aby - ay * abx, ax * ry - ay * rx);
+        let (tn, sn, den) = if den > 0 {
+            (tn, sn, den)
+        } else {
+            (-tn, -sn, -den)
+        };
+        if (0..=den).contains(&sn) && within(tn, den) {
+            return true;
+        }
+    }
+    let rr = rx * rx + ry * ry;
+    rr > 0
+        && [(ax, ay), (bx, by)]
+            .iter()
+            .any(|&(x, y)| x * ry == y * rx && within(x * rx + y * ry, rr))
+}
+
 /// O quadro das colunas da silhueta de centro `center` vista de `eye`: o vetor do olho ao centro e o
 /// denominador `7·|d|`, com |d| arredondado ao inteiro mais perto; `None` com o mesmo centro.
 fn column_frame(eye: Point, center: Point) -> Option<(i64, i64, i64)> {
@@ -1083,8 +1155,11 @@ fn blocks_scaled(w: &Wall, p: P, q: P, scale: i128) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Sight, Viewer, blocks_scaled, column_heights, hides_between};
-    use crate::geometry::Point;
+    use super::{
+        HEIGHT_CLAMP, Sight, Viewer, blocks_scaled, column_heights, hides_between,
+        thin_hides_between,
+    };
+    use crate::geometry::{COORD_MAX, Point};
     use crate::ground::{Ground, GroundLevel, Slope};
     use crate::path::Wall;
     use proptest::prelude::*;
@@ -1094,8 +1169,115 @@ mod tests {
         Point::new(x, y).unwrap_or_else(|_| panic!("ponto"))
     }
 
+    /// O muro sem espessura de `a` a `b`, com a base e o topo.
+    #[allow(clippy::panic)]
+    fn thin(a: Point, b: Point, (base, top): (i32, i32)) -> Wall {
+        Wall::new(a, b, 0)
+            .and_then(|w| w.with_heights(base, top))
+            .unwrap_or_else(|_| panic!("muro"))
+    }
+
+    /// As duas contas do muro sem espessura respondem o mesmo; devolve a resposta.
+    fn both(w: &Wall, (eye, ez): (Point, i32), (to, z): (Point, i32)) -> bool {
+        let wide = hides_between(w, eye, ez, to, z);
+        let narrow = thin_hides_between(w, eye, ez, to, z);
+        assert_eq!(narrow, wide, "{w:?}, de {eye:?} a {ez} até {to:?} a {z}");
+        narrow
+    }
+
+    /// Todos os raios e muros de uma grade de 3 por 3, com alturas abaixo, rentes, dentro e acima do muro. Passam por aqui todas
+    /// as bordas: o raio que toca a ponta, o que acaba no lado, o colinear, o olho em cima da linha ou do muro, a altura rente ao
+    /// topo e à base, o raio e o muro de comprimento zero.
+    #[test]
+    fn the_thin_wall_gives_the_same_on_every_edge() {
+        let at = |k: i32| p(k % 3, k / 3);
+        let mut hidden = [0_u32; 2];
+        for k in 0..9 * 9 * 9 * 9 {
+            let [a, b, eye, to] = [k % 9, k / 9 % 9, k / 81 % 9, k / 729].map(at);
+            let w = thin(a, b, (0, 2));
+            for (ez, z) in (-1..=3).flat_map(|ez| (-1..=3).map(move |z| (ez, z))) {
+                hidden[usize::from(both(&w, (eye, ez), (to, z)))] += 1;
+            }
+        }
+        assert!(hidden.iter().all(|&n| n > 10_000), "{hidden:?}");
+        // cada borda, pelo nome
+        let w = thin(p(0, 0), p(2, 0), (0, 2));
+        for (what, eye, to, want) in [
+            ("toca a ponta", (p(2, 1), 1), (p(2, -1), 1), true),
+            ("passa ao lado da ponta", (p(3, 1), 1), (p(3, -1), 1), false),
+            ("acaba no lado", (p(1, 1), 1), (p(1, 0), 1), true),
+            ("colinear", (p(-1, 0), 1), (p(3, 0), 1), true),
+            (
+                "colinear, antes do muro",
+                (p(-2, 0), 1),
+                (p(-1, 0), 1),
+                false,
+            ),
+            ("o olho em cima do muro", (p(1, 0), 1), (p(1, 1), 1), true),
+            ("rente ao topo", (p(1, 1), 2), (p(1, -1), 2), true),
+            ("logo acima do topo", (p(1, 1), 3), (p(1, -1), 3), false),
+            ("rente à base", (p(1, 1), 0), (p(1, -1), 0), true),
+            ("desce ao topo no lado", (p(1, 1), 3), (p(1, -1), 1), true),
+            ("sem comprimento, no muro", (p(1, 0), 1), (p(1, 0), 1), true),
+            ("sem comprimento, fora", (p(1, 1), 1), (p(1, 1), 1), false),
+        ] {
+            assert_eq!(both(&w, eye, to), want, "{what}");
+        }
+    }
+
+    /// Nos cantos do que um ponto e uma altura podem ser, a conta não estoura (só prova com a soma conferida, a do perfil de
+    /// desenvolvimento), e dá o mesmo.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn the_thin_wall_fits_at_the_largest_numbers() {
+        let far = [-COORD_MAX, 1, COORD_MAX];
+        let at = |k: usize| p(far[k % 3], far[k / 3]);
+        let high = [i32::MIN, -HEIGHT_CLAMP, 0, HEIGHT_CLAMP, i32::MAX];
+        for k in 0..9 * 9 * 9 * 9 {
+            let [a, b, eye, to] = [k % 9, k / 9 % 9, k / 81 % 9, k / 729].map(at);
+            for heights in [(-HEIGHT_CLAMP, HEIGHT_CLAMP), (-1, 0), (i32::MIN, 1)] {
+                let w = thin(a, b, heights);
+                for (ez, z) in high.iter().flat_map(|&ez| high.map(|z| (ez, z))) {
+                    both(&w, (eye, ez), (to, z));
+                }
+            }
+        }
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(20_000))]
+
+        // as duas contas do muro sem espessura, longe e perto: as pontas do raio saem dos vértices, de um passo ao lado deles, do meio
+        // do muro, ou de qualquer lugar
+        #[test]
+        fn the_thin_wall_gives_the_same_anywhere(
+            small in any::<bool>(),
+            raw in proptest::array::uniform8(-COORD_MAX..=COORD_MAX),
+            (from, till) in (0_u8..12, 0_u8..12),
+            (base, span) in (-300_i32..=300, 1_i32..=300),
+            (ez, z) in (-700_i32..=700, -700_i32..=700),
+            flush in 0_u8..6,
+        ) {
+            let [ax, ay, bx, by, ex, ey, qx, qy] = raw.map(|v| if small { v % 200 } else { v });
+            let (a, b) = (p(ax, ay), p(bx, by));
+            let near = |k: u8, other: Point| match k {
+                0 => a,
+                1 => b,
+                2 => p((ax + 1).min(COORD_MAX), ay),
+                3 => p(bx, (by - 1).max(-COORD_MAX)),
+                4 => p(ax.midpoint(bx), ay.midpoint(by)),
+                _ => other,
+            };
+            let (ez, z) = match flush {
+                0 => (base + span, base + span),
+                1 => (ez, base + span),
+                2 => (ez, base),
+                3 => (base + span + 1, base + span + 1),
+                _ => (ez, z),
+            };
+            let w = thin(a, b, (base, base + span));
+            both(&w, (near(from, p(ex, ey)), ez), (near(till, p(qx, qy)), z));
+        }
 
         // o muro de base e topo tapa o raio exatamente quando o pedaço do raio entre a base e o topo (achado à
         // parte, em frações) encosta na cápsula do muro, pela conta escalada da área
