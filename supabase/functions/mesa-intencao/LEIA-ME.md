@@ -95,7 +95,7 @@ O `porta_ajustada.test.ts` joga o `cenario-porta-ajustada` contra o banco: o eve
 
 O `chao.test.ts` prova o `MESA_CHAO`: em cada caminho que grava o mapa dos jogadores, com a chave ligada e desligada, o mapa e a vista seguem a mesma escolha; e dois mapas que só diferem no chão não visto dão ao jogador os mesmos bytes, nas respostas também.
 
-O `objetos.test.ts` prova o `MESA_OBJETOS`: o que a função responde e não grava com ela desligada, o `cenario-objetos` inteiro no banco, e que o objeto que o grupo não vê não muda nada do que o jogador recebe.
+O `objetos.test.ts` prova o `MESA_OBJETOS`: o que a função responde e não grava com ela desligada (na função montada, com o `MESA_CHAO` desligado e ligado), o `cenario-objetos` inteiro no banco, e que o objeto que o grupo não vê não muda nada do que o jogador recebe.
 
 O `jogada.test.ts` passa as fixtures `jogador/` do motor pela ação do jogador, e compara dois mundos de ponta a ponta: com peças do Mestre a mais, escondidas ou atrás de muro, a mesma sequência de pedidos tem de dar o mesmo código, os mesmos cabeçalhos, o mesmo corpo, o mesmo canal e a mesma leitura. Fora do alcance: o tempo de resposta, que não se promete igual.
 
