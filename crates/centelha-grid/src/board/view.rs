@@ -750,6 +750,10 @@ pub fn seen_now(board: &Board, map: &Map, audience: Audience) -> Seen {
 
 /// O [`seen_now`] só com as peças, as aberturas e os objetos que tocam os círculos `near`: para esses, a resposta é a mesma.
 pub fn seen_near(board: &Board, map: &Map, audience: Audience, near: &[(Point, i32)]) -> Seen {
+    // sem objeto nenhum, não há o que poupar
+    if map.objects().is_empty() && board.objects().is_empty() {
+        return seen_now(board, map, audience);
+    }
     let bare = map.bare();
     let touches = |d: Disc| near.iter().any(|&n| between(n.0, d, n));
     let mut goals = near.to_vec();

@@ -449,6 +449,11 @@ fn around(outline: &[Point]) -> Vec<(Point, bool)> {
     out
 }
 
+/// Na ordem da vista ([`KnownObject::order`]). Numa função só: cada ordenação a mais pesa uns quilobytes na página.
+fn in_order(list: &mut [KnownObject]) {
+    list.sort_by(|a, b| a.order().cmp(&b.order()));
+}
+
 /// O menor tamanho de um objeto no arquivo: o número e os sinais, um byte cada.
 const KEPT_MIN: usize = 2;
 
@@ -1045,7 +1050,7 @@ impl Objects {
         }
         let seen = self.standing(map).filter(|s| ids.contains(&s.id));
         let mut out: Vec<KnownObject> = seen.map(|s| KnownObject::of(&s)).collect();
-        out.sort_by(|a, b| a.order().cmp(&b.order()));
+        in_order(&mut out);
         out.dedup();
         let eyes = Eyes::new(map, sight, eyes);
         let kept = before.iter().filter(|k| {
@@ -1056,12 +1061,12 @@ impl Objects {
         for k in &mut kept {
             k.remembered = true;
         }
-        kept.sort_by(|a, b| a.order().cmp(&b.order()));
+        in_order(&mut kept);
         kept.dedup();
         // os vistos cabem sempre; dos lembrados, os que couberem
         kept.truncate(MAX_OBJECTS.saturating_sub(out.len()));
         out.append(&mut kept);
-        out.sort_by(|a, b| a.order().cmp(&b.order()));
+        in_order(&mut out);
         out
     }
 
