@@ -62,6 +62,7 @@ const PAIRS = {
   '.xpbar .ref': { bg: 'accent', why: 'marca do glossário na barra de XP' },
   '.xpbar .anchor': { bg: 'accent', why: 'âncora na barra de XP' },
   '.xpbar .ref:hover': { bg: 'accent', why: 'marca do glossário na barra de XP, com o ponteiro em cima' },
+  '.otp.fixo #otp-panel a.otp-h3': { bg: 'panel', why: 'os subtítulos da folha ao lado do texto, sempre sobre o fundo dela (.otp.fixo #otp-panel)' },
   '.tpill.on small': { bg: 'accent', why: 'o número da pílula marcada (.tpill.on)' },
   ".ftab-bar button[aria-selected='true']": { bg: 'accent', why: 'a aba escolhida da ficha, sobre a fita (.ftab-fita) que fica atrás dela' },
   '.tab-wrap .heat thead th.lbl.d': { bg: 'accent', why: 'o rótulo do dado no cabeçalho do mapa de calor (.tab-wrap .heat thead th.lbl)' },
