@@ -452,6 +452,24 @@ fn event_examples() -> Vec<(String, EventKind)> {
             "objeto-como-no-mapa".into(),
             EventKind::ObjectSet { id: 1, now: None },
         ),
+        (
+            "objeto-golpeado".into(),
+            EventKind::ObjectStruck {
+                piece: 1,
+                id: 2,
+                blow: said(14, 3, Weapon::Axe),
+                hurt: Some(Hurt { left: 12, max: 25 }),
+            },
+        ),
+        (
+            "objeto-golpeado-sem-estrago".into(),
+            EventKind::ObjectStruck {
+                piece: 1,
+                id: 2,
+                blow: said(2, 0, Weapon::Projectile),
+                hurt: None,
+            },
+        ),
     ]
 }
 
@@ -726,6 +744,19 @@ fn intent_examples() -> Vec<(String, Intent)> {
         (
             "golpear-porta-fora-de-hora".into(),
             blow(Weapon::Projectile, Some(5)),
+        ),
+        (
+            "golpear-objeto".into(),
+            Intent::StrikeObject {
+                piece: 1,
+                outline: vec![p(320, 250), p(480, 250), p(480, 330), p(320, 330)],
+                blow: DoorBlow {
+                    damage: 14,
+                    bonus: 3,
+                    weapon: Weapon::Axe,
+                },
+                price: None,
+            },
         ),
         ("por-objeto".into(), Intent::AddObject { object: chair() }),
         (
@@ -2855,7 +2886,10 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(through_the_window(&map_json));
     files.extend(door_adjusted(&map_json));
     files.extend(door_struck(&map_json));
-    files.extend(objects_in_play(&map));
+    let objects = objects_in_play(&map);
+    let map_json = &objects["mapa-objetos.json"];
+    files.extend(object_struck(map_json));
+    files.extend(objects);
     files
 }
 
@@ -3353,6 +3387,133 @@ fn door_struck(map_json: &str) -> BTreeMap<String, String> {
     );
     assert!(view(&mut s, "vista-de-antes").contains("danificada"));
     set_apart(s, "cenario-porta-golpeada/")
+}
+
+/// Outra partida curta, `cenario-objetos-golpe/`, no `mapa-objetos.json`: a peça 1 golpeia a mesa no Tick de Golpe, e o barril
+/// que ela não vê recusa como se não existisse; o Mestre dá um golpe fora de hora, que a quebra, e o desfaz.
+fn object_struck(map_json: &str) -> BTreeMap<String, String> {
+    let mut s = Scene::new(map_json);
+    let reply = wire::new_combat(map_json, "pgr");
+    s.record(
+        "novo-combate",
+        format!(
+            r#"{{"chamada":"novo_combate","mapa":"mapa-objetos.json","sistema":"pgr","resposta":{reply}}}"#
+        ),
+        &reply,
+    );
+    let put = Intent::Place {
+        piece: 1,
+        body: piece(440, 450, Owner::Player(7)),
+    };
+    s.intent("por-a-peca-1", "mestre", &put, None);
+    let rolls = vec![(1, 12, 6)];
+    s.intent("iniciativa", "mestre", &Intent::Initiative { rolls }, None);
+    let tick = |s: &mut Scene| s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+    tick(&mut s);
+    let base = s.snapshots.len() - 1;
+    let square = |(x, y): (i32, i32), (w, h): (i32, i32)| {
+        vec![p(x, y), p(x + w, y), p(x + w, y + h), p(x, y + h)]
+    };
+    let table = square((320, 250), (160, 80));
+    let barrel = square((680, 420), (60, 60));
+    let hit = |outline: &[Point], damage, price| Intent::StrikeObject {
+        piece: 1,
+        outline: outline.to_vec(),
+        blow: DoorBlow {
+            damage,
+            bonus: 0,
+            weapon: Weapon::Axe,
+        },
+        price,
+    };
+    let view = |s: &mut Scene, name: &str| {
+        let reply = wire::view(&s.now(), map_json, "jogadores", "", KEY);
+        s.record(
+            name,
+            format!(
+                r#"{{"chamada":"vista","audiencia":"jogadores","chave":"{KEY}","vista_anterior":null,"resposta":{reply}}}"#
+            ),
+            &reply,
+        );
+        text(&json(&reply)["vista"]["objetos"])
+    };
+    let attack = Intent::Declare {
+        piece: 1,
+        action: Action {
+            timing: Timing::new(1, 1, 3).unwrap_or_else(|_| bad("régua")),
+            kind: ActionKind::Strike {
+                charge: false,
+                jumping: false,
+                off_hand_guard: false,
+                dual: false,
+                ranged: false,
+                reload: false,
+            },
+        },
+    };
+    let early = Some("porta_fora_do_golpe");
+    s.intent(
+        "golpe-antes-da-hora",
+        "jogador:7",
+        &hit(&table, 14, None),
+        early,
+    );
+    s.intent("declarar-o-ataque", "mestre", &attack, None);
+    tick(&mut s);
+    let unseen = Some("objeto_fora_da_vista");
+    s.intent(
+        "golpear-o-que-nao-ve",
+        "jogador:7",
+        &hit(&barrel, 14, None),
+        unseen,
+    );
+    let ghost = square((600, 600), (60, 60));
+    s.intent(
+        "golpear-o-que-nao-ha",
+        "jogador:7",
+        &hit(&ghost, 14, None),
+        unseen,
+    );
+    let done = s.intent("golpear", "jogador:7", &hit(&table, 14, None), None);
+    assert_eq!(
+        text(&done["eventos"][0]["ferida"]),
+        r#"{"resta":8,"inteira":20}"#
+    );
+    let spent = Some("porta_golpes_dados");
+    s.intent(
+        "golpear-de-novo",
+        "jogador:7",
+        &hit(&table, 14, None),
+        spent,
+    );
+    assert!(view(&mut s, "vista-danificada").contains("danificada"));
+    tick(&mut s);
+    let done = s.intent(
+        "golpear-fora-de-hora",
+        "mestre",
+        &hit(&table, 30, Some(5)),
+        None,
+    );
+    assert_eq!(
+        text(&done["eventos"][1]["ferida"]),
+        r#"{"resta":0,"inteira":20}"#
+    );
+    assert!(view(&mut s, "vista-quebrada").contains("quebrada"));
+    let seq = seq_of(&done, 0);
+    let log = s.log_after(base);
+    let until = Some(seq_of(&done, 1));
+    let it = intent_to_json(&Intent::Undo { seq, until });
+    let it = it.unwrap_or_else(|e| bad(&format!("{e}")));
+    let reply = wire::undo_by_intent(&s.snapshots[base], map_json, "mestre", &log, &it);
+    s.record(
+        "desfazer",
+        format!(
+            r#"{{"chamada":"desfazer","papel":"mestre","base_passo":{base},"evento":{seq},"intencao":{it},"resposta":{reply}}}"#
+        ),
+        &reply,
+    );
+    assert!(view(&mut s, "vista-de-antes").contains("danificada"));
+    set_apart(s, "cenario-objetos-golpe/")
 }
 
 /// A sala com dois cantos atrás de um muro que tapa, e neles as portas 2 e 5, que o grupo não vê de fora.

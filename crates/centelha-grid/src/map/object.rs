@@ -196,6 +196,11 @@ impl Object {
             .or_else(|| crate::rules::object_numbers(self.kind).1)
     }
 
+    /// Se um golpe pode quebrá-lo. A estátua, nunca, mesmo com números próprios no mapa: só o Romper.
+    pub fn breaks_by_blow(&self) -> bool {
+        self.kind != ObjectKind::Statue && self.toughness().is_some()
+    }
+
     /// O centro do contorno: a média dos vértices, arredondada para baixo.
     pub fn center(&self) -> Option<Point> {
         center(&self.outline)

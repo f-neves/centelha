@@ -29,7 +29,7 @@ use crate::clock::{
 };
 use crate::door::{
     Condition, DoorAction, DoorActor, DoorNow, DoorRefusal, DoorUse, Doors, Hurt, Weapon,
-    reaches_opening, sees_opening, touch_reach,
+    reaches_face, reaches_opening, sees_opening, touch_reach,
 };
 use crate::geometry::{
     Dir, Point, REACH_MAX, Shape, dist2_segment_segment, length_millis, lerp, prev_turn,
@@ -39,7 +39,7 @@ use crate::known::KnownFloor;
 use crate::low::{fits, over_walls};
 use crate::map::{DOOR_NUMBER_MAX, DoorMake, DoorState, Map, Object, Opener, Opening, OpeningKind};
 use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
-use crate::rules::door_damage;
+use crate::rules::{OBJECT_MATERIAL, door_damage};
 use crate::sight::{Viewer, lying_height};
 use crate::tick::{
     Body, Field, Order, PATH_POINTS_MAX, TICK_END, TickOutcome, passed_points, resolve_tick_full,
@@ -275,6 +275,17 @@ pub enum Intent {
         /// No ataque fora de hora, os Ticks que ele custa.
         price: Option<u32>,
     },
+    /// A peça golpeia um objeto, com o dano que rolou quem age, pela mesma conta do golpe na porta (regra do autor, 29/12/2026).
+    StrikeObject {
+        /// A peça.
+        piece: u32,
+        /// O contorno do objeto, como a vista o deu: o número diria ao jogador quantos há.
+        outline: Vec<Point>,
+        /// O golpe.
+        blow: DoorBlow,
+        /// No ataque fora de hora, os Ticks que ele custa.
+        price: Option<u32>,
+    },
     /// A iniciativa rolada pela mesa (só o Mestre): `(peça, iniciativa, 1d6 de desempate)`, o 1d6 de 0 (não houve)
     /// a 6. As peças entram no relógio a partir do Tick de agora ([`entry`]), e a iniciativa e o 1d6 vão para as
     /// chaves da peça. Recusada inteira se alguma peça não existe, já está no relógio ou vem repetida.
@@ -375,7 +386,8 @@ impl Intent {
             | Self::AddObject { .. }
             | Self::ArrangeObject { .. }
             | Self::RemoveObject { .. }
-            | Self::StrikeDoor { .. } => 2,
+            | Self::StrikeDoor { .. }
+            | Self::StrikeObject { .. } => 2,
             _ => EVENT_VERSION,
         }
     }
@@ -495,6 +507,18 @@ pub enum EventKind {
         /// O que se guarda dele; `None` no do mapa que voltou a ser o do mapa e no do Mestre que saiu de jogo.
         now: Option<Kept>,
     },
+    /// `objeto_golpeado`: a peça golpeou um objeto. Traz o golpe como foi dito e a Vida que restou, sem os descontos, como o
+    /// `porta_golpeada`. É só do Mestre: o grupo recebe a mudança pela vista.
+    ObjectStruck {
+        /// Quem golpeou.
+        piece: u32,
+        /// O número do objeto.
+        id: u32,
+        /// O golpe, como veio no pedido.
+        blow: DoorBlow,
+        /// A Vida, se ferido; com 0, quebrou.
+        hurt: Option<Hurt>,
+    },
     /// `entrada`: a entrada de cada peça, com a iniciativa e o 1d6.
     Entered {
         /// As entradas, em ordem de peça.
@@ -602,6 +626,11 @@ pub enum EventKind {
 }
 
 impl EventKind {
+    /// É um golpe numa porta ou num objeto: a tela do Mestre lhe dá o botão de desfazer.
+    pub fn is_blow_on_things(&self) -> bool {
+        matches!(self, Self::DoorStruck { .. } | Self::ObjectStruck { .. })
+    }
+
     /// A versão do tipo: 2 para os da fatia d2, 1 para os outros.
     pub fn version(&self) -> u8 {
         match self {
@@ -612,6 +641,7 @@ impl EventKind {
             | Self::DoorAdjusted { .. }
             | Self::DoorStruck { .. }
             | Self::ObjectSet { .. }
+            | Self::ObjectStruck { .. }
             | Self::Bumped { .. }
             | Self::BumpsOmitted { .. } => 2,
             _ => EVENT_VERSION,
@@ -1997,22 +2027,9 @@ fn strike_door(
 ) -> Result<Vec<EventKind>, Refusal> {
     let refuse = |e| Err(Refusal::Door(e));
     let p = own(board, role, piece)?;
-    if !blow.fits() {
-        return refuse(DoorRefusal::BadNumbers);
-    }
-    let mut out = Vec::new();
-    if let Some(ticks) = price {
-        let what = OffBeat::Other { ticks };
-        out.push(clock(board, map, ClockEvent::OffBeat { piece, what })?);
-    } else if board.clock.phase(piece).is_some() {
-        let blows = board.clock.blows_now(piece);
-        if blows == 0 {
-            return refuse(DoorRefusal::NotTheBlow);
-        }
-        if board.struck.get(piece).is_some_and(|&n| n >= blows) {
-            return refuse(DoorRefusal::BlowsSpent);
-        }
-    }
+    let mut out: Vec<EventKind> = blow_time(board, map, piece, (blow, price))?
+        .into_iter()
+        .collect();
     let wall = asked_wall(board, map, role, wall)?;
     if !may_use(board, map, piece, (wall, DoorUse::Force)) {
         return refuse(DoorRefusal::NotAnOpening);
@@ -2051,6 +2068,121 @@ fn strike_door(
     Ok(out)
 }
 
+/// Se a peça pode dar o golpe agora, na porta ou no objeto; com `price`, o pagamento do ataque fora de hora.
+fn blow_time(
+    board: &Board,
+    map: &Map,
+    piece: u32,
+    (blow, price): (DoorBlow, Option<u32>),
+) -> Result<Option<EventKind>, Refusal> {
+    let refuse = |e| Err(Refusal::Door(e));
+    if !blow.fits() {
+        return refuse(DoorRefusal::BadNumbers);
+    }
+    if let Some(ticks) = price {
+        let what = OffBeat::Other { ticks };
+        return clock(board, map, ClockEvent::OffBeat { piece, what }).map(Some);
+    }
+    if board.clock.phase(piece).is_some() {
+        let blows = board.clock.blows_now(piece);
+        if blows == 0 {
+            return refuse(DoorRefusal::NotTheBlow);
+        }
+        if board.struck.get(piece).is_some_and(|&n| n >= blows) {
+            return refuse(DoorRefusal::BlowsSpent);
+        }
+    }
+    Ok(None)
+}
+
+/// A peça golpeia o objeto de contorno `outline`, no tempo do golpe na porta ([`strike_door`]). `bare` é o mapa sem os objetos no
+/// lugar, e `map`, com eles.
+///
+/// Para a peça de jogador, só existem os objetos que o grupo vê agora: os outros não são achados, não tapam e não mudam recusa
+/// nenhuma, e o lembrado recusa sempre igual, tenha mudado ou não.
+fn strike_object(
+    board: &Board,
+    (bare, map, ground): (&Map, &Map, &Ground),
+    role: Role,
+    (piece, outline): (u32, &[Point]),
+    (blow, price): (DoorBlow, Option<u32>),
+) -> Result<Vec<EventKind>, Refusal> {
+    let refuse = |e| Err(Refusal::Object(e));
+    let p = own(board, role, piece)?;
+    let paid = blow_time(board, map, piece, (blow, price))?;
+    let bare = &*bare.bare();
+    let (ids, states) = if is_player(board, piece) {
+        let seen = visible(board, bare, Audience::Players).1;
+        (Some(seen), board.doors.states_for_group(bare))
+    } else {
+        (None, board.doors.states())
+    };
+    let only = |id: u32| ids.as_ref().is_none_or(|s| s.contains(&id));
+    let Some(target) = board.objects.at(bare, outline, &only) else {
+        return refuse(ObjectRefusal::NotInSight);
+    };
+    let who = viewer(ground, p);
+    let near = || {
+        let own_ground = i64::from(ground.surface_ceil(p.pos));
+        let sides = crate::map::sides(target.outline, target.height, ground);
+        crate::map::covers(target.outline, p.pos)
+            || sides.iter().any(|w| {
+                let (foot, top) = w.heights().unwrap_or((0, 0));
+                let face = (w, i64::from(foot), i64::from(top));
+                reaches_face(who, own_ground, p.reach, face)
+            })
+    };
+    let sight = bare.sight_with(&states);
+    let sees = || board.objects.sees((bare, &sight), who, &target, &only);
+    if !((shoots(board, piece, blow.weapon) || near()) && sees()) {
+        return Err(Refusal::Reach);
+    }
+    if target.is_broken() {
+        return refuse(ObjectRefusal::Broken);
+    }
+    let whole = target.object.toughness();
+    let Some(whole) = whole.filter(|_| target.object.breaks_by_blow()) else {
+        return refuse(ObjectRefusal::OnlyByForce);
+    };
+    let (left, max) = target
+        .hurt
+        .map_or((whole.life, whole.life), |h| (h.left, h.max));
+    let made = (OBJECT_MATERIAL, whole.absorption);
+    let left = left.saturating_sub(door_damage(made, blow.weapon, (blow.damage, blow.bonus)));
+    let struck = EventKind::ObjectStruck {
+        piece,
+        id: target.id,
+        blow,
+        hurt: (left < max).then_some(Hurt { left, max }),
+    };
+    Ok(paid.into_iter().chain([struck]).collect())
+}
+
+/// O golpe é tiro: o do ataque declarado a distância, e, sem ataque em curso, o da classe projétil.
+fn shoots(board: &Board, piece: u32, weapon: Weapon) -> bool {
+    match board.clock.action(piece).map(|a| a.kind) {
+        Some(ActionKind::Strike { ranged, .. }) if board.clock.blows_now(piece) > 0 => ranged,
+        _ => weapon == Weapon::Projectile,
+    }
+}
+
+/// O golpe que o evento traz cabe no tempo da peça e no limite dos números.
+fn blow_counts(board: &Board, piece: u32, blow: DoorBlow) -> bool {
+    let given = board.struck.get(piece).copied().unwrap_or(0);
+    let counts = board.clock.blows_now(piece);
+    // sem Tick de golpe, só o fora de hora, que se paga antes, e quem está fora da luta
+    let paid = || board.clock.piece(piece).is_none_or(|t| t.off_beat_used);
+    blow.fits() && board.pieces.contains(piece) && if counts > 0 { given < counts } else { paid() }
+}
+
+/// Conta o golpe dado no Tick de Golpe da peça.
+fn count_blow(board: &mut Board, piece: u32) {
+    if board.clock.blows_now(piece) > 0 {
+        let given = board.struck.get(piece).copied().unwrap_or(0);
+        board.struck.insert(piece, given.saturating_add(1));
+    }
+}
+
 /// A peça alcança a porta com a arma: vê a porta, e, no corpo a corpo, chega a ela com o alcance do ataque. É tiro o do
 /// ataque declarado a distância, e, sem ataque em curso, o da classe projétil.
 fn hits_door(
@@ -2065,10 +2197,6 @@ fn hits_door(
         (DoorActor::Npc, board.doors.states())
     };
     let who = viewer(ground, p);
-    let shoots = match board.clock.action(piece).map(|a| a.kind) {
-        Some(ActionKind::Strike { ranged, .. }) if board.clock.blows_now(piece) > 0 => ranged,
-        _ => weapon == Weapon::Projectile,
-    };
     let near = || reaches_opening(map, &board.doors, actor, who, p.reach, wall).unwrap_or(false);
     // para o jogador, só tapa o objeto que o grupo vê: a recusa contaria o outro
     let sees = || match actor {
@@ -2078,7 +2206,7 @@ fn hits_door(
         }
         DoorActor::Npc | DoorActor::Master => sees_opening(map, &states, &[who], wall),
     };
-    (shoots || near()) && sees()
+    (shoots(board, piece, weapon) || near()) && sees()
 }
 
 /// Aplica o `porta_golpeada`. `false`, e nada muda, se ele não casa com o estado: a peça que não podia golpear, a Vida que
@@ -2096,11 +2224,7 @@ fn apply_struck(
     else {
         return false;
     };
-    let given = board.struck.get(piece).copied().unwrap_or(0);
-    let counts = board.clock.blows_now(piece);
-    // sem Tick de golpe, só o fora de hora, que se paga antes, e quem está fora da luta
-    let paid = || board.clock.piece(piece).is_none_or(|t| t.off_beat_used);
-    let time = if counts > 0 { given < counts } else { paid() };
+    let time = blow_counts(board, piece, blow);
     let wounds = match (before.hurt, hurt) {
         (Some(a), Some(b)) => a.max == b.max && b.left <= a.left,
         (Some(_), None) => false,
@@ -2125,17 +2249,15 @@ fn apply_struck(
         door.state
     };
     let fits = time
-        && blow.fits()
         && wounds
         && !before.broken()
         && may_use(board, map, piece, (wall, DoorUse::Force))
-        && board.pieces.contains(piece)
         && state == expected
         && told.is_none_or(|t| !t && now.broken() && before.told)
         && (!revealed || (opens && board.doors.unknown(map, wall)))
         && board.doors.adjust(map, wall, (state, now, revealed));
-    if fits && counts > 0 {
-        board.struck.insert(piece, given.saturating_add(1));
+    if fits {
+        count_blow(board, piece);
     }
     fits
 }
@@ -2334,6 +2456,7 @@ pub fn asks_floor(intent: &Intent) -> bool {
         | Intent::ArrangeObject { .. }
         | Intent::RemoveObject { .. }
         | Intent::StrikeDoor { .. }
+        | Intent::StrikeObject { .. }
         | Intent::CloseTick
         | Intent::Undo { .. }
         | Intent::Restore { .. }
@@ -2657,6 +2780,15 @@ pub(crate) fn validate_with(
             blow,
             price,
         } => strike_door(board, (map, &ground), role, (*piece, *wall), *blow, *price)?,
+        Intent::StrikeObject {
+            piece,
+            outline,
+            blow,
+            price,
+        } => {
+            let maps = (bare, map, &ground);
+            strike_object(board, maps, role, (*piece, outline), (*blow, *price))?
+        }
         Intent::AdjustDoor {
             wall,
             make,
@@ -2796,6 +2928,19 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
         // antes de pôr os objetos no mapa: a lista do arquivo é que diz quais números são dele
         return board.objects.set(map, *id, now.as_ref());
     }
+    if let EventKind::ObjectStruck {
+        piece,
+        id,
+        blow,
+        hurt,
+    } = kind
+    {
+        let fits = blow_counts(board, *piece, *blow) && board.objects.wound(map, *id, *hurt);
+        if fits {
+            count_blow(board, *piece);
+        }
+        return fits;
+    }
     let map = &*board.objects.furnish(map);
     match kind {
         EventKind::Placed { piece, body } => {
@@ -2902,7 +3047,7 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
                 && board.doors.adjust(map, *wall, (*state, *now, *revealed))
         }
         // já aplicado acima
-        EventKind::ObjectSet { .. } => false,
+        EventKind::ObjectSet { .. } | EventKind::ObjectStruck { .. } => false,
         EventKind::Entered { entries } => {
             let mut seen = Vec::with_capacity(entries.len());
             let fits = !entries.is_empty()
@@ -4321,6 +4466,7 @@ pub(super) fn may_hide(kind: &EventKind) -> bool {
         | EventKind::DoorAdjusted { .. }
         | EventKind::DoorStruck { .. }
         | EventKind::ObjectSet { .. }
+        | EventKind::ObjectStruck { .. }
         | EventKind::Hidden { .. }
         | EventKind::Unallied { .. } => true,
         EventKind::Placed { .. }
@@ -4439,12 +4585,12 @@ pub fn starts_after(stop: &EventKind, next: &EventKind) -> bool {
     }
 }
 
-/// `next` é o golpe na porta que o ataque fora de hora `paid` acabou de pagar: os dois são de uma intenção só.
+/// `next` é o golpe na porta ou no objeto que o ataque fora de hora `paid` acabou de pagar: os dois são de uma intenção só.
 pub fn strikes_after(paid: &EventKind, next: &EventKind) -> bool {
     match (paid, next) {
         (
             EventKind::Clock(ClockEvent::OffBeat { piece, what }),
-            EventKind::DoorStruck { piece: who, .. },
+            EventKind::DoorStruck { piece: who, .. } | EventKind::ObjectStruck { piece: who, .. },
         ) => piece == who && matches!(what, OffBeat::Other { .. }),
         _ => false,
     }

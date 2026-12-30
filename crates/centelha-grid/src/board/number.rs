@@ -298,7 +298,9 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
             }
             going_mut(going, f);
         }
-        EventKind::DoorStruck { piece, .. } => *piece = f(*piece),
+        EventKind::DoorStruck { piece, .. } | EventKind::ObjectStruck { piece, .. } => {
+            *piece = f(*piece)
+        }
         EventKind::Door { .. }
         | EventKind::DoorAdjusted { .. }
         | EventKind::ObjectSet { .. }
@@ -375,6 +377,7 @@ pub fn renumber_intent(intent: &Intent, f: &dyn Fn(u32) -> u32) -> Intent {
         | Intent::PlaceHidden { piece, .. }
         | Intent::Ally { piece, .. }
         | Intent::StrikeDoor { piece, .. }
+        | Intent::StrikeObject { piece, .. }
         | Intent::Unally { piece } => *piece = f(*piece),
         Intent::Door { piece, .. } => *piece = piece.map(f),
         Intent::Initiative { rolls } => {

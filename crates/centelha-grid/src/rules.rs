@@ -53,6 +53,9 @@ pub(crate) fn door_damage(
     }
 }
 
+/// O material do objeto diante do golpe: as armas boas contra ele são as da porta de tábuas.
+pub(crate) const OBJECT_MATERIAL: Material = Material::Planks;
+
 /// Uma linha de [`OBJECTS`]: o tipo, o peso em kg e a Absorção com a Vida.
 pub type ObjectLine = (ObjectKind, Option<u32>, Option<(u32, u32)>);
 

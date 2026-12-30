@@ -62,7 +62,7 @@ import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkPull, checkTrace } from './p2-tracar-caminho.mjs';
 import { LIST, WOLF, XORN, photograph, pictureRequests } from './p2-imagem-na-peca.mjs';
 import { checkMenu } from './p2-menu.mjs';
-import { checkPlayerObjects } from './p2-objetos.mjs';
+import { checkPlayerBlow, checkPlayerObjects } from './p2-objetos.mjs';
 import { checkWindow } from './p2-passar-pela-janela.mjs';
 import { checkStrike } from './p2-golpear-porta.mjs';
 import { checkPlayerAsk, installFakePetitions } from './p2-outra-coisa.mjs';
@@ -994,7 +994,13 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!page) return '';
     const middle = (o) => [0, 1].map((k) => Math.round(o.pontos.reduce((n, p) => n + p[k], 0) / o.pontos.length));
     const spot = (kind, title) => [...middle(vista.objetos.find((o) => o.tipo === kind)), title];
-    return checkPlayerObjects({ page, kit: playerGestures({ problem }), me: vista.pecas[0].peca, spots: [spot('mesa', 'Mesa · no chão'), spot('barril', 'Barril')], sent: async () => c.plays.length, problem });
+    const read1 = await checkPlayerObjects({ page, kit: playerGestures({ problem }), me: vista.pecas[0].peca, spots: [spot('mesa', 'Mesa · no chão'), spot('barril', 'Barril')], sent: async () => c.plays.length, problem });
+    // no Tick do Golpe, ao lado da mesa
+    const blow = read('cenario-objetos-golpe/11-vista-danificada.json').resposta;
+    const two = await table(2, 47, { vista: JSON.stringify(blow.vista), hash_visao: blow.hash_visao, mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores.json')) } });
+    if (!two.page) return '';
+    const hit = await checkPlayerBlow({ page: two.page, kit: playerGestures({ problem }), me: blow.vista.pecas[0].peca, object: blow.vista.objetos[0], title: 'Golpear: mesa', sent: async () => two.c.plays.map((p) => JSON.parse(p.body)), problem });
+    return `${read1}, ${hit}`;
   }
 
   if (viewer === 'outra coisa') {

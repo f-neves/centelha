@@ -108,6 +108,23 @@ pub(crate) fn title(s: &Standing<'_>, remembered: bool) -> String {
     t
 }
 
+/// A linha do golpe da peça `me` no objeto `id`, nas duas telas. Nada no quebrado, nem na estátua, que só o Romper quebra.
+pub(crate) fn strike(
+    (board, map): (&Board, &Map),
+    id: u32,
+    me: u32,
+    tell: &dyn Fn(&centelha_grid::board::Intent) -> (String, bool),
+    prices: bool,
+) -> Option<crate::menu::Line> {
+    let s = board.objects().standing(map).find(|s| s.id == id)?;
+    if s.is_broken() || !s.object.breaks_by_blow() {
+        return None;
+    }
+    let title = format!("Golpear: {}", kind_name(s.object.kind).to_lowercase());
+    let what = crate::breach::Struck::Object(s.outline.to_vec());
+    Some(crate::breach::strike_line(title, me, what, tell, prices))
+}
+
 #[cfg(feature = "mestre")]
 mod master {
     use centelha_grid::board::Intent;
@@ -416,6 +433,51 @@ mod tests {
             stop: None,
             pass: None,
         }
+    }
+
+    /// Com uma peça escolhida, o golpe vem primeiro: aceso, que de longe ainda há o projétil, e fora no quebrado. O registro diz a conta.
+    #[test]
+    fn the_blow_is_the_first_line_of_the_chosen_piece() {
+        use centelha_grid::board::Owner;
+        let mut t = table();
+        let new = crate::mesa::NewPiece {
+            at: p(700, 500),
+            side: 1,
+            owner: Owner::Master,
+            hidden: false,
+        };
+        act(&mut t, &crate::mesa::place_intent(1, &new).unwrap());
+        let first = |t: &Table| {
+            let (scene, _) = scene_of(t, &[], &mut Default::default());
+            let tiles = crate::board::Board::new(&scene);
+            let m = t.menu((&tiles, &scene), Some((0, 1)), Under::Thing(0));
+            m.unwrap().lines.remove(0)
+        };
+        assert!(first(&t).refused.is_none(), "de longe, só o projétil");
+        let to = p(840, 500);
+        act(&mut t, &Intent::Reposition { piece: 1, to });
+        let line = first(&t);
+        assert_eq!((line.text.as_str(), line.refused), ("Golpear…", None));
+        let Does::Form(form) = line.does else {
+            panic!("a caixa do golpe")
+        };
+        assert_eq!(form.title, "Golpear: mesa de carvalho");
+        let said = ["14", "0", "3"].map(str::to_owned);
+        act(&mut t, &form.intent(&said).unwrap());
+        let row = t.rows(t.log()).pop().unwrap();
+        assert!(
+            row.text.ends_with(
+                "golpeou mesa de carvalho com machado, dano 14 mais 3 de bônus: Vida 12 de 25."
+            ),
+            "{}",
+            row.text
+        );
+        assert!(t.undoes(t.last_valid().unwrap()));
+        act(
+            &mut t,
+            &form.intent(&["99", "0", "0"].map(str::to_owned)).unwrap(),
+        );
+        assert_eq!(first(&t).text, "Mover para…");
     }
 
     #[test]

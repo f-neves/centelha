@@ -1105,7 +1105,8 @@ impl Mesa {
             let blow = fresh
                 .iter()
                 .find(|e| {
-                    row.seqs.contains(&e.seq) && matches!(e.kind, EventKind::DoorStruck { .. })
+                    let blow = EventKind::is_blow_on_things;
+                    row.seqs.contains(&e.seq) && blow(&e.kind)
                 })
                 .map(|e| e.seq);
             let kind = if blow.is_some() {

@@ -29,6 +29,11 @@ A mesa, o baú, a estante e a estátua eram parte do desenho: ninguém os contor
 
 5. **Os gestos do Mestre**, na hora e sem Ticks: `por_objeto`, `ajustar_objeto` (o lugar, o giro, a queda e a Vida, sempre os quatro) e `tirar_objeto`. Um evento só, `objeto`, com o estado inteiro do objeto depois dele. Pôr em cima de peça de pé é recusado (`lugar_ocupado`).
 
+   - **O golpe** (`golpear_objeto`), da peça de quem a conduz: o tempo, os números e as classes de arma do golpe na porta, contra a madeira de tábuas. O evento `objeto_golpeado` traz o golpe como foi dito e a Vida que restou, e é só do Mestre. A estátua recusa (`objeto_so_no_romper`), tenha ou não números próprios no mapa: só o Romper a quebra.
+   - Quem golpeia aponta o objeto pelo contorno que a vista lhe deu, e não pelo número, que contaria quantos há. Com mais de um no mesmo contorno, vale o inteiro antes do quebrado, depois o mais alto, e por fim o de menor número. Dois iguais no mesmo contorno aparecem como um só na vista, e o golpe que danifica um deles faz aparecer os dois: aceito.
+   - O golpe fraco separa o que a vista junta: 3 de machado danifica a mesa comum e não a de carvalho. É o que se vê ao bater, como na porta, e custa o golpe: aceito.
+   - Para a peça de jogador só existem os objetos que o grupo vê agora. Os outros recusam todos igual, `objeto_fora_da_vista`: o que nunca foi visto, o lembrado que segue lá, o que mudou longe da vista e o contorno onde nunca houve nada. O que não se vê também não tapa o golpe. Provas: `tests/object_blow.rs`.
+
 6. **O que o jogador recebe** de um objeto que o grupo vê: o tipo à vista, o contorno, a altura, `tombado`, `dano` (`danificada` ou `quebrada`) e `lembrado`. Vai na vista e nos lotes, em `objetos`, e só quando há algum.
 
 7. **O que ele nunca recebe:**
@@ -50,7 +55,7 @@ A mesa, o baú, a estante e a estátua eram parte do desenho: ninguém os contor
    - **Por que assim:** o contrário (a estante tapar sem aparecer) daria ao jogador um buraco na vista com a forma do que ele não devia saber. Procurar de mais perto encolhe a fresta e custa mais em toda vista.
    - Provas: `an_unseen_object_hides_nothing` (sorteio: tirar do mapa qualquer objeto não visto dá a mesma vista) e `what_crosses_a_slit_unseen_hides_nothing` (a fresta de 20 cm).
 
-10. **A chave `MESA_OBJETOS`**, na função `mesa-intencao`, desligada por padrão.
+10. **A chave `MESA_OBJETOS`**, na função `mesa-intencao`, desligada por padrão. Só se liga com uma função que leia tudo o que a página no ar oferece fazer com um objeto: senão a linha aparece no menu e a mesa a recusa. O gesto que vier depois segue a mesma ordem: a função primeiro, e a linha dele só quando ela já o aceita.
     - **Desligada**, o combate novo num mapa da versão 6 é recusado (`objetos_desligados`, com a frase, sem criar nada), e o gesto que gravaria o primeiro objeto num combate que não tem nenhum também. Nada grava mapa 6 em combate nem instantâneo 5.
     - **O combate que já tem objeto segue**, com ela ligada ou desligada: desligá-la não trava uma partida no meio.
     - Só o valor `1` liga. Ligar pede antes, no ar, a página que sabe ler os objetos.

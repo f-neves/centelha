@@ -6,8 +6,10 @@ use centelha_grid::board::preview::window_ahead;
 use centelha_grid::board::{Intent, Landing};
 
 use super::{Aim, Seat};
-use crate::breach::{lock_uses, probe, strike_line};
-use crate::menu::{Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title};
+use crate::breach::{Struck, lock_uses, strike_line};
+use crate::menu::{
+    Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title, strike_title,
+};
 
 impl Seat {
     /// O que se diz do objeto `id`, que é o lugar dele na vista.
@@ -74,18 +76,20 @@ impl Seat {
                 });
                 let uses = uses.into_iter().chain(lock).filter_map(line);
                 let strike = (!now.broken()).then(|| {
-                    let told = self.tell(&probe(me, wall, None), None);
-                    strike_line(state.1, (me, wall), told, false)
+                    let tell = |i: &Intent| self.tell(i, None);
+                    let title = strike_title(state.1, wall);
+                    strike_line(title, me, Struck::Door(wall), &tell, false)
                 });
                 Menu::new(title, uses.chain(passing).chain(strike).collect())
             }
-            // só o título: o que a peça faz com o objeto ainda não existe
             Under::Thing(id) => {
                 let title = self.thing(id)?;
-                Some(Menu {
-                    title,
-                    lines: Vec::new(),
-                })
+                let state = (self.board(), self.map());
+                let tell = |i: &Intent| self.tell(i, None);
+                let blow =
+                    chosen.and_then(|(_, me)| crate::things::strike(state, id, me, &tell, false));
+                let lines = blow.into_iter().collect();
+                Some(Menu { title, lines })
             }
             Under::Remembered { id, stop } => {
                 let title = self.thing(id)?;
@@ -238,7 +242,14 @@ mod tests {
         assert_eq!(s.view.objects.len(), 1);
         let shown = |s: &Seat| {
             let m = menu(s, Some(1), Under::Thing(0)).unwrap();
-            assert!(m.lines.is_empty());
+            // o golpe não conta a madeira nem os números
+            let lines: Vec<_> = m.lines.iter().map(|l| l.text.as_str()).collect();
+            assert_eq!(lines, ["Golpear…"]);
+            let Does::Form(f) = &m.lines[0].does else {
+                panic!("a caixa do golpe")
+            };
+            assert_eq!(f.title, "Golpear: caixote ou baú");
+            assert!(menu(s, None, Under::Thing(0)).unwrap().lines.is_empty());
             (m.title, s.scene(&[]).0.things[0].look)
         };
         let title = "Caixote ou baú · com estrago";
