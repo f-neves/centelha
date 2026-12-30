@@ -12,6 +12,7 @@
 //! sem caminho por [`Intent::Reposition`], que mantém o tempo dela no relógio.
 
 use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::cmp::Ordering;
 use std::fmt;
 
@@ -2485,6 +2486,9 @@ pub(crate) fn validate_with(
     if board.map != Board::map_hash(map) {
         return Err(Refusal::MapMismatch);
     }
+    // o tabuleiro não muda durante a conferência: o que o grupo vê se procura uma vez só
+    let once = OnceCell::new();
+    let group: &dyn Fn() -> Seen = &|| once.get_or_init(group).clone();
     // com os objetos no lugar: o que recusa a rota do jogador é só o que ele vê ([`Known`])
     let known = Known::new(board, map, role, group, floor.map(|f| f.map));
     let bare = map;
@@ -4817,6 +4821,56 @@ mod tests {
             })
             .collect();
         (stay, count)
+    }
+
+    /// Com objetos no mapa, o pedido do jogador procura uma vez só o que o grupo vê: é a parte cara da conta.
+    #[test]
+    fn the_group_looks_once() {
+        let text = r#"{"version":6,"nome":"m","fonte":"Centelha","licenca":"x","largura":1000,"altura":1000,"regioes":[],"muros":[],"beiras":[],
+            "objetos":[{"tipo":"caixote","pontos":[[600,600],[700,600],[700,700],[600,700]],"altura":100}]}"#;
+        let map = Map::from_json(text).unwrap_or_else(|e| panic!("mapa: {e}"));
+        let mut board = Board::new(&map, crate::clock::Mode::Pgr);
+        for (piece, x, owner) in [(1, 200, Owner::Player(7)), (2, 400, Owner::Master)] {
+            let body = Piece {
+                pos: p(x, 200),
+                radius: 25,
+                facing: Dir::new(1, 0).unwrap_or_else(|_| panic!("direção")),
+                standing: true,
+                side: u32::from(owner == Owner::Master),
+                overhead_lift: 60,
+                reach: 100,
+                height: 170,
+                support: crate::ground::Support::Biped,
+                owner,
+                pace: Pace {
+                    movement_cm: 400,
+                    dash_cm: 700,
+                    run_cm: 900,
+                },
+                key: None,
+                swarm: None,
+            };
+            let events = validate(&board, &map, Role::Master, &Intent::Place { piece, body });
+            for e in events.unwrap_or_else(|e| panic!("pôr: {e:?}")) {
+                assert_eq!(apply(&mut board, &map, &e), Ok(()));
+            }
+        }
+        let looks = std::cell::Cell::new(0);
+        let group = || {
+            looks.set(looks.get() + 1);
+            seen_now(&board, &map, Audience::Players)
+        };
+        let before = |ids: &BTreeSet<u32>| seen_among(&board, &map, Audience::Players, ids);
+        let walk = Intent::Move {
+            piece: 1,
+            route: vec![p(200, 200), p(200, 300)],
+            expect: p(200, 200),
+        };
+        let role = Role::Player(7);
+        let done = validate_with(&board, &map, role, &walk, (&group, &before), None);
+        assert!(done.is_ok(), "{done:?}");
+        assert_eq!(done, validate(&board, &map, role, &walk));
+        assert_eq!(looks.get(), 1);
     }
 
     /// O corte à mão: o que cabe não muda; o que não cabe perde o lugar da conta; as de jogador primeiro, o primeiro de
