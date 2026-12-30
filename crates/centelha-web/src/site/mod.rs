@@ -49,7 +49,6 @@ pub mod table_bestiary;
 pub mod table_page;
 pub mod techniques;
 pub mod text;
-mod toc_lines;
 pub mod tree_page;
 mod typography;
 
@@ -1113,14 +1112,12 @@ impl Site {
         let owner = Owner::new_root(Some(Arc::new(SsrSharedContext::new_islands())));
         let html = owner.with(move || draft().to_html());
         page.toc = heading_ids::add_ids(&html).1;
-        let entries = page.toc.clone();
         let doc = self.document(page, description, content);
         let (Some(start), Some(end)) = (doc.find("<main"), doc.find("</main>")) else {
             return doc;
         };
         let main = heading_ids::add_ids(&doc[start..end]).0;
-        let doc = format!("{}{}{}", &doc[..start], main, &doc[end..]);
-        toc_lines::fill(&doc, &entries)
+        format!("{}{}{}", &doc[..start], main, &doc[end..])
     }
 
     fn document(
@@ -1139,7 +1136,6 @@ impl Site {
         let has_refs = page.refs;
         let page_path = page.path.clone();
         let pkg = pkg_for(&page.path);
-        let entries = page.toc.clone();
         let owner = Owner::new_root(Some(Arc::new(SsrSharedContext::new_islands())));
         let (scripts, mut body) = owner.with(move || {
             let options = LeptosOptions::builder()
@@ -1154,7 +1150,6 @@ impl Site {
         if has_refs {
             body = self.mark_refs(&body);
         }
-        body = toc_lines::fill(&body, &entries);
         // o espaço entre células, termos e opções que o `view!` não deixa (tarefa 109), só no `<main>`, que é o que
         // a busca indexa
         if let (Some(start), Some(end)) = (body.find("<main"), body.find("</main>")) {
