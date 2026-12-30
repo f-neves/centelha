@@ -63,6 +63,25 @@ Deno.test("com a chave desligada, ninguém cai nem se levanta, e nada se grava",
   }
 });
 
+Deno.test("com a chave desligada, o jogador barrado por uma peça que o grupo não vê recebe o mesmo que sem ela", { ignore: MONTADA }, async () => {
+  const recebe = async (escondida: boolean) => {
+    const c = await cena();
+    try {
+      await c.faz(CAIDA);
+      if (escondida) await c.por({ peca: 5, pos: PECA_1.corpo.pos, escondida: true });
+      const antes = await estado(c.combate);
+      const r = await doJogador(c, levantar(1, "acao"));
+      assertEquals(await estado(c.combate), antes, "nada se grava");
+      return [r.status, r.texto];
+    } finally {
+      await c.parar();
+    }
+  };
+  const sem = await recebe(false);
+  assertEquals(sem, [200, JSON.stringify(CAIDO_DESLIGADO)]);
+  assertEquals(await recebe(true), sem);
+});
+
 Deno.test("com a chave ligada, a peça cai, e o jogador a levanta", { ignore: !!MESA_URL && !MONTADA }, async () => {
   const c = await cena(LIGADA);
   try {
@@ -101,6 +120,23 @@ Deno.test("a chave desligada depois não para o combate em que alguém já caiu,
     assertEquals(versao((await estado(c.combate)).instantaneo), 3);
     await c.faz(cair(1));
     await c.faz(levantar(1, "agora"));
+  } finally {
+    await c.parar();
+  }
+});
+
+Deno.test("o combate que já tem objeto segue mexendo nele com alguém se levantando e as chaves desligadas", dentro, async () => {
+  const c = await cena({ ...LIGADA, objetos: true });
+  try {
+    await c.faz(CAIDA);
+    const [posto] = await c.faz(lerFixture("intencoes/por-objeto.json"));
+    await c.faz(NA_LUTA);
+    for (let n = 0; n < 30 && !(await c.tenta(levantar(1, "acao"))).eventos; n++) await c.faz(FECHAR);
+    assertEquals(versao((await estado(c.combate)).instantaneo), 6);
+    c.deps.nucleo.config = { ...c.deps.nucleo.config, caido: false, objetos: false };
+    await c.faz({ v: 2, tipo: "tirar_objeto", objeto: posto.objeto });
+    assertEquals(versao((await estado(c.combate)).instantaneo), 6);
+    await c.faz(lerFixture("intencoes/por-objeto.json"));
   } finally {
     await c.parar();
   }

@@ -13,7 +13,7 @@ use super::{Board, Bump, EventKind, Owner, Piece, Refusal, Role};
 use crate::clock::{Action, ActionKind, ById, ClockEvent, OffBeat};
 use crate::geometry::{COORD_MAX, Point, Shape};
 use crate::ground::Ground;
-use crate::map::Map;
+use crate::map::{DoorState, Map};
 use crate::path::{Wall, check_path};
 use crate::tick::{PATH_POINTS_MAX, TICK_END, TickOutcome};
 use crate::timing::{STAND_TIMING, TimingPhase};
@@ -107,8 +107,10 @@ struct Sight<'a> {
     board: &'a Board,
     map: &'a Map,
     seen: OnceCell<Seen>,
-    walls: OnceCell<Vec<Wall>>,
-    known_walls: OnceCell<Vec<Wall>>,
+    /// O mapa só com os objetos que o grupo vê. `None` se não há objeto nenhum.
+    known_map: OnceCell<Option<Map>>,
+    /// Os muros de [`Sight::walls`]: os de quem o grupo não vê, os de quem ele vê, e estes só com o que ele vê.
+    walls: [OnceCell<Vec<Wall>>; 3],
     ground: OnceCell<Ground>,
     /// A da última procura: quase todas são do mesmo tamanho.
     grid: RefCell<Option<Rc<Grid>>>,
@@ -120,8 +122,8 @@ impl<'a> Sight<'a> {
             board,
             map,
             seen: OnceCell::new(),
-            walls: OnceCell::new(),
-            known_walls: OnceCell::new(),
+            known_map: OnceCell::new(),
+            walls: Default::default(),
             ground: OnceCell::new(),
             grid: RefCell::default(),
         }
@@ -139,24 +141,37 @@ impl<'a> Sight<'a> {
             || (!self.board.hidden.contains(id) && self.get().pieces.contains(&id))
     }
 
-    /// O que barra. Com `known`, sem os objetos que o grupo não vê.
-    fn walls(&self, known: bool) -> &[Wall] {
-        if !known
-            || self
-                .board
-                .objects
-                .standing(&self.map.bare())
-                .next()
-                .is_none()
-        {
-            let all = || walls_for(self.board, self.map, false, &[]);
-            return self.walls.get_or_init(all);
-        }
-        self.known_walls.get_or_init(|| {
+    /// O mapa com os objetos; com `known`, só com os que o grupo vê.
+    fn map(&self, known: bool) -> &Map {
+        let known_map = || {
             let bare = self.map.bare();
+            self.board.objects.standing(&bare).next()?;
             let seen = |id: u32| self.get().objects.contains(&id);
             let map = self.board.objects.furnish_onto(&bare, &bare, &seen);
-            walls_for(self.board, &map, false, &[])
+            Some(map.into_owned())
+        };
+        let known = known.then(|| self.known_map.get_or_init(known_map).as_ref());
+        known.flatten().unwrap_or(self.map)
+    }
+
+    /// O que barra a peça. De quem o grupo não vê (`blind`), tudo como está.
+    ///
+    /// Para quem ele vê, o lugar não pode contar o estado de uma passagem: a secreta não revelada é o muro que ele vê, mesmo aberta, e
+    /// a porta aberta fora da vista dele barra como a fechada. Com `known`, faltam os objetos que ele não vê.
+    fn walls(&self, blind: bool, known: bool) -> &[Wall] {
+        let known = known && !blind;
+        self.walls[usize::from(!blind) + usize::from(known)].get_or_init(|| {
+            let map = self.map(known);
+            let mut walls = walls_for(self.board, map, !blind, &[]);
+            let doors = self.board.doors.all();
+            let open = doors
+                .iter()
+                .filter(|d| !blind && d.state != DoorState::Closed);
+            let unseen = open.filter(|d| !self.get().doors.contains(&d.wall));
+            let shut = unseen.filter_map(|d| self.map.walls().get(d.wall));
+            // de altura cheia, como a fechada
+            walls.extend(shut.filter_map(|w| Wall::new(w.a(), w.b(), w.thickness()).ok()));
+            walls
         })
     }
 
@@ -247,6 +262,8 @@ struct Around {
     on_way: Vec<Shape>,
     /// Até onde se procura.
     reach: i32,
+    /// Só o que o grupo vê.
+    known: bool,
 }
 
 impl<'a> Spots<'a> {
@@ -292,7 +309,14 @@ impl<'a> Spots<'a> {
         };
         let piece = on_top(self.p.radius, at, &self.others).next();
         let object = || {
-            let bars = self.board.objects.bars(&self.map.bare(), &|_| true);
+            let bare = self.map.bare();
+            let mut standing = self.board.objects.standing(&bare);
+            // no meio de um objeto grande não se toca lado nenhum
+            let around = standing.find(|s| !s.is_broken() && crate::map::covers(s.outline, at));
+            if let Some(s) = around {
+                return Some(s.id);
+            }
+            let bars = self.board.objects.bars(&bare, &|_| true);
             let hit = |w: &Wall| {
                 let w = std::slice::from_ref(w);
                 check_path(self.p.pass_radius(), &[at, at], w, &[], &[]).is_err()
@@ -323,7 +347,7 @@ impl<'a> Spots<'a> {
             !apart(w.a().x(), w.b().x(), at.x()) && !apart(w.a().y(), w.b().y(), at.y())
         };
         let walls = |known| {
-            let walls = self.sight.walls(known).iter();
+            let walls = self.sight.walls(blind, known).iter();
             walls.filter(near).copied().collect::<Vec<Wall>>()
         };
         let way = walls(!blind);
@@ -347,6 +371,7 @@ impl<'a> Spots<'a> {
             others,
             way,
             reach,
+            known,
         }
     }
 
@@ -390,7 +415,7 @@ impl<'a> Spots<'a> {
         let inside = |v: i32, size: i32| v >= r && v <= size - r;
         inside(at.x(), self.map.width())
             && inside(at.y(), self.map.height())
-            && !self.map.is_solid(at)
+            && !self.sight.map(around.known).is_solid(at)
             && check_path(r, &[at, at], &around.walls, &[], &[]).is_ok()
             && check_path(r, &[from, at], &around.way, &around.on_way, &[]).is_ok()
             && self
