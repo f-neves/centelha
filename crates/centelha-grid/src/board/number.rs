@@ -213,6 +213,13 @@ fn pairs_mut<T>(list: &mut [(u32, T)], f: &dyn Fn(u32) -> u32) {
     order_by(list, |x| u64::from(x.0));
 }
 
+fn ids_mut(list: &mut [u32], f: &dyn Fn(u32) -> u32) {
+    for x in list.iter_mut() {
+        *x = f(*x);
+    }
+    order_by(list, |x| u64::from(*x));
+}
+
 fn going_mut(going: &mut [Going], f: &dyn Fn(u32) -> u32) {
     for g in going.iter_mut() {
         match g {
@@ -225,15 +232,13 @@ fn going_mut(going: &mut [Going], f: &dyn Fn(u32) -> u32) {
 fn more_mut(more: &mut TickMore, f: &dyn Fn(u32) -> u32) {
     pairs_mut(&mut more.paths, f);
     going_mut(&mut more.going, f);
-    for piece in &mut more.users {
-        *piece = f(*piece);
-    }
-    order_by(&mut more.users, |&piece| u64::from(piece));
+    ids_mut(&mut more.users, f);
     for (piece, ..) in &mut more.windows {
         *piece = f(*piece);
     }
     order_by(&mut more.windows, |w| u64::from(w.0));
     pairs_mut(&mut more.forced, f);
+    pairs_mut(&mut more.risen, f);
     for (_, piece) in more.noise.iter_mut().chain(&mut more.in_gap) {
         *piece = f(*piece);
     }
@@ -245,6 +250,8 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
         | EventKind::Removed { piece }
         | EventKind::Moved { piece, .. }
         | EventKind::Repositioned { piece, .. }
+        | EventKind::Downed { piece }
+        | EventKind::Stood { piece, .. }
         | EventKind::Faced { piece, .. }
         | EventKind::Hidden { piece, .. }
         | EventKind::Shown { piece }
@@ -301,6 +308,17 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
         EventKind::DoorStruck { piece, .. } | EventKind::ObjectStruck { piece, .. } => {
             *piece = f(*piece)
         }
+        EventKind::Toppled {
+            piece,
+            caught,
+            stuck,
+            ..
+        } => {
+            *piece = f(*piece);
+            pairs_mut(caught, f);
+            ids_mut(stuck, f);
+        }
+        EventKind::NotToppled { pieces } => ids_mut(pieces, f),
         EventKind::Door { .. }
         | EventKind::DoorAdjusted { .. }
         | EventKind::ObjectSet { .. }
@@ -378,6 +396,9 @@ pub fn renumber_intent(intent: &Intent, f: &dyn Fn(u32) -> u32) -> Intent {
         | Intent::Ally { piece, .. }
         | Intent::StrikeDoor { piece, .. }
         | Intent::StrikeObject { piece, .. }
+        | Intent::Down { piece }
+        | Intent::Stand { piece, .. }
+        | Intent::Topple { piece, .. }
         | Intent::Unally { piece } => *piece = f(*piece),
         Intent::Door { piece, .. } => *piece = piece.map(f),
         Intent::Initiative { rolls } => {

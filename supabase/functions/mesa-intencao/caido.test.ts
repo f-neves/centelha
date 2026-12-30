@@ -1,0 +1,213 @@
+// Cair e levantar-se (`MESA_CAIDO`), na função `mesa-intencao`, contra o Postgres de teste, com o WebAssembly de
+// `cargo xtask mesa`.
+//
+//  * com a chave desligada, ninguém cai nem se levanta, e nada se grava; o combate em que isso já aconteceu segue;
+//  * o `cenario-caido` inteiro no banco: os eventos, o instantâneo e a vista das fixtures;
+//  * a peça que o grupo não vê cai e se levanta sem mudar nada do que o jogador recebe;
+//  * a conta de `combates_com_caidos.sql` acha o combate que a função de antes não lê.
+
+import { CAIDO_DESLIGADO } from "./nucleo.ts";
+import { cena, PECA_1, virar } from "./teste_cena.ts";
+import { assert, assertEquals, estado, FIXTURES, jwtUsuario, lerFixture, MESA_URL, motor, sql, U } from "./teste_apoio.ts";
+
+const dentro = { ignore: !!MESA_URL };
+/** A função montada tem a chave do ambiente com que subiu. */
+const MONTADA = Deno.env.get("MESA_CAIDO") === "1";
+const LIGADA = { caido: true };
+const PASTA = "cenario-caido";
+const versao = (b64: string) => atob(b64).charCodeAt(3);
+const cair = (peca: number) => ({ v: 2, tipo: "cair", peca });
+const levantar = (peca: number, como: string) => ({ v: 2, tipo: "levantar", peca, como });
+const CAIDA = { ...PECA_1, corpo: { ...PECA_1.corpo, de_pe: false } };
+const FECHAR = { v: 1, tipo: "fechar_tick" };
+const NA_LUTA = { v: 1, tipo: "iniciativa", rolagens: [{ peca: 1, iniciativa: 12, d6: 6 }] };
+
+type Cena = Awaited<ReturnType<typeof cena>>;
+
+/** Tudo o que o jogador lê, sem o que é sorteado. */
+async function lido(c: Cena): Promise<string> {
+  const { abriu, lotes, canal } = await c.jogador();
+  const mensagens = canal.map((m: any) => [m.evento, { ...m.payload, id: null }]);
+  return JSON.stringify([abriu, lotes, mensagens]).replaceAll(c.combate, "este");
+}
+
+async function doJogador(c: Cena, i: Record<string, unknown>) {
+  const numero = JSON.parse(motor.numero(lerFixture("lotes/00.json").chave, "jogadores", 1)).numero;
+  return await c.pede({ ...i, peca: numero }, undefined, await jwtUsuario(U.jogador), "jogada");
+}
+
+Deno.test("com a chave desligada, ninguém cai nem se levanta, e nada se grava", { ignore: MONTADA }, async () => {
+  const c = await cena();
+  try {
+    await c.faz(CAIDA);
+    const antes = [await estado(c.combate), await lido(c)];
+    for (const como of ["acao", "agora"]) assertEquals(await c.tenta(levantar(1, como)), CAIDO_DESLIGADO);
+    const r = await doJogador(c, levantar(1, "acao"));
+    assertEquals([r.status, r.corpo], [200, CAIDO_DESLIGADO]);
+    assertEquals([await estado(c.combate), await lido(c)], antes);
+    // a peça caída segue como sempre
+    await c.faz(virar(1, [0, 1]));
+    await c.faz(NA_LUTA);
+    const outro = [await estado(c.combate), await lido(c)];
+    assertEquals(await c.tenta(levantar(1, "agora")), CAIDO_DESLIGADO);
+    assertEquals([await estado(c.combate), await lido(c)], outro);
+  } finally {
+    await c.parar();
+  }
+  const d = await cena();
+  try {
+    await d.faz(PECA_1);
+    assertEquals(await d.tenta(cair(1)), CAIDO_DESLIGADO);
+  } finally {
+    await d.parar();
+  }
+});
+
+Deno.test("com a chave desligada, o jogador barrado por uma peça que o grupo não vê recebe o mesmo que sem ela", { ignore: MONTADA }, async () => {
+  const recebe = async (escondida: boolean) => {
+    const c = await cena();
+    try {
+      await c.faz(CAIDA);
+      if (escondida) await c.por({ peca: 5, pos: PECA_1.corpo.pos, escondida: true });
+      const antes = await estado(c.combate);
+      const r = await doJogador(c, levantar(1, "acao"));
+      assertEquals(await estado(c.combate), antes, "nada se grava");
+      return [r.status, r.texto];
+    } finally {
+      await c.parar();
+    }
+  };
+  const sem = await recebe(false);
+  assertEquals(sem, [200, JSON.stringify(CAIDO_DESLIGADO)]);
+  assertEquals(await recebe(true), sem);
+});
+
+Deno.test("com a chave ligada, a peça cai, e o jogador a levanta", { ignore: !!MESA_URL && !MONTADA }, async () => {
+  const c = await cena(LIGADA);
+  try {
+    await c.faz(PECA_1);
+    assertEquals((await c.faz(cair(1))).map((e) => e.tipo), ["caida"]);
+    const r = await doJogador(c, levantar(1, "acao"));
+    assertEquals([r.status, r.texto], [200, '{"ok":true}']);
+    assertEquals(versao((await estado(c.combate)).instantaneo), 3);
+  } finally {
+    await c.parar();
+  }
+});
+
+Deno.test("a chave desligada depois não para o combate em que alguém já caiu, nem com os objetos desligados", dentro, async () => {
+  const c = await cena(LIGADA);
+  try {
+    await c.faz(PECA_1);
+    await c.faz(cair(1));
+    await c.faz(NA_LUTA);
+    for (let n = 0; n < 30; n++) {
+      const r = await c.tenta(levantar(1, "acao"));
+      if (r.eventos) break;
+      await c.faz(FECHAR);
+    }
+    const seis = versao((await estado(c.combate)).instantaneo);
+    assertEquals(seis, 6, "alguém se levantando");
+    c.deps.nucleo.config = { ...c.deps.nucleo.config, caido: false, objetos: false };
+    // com a 6, pôr objeto segue recusado pela chave dele
+    assertEquals((await c.tenta(lerFixture("intencoes/por-objeto.json"))).recusa, "objetos_desligados");
+    await c.faz(FECHAR);
+    const [tick] = await c.faz(FECHAR);
+    assertEquals(tick.levantaram, [1]);
+    // a ação ainda tem a Recuperação: a 6 fica até ela acabar
+    assertEquals(versao((await estado(c.combate)).instantaneo), 6);
+    await c.faz(FECHAR);
+    assertEquals(versao((await estado(c.combate)).instantaneo), 3);
+    await c.faz(cair(1));
+    await c.faz(levantar(1, "agora"));
+  } finally {
+    await c.parar();
+  }
+});
+
+Deno.test("o combate que já tem objeto segue mexendo nele com alguém se levantando e as chaves desligadas", dentro, async () => {
+  const c = await cena({ ...LIGADA, objetos: true });
+  try {
+    await c.faz(CAIDA);
+    const [posto] = await c.faz(lerFixture("intencoes/por-objeto.json"));
+    await c.faz(NA_LUTA);
+    for (let n = 0; n < 30 && !(await c.tenta(levantar(1, "acao"))).eventos; n++) await c.faz(FECHAR);
+    assertEquals(versao((await estado(c.combate)).instantaneo), 6);
+    c.deps.nucleo.config = { ...c.deps.nucleo.config, caido: false, objetos: false };
+    await c.faz({ v: 2, tipo: "tirar_objeto", objeto: posto.objeto });
+    assertEquals(versao((await estado(c.combate)).instantaneo), 6);
+    await c.faz(lerFixture("intencoes/por-objeto.json"));
+  } finally {
+    await c.parar();
+  }
+});
+
+Deno.test("o cenário inteiro, no banco: os eventos, o instantâneo e a vista das fixtures", dentro, async () => {
+  const passos = [...Deno.readDirSync(new URL(`${PASTA}/`, FIXTURES))].map((e) => e.name).filter((n) => n.endsWith(".json")).sort();
+  const c = await cena(LIGADA);
+  try {
+    const versoes = new Set<number>();
+    for (const nome of passos.slice(1)) {
+      const d = lerFixture(`${PASTA}/${nome}`);
+      if (d.chamada === "vista") {
+        assertEquals((await c.jogador()).abriu.vista, JSON.stringify(d.resposta.vista), nome);
+        continue;
+      }
+      const antes = await estado(c.combate);
+      const r = d.papel === "mestre" ? await c.pede(d.intencao) : await doJogador(c, d.intencao);
+      const e = await estado(c.combate);
+      if (d.resposta.recusa) {
+        assertEquals([r.corpo.recusa, e], [d.resposta.recusa, antes], nome);
+        continue;
+      }
+      assertEquals([e.hash, e.instantaneo], [d.resposta.hash, d.resposta.instantaneo], nome);
+      versoes.add(versao(e.instantaneo));
+    }
+    assertEquals([...versoes].sort(), [3, 6]);
+    const { abriu, lotes, canal } = await c.jogador();
+    const fim = JSON.stringify([abriu, lotes, canal]);
+    for (const x of ["levantaram", "sem_lugar", "caida", "esbarrou"]) assert(!fim.includes(x), `o jogador leu ${x}`);
+  } finally {
+    await c.parar();
+  }
+});
+
+Deno.test("a peça que o grupo não vê cai e se levanta, e nada chega ao jogador", dentro, async () => {
+  const c = await cena(LIGADA);
+  try {
+    await c.faz(PECA_1);
+    await c.por({ peca: 5, escondida: true });
+    await c.faz(NA_LUTA);
+    const antes = await lido(c);
+    for (const i of [cair(5), levantar(5, "agora"), cair(5), levantar(5, "acao")]) {
+      await c.faz(i);
+      assertEquals(await lido(c), antes, JSON.stringify(i));
+    }
+  } finally {
+    await c.parar();
+  }
+});
+
+Deno.test("a conta para voltar à função anterior acha o combate em que alguém caiu ou se levantou, e não acha os outros", dentro, async () => {
+  const conta = Deno.readTextFileSync(new URL("../../../../../supabase/tests/combates_com_caidos.sql", FIXTURES)).replace(/^--.*$/gm, "");
+  const acha = async (c: Cena) => ((await sql(conta)) as { id: string }[] | null ?? []).some((l) => l.id === c.combate);
+  const c = await cena(LIGADA);
+  try {
+    await c.faz(CAIDA);
+    assert(!await acha(c), "só com peça que entrou caída, fora da lista");
+    const [e] = await c.faz(levantar(1, "acao"));
+    assertEquals(e.tipo, "de_pe");
+    assert(await acha(c), "de pé, na lista");
+  } finally {
+    await c.parar();
+  }
+  const d = await cena(LIGADA);
+  try {
+    await d.faz(CAIDA);
+    await d.faz(NA_LUTA);
+    for (let n = 0; n < 30 && !(await d.tenta(levantar(1, "acao"))).eventos; n++) await d.faz(FECHAR);
+    assert(await acha(d), "só com a declaração, na lista");
+  } finally {
+    await d.parar();
+  }
+});

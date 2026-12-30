@@ -5711,7 +5711,9 @@ fn no_refusal_carries_a_piece_number() {
             | MoveRefusal::NoPace
             | MoveRefusal::Reload
             | MoveRefusal::NotEntered
-            | MoveRefusal::Door => "nada",
+            | MoveRefusal::Door
+            | MoveRefusal::Rising
+            | MoveRefusal::Toppling => "nada",
         }
     }
     fn carries(r: &Refusal) -> &'static str {
@@ -5759,6 +5761,12 @@ fn no_refusal_carries_a_piece_number() {
             | Refusal::PlayerPiece
             | Refusal::AlreadyAlly
             | Refusal::NotAlly
+            | Refusal::AlreadyDown
+            | Refusal::AlreadyUp
+            | Refusal::SwarmStays
+            | Refusal::StandByGesture
+            | Refusal::ToppleByGesture
+            | Refusal::ManyTopples
             | Refusal::InGap
             | Refusal::Object(_)
             | Refusal::NoWay => "nada",

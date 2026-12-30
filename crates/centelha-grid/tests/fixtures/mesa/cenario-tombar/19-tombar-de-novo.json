@@ -1,0 +1,1 @@
+{"chamada":"intencao","papel":"mestre","intencao":{"v":2,"tipo":"tombar","peca":1,"pontos":[[320,250],[480,250],[480,330],[320,330]],"rumo":[0,-1]},"resposta":{"recusa":"objeto_fora_da_vista","frase":"não há objeto assim à vista (para a peça de jogador, vale o que o grupo vê)"}}

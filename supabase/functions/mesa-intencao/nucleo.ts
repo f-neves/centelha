@@ -53,6 +53,8 @@ export interface Config {
   chao: boolean;
   /** Combate novo pode nascer em mapa com objetos, e o Mestre pode pô-los em combate que não os tem? Não muda o que já os tem. */
   objetos: boolean;
+  /** O Mestre derruba peças e elas se levantam? O combate em que isso já aconteceu segue. */
+  caido: boolean;
 }
 
 export const PADRAO: Config = {
@@ -70,6 +72,7 @@ export const PADRAO: Config = {
   tetoPedido: 8 * 1024,
   chao: false,
   objetos: false,
+  caido: false,
 };
 
 export interface Deps {
@@ -100,8 +103,64 @@ const MAPA_COM_OBJETOS = 6;
 const INSTANTANEO_COM_OBJETOS = 5;
 /** O motor pula um BOM no começo do mapa, e o `JSON.parse` não. */
 const comObjetos = (mapa: string) => JSON.parse(mapa.replace(/^\uFEFF/, "")).version >= MAPA_COM_OBJETOS;
-/** O instantâneo em base64 guarda algum objeto? A versão é o byte depois de `CGB`. */
-const guardaObjeto = (base64: string) => atob(base64.slice(0, 8)).charCodeAt(3) >= INSTANTANEO_COM_OBJETOS;
+/** A versão do instantâneo em base64: o byte depois de `CGB`. */
+const versaoDe = (base64: string) => atob(base64.slice(0, 8)).charCodeAt(3);
+const temObjeto = (eventos: Evento[] | undefined) => (eventos ?? []).some((e) => e.tipo === "objeto");
+/**
+ * A resposta põe o primeiro objeto do combate? A versão 6 é a de quem se levanta, com ou sem objeto: nela, quem diz é o
+ * evento, e se já havia algum, o histórico inteiro, que só se lê quando ia recusar. O Tick que volta da 6 para a 5 não põe nada.
+ */
+async function poeObjeto(
+  deps: Deps,
+  combate: string,
+  antes: string,
+  r: { eventos?: Evento[]; instantaneo: string },
+): Promise<boolean> {
+  const tinha = versaoDe(antes), tem = versaoDe(r.instantaneo);
+  if (tem <= INSTANTANEO_COM_OBJETOS) return tem === INSTANTANEO_COM_OBJETOS && tinha < INSTANTANEO_COM_OBJETOS;
+  if (tinha === INSTANTANEO_COM_OBJETOS || !temObjeto(r.eventos)) return false;
+  return !temObjeto((await deps.banco.historico(combate, 0))?.eventos);
+}
+
+/** Cair e levantar-se com a chave `MESA_CAIDO` desligada. */
+export const CAIDO_DESLIGADO = { recusa: "caido_desligado", frase: "Cair e se levantar ainda não estão ligados nesta mesa." };
+/** Tombar um objeto pede as duas: a `MESA_OBJETOS` e a `MESA_CAIDO`. */
+export const TOMBAR_DESLIGADO = { recusa: "tombar_desligado", frase: "Tombar objetos ainda não está ligado nesta mesa." };
+/** Algum evento tomba, ou começa a tombar, um objeto? A `tombar` é o tipo da ação, na declaração. */
+const temTombo = (eventos: Evento[]) => eventos.some((e) => /"tipo":"(tombou|nao_tombou|tombar)"/.test(JSON.stringify(e)));
+/** Algum evento derruba, levanta ou começa a levantar alguém? O tombo conta: quem ele pega fica Caído e tem de poder se levantar. */
+const temCaido = (eventos: Evento[]) =>
+  temTombo(eventos) || eventos.some((e) => /"tipo":"(caida|de_pe|levantar)"/.test(JSON.stringify(e)));
+
+/** O tipo da intenção. O texto que não é JSON quem recusa é o motor. */
+function tipoPedido(texto: string): unknown {
+  try {
+    return JSON.parse(texto)?.tipo;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A recusa da chave desligada, ou `null`. Sem a `MESA_CAIDO`, ninguém cai nem se levanta no combate em que isso nunca aconteceu; sem
+ * ela ou sem a `MESA_OBJETOS`, ninguém tomba nada no combate em que nada tombou. O outro segue, para não travar no meio. Só o que ia
+ * ser recusado lê o histórico inteiro.
+ *
+ * O pedido (`texto`) se olha antes do motor: a resposta dele, que depende do que está em volta da peça, contaria ao jogador o que o
+ * grupo não vê. Os `eventos` se olham depois, por causa do refazer.
+ */
+export async function caidoDesligado(deps: Deps, combate: string, algo: string | Evento[] | undefined) {
+  const { caido, objetos } = deps.config;
+  if (caido && objetos) return null;
+  const tipo = typeof algo === "string" ? tipoPedido(algo) : undefined;
+  const eventos = typeof algo === "string" ? [] : algo ?? [];
+  const tomba = tipo === "tombar" || temTombo(eventos);
+  const cai = tipo === "cair" || tipo === "levantar" || temCaido(eventos);
+  if (!tomba && (caido || !cai)) return null;
+  const tudo = (await deps.banco.historico(combate, 0))?.eventos ?? [];
+  if (tomba) return temTombo(tudo) ? null : TOMBAR_DESLIGADO;
+  return temCaido(tudo) ? null : CAIDO_DESLIGADO;
+}
 /** O banco recusou a gravação por ter eventos demais. */
 export function passouDoTeto(e: unknown): boolean {
   return e instanceof ErroBanco && e.codigo === "22023" && e.message.endsWith("eventos_fora_da_faixa");
@@ -404,6 +463,8 @@ async function tentar(
 
   const demais = estadoDemais(carga, deps.config);
   if (demais !== null) return erro(413, demais);
+  const desligado = await caidoDesligado(deps, p.combate, p.texto);
+  if (desligado !== null) return { status: 200, corpo: desligado };
 
   let resposta: RespostaMotor;
   const volta = tipoDaVolta(p.texto);
@@ -421,9 +482,11 @@ async function tentar(
   if ("erro" in resposta) return erro(500, "motor");
   if ("recusa" in resposta) return { status: 200, corpo: resposta };
   // Olha o que ia ser gravado, e não a intenção: vale para o pôr e para o refazer. O combate que já tem objeto segue.
-  if (!deps.config.objetos && guardaObjeto(resposta.instantaneo) && !guardaObjeto(carga.instantaneo) && !comObjetos(carga.mapa)) {
+  if (!deps.config.objetos && !comObjetos(carga.mapa) && await poeObjeto(deps, p.combate, carga.instantaneo, resposta)) {
     return { status: 200, corpo: OBJETOS_DESLIGADOS };
   }
+  const semChave = await caidoDesligado(deps, p.combate, resposta.eventos);
+  if (semChave !== null) return { status: 200, corpo: semChave };
   const gravacao = prepararGravacao(deps, carga, resposta);
   if (typeof gravacao === "string") return erro(500, gravacao);
   const { eventos } = gravacao;

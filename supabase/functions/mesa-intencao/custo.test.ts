@@ -600,6 +600,34 @@ function mapaDeObjetos(n: number): string {
   return JSON.stringify(n === 0 ? { version: 4, ...base } : { version: 6, ...base, objetos });
 }
 
+/** Metade das 1.024 peças caídas, cada uma embaixo de uma de pé, coladas umas nas outras: quase ninguém acha lugar. */
+Deno.test("512 peças se levantando no mesmo Tick, apertadas, cabem no teto de 600 ms", () => {
+  const mapa = mapaDeObjetos(0).replaceAll("2000", "10000");
+  let agora: Uint8Array = deBase64(JSON.parse(motor.novo_combate(mapa, "pgr")).instantaneo);
+  const pede = (i: unknown) => agora = deBase64(resposta(motor.intencao(agora, mapa, "mestre", JSON.stringify(i))).instantaneo);
+  for (let i = 0; i < 1024; i++) {
+    const { corpo, ...resto } = JSON.parse(por(i, [100 + (i % 32) * 50, 100 + Math.floor((i % 512) / 32) * 50]));
+    pede({ ...resto, corpo: { ...corpo, de_pe: i >= 512, dono: i % 2 ? "mestre" : i % 4 } });
+  }
+  pede({ v: 1, tipo: "iniciativa", rolagens: Array.from({ length: 1024 }, (_, i) => ({ peca: i, iniciativa: 10, d6: 0 })) });
+  const levantar = (peca: number) => ({ v: 2, tipo: "levantar", peca, como: "acao" });
+  const recusa = () => JSON.parse(motor.intencao(agora, mapa, "mestre", JSON.stringify(levantar(0)))).recusa;
+  for (let n = 0; n < 30 && recusa(); n++) pede({ v: 1, tipo: "fechar_tick" });
+  for (let i = 0; i < 512; i++) pede(levantar(i));
+  pede({ v: 1, tipo: "fechar_tick" });
+  const vista = JSON.stringify(JSON.parse(motor.vista(agora, mapa, "jogadores", "", CHAVE)).vista);
+  const tempos = Array.from({ length: 5 }, () => {
+    const inicio = performance.now();
+    const tick = resposta(motor.intencao(agora, mapa, "mestre", '{"v":1,"tipo":"fechar_tick"}'));
+    motor.filtrar(vista, deBase64(tick.instantaneo), mapa, "jogadores", JSON.stringify(tick.eventos), CHAVE);
+    const { levantaram, sem_lugar } = tick.eventos[0] as unknown as { levantaram: number[]; sem_lugar: number[] };
+    assertEquals(levantaram.length + sem_lugar.length, 512);
+    return performance.now() - inicio;
+  }).sort((a, b) => a - b);
+  console.log(`custo de 512 se levantando: mediana ${tempos[2].toFixed(0)} ms, maior ${tempos[4].toFixed(0)}; ${referencia()}`);
+  assert(tempos[2] <= TETO_MS, `${tempos[2].toFixed(0)} ms passa de ${TETO_MS} ms`);
+});
+
 Deno.test("um mapa cheio, com 200 objetos e 20 peças andando: o Tick e a vista cabem em 400 ms", () => {
   const TETO_OBJETOS = 400;
   for (const n of [0, 200]) {
@@ -637,6 +665,45 @@ Deno.test("um mapa cheio, com 200 objetos e 20 peças andando: o Tick e a vista 
     assertEquals(vistos > 0, n > 0);
     assert(mediana(2) <= TETO_OBJETOS, `${mediana(2).toFixed(0)} ms passa de ${TETO_OBJETOS} ms`);
   }
+});
+
+/** 44 estantes que caem no mesmo Tick (32 do Mestre e 12 do grupo), cada uma sobre 15 peças de pé e coladas. */
+Deno.test("44 quedas no mesmo Tick sobre 660 peças cabem no teto de 600 ms", () => {
+  const base = { nome: "m", fonte: "Centelha", licenca: "x", largura: 6000, altura: 6000, regioes: [], muros: [], beiras: [] };
+  const canto = (k: number): [number, number] => [300 + (k % 8) * 600, 300 + Math.floor(k / 8) * 400];
+  const objetos = Array.from({ length: 44 }, (_, k) => {
+    const [x, y] = canto(k);
+    return { tipo: "estante", pontos: [[x, y], [x + 40, y], [x + 40, y + 100], [x, y + 100]], altura: 200 };
+  });
+  const mapa = JSON.stringify({ version: 6, ...base, objetos });
+  let agora: Uint8Array = deBase64(JSON.parse(motor.novo_combate(mapa, "pgr")).instantaneo);
+  const pede = (i: unknown) => agora = deBase64(resposta(motor.intencao(agora, mapa, "mestre", JSON.stringify(i))).instantaneo);
+  let n = 0;
+  const poe = (pos: [number, number], raio: number, dono: number | "mestre", fah: number) => {
+    const { corpo, ...resto } = JSON.parse(por(n++, pos));
+    pede({ ...resto, corpo: { ...corpo, raio, dono, fah } });
+  };
+  for (let k = 0; k < 44; k++) poe([canto(k)[0] - 30, canto(k)[1] + 50], 25, k < 12 ? k : "mestre", 1000);
+  for (let k = 0; k < 44; k++) {
+    for (let i = 0; i < 15; i++) poe([canto(k)[0] + 65 + (i % 5) * 41, canto(k)[1] + 9 + Math.floor(i / 5) * 41], 20, "mestre", 10);
+  }
+  pede({ v: 1, tipo: "iniciativa", rolagens: Array.from({ length: n }, (_, i) => ({ peca: i, iniciativa: 10, d6: 0 })) });
+  const tombar = (k: number) => ({ v: 2, tipo: "tombar", peca: k, pontos: objetos[k].pontos, rumo: [1, 0] });
+  const recusa = () => JSON.parse(motor.intencao(agora, mapa, "mestre", JSON.stringify(tombar(0)))).recusa;
+  for (let i = 0; i < 30 && recusa(); i++) pede({ v: 1, tipo: "fechar_tick" });
+  for (let k = 0; k < 44; k++) pede(tombar(k));
+  for (let i = 0; i < 2; i++) pede({ v: 1, tipo: "fechar_tick" });
+  const vista = JSON.stringify(JSON.parse(motor.vista(agora, mapa, "jogadores", "", CHAVE)).vista);
+  const tempos = Array.from({ length: 5 }, () => {
+    const inicio = performance.now();
+    const tick = resposta(motor.intencao(agora, mapa, "mestre", '{"v":1,"tipo":"fechar_tick"}'));
+    motor.filtrar(vista, deBase64(tick.instantaneo), mapa, "jogadores", JSON.stringify(tick.eventos), CHAVE);
+    const pegas = tick.eventos.slice(1).map((e) => (e as unknown as { pegas: unknown[] }).pegas.length);
+    assertEquals(pegas, Array(44).fill(15));
+    return performance.now() - inicio;
+  }).sort((a, b) => a - b);
+  console.log(`custo de 44 quedas sobre 660 peças: mediana ${tempos[2].toFixed(0)} ms, maior ${tempos[4].toFixed(0)}; ${referencia()}`);
+  assert(tempos[2] <= TETO_MS, `${tempos[2].toFixed(0)} ms passa de ${TETO_MS} ms`);
 });
 
 /** O pior desenho para a visão: 200 objetos de 9 m por 4 num mapa de 100 m, cada um tapado por vários, e só olhos de jogador. */

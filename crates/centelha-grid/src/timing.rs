@@ -80,6 +80,21 @@ pub const MOVEMENT_TIMING: Timing = Timing {
     recovery: 0,
 };
 
+/// A régua de se levantar: Velocidade 3 (Combate, *Derrubar*), em 1/1/1, de pé no Tick da Ação. O livro dá só a Velocidade; a
+/// divisão é leitura, e fica só aqui.
+pub const STAND_TIMING: Timing = Timing {
+    windup: 1,
+    blows: 1,
+    recovery: 1,
+};
+
+/// A régua de tombar um objeto: Velocidade 4, em 2/1/1 (regra do autor, 29/12/2026). O objeto cai no Tick da Ação.
+pub const TOPPLE_TIMING: Timing = Timing {
+    windup: 2,
+    blows: 1,
+    recovery: 1,
+};
+
 /// A régua de abrir e de fechar uma porta: um Tick de Preparo e o Tick da Ação.
 pub(crate) const DOOR_TIMING: Timing = Timing {
     windup: 1,

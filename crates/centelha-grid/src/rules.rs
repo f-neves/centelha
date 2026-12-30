@@ -81,6 +81,20 @@ pub(crate) fn object_numbers(kind: ObjectKind) -> (Option<u32>, Option<Toughness
     })
 }
 
+/// Os dados de Impacto do objeto que cai em alguém, pelo peso em kg: 1d6 até 35 kg, 2d6 até 220 kg e 3d6 até 1,8 t (regra do
+/// autor, 29/12/2026). Acima disso a regra não diz, e é `None`.
+pub fn falling_dice(kg: u32) -> Option<u32> {
+    [(35, 1), (220, 2), (1_800, 3)]
+        .into_iter()
+        .find_map(|(most, dice)| (kg <= most).then_some(dice))
+}
+
+/// Se quem levanta `overhead_lift` kg acima da cabeça tomba um objeto de `kg`: metade do peso contra o peso máximo P, que é o
+/// dobro do que se levanta acima da cabeça (regra do autor, 29/12/2026).
+pub fn topples(overhead_lift: u32, kg: u32) -> bool {
+    kg <= overhead_lift.saturating_mul(4)
+}
+
 /// CB13 (R63, pergunta 119): "colado" é estar a até 1 m, de borda a borda, igual para todos os Tamanhos.
 pub const CLOSE_CM: i32 = 100;
 

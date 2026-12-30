@@ -85,11 +85,14 @@ fn may_hide(k: &EventKind) -> bool {
         EventKind::Removed { .. }
             | EventKind::Moved { .. }
             | EventKind::Repositioned { .. }
+            | EventKind::Downed { .. }
+            | EventKind::Stood { .. }
             | EventKind::Door { .. }
             | EventKind::DoorAdjusted { .. }
             | EventKind::DoorStruck { .. }
             | EventKind::ObjectSet { .. }
             | EventKind::ObjectStruck { .. }
+            | EventKind::Toppled { .. }
             | EventKind::Hidden { .. }
             | EventKind::Unallied { .. }
     )

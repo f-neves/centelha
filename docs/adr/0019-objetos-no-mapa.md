@@ -56,7 +56,24 @@ A mesa, o baú, a estante e a estátua eram parte do desenho: ninguém os contor
    - **Por que assim:** o contrário (a estante tapar sem aparecer) daria ao jogador um buraco na vista com a forma do que ele não devia saber. Procurar de mais perto encolhe a fresta e custa mais em toda vista.
    - Provas: `an_unseen_object_hides_nothing` (sorteio: tirar do mapa qualquer objeto não visto dá a mesma vista) e `what_crosses_a_slit_unseen_hides_nothing` (a fresta de 20 cm).
 
-10. **A chave `MESA_OBJETOS`**, na função `mesa-intencao`, desligada por padrão. Só se liga com uma função que leia tudo o que a página no ar oferece fazer com um objeto: senão a linha aparece no menu e a mesa a recusa. O gesto que vier depois segue a mesma ordem: a função primeiro, e a linha dele só quando ela já o aceita.
+10. **Tombar** (`tombar {peca, pontos, rumo}`, `board/topple.rs`). Do dono da peça ou do Mestre, com o contorno que a vista deu e o rumo da queda.
+   - **O tempo:** 4 Ticks, em 2/1/1 (`TOPPLE_TIMING`). O objeto cai no fechamento do Tick da Ação. Fora da luta, na hora. No Preparo e no Tick da Ação a peça não anda.
+   - **De perto:** a peça tem de estar encostada no objeto (1 m), sem muro no meio, quando pede e quando ele cai.
+   - **A força:** metade do peso contra P, que é 2 × FAH. A estátua de pedra é recusada na hora, pelo tipo; o peso não: quem não aguenta gasta os 4 Ticks e o objeto fica de pé.
+   - **Não tombou** é uma resposta só: peso demais, muro, borda do mapa, outro objeto na faixa da queda, a peça já longe. Vem sempre depois dos Ticks, sem dizer o motivo. Assim o jogador não mede o peso nem acha o que o grupo não vê. O Mestre recebe `nao_tombou`.
+   - **Quem está embaixo:** toda peça com a base na faixa em que o objeto caiu, de pé ou caída, sai para o lugar livre mais perto, com a base a até 1 m do contorno. É o mesmo lugar para quem esquiva e para quem é pego: a rolagem se faz na mesa, e o Mestre põe Caído quem falhou (`cair`). No empate, o menor x e depois o menor y; não depende do número da peça.
+   - **No caminho até lá** contam os muros e os objetos que o grupo conhece; as peças, não. A secreta não revelada é parede, mesmo aberta, e a porta aberta fora da vista barra como a fechada, como no ADR 0020.
+   - **Sem lugar livre:** a peça fica onde está, Caída, junto do objeto. O enxame não cai: só fica.
+   - **Duas quedas no mesmo Tick** são simultâneas: primeiro as das peças que o grupo vê, na ordem do menor x, e depois as das outras. No mesmo lugar só cai a primeira, e a outra é um `nao_tombou`. Quem está sob mais de uma aparece em todas e muda de lugar uma vez só.
+   - **Os tetos:** 32 tombos em curso das peças de jogador e 32 das do Mestre. O jogador só conta os do lado dele, para a recusa não dizer quantos o Mestre tem.
+   - **O golpe de quem mirava** uma peça ou uma porta que deixou de estar ao alcance se resolve depois das quedas, com tudo no lugar final.
+   - **Os eventos**, só do Mestre: `tombou {peca, objeto, como, pegas, sem_lugar}`, um por objeto, e `nao_tombou {pecas}`, um só, logo depois do `tick` ou da `completada` e antes dos `esbarrou`. O `tick` não muda. Desfazer o Tick desfaz o lote inteiro.
+   - **O jogador recebe** o objeto tombado e as peças nos lugares novos, se os vê. Na vista, a ação da peça dele vai sem o número do objeto e sem o rumo.
+   - **O dano, o Impacto e a esquiva** são da mesa: o Grid não rola nem tira Vida.
+   - **Acima de 1,8 t** o livro não dá dado: o Mestre decide.
+   - **Limite aceito:** a peça que o grupo não vê, se ocupa o lugar escolhido, muda o lugar final, como na peça que esbarra numa escondida. Longe dele, não muda nada.
+
+11. **A chave `MESA_OBJETOS`**, na função `mesa-intencao`, desligada por padrão. Só se liga com uma função que leia tudo o que a página no ar oferece fazer com um objeto: senão a linha aparece no menu e a mesa a recusa. O gesto que vier depois segue a mesma ordem: a função primeiro, e a linha dele só quando ela já o aceita. Tombar pede também a `MESA_CAIDO`: sem uma das duas, é recusado pelo pedido, antes do motor (`tombar_desligado`); o combate em que algo já tombou segue.
     - **Desligada**, o combate novo num mapa da versão 6 é recusado (`objetos_desligados`, com a frase, sem criar nada), e o gesto que gravaria o primeiro objeto num combate que não tem nenhum também. Nada grava mapa 6 em combate nem instantâneo 5.
     - **O combate que já tem objeto segue**, com ela ligada ou desligada: desligá-la não trava uma partida no meio.
     - Só o valor `1` liga. Ligar pede antes, no ar, a página que sabe ler os objetos.
@@ -64,7 +81,7 @@ A mesa, o baú, a estante e a estátua eram parte do desenho: ninguém os contor
 
 ## Voltar à função anterior
 
-A função de antes não lê o mapa 6, o instantâneo 5, o evento `objeto` nem a vista com `objetos`. Um combate com qualquer um deles não abre, não joga e não desfaz nela. Os outros seguem iguais.
+A função de antes não lê o mapa 6, o instantâneo 5, o evento `objeto` nem a vista com `objetos`. A de antes do tombar não lê o `tombou`, o `nao_tombou` nem a declaração de tombar: esses, quem conta é o `combates_com_caidos.sql` (ADR 0020). Um combate com qualquer um deles não abre, não joga e não desfaz nela. Os outros seguem iguais.
 
 - **O que contar no banco:** `supabase/tests/combates_com_objetos.sql` lista os combates que têm algum dos quatro, e se estão encerrados. O instantâneo de agora não basta: o combate em que o Mestre pôs e tirou uma cadeira está de novo na versão 3, e o histórico, um base ou a memória do jogador ainda a trazem.
 - **Lista vazia:** pode voltar à função anterior a qualquer hora. Um mapa 6 guardado na mesa, sem combate, não impede.
@@ -77,6 +94,8 @@ A função de antes não lê o mapa 6, o instantâneo 5, o evento `objeto` nem a
 O `custo.test.ts` mede, no log do CI:
 - 200 objetos de 45 cm e 20 peças andando, metade dos objetos fora do lugar do mapa: o Tick, o `filtrar` e os tamanhos, ao lado dos de um mapa sem objeto. Teto: 400 ms, o mesmo do chão visto.
 - O pior desenho para a visão: 200 objetos de 9 m por 4 num mapa de 100 m, com 6 e com 20 olhos de jogador, com o chão na vista e sem ele. Teto: 600 ms, o da intenção. No CI, 120 ms com 6 e 327 ms com 20.
+- 44 estantes que caem no mesmo Tick (32 do Mestre e 12 do grupo) sobre 660 peças coladas. Teto: 600 ms. O maior Tick de quedas que o motor deixa pedir, 64 objetos com 960 peças embaixo de todos, dá 65 eventos e 379 KB, e o `tombar.test.ts` o grava e o desfaz no banco.
+- **Limite conhecido das quedas:** o que o grupo vê se procura uma vez por Tick, e só em volta das quedas e de quem se levanta. Centenas de peças se levantando pelo mapa todo, entre 200 objetos girados, custam uma vista inteira a mais; e 960 peças de 34 m de raio embaixo de 44 objetos também passam do teto. Uma mesa não chega perto: na taverna, com 12 olhos e 6 quedas, o Tick fica abaixo de 1 ms.
 - **Limite conhecido:** o tempo cresce com o número de olhos, e nada o trava. Nesse pior desenho, a vista passa dos 600 ms perto de 40 olhos; com os mesmos objetos todos girados, metade deles tombados, perto de 25. São estimativas: a medida numa máquina de mesa, na proporção do CI com 20 olhos. A mesa comum tem poucos olhos e objetos menores, e fica longe disso.
 
 ## Consequências

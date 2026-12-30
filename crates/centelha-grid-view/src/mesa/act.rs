@@ -248,6 +248,16 @@ impl Table {
                     }
                     Some(ActionKind::Run) => "na Corrida",
                     Some(ActionKind::Jump) => "no Salto",
+                    Some(ActionKind::Stand) => match p {
+                        TimingPhase::Windup => "se levantando, no Preparo",
+                        TimingPhase::Blow(_) => "se levantando, no Tick da Ação",
+                        _ => "na Recuperação de se levantar",
+                    },
+                    Some(ActionKind::Topple(_)) => match p {
+                        TimingPhase::Windup => "tombando um objeto, no Preparo",
+                        TimingPhase::Blow(_) => "tombando um objeto, no Tick da Ação",
+                        _ => "na Recuperação de tombar um objeto",
+                    },
                     Some(ActionKind::Other) => match p {
                         TimingPhase::Windup => "no Preparo de outra ação",
                         TimingPhase::Blow(_) => "em outra ação, no Tick da Ação",
@@ -319,6 +329,8 @@ fn declared(map: &Map, who: &str, action: &Action, weapon: Option<&str>) -> Stri
     match action.kind {
         ActionKind::Run => format!("{who} declarou a Corrida."),
         ActionKind::Jump => format!("{who} declarou o Salto."),
+        ActionKind::Stand => format!("{who} começou a se levantar."),
+        ActionKind::Topple(_) => format!("{who} começou a tombar um objeto."),
         ActionKind::Other => format!(
             "{who} começou outra ação: Preparo {}, Ação 1, Recuperação {}.",
             t.windup(),

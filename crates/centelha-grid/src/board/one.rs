@@ -107,7 +107,11 @@ fn joins(step: &Step, first: Option<&Event>, e: &Event, lost: impl Fn(u32) -> bo
     match (&first.kind, &e.kind) {
         (a, b) if next && (placed_hidden(a, b) || starts_after(a, b)) => true,
         // na luta, a peça só anda por fora do Tick no andar fora de hora
-        (EventKind::Clock(ClockEvent::OffBeat { .. }), EventKind::Moved { .. }) => next,
+        (
+            EventKind::Clock(ClockEvent::OffBeat { .. }),
+            EventKind::Moved { .. } | EventKind::Stood { .. },
+        ) => next,
+        (a, b) if step.open && super::intent::falls_after(a, b) => true,
         (_, EventKind::Ordered { order, .. }) => {
             let chased = step.before.state.as_ref().and_then(|s| s.order.as_ref());
             step.open
@@ -198,7 +202,11 @@ fn trail(base: &Board, map: &Map, log: &[Event], id: u32) -> Result<Trail, Refus
         // o que vem na mesma intenção e não mexe na peça: as outras que perdem o alvo, e os esbarrões
         let quiet = matches!(
             e.kind,
-            EventKind::Ordered { .. } | EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. }
+            EventKind::Ordered { .. }
+                | EventKind::Bumped { .. }
+                | EventKind::BumpsOmitted { .. }
+                | EventKind::Toppled { .. }
+                | EventKind::NotToppled { .. }
         );
         if let Some(s) = t.done.last_mut().filter(|_| !joined && !quiet) {
             s.open = false;
@@ -278,7 +286,10 @@ fn start(base: &Board, map: &Map, role: Role, log: &[Event], id: u32) -> Result<
 fn may_follow(kind: &EventKind) -> bool {
     match kind {
         EventKind::Hidden { mark, .. } => !mark,
-        EventKind::Moved { .. } | EventKind::Ordered { .. } => true,
+        EventKind::Moved { .. }
+        | EventKind::Stood { .. }
+        | EventKind::Toppled { .. }
+        | EventKind::Ordered { .. } => true,
         EventKind::Clock(ClockEvent::Declare { action, .. }) => {
             matches!(action.kind, ActionKind::Door { .. })
         }

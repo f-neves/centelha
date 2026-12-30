@@ -1,0 +1,1 @@
+{"chamada":"intencao","papel":"mestre","intencao":{"v":1,"tipo":"declarar","peca":1,"acao":{"regua":[2,1,1],"tipo":"tombar","objeto":0,"rumo":[0,-1]}},"resposta":{"recusa":"tombar_pelo_gesto","frase":"tombar um objeto tem gesto próprio, e não se declara"}}

@@ -258,7 +258,7 @@ pub struct Cell {
     pub door: bool,
     /// Essa abertura é uma janela, por onde ela passa.
     pub window: bool,
-    /// A ação em curso é a que o Mestre aceitou com um preço (`ActionKind::Other`).
+    /// A ação em curso é a que o Mestre aceitou com um preço (`ActionKind::Other`), ou a de se levantar.
     pub other: bool,
     pub off_balance: u32,
     pub action_off_balance: Option<u32>,

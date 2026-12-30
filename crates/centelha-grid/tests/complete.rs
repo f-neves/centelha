@@ -868,6 +868,7 @@ fn the_wire_is_strict() {
             windows: vec![(1, 4, Through::Passed)],
             locks: vec![(1, true, true)],
             forced: vec![(1, 1)],
+            risen: vec![(1, true)],
             paths: vec![(1, vec![(p(3, 4), 0), (p(7, 8), 1000)])],
             users: vec![],
         },
@@ -883,6 +884,7 @@ fn the_wire_is_strict() {
         (12, (1, 11), (1, 13))
     );
     assert_eq!(more.windows, vec![(11, 4, Through::Passed)]);
+    assert_eq!(more.risen, vec![(11, true)]);
     for (from, to) in [
         (r#""peca":1,"destino""#, r#""destino""#),
         (r#""destino":[7,8]"#, r#""destino":[7,9]"#),
