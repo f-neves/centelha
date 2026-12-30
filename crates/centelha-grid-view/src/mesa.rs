@@ -882,6 +882,7 @@ pub fn label(id: u32, who: &str, hidden: bool, ally: Option<bool>) -> String {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use crate::tick::Tool;
     use centelha_grid::board::Bump;
     use centelha_grid::tick::Order;
 
@@ -1424,6 +1425,119 @@ pub(crate) mod tests {
         ];
         let events = read_events(&two).unwrap();
         assert_eq!(events.iter().map(|e| e.seq).collect::<Vec<_>>(), vec![1, 2]);
+    }
+
+    /// O golpe de cada par e as três áreas, por todo o mapa: o que a régua diz.
+    fn gauged(s: &mut Scene) -> Vec<String> {
+        let board = crate::board::Board::new(s);
+        let mut aim = crate::aim::Aim::default();
+        let mut said = Vec::new();
+        for a in 0..s.pieces.len() {
+            s.selected = Some(a);
+            for t in 0..s.pieces.len() {
+                aim.read_strike(s, &board, board.sight(), Some((a, t)));
+                said.push(format!(
+                    "{a} {t} {:?} {:?}",
+                    aim.strike_text(),
+                    aim.sector()
+                ));
+            }
+            aim.read_strike(s, &board, board.sight(), None);
+            for tool in [Tool::Burst, Tool::Fan, Tool::Line] {
+                aim.tool = Some(tool);
+                for at in (0..100).map(|i| Point::new(50 + i % 10 * 100, 50 + i / 10 * 100)) {
+                    aim.at = at.ok();
+                    aim.read_area(s, board.sight());
+                    said.push(format!(
+                        "{:?} {:?}",
+                        aim.area_text(s),
+                        aim.bands(s.pieces.len())
+                    ));
+                }
+            }
+            aim.tool = None;
+        }
+        said
+    }
+
+    #[test]
+    fn the_gauge_says_on_the_table_what_it_says_in_the_demo() {
+        let t = Table::open(&map(), Mode::Pgr, &log_through(30)).unwrap();
+        let (mut table, ids) = scene_of(&t, &[], &mut Tags::default());
+        // um alcance longo, para o cenário ter quem alcança e quem não
+        table.pieces[0].reach = 300;
+        // a mesma cena montada como a da demonstração
+        let mut demo = crate::sala::from_seen(t.map(), None, &[]);
+        let doors = demo.doors.as_mut().unwrap();
+        doors.set_now(t.board().doors().clone());
+        for (id, on_table) in ids.iter().zip(&table.pieces) {
+            let p = t.piece(*id).unwrap();
+            let art = Art {
+                name: on_table.tag.clone(),
+                width: 1,
+                height: 1,
+            };
+            let (x, z) = (p.pos.x() as f32 / 100.0, p.pos.y() as f32 / 100.0);
+            let mut q = scene::piece(&demo.regions, x, z, 0.0, 0, &art);
+            q.dir = p.facing.components();
+            q.standing = p.standing;
+            q.radius = 25;
+            q.reach = on_table.reach;
+            demo.pieces.push(q);
+        }
+        let said = gauged(&mut table);
+        assert_eq!(said, gauged(&mut demo));
+        // o cenário tem de tudo um pouco
+        for part in [
+            "pela frente",
+            "pelo flanco",
+            "pelas costas",
+            " · alcança",
+            "não alcança",
+            "sem cobertura",
+            "cobertura total",
+            "não pega ninguém",
+            " leve ",
+            " metade ",
+            " inteiro ",
+        ] {
+            assert!(said.iter().any(|l| l.contains(part)), "{part}");
+        }
+    }
+
+    #[test]
+    fn the_gauge_takes_each_base_as_it_is_and_leaves_the_swarm_out() {
+        let t = Table::open(&map(), Mode::Pgr, &log_through(30)).unwrap();
+        let (mut s, ids) = scene_of(&t, &[], &mut Tags::default());
+        for (id, p) in ids.iter().zip(&s.pieces) {
+            assert_eq!((p.radius, p.swarm), (t.piece(*id).unwrap().radius, false));
+        }
+        let board = crate::board::Board::new(&s);
+        let mut aim = crate::aim::Aim::default();
+        s.selected = Some(0);
+        s.pieces[0].radius = 100;
+        let (x, y) = s.pieces[0].cm;
+        aim.tool = Some(Tool::Fan);
+        aim.at = Point::new(x + 300, y).ok();
+        aim.read_area(&mut s, board.sight());
+        assert_eq!(aim.origin, Point::new(x + 100, y).ok());
+        // o enxame não golpeia, não é alvo, não lança e não é pego: a régua avisa
+        s.pieces[0].swarm = true;
+        aim.read_area(&mut s, board.sight());
+        assert_eq!(aim.origin, None);
+        aim.tool = Some(Tool::Burst);
+        aim.at = Point::new(x, y).ok();
+        aim.read_area(&mut s, board.sight());
+        assert!(aim.hits.iter().all(|h| h.piece != 0));
+        assert!(
+            aim.area_text(&s)
+                .unwrap()
+                .ends_with(" · enxame fora da conta")
+        );
+        for pair in [(0, 1), (1, 0)] {
+            aim.read_strike(&s, &board, board.sight(), Some(pair));
+            assert_eq!((aim.strike_text(), aim.sector()), (None, None));
+        }
     }
 
     #[test]

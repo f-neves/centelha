@@ -202,6 +202,10 @@ pub struct Piece {
     pub tall_cm: i32,
     /// A largura e o comprimento do corpo, em cm: com a altura, dão a altura da peça caída (`lying_height`).
     pub size_cm: (i32, i32),
+    /// O raio da base, em cm.
+    pub radius: i32,
+    /// A peça é um enxame.
+    pub swarm: bool,
     /// O apoio (`corpo.apoio`): quanto custa subir (R75).
     pub support: Support,
     /// Quanto o pé fica acima do chão, em cm: 0 no chão; a peça que voa (G011) fica com o pé aí, parada. Privado:
@@ -771,6 +775,8 @@ pub(crate) fn piece(
         reach: CLOSE_REACH_CM,
         tall_cm: 170,
         size_cm: (50, 50),
+        radius: TOKEN_R_CM,
+        swarm: false,
         support: Support::Biped,
         fly_cm: 0,
         size: Size::Medium,

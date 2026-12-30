@@ -232,6 +232,11 @@ pub(super) struct Stage {
     /// A base da peça que está para entrar: onde, o raio e se ela cabe ali.
     #[cfg(feature = "mestre")]
     pub(super) base: Option<(Point, i32, bool)>,
+    /// O que a régua do Mestre diz, e onde, no lugar da prévia; e o setor marcado no anel do alvo.
+    #[cfg(feature = "mestre")]
+    pub(super) gauge: Option<(Vec3, String)>,
+    #[cfg(feature = "mestre")]
+    pub(super) sector: Option<(usize, u8)>,
     /// Sem peça escolhida, as setas levam o ponto a partir do meio da vista.
     pub(super) free_aim: bool,
     way_els: Vec<HtmlElement>,
@@ -330,6 +335,10 @@ impl Stage {
             way: Way::default(),
             #[cfg(feature = "mestre")]
             base: None,
+            #[cfg(feature = "mestre")]
+            gauge: None,
+            #[cfg(feature = "mestre")]
+            sector: None,
             free_aim: false,
             way_els: Vec::new(),
             walker: None,
@@ -1235,7 +1244,11 @@ impl Stage {
             r.set_walls(&self.scene);
         }
         if self.dirty_inst {
-            r.update_instances(&self.scene, None, bands);
+            #[cfg(feature = "mestre")]
+            let sector = self.sector;
+            #[cfg(not(feature = "mestre"))]
+            let sector = None;
+            r.update_instances(&self.scene, sector, bands);
             self.dirty_inst = false;
         }
         let (w, h) = self.size;
@@ -1581,7 +1594,14 @@ impl Stage {
     /// A régua: o caminho desenhado e, no ponto de chegada, a prévia do motor.
     fn place_ruler(&self) {
         let Some(el) = &self.ruler_el else { return };
+        #[cfg(feature = "mestre")]
+        let gauge = self.gauge.as_ref();
+        #[cfg(not(feature = "mestre"))]
+        let gauge: Option<&(Vec3, String)> = None;
         let at = match (&self.preview, self.anim.is_none()) {
+            (_, true) if let Some((p, text)) = gauge => {
+                self.cam.project(*p).map(|s| (s, text, true))
+            }
             (Some((text, ok)), true) => {
                 let end = self
                     .scene

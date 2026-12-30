@@ -3988,7 +3988,7 @@ details.mesa-linha > div { padding-left: 1.2em; }
 .grid-palco[data-esperando] .grid-tela { cursor: progress; }
 /* O modo livre do Mestre: o botão, a borda do tabuleiro e o selo por cima dele, que não o tira do lugar. O selo vazio fica
    na página, para o leitor de tela dizer quando ele se enche. */
-.mesa-livre[aria-pressed="true"] { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.mesa-livre[aria-pressed="true"], .mesa-areas .btn[aria-pressed="true"] { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
 .grid-palco[data-livre] { outline: 3px solid var(--gold); }
 .mesa-livre-selo { position: absolute; bottom: .5rem; left: 50%; transform: translateX(-50%); z-index: 1; box-sizing: border-box; width: max-content; max-width: calc(100% - 1rem); margin: 0; padding: .2rem .7rem; border: 1px solid rgba(240, 190, 90, .85); border-radius: var(--r-sm); background: rgba(15, 13, 10, .82); color: #f3ead4; font-size: .85rem; pointer-events: none; }
 .mesa-livre-selo:empty { opacity: 0; }
@@ -4068,7 +4068,7 @@ article > .grid-jogo[data-cheia] { content-visibility: visible; flex-flow: colum
 .grid-jogo[data-cheia] .grid-tela { touch-action: none; }
 /* na tela pequena, ou no toque: os botões numa faixa só, que corre para o lado, com o Tick, o Desfazer e o Refazer na frente */
 @media (max-width: 900px), (max-height: 500px), (pointer: coarse) {
-  .grid-jogo[data-cheia] :is(h1, .grid-aviso, .mesa-ajuda, #mesa-encerrar, #mesa-desfazer-previa, #mesa-refazer-previa, .grid-barra) { display: none; }
+  .grid-jogo[data-cheia] :is(h1, .grid-aviso, .mesa-ajuda, .mesa-areas, #mesa-encerrar, #mesa-desfazer-previa, #mesa-refazer-previa, .grid-barra) { display: none; }
   .grid-jogo[data-cheia] .grid-topo { gap: .2rem .6rem; }
   .grid-jogo[data-cheia] .mesa-fala { font-size: .95rem; margin: 0; }
   .grid-jogo[data-cheia] .grid-ordens { flex: 1 0 100%; width: 100%; min-height: 44px; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior: contain; white-space: nowrap; order: -1; }

@@ -26,7 +26,8 @@ pub struct Target {
 /// motor recusa a medida (raio ou alcance fora da faixa).
 ///
 /// Os `Viewer` saem uma vez por peça, e quem ataca e o alvo ficam fora da lista das peças no caminho pelo índice
-/// (não pela igualdade do `Viewer`: duas peças no mesmo lugar e do mesmo corpo seriam iguais).
+/// (não pela igualdade do `Viewer`: duas peças no mesmo lugar e do mesmo corpo seriam iguais). O enxame
+/// também fica fora: o motor ainda não diz se ele cobre alguém.
 pub fn target(scene: &Scene, board: &Board, sight: &Sight, a: usize, t: usize) -> Option<Target> {
     if a == t {
         return None;
@@ -39,7 +40,7 @@ pub fn target(scene: &Scene, board: &Board, sight: &Sight, a: usize, t: usize) -
         .pieces
         .iter()
         .enumerate()
-        .filter(|&(i, _)| i != a && i != t)
+        .filter(|&(i, p)| i != a && i != t && !p.swarm)
         .filter_map(|(i, p)| {
             Some(Bystander {
                 body: viewer(scene, board, i)?,

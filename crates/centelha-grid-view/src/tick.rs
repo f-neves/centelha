@@ -352,23 +352,19 @@ impl Tool {
         }
     }
 
-    /// A área do motor lançada por `caster` (centro em cm) para o ponto `at`.
-    pub fn area(self, caster: Point, at: Point) -> Option<Area> {
+    /// A área do motor lançada pela base `caster` para o ponto `at`. A Explosão não precisa de quem lança.
+    pub fn area(self, caster: Option<Shape>, at: Point) -> Option<Area> {
+        let dir = |c: Shape| Dir::between(c.axis().0, at).ok();
         match self {
             Self::Burst => Area::burst(at, BURST_CM).ok(),
-            Self::Fan => Area::fan_from(
-                Shape::circle(caster, TOKEN_R_CM).ok()?,
-                Dir::between(caster, at).ok()?,
-                FAN_CM,
-            )
-            .ok(),
-            Self::Line => Area::line_from(
-                Shape::circle(caster, TOKEN_R_CM).ok()?,
-                Dir::between(caster, at).ok()?,
-                LINE_CM.0,
-                LINE_CM.1,
-            )
-            .ok(),
+            Self::Fan => {
+                let c = caster?;
+                Area::fan_from(c, dir(c)?, FAN_CM).ok()
+            }
+            Self::Line => {
+                let c = caster?;
+                Area::line_from(c, dir(c)?, LINE_CM.0, LINE_CM.1).ok()
+            }
         }
     }
 }
@@ -403,7 +399,8 @@ pub fn band_name(b: AreaBand) -> &'static str {
 
 /// Quem a área pega: as peças com alguma fração dentro que a origem vê (CB7: o muro que tapa corta a área, pelo
 /// `fraction_seen` do motor com o `sight` dos muros que tapam). A faixa `Out` fica de fora. `caster` fica de fora
-/// no Leque e na Linha; o motor já põe a origem na frente dele (R70), então o pulo não muda mais nada.
+/// no Leque e na Linha; o motor já põe a origem na frente dele (R70), então o pulo não muda mais nada. O enxame também
+/// fica fora: o motor ainda não diz como a área o pega.
 pub fn hits(scene: &Scene, area: Area, caster: Option<usize>, sight: &Sight) -> Vec<AreaHit> {
     let skip = match area {
         Area::Burst { .. } => None,
@@ -413,9 +410,9 @@ pub fn hits(scene: &Scene, area: Area, caster: Option<usize>, sight: &Sight) -> 
         .pieces
         .iter()
         .enumerate()
-        .filter(|&(i, _)| Some(i) != skip)
+        .filter(|&(i, p)| Some(i) != skip && !p.swarm)
         .filter_map(|(i, p)| {
-            let base = Shape::circle(point(p.cm)?, TOKEN_R_CM).ok()?;
+            let base = Shape::circle(point(p.cm)?, p.radius).ok()?;
             let millis = fraction_seen(base, area, sight);
             let b = band(millis);
             (b != AreaBand::Out).then_some(AreaHit {
@@ -485,7 +482,11 @@ pub fn area_text(scene: &Scene, tool: Tool, hits: &[AreaHit], drawn: bool) -> St
     let list: Vec<String> = hits
         .iter()
         .map(|h| {
-            let name = scene.pieces.get(h.piece).map_or("?", |p| p.name.as_str());
+            // o nome curto, onde há: o inteiro já traz os pontos que aqui separam as peças
+            let name = scene
+                .pieces
+                .get(h.piece)
+                .map_or("?", |p| if p.tag.is_empty() { &p.name } else { &p.tag });
             format!("{name} {} ({}‰ à vista)", band_name(h.band), h.millis)
         })
         .collect();
@@ -495,6 +496,10 @@ pub fn area_text(scene: &Scene, tool: Tool, hits: &[AreaHit], drawn: bool) -> St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn body(c: Point) -> Option<Shape> {
+        Shape::circle(c, TOKEN_R_CM).ok()
+    }
 
     #[test]
     fn the_walk_follows_the_path_of_the_tick() {
@@ -806,7 +811,7 @@ mod tests {
     fn the_bands_come_from_the_engine() {
         let s = scene(30);
         let c = point(s.pieces[0].cm).expect("ponto");
-        let area = Tool::Burst.area(c, c).expect("área");
+        let area = Tool::Burst.area(body(c), c).expect("área");
         let sight = Board::new(&s).sight().clone();
         let h = hits(&s, area, Some(0), &sight);
         let first = h.iter().find(|h| h.piece == 0).expect("a peça do centro");
@@ -820,7 +825,7 @@ mod tests {
         }
         // um ponto em que a borda da explosão corta a base: metade ou leve, nunca inteiro
         let edge = p(c.x() + BURST_CM + 20, c.y());
-        let area = Tool::Burst.area(c, edge).expect("área");
+        let area = Tool::Burst.area(body(c), edge).expect("área");
         let base = Shape::circle(c, TOKEN_R_CM).expect("s");
         let millis = fraction_inside(base, area);
         assert!(millis > 0 && millis < 500, "{millis}");
@@ -830,20 +835,23 @@ mod tests {
     fn fan_and_line_start_at_the_edge_of_the_caster() {
         let c = p(1000, 1000);
         let at = p(1500, 1000);
-        match Tool::Fan.area(c, at) {
+        match Tool::Fan.area(body(c), at) {
             Some(Area::Fan { apex, radius, .. }) => {
                 assert_eq!((apex, radius), (p(1000 + TOKEN_R_CM, 1000), FAN_CM));
             }
             other => panic!("{other:?}"),
         }
-        match Tool::Line.area(c, at) {
+        match Tool::Line.area(body(c), at) {
             Some(Area::Line { length, width, .. }) => {
                 assert_eq!((length, width), LINE_CM);
             }
             other => panic!("{other:?}"),
         }
-        assert!(Tool::Fan.area(c, c).is_none(), "sem direção, sem leque");
-        match shape(Tool::Line.area(c, at).expect("linha")) {
+        assert!(
+            Tool::Fan.area(body(c), c).is_none(),
+            "sem direção, sem leque"
+        );
+        match shape(Tool::Line.area(body(c), at).expect("linha")) {
             AreaShape::Line { dir, len, .. } => {
                 assert!(dir.abs() < 1e-6);
                 assert!((len - 10.0).abs() < 1e-6);
@@ -856,7 +864,7 @@ mod tests {
     fn the_area_text_lists_band_and_millis() {
         let s = scene(30);
         let c = point(s.pieces[0].cm).expect("ponto");
-        let area = Tool::Burst.area(c, c).expect("área");
+        let area = Tool::Burst.area(body(c), c).expect("área");
         let sight = Board::new(&s).sight().clone();
         let t = area_text(&s, Tool::Burst, &hits(&s, area, None, &sight), true);
         assert!(
@@ -872,7 +880,9 @@ mod tests {
             "linha de 10 m: não pega ninguém (da frente de quem lança)"
         );
         // R70: o Leque nasce na frente de quem lança, que fica fora mesmo sem o pulo
-        let fan = Tool::Fan.area(c, p(c.x() + 300, c.y())).expect("leque");
+        let fan = Tool::Fan
+            .area(body(c), p(c.x() + 300, c.y()))
+            .expect("leque");
         assert!(hits(&s, fan, None, &sight).iter().all(|h| h.piece != 0));
         assert!(hits(&s, fan, Some(0), &sight).iter().all(|h| h.piece != 0));
     }

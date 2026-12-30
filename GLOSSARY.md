@@ -1190,6 +1190,14 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 | modo livre | `free` (`FREE_MODE`) | o que pôr a peça manda nele | `free_move` |
 | a peça que o ponteiro leva | `carried` (`"levando"`) | largar a peça | `drop_piece` |
 
+## A régua do Mestre (acréscimo de 30/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| a mira (o golpe e a área) | `aim::Aim` | a régua na tela do Mestre | `gauge::Gauge` |
+| golpe | `strike` (`"golpe"`) | o setor marcado no anel | `sector` |
+| medir uma área | `measuring` | as ferramentas de área | `TOOLS` (`mesa-area-*`) |
+
 ## Desfazer em bloco (acréscimo de 25/12)
 
 | Português | Inglês | Português | Inglês |
