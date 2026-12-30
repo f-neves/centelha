@@ -1,8 +1,8 @@
 // Os objetos do mapa (`MESA_OBJETOS`), na função `mesa-intencao`, contra o Postgres de teste, com o WebAssembly de
 // `cargo xtask mesa`.
 //
-//  * com a chave desligada, nenhum combate nasce no mapa da versão 6, e nenhum gesto grava o instantâneo da versão 5; o
-//    combate que já tem objeto segue;
+//  * com a chave desligada, nenhum combate nasce no mapa da versão 6, e nenhum gesto grava o instantâneo da versão 5, também com
+//    o `MESA_CHAO` ligado, como na produção; o combate que já tem objeto segue;
 //  * o `cenario-objetos` inteiro no banco: o evento, o instantâneo e a vista das fixtures, o desfazer e o refazer;
 //  * o objeto que o grupo não vê não muda nada do que o jogador recebe: a abertura (com a vista, o hash dela, o mapa e a
 //    sequência), os lotes, o canal e as respostas, byte a byte, com ele, sem ele, e com o Mestre mexendo nele;
@@ -47,7 +47,7 @@ const ajustar = (objeto: number, centro: number[], resta: number | null = null) 
 const porta = (acao: string) => ({ v: 1, tipo: "porta", peca: null, muro: 1, acao });
 const vai = (destino: number[]) => ({ v: 1, tipo: "reposicionar", peca: 1, destino });
 
-Deno.test("com a chave desligada, não nasce combate no mapa com objetos, e pôr um objeto é recusado sem gravar nada", { ignore: MONTADA }, async () => {
+Deno.test("com a chave desligada, não nasce combate no mapa com objetos, e pôr ou golpear um objeto é recusado sem gravar nada", { ignore: MONTADA }, async () => {
   const s = servir(criarDeps());
   try {
     const jwt = await jwtUsuario(U.mestre);
@@ -67,8 +67,16 @@ Deno.test("com a chave desligada, não nasce combate no mapa com objetos, e pôr
   const c = await cena();
   try {
     await c.faz(PECA_1);
+    // a função montada tem a chave do chão com que subiu: esta prova vale com ela ligada e desligada
+    if (MESA_URL) assertEquals("chao" in JSON.parse((await c.jogador()).abriu.vista), Deno.env.get("MESA_CHAO") === "1");
     const antes = [await estado(c.combate), await lido(c)];
     assertEquals(await c.tenta(CADEIRA), OBJETOS_DESLIGADOS);
+    assertEquals([await estado(c.combate), await lido(c)], antes);
+    // o golpe no objeto que não há é recusado pelo motor, ao Mestre e ao jogador
+    const golpe = lerFixture("intencoes/golpear-objeto.json");
+    assertEquals((await c.tenta({ ...golpe, peca: 1 })).recusa, "objeto_fora_da_vista");
+    const doJogador = await c.pede({ ...golpe, peca: NUMERO }, undefined, await jwtUsuario(U.jogador), "jogada");
+    assertEquals([doJogador.status, doJogador.corpo.recusa], [200, "objeto_fora_da_vista"], doJogador.texto);
     assertEquals([await estado(c.combate), await lido(c)], antes);
     await c.faz(virar(1, [0, 1]));
     assertEquals(versao((await estado(c.combate)).instantaneo), 3);
