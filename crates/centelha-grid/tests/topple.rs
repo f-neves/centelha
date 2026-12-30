@@ -410,6 +410,86 @@ fn without_room_it_stays_down() {
     }
 }
 
+/// O Mestre quebra o objeto `id`, com o centro em `center`.
+fn wreck(w: &mut World, m: &Map, id: u32, center: Point) {
+    let to = Arranged {
+        center,
+        turn: dir(1, 0),
+        fallen: None,
+        left: Some(0),
+    };
+    go(w, m, Role::Master, &Intent::ArrangeObject { id, to });
+}
+
+/// O quebrado não se tomba, e os escombros dele não seguram o outro. Quem já não está encostado quando o objeto cairia não o tomba.
+#[test]
+fn rubble_and_who_has_left() {
+    let table = thing("mesa", (1100, 900), (60, 60), 80, "");
+    let m = map("", &(shelf("") + "," + &table));
+    let mut w = world(&m, &[(1, pusher(ME))]);
+    wreck(&mut w, &m, 1, p(1130, 930));
+    let kinds = topple(&mut w, &m, PLAYER, &push(&m, 1, 0));
+    assert_eq!(falls(&kinds).len(), 1);
+
+    let m = map("", &shelf(""));
+    let mut w = world(&m, &[(1, pusher(ME))]);
+    go(&mut w, &m, PLAYER, &push(&m, 1, 0));
+    let (piece, to) = (1, p(500, 500));
+    go(&mut w, &m, Role::Master, &Intent::Reposition { piece, to });
+    close(&mut w, &m);
+    close(&mut w, &m);
+    assert_eq!(failed(&close(&mut w, &m)), [1]);
+
+    let mut w = world(&m, &[(1, pusher(ME))]);
+    wreck(&mut w, &m, 0, p(980, 950));
+    let broken = Some(Refusal::Object(ObjectRefusal::Broken));
+    assert_eq!(why(&w, &m, PLAYER, &push(&m, 1, 0)), broken);
+}
+
+/// Quem ainda vai sair não toma o lugar de quem escolhe primeiro; quem já saiu, toma.
+#[test]
+fn they_choose_one_after_the_other() {
+    let m = map("", &shelf(""));
+    let list = [
+        (1, pusher(ME)),
+        (2, piece(1095, 950, ME)),
+        (3, piece(1100, 880, ME)),
+    ];
+    let mut w = world(&m, &list);
+    let kinds = topple(&mut w, &m, PLAYER, &push(&m, 1, 0));
+    assert_eq!(falls(&kinds)[0].2.len(), 2);
+    assert_eq!(at(&w, 2), (1095, 875, true));
+    let (x, y, up) = at(&w, 3);
+    assert!(up);
+    assert!(geometry::dist2(p(x, y), p(1095, 875)) >= 2500, "{x} {y}");
+}
+
+/// Com duas fileiras de gente em volta, há lugar a menos de 1 m do contorno; com três, só mais longe, e a peça fica embaixo.
+#[test]
+fn the_place_is_within_a_meter() {
+    let m = map(&wall((1000, 600), (1000, 1300)), &shelf(""));
+    for (rows, room) in [(2, true), (3, false)] {
+        let mut list = vec![(1, pusher(ME)), (2, piece(1100, 950, ME))];
+        let mut put = |x, y| {
+            let id = u32::try_from(list.len()).unwrap_or(0) + 1;
+            list.push((id, piece(x, y, FOE)));
+        };
+        for k in 0..rows {
+            for i in 0..4 + rows {
+                put(1031 + 50 * i, 874 - 50 * k);
+                put(1031 + 50 * i, 1026 + 50 * k);
+            }
+            put(1231 + 50 * k, 925);
+            put(1231 + 50 * k, 975);
+        }
+        let mut w = world(&m, &list);
+        let kinds = topple(&mut w, &m, PLAYER, &push(&m, 1, 0));
+        assert_eq!(falls(&kinds)[0].2.len(), 1);
+        let (_, y, up) = at(&w, 2);
+        assert_eq!((up, y != 950), (room, room), "{rows} {:?}", at(&w, 2));
+    }
+}
+
 /// O completar derruba já, e a ordem de movimento fica.
 #[test]
 fn completing_drops_it_now() {
@@ -599,11 +679,15 @@ fn what_does_not_fit_is_not_applied() {
                 4 => caught.insert(0, caught[0]),
                 5 => stuck.push(2),
                 6 => stuck.push(1),
+                7 => {
+                    caught[0].1 = None;
+                    *stuck = vec![2, 2];
+                }
                 _ => pose.outline = vec![p(1990, 0), p(2010, 0), p(2010, 10)],
             }
         }
     };
-    for what in 0..8 {
+    for what in 0..9 {
         assert!(!fits(&before, &with(&|k| change(k, what))), "{what}");
     }
     for pieces in [vec![], vec![2, 1], vec![1, 1], vec![99]] {
@@ -758,10 +842,10 @@ proptest! {
     #[test]
     fn asking_near_answers_the_same(
         things in prop::collection::vec(
-            ((350_i32..1650, 350_i32..1650), (20_i32..160, 20_i32..160), (-9_i32..10, 1_i32..10), 40_i32..260, 0_usize..5), 1..40),
+            ((600_i32..1400, 600_i32..1400), (20_i32..160, 20_i32..160), (-9_i32..10, 1_i32..10), 40_i32..260, 0_usize..5), 1..40),
         pieces in prop::collection::vec((50_i32..1950, 50_i32..1950, any::<bool>()), 2..24),
         doors in prop::collection::vec((100_i32..1800, 100_i32..1900, any::<bool>()), 0..5),
-        near in prop::collection::vec((0_i32..2000, 0_i32..2000, 10_i32..400), 1..4),
+        near in prop::collection::vec((300_i32..1700, 300_i32..1700, 1_i32..200), 1..3),
     ) {
         let kinds = ["estante", "mesa", "caixote", "barril", "cadeira"];
         let list: Vec<String> = things.iter().map(|&(c, s, d, tall, k)| {

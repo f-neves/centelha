@@ -31,9 +31,9 @@ O motor já sabe que uma peça caída não barra o caminho e é mais baixa, mas 
 
 5. **O instantâneo.**
    - O "Caída" **que fica** já cabe no formato de hoje: é o byte do "de pé" de cada peça. A peça caída não muda a versão, e a função anterior a lê.
-   - A versão 6 só é escrita enquanto a ação de se levantar está em curso, que é um tipo novo. Quando ela acaba, o instantâneo volta à versão de antes, com os mesmos bytes. A 6 traz todas as partes, também as vazias, e a leitura a recusa sem ninguém se levantando.
+   - A versão 6 só é escrita enquanto alguém se levanta ou tomba um objeto, que são ações de tipo novo. Quando ela acaba, o instantâneo volta à versão de antes, com os mesmos bytes. A 6 traz todas as partes, também as vazias, e a leitura a recusa sem ninguém numa dessas ações.
 
-6. **A chave `MESA_CAIDO`**, na função `mesa-intencao`, desligada por padrão; só `1` liga. Desligada, `cair` e `levantar` são recusados pelo pedido, antes do motor: a resposta não depende do que está em volta da peça. O combate que já tem um evento deles segue, para a partida não travar no meio. Tombar um objeto pedirá esta chave e a `MESA_OBJETOS`.
+6. **A chave `MESA_CAIDO`**, na função `mesa-intencao`, desligada por padrão; só `1` liga. Desligada, `cair` e `levantar` são recusados pelo pedido, antes do motor: a resposta não depende do que está em volta da peça. O combate que já tem um evento deles segue, para a partida não travar no meio. Tombar um objeto pede esta chave e a `MESA_OBJETOS` (ADR 0019). O combate em que algo tombou conta como de cair: quem foi pego tem de poder se levantar.
    - No CI, só as combinações que vão existir em produção: as duas desligadas, só a `MESA_OBJETOS` e as duas ligadas.
    - Ordem para ligar: a página que lê os eventos novos no ar, a função, e só então a chave e as linhas do menu.
 
@@ -41,7 +41,7 @@ O motor já sabe que uma peça caída não barra o caminho e é mais baixa, mas 
 
 ## Voltar à função anterior
 
-Ela não lê os eventos `caida`, `de_pe`, a declaração de se levantar e o `tick` com `levantaram` ou `sem_lugar`, nem o instantâneo 6. A consulta `supabase/tests/combates_com_caidos.sql` conta os combates com qualquer um deles, no histórico, no base e no instantâneo. O combate só com peça que entrou caída não conta: a função anterior o lê.
+Ela não lê os eventos `caida`, `de_pe`, a declaração de se levantar e o `tick` com `levantaram` ou `sem_lugar`, nem o instantâneo 6; nem o `tombou`, o `nao_tombou` e a declaração de tombar. A consulta `supabase/tests/combates_com_caidos.sql` conta os combates com qualquer um deles, no histórico, no base e no instantâneo. O combate só com peça que entrou caída não conta: a função anterior o lê.
 
 ## Provas
 

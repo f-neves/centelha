@@ -24,10 +24,10 @@ use centelha_grid::clock::{
 use centelha_grid::door::{Condition, DoorAction, DoorUse, Hurt, Weapon};
 use centelha_grid::ground::{JumpDown, Support};
 use centelha_grid::map::{
-    DoorMake, DoorState, Map, Material, Object, ObjectKind, OpeningKind, Toughness,
+    DoorMake, DoorState, Map, Material, Object, ObjectKind, OpeningKind, Pose, Toughness,
 };
 use centelha_grid::tick::Order;
-use centelha_grid::timing::{MAX_CYCLE_TICKS, STAND_TIMING, Timing, TimingPhase};
+use centelha_grid::timing::{MAX_CYCLE_TICKS, STAND_TIMING, TOPPLE_TIMING, Timing, TimingPhase};
 use centelha_grid::{Dir, Point};
 use serde_json::Value;
 
@@ -503,6 +503,36 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 },
             },
         ),
+        clock(
+            "tombar",
+            ClockEvent::Declare {
+                piece: 1,
+                action: Action {
+                    timing: TOPPLE_TIMING,
+                    kind: ActionKind::Topple(Some((2, north()))),
+                },
+            },
+        ),
+        (
+            "tombou".into(),
+            EventKind::Toppled {
+                piece: 1,
+                id: 2,
+                pose: Pose {
+                    outline: vec![p(320, 170), p(480, 170), p(480, 250), p(320, 250)],
+                    height: 80,
+                    center: p(400, 290),
+                    turn: east(),
+                    fallen: Some(north()),
+                },
+                caught: vec![(3, Some(p(295, 210))), (4, None)],
+                stuck: vec![4],
+            },
+        ),
+        (
+            "nao-tombou".into(),
+            EventKind::NotToppled { pieces: vec![5, 9] },
+        ),
     ]
 }
 
@@ -801,11 +831,28 @@ fn intent_examples() -> Vec<(String, Intent)> {
         ("levantar".into(), stand(Rise::Action)),
         ("levantar-fora-de-hora".into(), stand(Rise::OffBeat)),
         ("levantar-agora".into(), stand(Rise::Now)),
+        (
+            "tombar".into(),
+            push_over(1, square((320, 250), (160, 80)), north()),
+        ),
     ]
 }
 
 fn stand(how: Rise) -> Intent {
     Intent::Stand { piece: 1, how }
+}
+
+fn push_over(piece: u32, outline: Vec<Point>, to: Dir) -> Intent {
+    Intent::Topple { piece, outline, to }
+}
+
+/// O contorno de um retângulo: o canto de cima à esquerda, a largura e a altura.
+fn square((x, y): (i32, i32), (w, h): (i32, i32)) -> Vec<Point> {
+    vec![p(x, y), p(x + w, y), p(x + w, y + h), p(x, y + h)]
+}
+
+fn north() -> Dir {
+    Dir::new(0, -1).unwrap_or_else(|_| bad("direção"))
 }
 
 fn east() -> Dir {
@@ -2931,6 +2978,7 @@ fn all_files() -> BTreeMap<String, String> {
     let objects = objects_in_play(&map);
     let map_json = &objects["mapa-objetos.json"];
     files.extend(object_struck(map_json));
+    files.extend(toppled(map_json));
     files.extend(objects);
     files
 }
@@ -3522,6 +3570,92 @@ fn fallen(map_json: &str) -> BTreeMap<String, String> {
     set_apart(s, "cenario-caido/")
 }
 
+/// Outra partida curta, `cenario-tombar/`, no `mapa-objetos.json`: a peça 1 tomba a mesa para cima da 3, e a 5, no mesmo Tick, não
+/// aguenta o barril; o Mestre desfaz esse Tick inteiro.
+fn toppled(map_json: &str) -> BTreeMap<String, String> {
+    let mut s = Scene::new(map_json);
+    let reply = wire::new_combat(map_json, "pgr");
+    s.record(
+        "novo-combate",
+        format!(
+            r#"{{"chamada":"novo_combate","mapa":"mapa-objetos.json","sistema":"pgr","resposta":{reply}}}"#
+        ),
+        &reply,
+    );
+    let gm = "mestre";
+    let me = "jogador:7";
+    for (id, x, y, owner) in [
+        (1, 400, 390, Owner::Player(7)),
+        (3, 400, 200, Owner::Master),
+        (5, 640, 450, Owner::Master),
+    ] {
+        let body = piece(x, y, owner);
+        let put = Intent::Place { piece: id, body };
+        s.intent(&format!("por-a-peca-{id}"), gm, &put, None);
+    }
+    let rolls = vec![(1, 12, 6), (3, 12, 5), (5, 12, 4)];
+    s.intent("iniciativa", gm, &Intent::Initiative { rolls }, None);
+    let tick = |s: &mut Scene| s.intent("fechar-o-tick", gm, &Intent::CloseTick, None);
+    let view = |s: &mut Scene, name: &str| {
+        let reply = wire::view(&s.now(), map_json, "jogadores", "", KEY);
+        s.record(
+            name,
+            format!(
+                r#"{{"chamada":"vista","audiencia":"jogadores","chave":"{KEY}","vista_anterior":null,"resposta":{reply}}}"#
+            ),
+            &reply,
+        );
+        reply
+    };
+    tick(&mut s);
+    let base = s.snapshots.len() - 1;
+    let table = square((320, 250), (160, 80));
+    let barrel = square((680, 420), (60, 60));
+    let unseen = Some("objeto_fora_da_vista");
+    let hidden = push_over(1, barrel.clone(), east());
+    s.intent("tombar-o-que-nao-ve", me, &hidden, unseen);
+    let raw = Intent::Declare {
+        piece: 1,
+        action: Action {
+            timing: TOPPLE_TIMING,
+            kind: ActionKind::Topple(Some((0, north()))),
+        },
+    };
+    s.intent("declarar-sem-o-gesto", gm, &raw, Some("tombar_pelo_gesto"));
+    let over = push_over(1, table, north());
+    s.intent("tombar", me, &over, None);
+    s.intent("tombar-o-barril", gm, &push_over(5, barrel, east()), None);
+    assert_eq!(s.now()[3], 6);
+    view(&mut s, "vista-tombando");
+    let mut done = tick(&mut s);
+    while done["eventos"].as_array().map(Vec::len) == Some(1) {
+        done = tick(&mut s);
+    }
+    assert_eq!(done["eventos"][1]["tipo"], "tombou");
+    assert_eq!(done["eventos"][2]["tipo"], "nao_tombou");
+    assert!(view(&mut s, "vista-tombada").contains(r#""tombado":true"#));
+    let log = s.log_after(base);
+    let seq = seq_of(&done, 0);
+    let until = Some(seq_of(&done, 2));
+    let it = intent_to_json(&Intent::Undo { seq, until });
+    let it = it.unwrap_or_else(|e| bad(&format!("{e}")));
+    let reply = wire::undo_by_intent(&s.snapshots[base], map_json, gm, &log, &it);
+    s.record(
+        "desfazer-o-tick",
+        format!(
+            r#"{{"chamada":"desfazer","papel":"{gm}","base_passo":{base},"evento":{seq},"intencao":{it},"resposta":{reply}}}"#
+        ),
+        &reply,
+    );
+    assert!(!view(&mut s, "vista-de-antes").contains(r#""tombado":true"#));
+    let done = tick(&mut s);
+    assert_eq!(done["eventos"][1]["tipo"], "tombou");
+    tick(&mut s);
+    assert_eq!(s.now()[3], 5);
+    s.intent("tombar-de-novo", gm, &over, unseen);
+    set_apart(s, "cenario-tombar/")
+}
+
 /// Outra partida curta, `cenario-objetos-golpe/`, no `mapa-objetos.json`: a peça 1 golpeia a mesa no Tick de Golpe, e o barril
 /// que ela não vê recusa como se não existisse; o Mestre dá um golpe fora de hora, que a quebra, e o desfaz.
 fn object_struck(map_json: &str) -> BTreeMap<String, String> {
@@ -3544,9 +3678,6 @@ fn object_struck(map_json: &str) -> BTreeMap<String, String> {
     let tick = |s: &mut Scene| s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
     tick(&mut s);
     let base = s.snapshots.len() - 1;
-    let square = |(x, y): (i32, i32), (w, h): (i32, i32)| {
-        vec![p(x, y), p(x + w, y), p(x + w, y + h), p(x, y + h)]
-    };
     let table = square((320, 250), (160, 80));
     let barrel = square((680, 420), (60, 60));
     let hit = |outline: &[Point], damage, price| Intent::StrikeObject {

@@ -1218,6 +1218,7 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 | o objeto como o grupo o conhece | `KnownObject` | lembrado | `remembered` |
 | pôr, ajustar e tirar | `AddObject`, `ArrangeObject`, `RemoveObject` | como o Mestre o quer | `Arranged` |
 | o golpe no objeto | `StrikeObject`, `ObjectStruck` | o que se golpeia (porta ou objeto) | `Struck` |
+| tombar (o gesto) / tombou / não tombou | `Intent::Topple` / `Toppled` / `NotToppled` (`board/topple.rs`) | quem estava embaixo / sem lugar | `caught` / `stuck` |
 | o objeto na tela | `Thing` (`things.rs`) | o que o Mestre leva ou tomba | `Carry` |
 
 ## Cair e levantar-se (acréscimo de 29/12)

@@ -11,7 +11,7 @@
 //  * Falha do servidor é sempre `erro_do_servidor`, sem dizer qual. O log leva o código.
 
 import { deBase64 } from "./motor.ts";
-import { CAIDO_DESLIGADO, caidoDesligado, type Deps, erro, estadoDemais, EVENTOS_DEMAIS, insistir, passouDoTeto, prepararGravacao, refazer } from "./nucleo.ts";
+import { caidoDesligado, type Deps, erro, estadoDemais, EVENTOS_DEMAIS, insistir, passouDoTeto, prepararGravacao, refazer } from "./nucleo.ts";
 import { vistaRefeita } from "./projecao.ts";
 import type { Carga, Resposta, RespostaMotorJogador } from "./tipos.ts";
 
@@ -47,7 +47,8 @@ async function tentar(
   if ("feita" in carga) return FEITO;
   const demais = estadoDemais(carga, deps.config);
   if (demais !== null) return falha(demais);
-  if (await caidoDesligado(deps, p.combate, p.texto)) return { status: 200, corpo: CAIDO_DESLIGADO };
+  const desligado = await caidoDesligado(deps, p.combate, p.texto);
+  if (desligado !== null) return { status: 200, corpo: desligado };
 
   let resposta = chamar(deps, carga, carga.instantaneo, p.texto);
   // O instantâneo gravado não serve: o estado se refaz pelos eventos, como no caminho do Mestre.

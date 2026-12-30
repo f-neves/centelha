@@ -147,6 +147,7 @@ play('cenario-objetos');
 play('cenario-objetos-golpe');
 // a de quem cai e se levanta
 play('cenario-caido');
+play('cenario-tombar');
 
 // As recusas.
 for (const name of list('recusas')) {

@@ -753,8 +753,6 @@ pub fn seen_near(board: &Board, map: &Map, audience: Audience, near: &[(Point, i
     let bare = map.bare();
     let touches = |d: Disc| near.iter().any(|&n| between(n.0, d, n));
     let mut goals = near.to_vec();
-    let things = board.objects().standing(&bare);
-    goals.extend(things.map(|s| disc(s.outline)).filter(|&d| touches(d)));
     let doors = bare.openings().iter();
     let doors = doors.filter_map(|o| bare.walls().get(o.wall()));
     let doors = doors.map(|w| disc(&[w.a(), w.b()]));

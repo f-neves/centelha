@@ -124,29 +124,42 @@ async function poeObjeto(
 
 /** Cair e levantar-se com a chave `MESA_CAIDO` desligada. */
 export const CAIDO_DESLIGADO = { recusa: "caido_desligado", frase: "Cair e se levantar ainda não estão ligados nesta mesa." };
-/** Algum evento derruba, levanta ou começa a levantar alguém? A `levantar` é o tipo da ação, na declaração. */
-const temCaido = (eventos: Evento[]) => eventos.some((e) => /"tipo":"(caida|de_pe|levantar)"/.test(JSON.stringify(e)));
+/** Tombar um objeto pede as duas: a `MESA_OBJETOS` e a `MESA_CAIDO`. */
+export const TOMBAR_DESLIGADO = { recusa: "tombar_desligado", frase: "Tombar objetos ainda não está ligado nesta mesa." };
+/** Algum evento tomba, ou começa a tombar, um objeto? A `tombar` é o tipo da ação, na declaração. */
+const temTombo = (eventos: Evento[]) => eventos.some((e) => /"tipo":"(tombou|nao_tombou|tombar)"/.test(JSON.stringify(e)));
+/** Algum evento derruba, levanta ou começa a levantar alguém? O tombo conta: quem ele pega fica Caído e tem de poder se levantar. */
+const temCaido = (eventos: Evento[]) =>
+  temTombo(eventos) || eventos.some((e) => /"tipo":"(caida|de_pe|levantar)"/.test(JSON.stringify(e)));
 
-/** O pedido é de cair ou de se levantar? O texto que não é JSON quem recusa é o motor. */
-function pedeCaido(texto: string): boolean {
+/** O tipo da intenção. O texto que não é JSON quem recusa é o motor. */
+function tipoPedido(texto: string): unknown {
   try {
-    return ["cair", "levantar"].includes(JSON.parse(texto)?.tipo);
+    return JSON.parse(texto)?.tipo;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
 /**
- * Com a `MESA_CAIDO` desligada, ninguém cai nem se levanta no combate em que isso nunca aconteceu; o outro segue, para não
- * travar no meio. Só o que ia ser recusado lê o histórico inteiro.
+ * A recusa da chave desligada, ou `null`. Sem a `MESA_CAIDO`, ninguém cai nem se levanta no combate em que isso nunca aconteceu; sem
+ * ela ou sem a `MESA_OBJETOS`, ninguém tomba nada no combate em que nada tombou. O outro segue, para não travar no meio. Só o que ia
+ * ser recusado lê o histórico inteiro.
  *
  * O pedido (`texto`) se olha antes do motor: a resposta dele, que depende do que está em volta da peça, contaria ao jogador o que o
  * grupo não vê. Os `eventos` se olham depois, por causa do refazer.
  */
-export async function caidoDesligado(deps: Deps, combate: string, algo: string | Evento[] | undefined): Promise<boolean> {
-  if (deps.config.caido || !(typeof algo === "string" ? pedeCaido(algo) : temCaido(algo ?? []))) return false;
-  const tudo = await deps.banco.historico(combate, 0);
-  return !temCaido(tudo?.eventos ?? []);
+export async function caidoDesligado(deps: Deps, combate: string, algo: string | Evento[] | undefined) {
+  const { caido, objetos } = deps.config;
+  if (caido && objetos) return null;
+  const tipo = typeof algo === "string" ? tipoPedido(algo) : undefined;
+  const eventos = typeof algo === "string" ? [] : algo ?? [];
+  const tomba = tipo === "tombar" || temTombo(eventos);
+  const cai = tipo === "cair" || tipo === "levantar" || temCaido(eventos);
+  if (!tomba && (caido || !cai)) return null;
+  const tudo = (await deps.banco.historico(combate, 0))?.eventos ?? [];
+  if (tomba) return temTombo(tudo) ? null : TOMBAR_DESLIGADO;
+  return temCaido(tudo) ? null : CAIDO_DESLIGADO;
 }
 /** O banco recusou a gravação por ter eventos demais. */
 export function passouDoTeto(e: unknown): boolean {
@@ -450,7 +463,8 @@ async function tentar(
 
   const demais = estadoDemais(carga, deps.config);
   if (demais !== null) return erro(413, demais);
-  if (await caidoDesligado(deps, p.combate, p.texto)) return { status: 200, corpo: CAIDO_DESLIGADO };
+  const desligado = await caidoDesligado(deps, p.combate, p.texto);
+  if (desligado !== null) return { status: 200, corpo: desligado };
 
   let resposta: RespostaMotor;
   const volta = tipoDaVolta(p.texto);
@@ -471,7 +485,8 @@ async function tentar(
   if (!deps.config.objetos && !comObjetos(carga.mapa) && await poeObjeto(deps, p.combate, carga.instantaneo, resposta)) {
     return { status: 200, corpo: OBJETOS_DESLIGADOS };
   }
-  if (await caidoDesligado(deps, p.combate, resposta.eventos)) return { status: 200, corpo: CAIDO_DESLIGADO };
+  const semChave = await caidoDesligado(deps, p.combate, resposta.eventos);
+  if (semChave !== null) return { status: 200, corpo: semChave };
   const gravacao = prepararGravacao(deps, carga, resposta);
   if (typeof gravacao === "string") return erro(500, gravacao);
   const { eventos } = gravacao;

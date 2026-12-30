@@ -162,11 +162,11 @@ if [ "${FUNCAO_MONTADA:-0}" = "1" ]; then
     done
   }
   subir 8788 "" ""
-  MESA_URL="http://127.0.0.1:8788" "$DENO" test --allow-net --allow-read --allow-env funcao.test.ts jogada.test.ts mapa.test.ts declarar.test.ts por_peca.test.ts varredura.test.ts pedido.test.ts chao.test.ts objetos.test.ts caido.test.ts
+  MESA_URL="http://127.0.0.1:8788" "$DENO" test --allow-net --allow-read --allow-env funcao.test.ts jogada.test.ts mapa.test.ts declarar.test.ts por_peca.test.ts varredura.test.ts pedido.test.ts chao.test.ts objetos.test.ts caido.test.ts tombar.test.ts
   subir 8790 1 ""
-  MESA_URL="http://127.0.0.1:8790" MESA_CHAO=1 MESA_OBJETOS=1 "$DENO" test --allow-net --allow-read --allow-env chao.test.ts objetos.test.ts caido.test.ts
+  MESA_URL="http://127.0.0.1:8790" MESA_CHAO=1 MESA_OBJETOS=1 "$DENO" test --allow-net --allow-read --allow-env chao.test.ts objetos.test.ts caido.test.ts tombar.test.ts
   # Em produção, a de cair só se liga depois da dos objetos: a quarta combinação não existe.
   subir 8791 1 1
-  MESA_URL="http://127.0.0.1:8791" MESA_CHAO=1 MESA_OBJETOS=1 MESA_CAIDO=1 "$DENO" test --allow-net --allow-read --allow-env objetos.test.ts caido.test.ts
+  MESA_URL="http://127.0.0.1:8791" MESA_CHAO=1 MESA_OBJETOS=1 MESA_CAIDO=1 "$DENO" test --allow-net --allow-read --allow-env objetos.test.ts caido.test.ts tombar.test.ts
 fi
 echo "funcao.sh: tudo passou"

@@ -1,0 +1,1 @@
+{"chamada":"intencao","papel":"jogador:7","intencao":{"v":2,"tipo":"tombar","peca":1,"pontos":[[680,420],[740,420],[740,480],[680,480]],"rumo":[1,0]},"resposta":{"recusa":"objeto_fora_da_vista","frase":"não há objeto assim à vista (para a peça de jogador, vale o que o grupo vê)"}}
