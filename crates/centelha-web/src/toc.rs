@@ -16,12 +16,10 @@
 //! `fixo`, tarefa 159): o botão some, e nada a fecha. O espaço é medido, porque
 //! a largura do texto e a das tabelas mudam em Configurações.
 //!
-//! Fixa, ela é uma folha de livro com a página em miniatura (tarefa 160): o
-//! nome do capítulo, os títulos, riscos no lugar do texto, a marca do trecho
-//! na tela e o fitilho. O gerador já escreve o resumo dos riscos de cada
-//! título (`site::toc_lines`), e o CSS reparte a altura entre eles; a ilha só
-//! desenha os que couberam, move a marca e o fitilho, e leva a página quando
-//! se clica ou se arrasta na folha.
+//! Fixa, ela é uma folha de livro (tarefas 160 e 166): o nome do capítulo,
+//! todos os títulos e subtítulos, e o fitilho, que para no título atual. A
+//! lista rola sozinha até esse título, menos com o ponteiro ou o foco do
+//! teclado nela; a roda do mouse na folha rola só a lista, e nunca a página.
 
 use leptos::prelude::*;
 
@@ -48,8 +46,6 @@ pub fn OnThisPage(entries: Vec<TocEntry>, numeral: &'static str, title: String) 
                 <a href=format!("#{}", e.id) data-id=e.id.clone() class=class>
                     {e.text}
                 </a>
-                // o gerador troca pelos riscos (`site::toc_lines`)
-                <i data-de=e.id.clone()></i>
             }
         })
         .collect_view();
@@ -85,12 +81,11 @@ pub fn OnThisPageControls() -> impl IntoView {
 #[cfg(feature = "hydrate")]
 mod browser {
     use std::cell::Cell;
-    use std::fmt::Write as _;
     use std::rc::Rc;
 
     use leptos::prelude::window_event_listener_untyped;
     use wasm_bindgen::JsCast;
-    use web_sys::{Element, HtmlDetailsElement, HtmlElement, ResizeObserver};
+    use web_sys::{Element, HtmlDetailsElement, HtmlElement, ResizeObserver, WheelEvent};
 
     /// O sumário fixo, em px: o vão até o texto, a borda da janela, e a
     /// largura menor e a maior da lista. Com menos que a menor, fica o botão.
@@ -99,26 +94,16 @@ mod browser {
     const NARROW: f64 = 192.0;
     const BROAD: f64 = 272.0;
 
-    /// De um risco ao seguinte, em px. O mesmo número está no CSS da folha.
-    const PITCH: i32 = 4;
-    /// O que os riscos de um título ocupam quando só cabe um: ele e o vão.
-    const LEAST: i32 = 11;
-    /// A menor altura da marca do trecho na tela.
-    const MARK: f64 = 18.0;
+    /// O que se apaga em cada ponta da lista, com folga. O mesmo número está no
+    /// CSS da folha.
+    const FADE: i32 = 24;
 
-    /// Um título da página, o link dele na lista e os riscos embaixo do link.
+    /// Um título da página e o link dele na lista.
     struct Row {
         head: Element,
         link: HtmlElement,
-        lines: HtmlElement,
         topic: bool,
-        runs: String,
-        /// As linhas já desenhadas, negativas com o tópico recolhido.
-        drawn: Cell<i32>,
     }
-
-    /// Trechos da página: o feitio (`t`, `i`, `q`, `l`) e as linhas.
-    type Runs = Vec<(u8, i32)>;
 
     struct Toc {
         details: HtmlDetailsElement,
@@ -134,10 +119,8 @@ mod browser {
         last_y: Cell<f64>,
         /// O título marcado.
         marked: Cell<Option<usize>>,
-        /// O ponteiro arrasta a folha.
-        dragging: Cell<bool>,
-        /// Ela foi arrastada, e o ponteiro ainda está nela: não se rearruma.
-        held: Cell<bool>,
+        /// O ponteiro está na folha.
+        inside: Cell<bool>,
     }
 
     fn document() -> Option<web_sys::Document> {
@@ -186,15 +169,8 @@ mod browser {
                 let link: HtmlElement = anchors.item(i)?.dyn_into().ok()?;
                 let id = link.get_attribute("data-id").unwrap_or_default();
                 if let Some(head) = document()?.get_element_by_id(&id) {
-                    let lines: HtmlElement = link.next_element_sibling()?.dyn_into().ok()?;
-                    rows.push(Row {
-                        head,
-                        runs: lines.get_attribute("data-r").unwrap_or_default(),
-                        lines,
-                        drawn: Cell::new(0),
-                        topic: link.class_list().contains("otp-h2"),
-                        link,
-                    });
+                    let topic = link.class_list().contains("otp-h2");
+                    rows.push(Row { head, link, topic });
                 }
             }
             // a ficha tem as abas dela
@@ -211,24 +187,12 @@ mod browser {
                 rows,
                 last_y: Cell::new(scroll_y()),
                 marked: Cell::new(None),
-                dragging: Cell::new(false),
-                held: Cell::new(false),
+                inside: Cell::new(false),
             })
         }
 
         fn listen(self: &Rc<Self>) {
-            for event in [
-                "click",
-                "keydown",
-                "scroll",
-                "hashchange",
-                "resize",
-                "load",
-                "pointerdown",
-                "pointermove",
-                "pointerup",
-                "pointercancel",
-            ] {
+            for event in ["click", "keydown", "scroll", "hashchange", "resize", "load"] {
                 let toc = self.clone();
                 std::mem::forget(window_event_listener_untyped(event, move |e| {
                     toc.on(event, &e);
@@ -255,6 +219,21 @@ mod browser {
                 observer.observe(article);
             }
             on_resize.forget();
+            // na própria folha, e não na janela: ali o navegador deixa a roda
+            // ser barrada
+            let toc = self.clone();
+            let on_panel =
+                wasm_bindgen::closure::Closure::<dyn FnMut(_)>::new(move |e: web_sys::Event| {
+                    toc.on_panel(&e);
+                });
+            let callback = on_panel.as_ref().unchecked_ref();
+            for event in ["wheel", "pointerenter", "pointerleave"] {
+                let _ = self.panel.add_event_listener_with_callback(event, callback);
+            }
+            let _ = self
+                .list
+                .add_event_listener_with_callback("scroll", callback);
+            on_panel.forget();
         }
 
         fn on(&self, event: &str, e: &web_sys::Event) {
@@ -281,43 +260,43 @@ mod browser {
                         self.details.set_open(false);
                     }
                 }
-                _ => {
-                    if let Some(e) = e.dyn_ref::<web_sys::MouseEvent>()
-                        && event != "click"
-                    {
-                        self.pointer(event, e);
-                    }
-                }
+                _ => {}
             }
         }
 
-        /// Clicar na folha fora dos links, ou arrastar, leva a página ao
-        /// trecho. Ela só se rearruma quando o ponteiro sai: nada foge de
-        /// baixo dele.
-        fn pointer(&self, event: &str, e: &web_sys::MouseEvent) {
-            let target = e.target().and_then(|t| t.dyn_into::<Element>().ok());
-            let inside = self.panel.contains(target.as_deref());
-            match event {
-                "pointerdown" => {
-                    let link = target.is_some_and(|t| t.closest("a").ok().flatten().is_some());
-                    if inside && !link && e.button() == 0 && self.docked() {
-                        self.dragging.set(true);
-                        self.held.set(true);
-                        self.lead(f64::from(e.client_y()));
-                    } else {
-                        self.held.set(false);
-                    }
+        fn on_panel(&self, e: &web_sys::Event) {
+            if let Some(e) = e.dyn_ref::<WheelEvent>() {
+                // com Ctrl é o zoom do navegador
+                if !self.docked() || e.ctrl_key() {
+                    return;
                 }
-                "pointermove" if self.dragging.get() => self.lead(f64::from(e.client_y())),
-                _ => {
-                    if event != "pointermove" {
-                        self.dragging.set(false);
-                    }
-                    if !inside && self.held.replace(false) {
-                        self.update(true);
-                    }
-                }
+                // a página fica, mesmo com a lista no fim ou sem o que rolar
+                e.prevent_default();
+                // nem conta como o leitor mexendo na página (`hold_anchor`)
+                e.stop_propagation();
+                let step = match e.delta_mode() {
+                    WheelEvent::DOM_DELTA_LINE => 18.0,
+                    WheelEvent::DOM_DELTA_PAGE => f64::from(self.list.client_height()),
+                    _ => 1.0,
+                };
+                self.list.scroll_by_with_x_and_y(0.0, e.delta_y() * step);
+                return;
             }
+            match e.type_().as_str() {
+                "pointerenter" => self.inside.set(true),
+                "pointerleave" => {
+                    self.inside.set(false);
+                    self.update(true);
+                }
+                _ => self.thread(),
+            }
+        }
+
+        /// Com o ponteiro na lista, ou o foco do teclado, ela não anda sozinha:
+        /// nada foge de baixo dele.
+        fn held(&self) -> bool {
+            let focus = self.panel.query_selector(":focus-visible");
+            self.inside.get() || focus.is_ok_and(|e| e.is_some())
         }
 
         fn docked(&self) -> bool {
@@ -364,8 +343,8 @@ mod browser {
         }
 
         /// A cada rolagem: esconde ou mostra o botão, refaz a marca do título
-        /// que está no alto da tela, e move a da folha. `anew`: a folha se
-        /// arruma mesmo com o título de antes.
+        /// que está no alto da tela, e leva a lista até ele. `anew`: mesmo com
+        /// o título de antes.
         fn update(&self, anew: bool) {
             let y = scroll_y();
             let previous = self.last_y.replace(y);
@@ -380,19 +359,16 @@ mod browser {
                     let _ = classes.remove_1("otp-hidden");
                 }
             }
-            let docked = self.docked();
-            if !self.held.get() {
-                let active = self.active(height, y + height >= page_height - 2.0);
-                if self.marked.replace(active) != active || anew {
-                    self.mark(active);
-                    if docked {
-                        self.arrange();
+            let active = self.active(height, y + height >= page_height - 2.0);
+            let moved = self.marked.replace(active) != active;
+            if moved || anew {
+                self.mark(active);
+                if self.docked() {
+                    if !self.held() {
                         self.reveal(active);
                     }
+                    self.thread();
                 }
-            }
-            if docked {
-                self.follow(y, height);
             }
         }
 
@@ -416,72 +392,14 @@ mod browser {
                 .rposition(|r| top(&r.head) <= height * 0.25)
         }
 
-        /// Realça o título ativo e marca (`perto`) o tópico dele e os
-        /// subtópicos desse tópico, que são os que a lista fixa mostra.
+        /// Realça o título ativo e marca (`perto`) o tópico dele.
         fn mark(&self, active: Option<usize>) {
-            let topic_of = |i: usize| (0..=i).rev().find(|&k| self.rows[k].topic);
-            let current = active.and_then(topic_of);
+            let topic = active.and_then(|i| (0..=i).rev().find(|&k| self.rows[k].topic));
             for (i, row) in self.rows.iter().enumerate() {
-                let topic = topic_of(i);
                 let classes = row.link.class_list();
                 let _ = classes.toggle_with_force("active", Some(i) == active);
-                // um subtópico antes do primeiro tópico não tem de quem depender
-                let near = topic.is_none() || topic == current;
-                let _ = classes.toggle_with_force("perto", near);
+                let _ = classes.toggle_with_force("perto", Some(i) == topic);
             }
-        }
-
-        /// Desenha os riscos que o CSS deixou caber em cada título.
-        fn arrange(&self) {
-            for row in &self.rows {
-                let _ = row.lines.class_list().remove_1("fora");
-            }
-            // janela baixa: saem primeiro os riscos dos trechos mais curtos
-            let mut over = self.list.scroll_height() - self.list.client_height();
-            // mede tudo antes de escrever: medir e escrever em cada título
-            // refaria o layout da página uma vez por título
-            let mut room = self.room();
-            while over > 0 {
-                let shortest = (0..room.len())
-                    .filter(|&i| room[i] > 0)
-                    .min_by_key(|&i| total(&self.runs(i)));
-                let Some(i) = shortest else { break };
-                let _ = self.rows[i].lines.class_list().add_1("fora");
-                room[i] = 0;
-                over -= LEAST;
-            }
-            px(&self.rail, "top", f64::from(self.list.offset_top()));
-            px(&self.rail, "height", f64::from(self.list.client_height()));
-            room = self.room();
-            for (i, row) in self.rows.iter().enumerate() {
-                let rows = room[i];
-                let near = row.link.class_list().contains("perto");
-                let key = if near { rows } else { -rows };
-                if rows > 0 && row.drawn.replace(key) != key {
-                    row.lines.set_inner_html(&draw(&self.runs(i), rows));
-                }
-            }
-        }
-
-        /// Quantas linhas cabem nos riscos de cada título.
-        fn room(&self) -> Vec<i32> {
-            let mut room = Vec::new();
-            for row in &self.rows {
-                room.push(row.lines.offset_height() / PITCH);
-            }
-            room
-        }
-
-        /// Os trechos que os riscos do título `i` mostram: os dele e, no
-        /// tópico em que o leitor não está, os dos subtópicos escondidos.
-        fn runs(&self, i: usize) -> Runs {
-            let mut text = self.rows[i].runs.clone();
-            if self.rows[i].topic && !self.rows[i].link.class_list().contains("perto") {
-                for part in self.rows[i + 1..].iter().take_while(|r| !r.topic) {
-                    text.push_str(&part.runs);
-                }
-            }
-            parse(&text)
         }
 
         /// Rola a lista fixa, e só ela, até o título marcado ficar à vista.
@@ -490,131 +408,40 @@ mod browser {
                 self.list.set_scroll_top(0);
                 return;
             };
-            let view = self.list.get_bounding_client_rect();
-            let item = row.link.get_bounding_client_rect();
-            if item.top() < view.top() || item.bottom() > view.bottom() {
-                let delta = item.top() - view.top() - view.height() / 2.0;
-                self.list.scroll_by_with_x_and_y(0.0, delta);
+            let (at, view) = (row.link.offset_top(), self.list.client_height());
+            let top = at - self.list.scroll_top();
+            if top < FADE || top + row.link.offset_height() > view - FADE {
+                self.list.set_scroll_top(at - view / 2);
             }
         }
 
-        /// Os pontos em que a altura da página casa com a da folha: o começo,
-        /// cada título à vista e o fim do texto.
-        fn pairs(&self, y: f64) -> Vec<(f64, f64)> {
-            let rolled = f64::from(self.list.scroll_top());
-            let start = f64::from(self.list.offset_top());
-            let mut pairs = vec![(0.0, start)];
-            for row in &self.rows {
-                if row.link.offset_height() > 0 {
-                    let spot = f64::from(row.link.offset_top());
-                    pairs.push((top(&row.head) + y, spot - rolled));
-                }
+        /// O fio à direita, que só aparece quando a lista não cabe e diz quanto
+        /// falta; as pontas que se apagam; e o fitilho, até o título atual.
+        fn thread(&self) {
+            let (start, view) = (self.list.offset_top(), self.list.client_height());
+            let (rolled, all) = (self.list.scroll_top(), self.list.scroll_height());
+            let rolls = all > view + 1;
+            let set = |e: &Element, class, on| {
+                let _ = e.class_list().toggle_with_force(class, on);
+            };
+            set(&self.details, "rola", rolls);
+            set(&self.list, "mais-acima", rolls && rolled > 1);
+            set(&self.list, "mais-abaixo", rolls && rolled + view < all - 1);
+            if rolls {
+                let tall = (view * view / all).max(FADE);
+                let at = start + rolled * (view - tall) / (all - view);
+                px(&self.rail, "top", f64::from(start));
+                px(&self.rail, "height", f64::from(view));
+                px(&self.mark, "top", f64::from(at));
+                px(&self.mark, "height", f64::from(tall));
             }
-            if let Some(article) = &self.article {
-                let end = start + f64::from(self.list.scroll_height());
-                pairs.push((
-                    article.get_bounding_client_rect().bottom() + y,
-                    end - rolled,
-                ));
-            }
-            pairs
-        }
-
-        /// Põe a marca no trecho que está na tela, e o fitilho até ela.
-        fn follow(&self, y: f64, height: f64) {
-            let pairs = self.pairs(y);
-            let (from, to) = (along(&pairs, y), along(&pairs, y + height));
-            let tall = (to - from).max(MARK);
-            let start = f64::from(self.list.offset_top());
-            let end = start + f64::from(self.list.client_height());
-            let at = from.min(end - tall).max(start);
-            px(&self.mark, "top", at);
-            px(&self.mark, "height", tall);
-            px(&self.ribbon, "height", at + tall / 2.0 + 14.0);
-        }
-
-        /// Leva a página ao trecho da folha que está em `client_y`.
-        fn lead(&self, client_y: f64) {
-            let mut back = self.pairs(scroll_y());
-            for pair in &mut back {
-                *pair = (pair.1, pair.0);
-            }
-            let half = f64::from(self.mark.offset_height()) / 2.0;
-            let options = web_sys::ScrollToOptions::new();
-            options.set_behavior(web_sys::ScrollBehavior::Instant);
-            options.set_top(along(&back, client_y - top(&self.panel) - half));
-            if let Some(window) = web_sys::window() {
-                window.scroll_to_with_scroll_to_options(&options);
-            }
-        }
-    }
-
-    /// `x` levado de uma régua à outra, entre os dois pontos vizinhos dele.
-    fn along(pairs: &[(f64, f64)], x: f64) -> f64 {
-        let next = pairs.iter().position(|p| p.0 > x);
-        match next.unwrap_or(pairs.len()) {
-            0 => pairs.first().map_or(0.0, |p| p.1),
-            i if i == pairs.len() => pairs[i - 1].1,
-            i => {
-                let ((x0, y0), (x1, y1)) = (pairs[i - 1], pairs[i]);
-                y0 + (x - x0) / (x1 - x0) * (y1 - y0)
-            }
-        }
-    }
-
-    /// Lê o resumo que o gerador escreveu: `t5i8` são cinco linhas de texto e
-    /// oito de lista.
-    fn parse(text: &str) -> Runs {
-        let mut runs = Runs::new();
-        for b in text.bytes() {
-            match runs.last_mut() {
-                Some((_, n)) if b.is_ascii_digit() => *n = *n * 10 + i32::from(b - b'0'),
-                _ => runs.push((b, 0)),
-            }
-        }
-        runs
-    }
-
-    fn total(runs: &Runs) -> i32 {
-        runs.iter().map(|(_, n)| n).sum()
-    }
-
-    /// Os riscos de `runs` em `rows` linhas. Lista, quadro e tabela só
-    /// aparecem com três linhas ou mais: menos que isso vira sujeira.
-    fn draw(runs: &Runs, rows: i32) -> String {
-        let total = total(runs);
-        let kind = |row: i32| {
-            let mut left = row * total / rows;
-            let run = runs.iter().find(|(_, n)| {
-                left -= n;
-                left < 0
+            let tip = self.marked.get().map_or(0, |i| {
+                let link = &self.rows[i].link;
+                let middle = link.offset_top() + link.offset_height() / 2;
+                (middle - rolled).clamp(0, view)
             });
-            run.map_or(b't', |r| r.0)
-        };
-        let mut groups = Runs::new();
-        let mut add = |kind: u8, n: i32| match groups.last_mut() {
-            Some((k, m)) if *k == kind => *m += n,
-            _ => groups.push((kind, n)),
-        };
-        let (mut of, mut n) = (kind(0), 0);
-        for row in 0..=rows {
-            let next = if row < rows { kind(row) } else { 0 };
-            if next != of {
-                add(if n < 3 { b't' } else { of }, n);
-                (of, n) = (next, 0);
-            }
-            n += 1;
+            px(&self.ribbon, "height", f64::from(start + tip + 14));
         }
-        let mut html = String::new();
-        for (kind, n) in groups {
-            let _ = write!(
-                html,
-                "<b class={} style=height:{}px></b>",
-                kind as char,
-                n * PITCH
-            );
-        }
-        html
     }
 
     /// O corpo do capítulo faz o layout preguiçoso (`content-visibility`), e
