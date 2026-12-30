@@ -563,7 +563,7 @@ const browserFor = (rel) => (rel === 'grid/' || rel === COMBAT_REL || rel === PL
   } catch (e) {
     wiring.push(`a conferência não rodou: ${e.message}`);
   } finally {
-    await browser.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+    await browser.disposeContext(browserContextId);
   }
   if (wiring.length) {
     for (const m of wiring) console.error(`FALHA na ligação da sessão falsa: ${m}`);
@@ -634,7 +634,7 @@ const worker = async (limit) => {
       results[i] = await runPage(browserContextId, pages[i], owner);
     } finally {
       mark = Date.now();
-      await owner.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
+      await owner.disposeContext(browserContextId);
       contextMs += Date.now() - mark;
     }
     flush();
