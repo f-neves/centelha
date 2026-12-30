@@ -358,6 +358,16 @@ pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) 
                     }));
                 }
             }
+            // e a de tombar vai sem o objeto
+            EventKind::Clock(ClockEvent::Declare { piece, action })
+                if matches!(action.kind, ActionKind::Topple(_)) =>
+            {
+                if party(*piece) {
+                    let (piece, mut action) = (*piece, *action);
+                    action.kind = ActionKind::Topple(None);
+                    out.push(EventKind::Clock(ClockEvent::Declare { piece, action }));
+                }
+            }
             EventKind::Clock(c) if party(clock_piece(c)) => out.push(e.kind.clone()),
             EventKind::Ordered { piece, order } if party(*piece) => {
                 let told = match order {

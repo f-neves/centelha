@@ -44,6 +44,7 @@ pub mod objects;
 mod one;
 pub mod preview;
 mod prone;
+mod topple;
 pub mod view;
 mod window;
 pub mod wire;
@@ -56,6 +57,7 @@ pub use intent::{
 };
 
 pub use prone::Rise;
+pub use topple::TOPPLES_MAX;
 pub use window::{Landing, Through, window_ahead};
 
 pub use one::{PIECE_LOG_BYTES_MAX, PieceState, redo_piece, undo_piece};

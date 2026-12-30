@@ -78,6 +78,14 @@ impl Table {
         }
     }
 
+    /// O nome do tipo do objeto `id`, no meio da frase.
+    fn thing(&self, id: u32) -> String {
+        let object = self.board().objects().standing(self.map());
+        let object = object.into_iter().find(|s| s.id == id);
+        let name = object.map_or("objeto", |s| crate::things::kind_name(s.object.kind));
+        name.to_lowercase()
+    }
+
     /// "Lobo", ou "a peça 3".
     pub fn who(&self, id: u32) -> String {
         self.with_article(id, "a", "")
@@ -174,16 +182,40 @@ impl Table {
                 blow,
                 hurt,
             } => {
-                let object = self.board().objects().standing(self.map());
-                let object = object.into_iter().find(|s| s.id == *id);
-                let what = object.map_or("objeto", |s| crate::things::kind_name(s.object.kind));
+                let what = self.thing(*id);
                 let left = match hurt {
                     None => "sem estrago".to_owned(),
                     Some(h) if h.left == 0 => "em pedaços".to_owned(),
                     Some(h) => format!("Vida {} de {}", h.left, h.max),
                 };
-                let (who, what) = (self.who(*piece), what.to_lowercase());
+                let who = self.who(*piece);
                 format!("{who} golpeou {what} com {}: {left}.", blow_words(*blow))
+            }
+            EventKind::Toppled {
+                piece,
+                id,
+                caught,
+                stuck,
+                ..
+            } => {
+                let list = |ids: &mut dyn Iterator<Item = u32>| {
+                    let names: Vec<String> = ids.map(|id| self.who(id)).collect();
+                    names.join(", ")
+                };
+                let mut line = format!("{} tombou {}", self.who(*piece), self.thing(*id));
+                if !caught.is_empty() {
+                    let under = list(&mut caught.iter().map(|c| c.0));
+                    line.push_str(&format!("; embaixo: {under}"));
+                }
+                if !stuck.is_empty() {
+                    let stuck = list(&mut stuck.iter().copied());
+                    line.push_str(&format!("; sem lugar para sair: {stuck}"));
+                }
+                line + "."
+            }
+            EventKind::NotToppled { pieces } => {
+                let who: Vec<String> = pieces.iter().map(|&id| self.who(id)).collect();
+                format!("não tombou o objeto: {}.", who.join(", "))
             }
             EventKind::Downed { piece } => format!("{} caiu.", self.who(*piece)),
             EventKind::Stood { piece, to } => {
@@ -595,7 +627,9 @@ fn blow_words(blow: DoorBlow) -> String {
 pub fn doors_changed(k: &EventKind) -> bool {
     match k {
         // o objeto se desenha com os muros
-        EventKind::ObjectSet { .. } | EventKind::ObjectStruck { .. } => true,
+        EventKind::ObjectSet { .. }
+        | EventKind::ObjectStruck { .. }
+        | EventKind::Toppled { .. } => true,
         EventKind::Door { .. }
         | EventKind::DoorAdjusted { .. }
         | EventKind::DoorStruck { .. }

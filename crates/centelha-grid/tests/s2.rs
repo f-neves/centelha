@@ -74,6 +74,7 @@ fn refusal_byte(why: MoveRefusal) -> u8 {
         MoveRefusal::NotEntered => 7,
         MoveRefusal::Door => 8,
         MoveRefusal::Rising => 9,
+        MoveRefusal::Toppling => 10,
     }
 }
 

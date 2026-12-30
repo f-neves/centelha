@@ -164,7 +164,9 @@ const DOOR_ACTIONS: [&str; 6] = [
 ];
 /// As classes de arma no golpe em porta, na ordem do [`Weapon::ALL`].
 const WEAPONS: [&str; 4] = ["machado", "impacto", "outra", "projetil"];
-const ACTION_KINDS: [&str; 6] = ["ataque", "corrida", "salto", "porta", "outra", "levantar"];
+const ACTION_KINDS: [&str; 7] = [
+    "ataque", "corrida", "salto", "porta", "outra", "levantar", "tombar",
+];
 /// Quem se levantou e quem não achou lugar, cada um na sua lista: a chave e se ficou de pé.
 const RISEN: [(&str, bool); 2] = [("levantaram", true), ("sem_lugar", false)];
 /// Como a peça se levanta.
@@ -181,7 +183,7 @@ const DOOR_USES: [&str; 7] = [
 ];
 /// O que houve com quem ia passar por uma janela, na ordem do [`Through`].
 const THROUGH: [&str; 3] = ["passou", "fechada", "ocupada"];
-const MOVE_REFUSALS: [&str; 10] = [
+const MOVE_REFUSALS: [&str; 11] = [
     "golpe",
     "recuperacao",
     "divida",
@@ -192,6 +194,7 @@ const MOVE_REFUSALS: [&str; 10] = [
     "fora_da_luta",
     "porta",
     "levantando",
+    "tombando",
 ];
 const STRIKE_FLAGS: [&str; 6] = [
     "investida",
@@ -222,6 +225,7 @@ fn move_refusal_word(r: MoveRefusal) -> &'static str {
         MoveRefusal::NotEntered => 7,
         MoveRefusal::Door => 8,
         MoveRefusal::Rising => 9,
+        MoveRefusal::Toppling => 10,
     }]
 }
 
@@ -437,6 +441,14 @@ fn write_action(o: &mut Out, a: &Action) {
         ActionKind::Door { wall, what } => {
             o.key("tipo").word(ACTION_KINDS[3]);
             write_use(o, wall, what);
+            o.close();
+            return;
+        }
+        ActionKind::Topple(what) => {
+            o.key("tipo").word(ACTION_KINDS[6]);
+            if let Some((id, to)) = what {
+                o.key("objeto").int(i64::from(id)).key("rumo").dir(to);
+            }
             o.close();
             return;
         }
@@ -666,6 +678,27 @@ fn read_fallen(f: &Fields<'_>) -> Result<Option<Dir>, WireError> {
     }
 }
 
+/// O lugar de um objeto: `{"centro","giro","tombado","pontos","altura"}`.
+fn write_pose(o: &mut Out, p: &Pose) {
+    o.open().key("centro").point(p.center);
+    o.key("giro").dir(p.turn);
+    write_fallen(o, p.fallen);
+    o.key("pontos").points(&p.outline);
+    o.key("altura").int(i64::from(p.height)).close();
+}
+
+fn read_pose(v: &Json) -> Result<Pose, WireError> {
+    let keys = ["centro", "giro", "tombado", "pontos", "altura"];
+    let g = Fields::of(v, "lugar", &keys, &[])?;
+    Ok(Pose {
+        center: g.point("centro")?,
+        turn: g.dir("giro")?,
+        fallen: read_fallen(&g)?,
+        outline: g.points("pontos")?,
+        height: g.i32("altura")?,
+    })
+}
+
 /// O que se guarda de um objeto: `null` ou `{"posto","lugar","ferida","fora"}`.
 fn write_object_now(o: &mut Out, kept: Option<&Kept>) {
     let Some(k) = kept else {
@@ -684,13 +717,7 @@ fn write_object_now(o: &mut Out, kept: Option<&Kept>) {
         None => {
             o.null();
         }
-        Some(p) => {
-            o.open().key("centro").point(p.center);
-            o.key("giro").dir(p.turn);
-            write_fallen(o, p.fallen);
-            o.key("pontos").points(&p.outline);
-            o.key("altura").int(i64::from(p.height)).close();
-        }
+        Some(p) => write_pose(o, p),
     }
     write_hurt(o, k.hurt);
     o.key("fora").flag(k.gone).close();
@@ -708,17 +735,7 @@ fn read_object_now(v: &Json) -> Result<Option<Kept>, WireError> {
     };
     let pose = match f.get("lugar")? {
         Json::Null => None,
-        p => {
-            let keys = ["centro", "giro", "tombado", "pontos", "altura"];
-            let g = Fields::of(p, "lugar", &keys, &[])?;
-            Some(Pose {
-                center: g.point("centro")?,
-                turn: g.dir("giro")?,
-                fallen: read_fallen(&g)?,
-                outline: g.points("pontos")?,
-                height: g.i32("altura")?,
-            })
-        }
+        p => Some(read_pose(p)?),
     };
     Ok(Some(Kept {
         added,
@@ -744,6 +761,8 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::DoorStruck { .. } => "porta_golpeada",
         EventKind::ObjectSet { .. } => "objeto",
         EventKind::ObjectStruck { .. } => "objeto_golpeado",
+        EventKind::Toppled { .. } => "tombou",
+        EventKind::NotToppled { .. } => "nao_tombou",
         EventKind::Entered { .. } => "entrada",
         EventKind::Ordered { .. } => "ordem",
         EventKind::TickClosed { .. } => "tick",
@@ -944,6 +963,28 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             write_blow(o, *blow);
             write_hurt(o, *hurt);
         }
+        EventKind::Toppled {
+            piece,
+            id,
+            pose,
+            caught,
+            stuck,
+        } => {
+            o.key("peca").int(i64::from(*piece));
+            o.key("objeto").int(i64::from(*id)).key("como");
+            write_pose(o, pose);
+            o.key("pegas").list();
+            for (id, to) in caught {
+                o.list().int(i64::from(*id));
+                if let Some(to) = to {
+                    o.int(i64::from(to.x())).int(i64::from(to.y()));
+                }
+                o.end();
+            }
+            o.end();
+            write_ids(o, "sem_lugar", stuck);
+        }
+        EventKind::NotToppled { pieces } => write_ids(o, "pecas", pieces),
         EventKind::Door {
             wall,
             state,
@@ -1227,6 +1268,7 @@ pub fn intent_name(i: &Intent) -> &'static str {
         Intent::Reposition { .. } => "reposicionar",
         Intent::Down { .. } => "cair",
         Intent::Stand { .. } => "levantar",
+        Intent::Topple { .. } => "tombar",
         Intent::Face { .. } => "virar",
         Intent::Declare { .. } => "declarar",
         Intent::GiveUp { .. } => "desistir",
@@ -1370,6 +1412,10 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
                 Rise::Now => RISES[2],
             };
             o.key("peca").int(i64::from(*piece)).key("como").word(how);
+        }
+        Intent::Topple { piece, outline, to } => {
+            o.key("peca").int(i64::from(*piece));
+            o.key("pontos").points(outline).key("rumo").dir(*to);
         }
         Intent::StrikeObject {
             piece,
@@ -1622,7 +1668,7 @@ fn name_version(name: &str) -> u8 {
         | "porta_ajustada" | "ajustar_porta" | "porta_golpeada" | "golpear_porta" | "esconder"
         | "mostrar" | "por_escondida" | "aliar" | "desaliar" | "objeto" | "por_objeto"
         | "ajustar_objeto" | "tirar_objeto" | "objeto_golpeado" | "golpear_objeto" | "caida"
-        | "de_pe" | "cair" | "levantar" => 2,
+        | "de_pe" | "cair" | "levantar" | "tombou" | "nao_tombou" | "tombar" => 2,
         _ => EVENT_VERSION,
     }
 }
@@ -1715,9 +1761,12 @@ fn read_piece(v: &Json) -> Result<Piece, WireError> {
 }
 
 fn read_action(v: &Json) -> Result<Action, WireError> {
-    let door = peek(v, "tipo") == Some(ACTION_KINDS[3]);
+    let kind = peek(v, "tipo");
+    let (door, topples) = (kind == Some(ACTION_KINDS[3]), kind == Some(ACTION_KINDS[6]));
     let rest: &[&str] = if door {
         &["muro", "acao"]
+    } else if topples {
+        &["objeto", "rumo"]
     } else {
         &STRIKE_FLAGS
     };
@@ -1737,6 +1786,17 @@ fn read_action(v: &Json) -> Result<Action, WireError> {
     if door {
         let (wall, what) = read_use(&f)?;
         let kind = ActionKind::Door { wall, what };
+        let timing = kind.timing(ruler).ok_or(bad)?;
+        return Ok(Action { timing, kind });
+    }
+    if topples {
+        // na vista, a ação vai sem os dois
+        let what = if f.has("objeto") || f.has("rumo") {
+            Some((f.u32("objeto")?, f.dir("rumo")?))
+        } else {
+            None
+        };
+        let kind = ActionKind::Topple(what);
         let timing = kind.timing(ruler).ok_or(bad)?;
         return Ok(Action { timing, kind });
     }
@@ -1808,7 +1868,7 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
     })
 }
 
-const EVENT_NAMES: [&str; 26] = [
+const EVENT_NAMES: [&str; 28] = [
     "colocada",
     "retirada",
     "movida",
@@ -1835,6 +1895,8 @@ const EVENT_NAMES: [&str; 26] = [
     "esbarroes_omitidos",
     "caida",
     "de_pe",
+    "tombou",
+    "nao_tombou",
 ];
 
 const CLOCK_NAMES: [&str; 9] = [
@@ -1964,6 +2026,8 @@ fn kind_from(
         "escondida" => &["peca", "marca"],
         "mostrada" | "sem_aliado" | "caida" => &["peca"],
         "de_pe" => &["peca", "lugar"],
+        "tombou" => &["peca", "objeto", "como", "pegas", "sem_lugar"],
+        "nao_tombou" => &["pecas"],
         "esbarrou" => &["peca", "em", "pos"],
         "esbarroes_omitidos" => &["quantos"],
         "aliado" => &["peca", "mostra_intencoes"],
@@ -1999,6 +2063,16 @@ fn kind_from(
                     Json::Null => None,
                     _ => Some(f.point("lugar")?),
                 },
+            },
+            "tombou" => EventKind::Toppled {
+                piece: f.u32("peca")?,
+                id: f.u32("objeto")?,
+                pose: read_pose(f.get("como")?)?,
+                caught: read_caught(&f)?,
+                stuck: read_ids(&f, "sem_lugar")?,
+            },
+            "nao_tombou" => EventKind::NotToppled {
+                pieces: read_ids(&f, "pecas")?,
             },
             "virada" => EventKind::Faced {
                 piece: f.u32("peca")?,
@@ -2482,7 +2556,7 @@ pub fn log_from_json(text: &str) -> Result<Vec<Event>, WireError> {
     Ok(out)
 }
 
-const INTENT_NAMES: [&str; 35] = [
+const INTENT_NAMES: [&str; 36] = [
     "por",
     "tirar",
     "mover",
@@ -2518,7 +2592,41 @@ const INTENT_NAMES: [&str; 35] = [
     "desaliar",
     "cair",
     "levantar",
+    "tombar",
 ];
+
+fn write_ids(o: &mut Out, key: &'static str, ids: &[u32]) {
+    o.key(key).list();
+    for id in ids {
+        o.int(i64::from(*id));
+    }
+    o.end();
+}
+
+fn read_ids(f: &Fields<'_>, key: &'static str) -> Result<Vec<u32>, WireError> {
+    f.list(key)?.iter().map(|n| u32_of(n, key)).collect()
+}
+
+/// Quem estava embaixo: `[peça, x, y]`, ou só `[peça]`.
+fn read_caught(f: &Fields<'_>) -> Result<Vec<(u32, Option<Point>)>, WireError> {
+    const KEY: &str = "pegas";
+    let coord = |v: &Json| i32_of(v, KEY);
+    let one = |v: &Json| {
+        let Json::List(l) = v else {
+            return Err(WireError::WrongType(KEY));
+        };
+        match l.as_slice() {
+            [id] => Ok((u32_of(id, KEY)?, None)),
+            [id, x, y] => {
+                let at = Point::new(coord(x)?, coord(y)?);
+                let at = at.map_err(|_| WireError::BadValue(KEY))?;
+                Ok((u32_of(id, KEY)?, Some(at)))
+            }
+            _ => Err(WireError::BadValue(KEY)),
+        }
+    };
+    f.list(KEY)?.iter().map(one).collect()
+}
 
 /// Lê uma intenção, com até [`MAX_JSON_BYTES`].
 pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
@@ -2541,6 +2649,7 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         "golpear_objeto" => &["peca", "pontos", "dano", "bonus", "arma", "preco"],
         "por_objeto" => &["corpo"],
         "levantar" => &["peca", "como"],
+        "tombar" => &["peca", "pontos", "rumo"],
         "ajustar_objeto" => &["objeto", "centro", "giro", "tombado", "resta"],
         "tirar_objeto" => &["objeto"],
         "iniciativa" => &["rolagens"],
@@ -2642,6 +2751,11 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         "levantar" => Intent::Stand {
             piece: f.u32("peca")?,
             how: [Rise::Action, Rise::OffBeat, Rise::Now][f.word("como", &RISES)?],
+        },
+        "tombar" => Intent::Topple {
+            piece: f.u32("peca")?,
+            outline: f.points("pontos")?,
+            to: f.dir("rumo")?,
         },
         "por_objeto" => Intent::AddObject {
             object: read_object(f.get("corpo")?)?,
@@ -3598,6 +3712,8 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::AlreadyUp => "ja_de_pe",
         Refusal::SwarmStays => "enxame_nao_cai",
         Refusal::StandByGesture => "levantar_pelo_gesto",
+        Refusal::ToppleByGesture => "tombar_pelo_gesto",
+        Refusal::ManyTopples => "tombos_demais",
         Refusal::NotHidden => "nao_escondida",
         Refusal::PlayerPiece => "peca_de_jogador",
         Refusal::AlreadyAlly => "ja_aliado",
@@ -3834,6 +3950,7 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
         | Intent::Door { .. }
         | Intent::StrikeDoor { price: None, .. }
         | Intent::StrikeObject { price: None, .. }
+        | Intent::Topple { .. }
         | Intent::Stand {
             how: Rise::Action, ..
         } => Ok(()),

@@ -8,10 +8,11 @@ use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
 use super::intent::{blockers, clock, master, on_top, own, walls_for};
-use super::view::{Audience, Seen, seen_now};
+use super::objects::Disc;
+use super::view::{Audience, Seen, seen_near};
 use super::{Board, Bump, EventKind, Owner, Piece, Refusal, Role};
 use crate::clock::{Action, ActionKind, ById, ClockEvent, OffBeat};
-use crate::geometry::{COORD_MAX, Point, Shape};
+use crate::geometry::{COORD_MAX, Point, Shape, dist2_point_segment};
 use crate::ground::Ground;
 use crate::map::{DoorState, Map};
 use crate::path::{Wall, check_path};
@@ -83,7 +84,8 @@ pub(super) fn stand(
         out.push(clock(board, map, ClockEvent::Declare { piece, action })?);
         return Ok(out);
     }
-    let sight = Sight::new(board, map);
+    let glance = Glance::new(board, map, discs(board, std::iter::once(piece)));
+    let sight = Sight::new(board, map, &glance);
     let spots = Spots::new(board, map, (piece, p), &sight);
     if let Some(to) = spots.first() {
         let to = (to != p.pos).then_some(to);
@@ -101,37 +103,29 @@ pub(super) fn stand(
     }
 }
 
-/// O que não muda enquanto as peças se levantam: o que o grupo vê, o que barra, o chão e a ordem da procura. Cada parte só se calcula
-/// se alguém precisar, e uma vez só.
-struct Sight<'a> {
+/// O que o grupo vê num momento, só em volta de alguns lugares. Só se calcula se alguém precisar, e uma vez só.
+pub(super) struct Glance<'a> {
     board: &'a Board,
     map: &'a Map,
+    near: Vec<Disc>,
     seen: OnceCell<Seen>,
-    /// O mapa só com os objetos que o grupo vê. `None` se não há objeto nenhum.
-    known_map: OnceCell<Option<Map>>,
-    /// Os muros de [`Sight::walls`]: os de quem o grupo não vê, os de quem ele vê, e estes só com o que ele vê.
-    walls: [OnceCell<Vec<Wall>>; 3],
-    ground: OnceCell<Ground>,
-    /// A da última procura: quase todas são do mesmo tamanho.
-    grid: RefCell<Option<Rc<Grid>>>,
 }
 
-impl<'a> Sight<'a> {
-    fn new(board: &'a Board, map: &'a Map) -> Self {
+impl<'a> Glance<'a> {
+    pub(super) fn new(board: &'a Board, map: &'a Map, near: Vec<Disc>) -> Self {
         Self {
             board,
             map,
+            near,
             seen: OnceCell::new(),
-            known_map: OnceCell::new(),
-            walls: Default::default(),
-            ground: OnceCell::new(),
-            grid: RefCell::default(),
         }
     }
 
     fn get(&self) -> &Seen {
-        self.seen
-            .get_or_init(|| seen_now(self.board, &self.map.bare(), Audience::Players))
+        self.seen.get_or_init(|| {
+            let map = self.map.bare();
+            seen_near(self.board, &map, Audience::Players, &self.near)
+        })
     }
 
     /// O grupo vê a peça. A de jogador, sempre, e a escondida, nunca, sem a conta da vista.
@@ -139,6 +133,53 @@ impl<'a> Sight<'a> {
         let player = |p: &Piece| matches!(p.owner, Owner::Player(_));
         self.board.pieces.get(id).is_some_and(player)
             || (!self.board.hidden.contains(id) && self.get().pieces.contains(&id))
+    }
+}
+
+/// Os círculos em que se olha o que o grupo vê, para as peças `who` se levantarem: tudo o que pode ficar no caminho delas.
+pub(super) fn discs(board: &Board, who: impl Iterator<Item = u32>) -> Vec<Disc> {
+    let one = |id: u32| {
+        let p = board.pieces.get(id)?;
+        let over = |q: &&Piece| Shape::circle(q.pos, q.radius).ok();
+        let me = Shape::circle(p.pos, p.radius).ok()?;
+        let others = board.pieces.iter().map(|(_, q)| q);
+        let over = others.filter(|q| over(q).is_some_and(|s| me.overlaps(s)));
+        let widest = over.map(|q| q.radius).max().unwrap_or(0);
+        Some((p.pos, widest + 2 * p.radius + BESIDE))
+    };
+    who.filter_map(one).collect()
+}
+
+/// O que não muda enquanto as peças se levantam: o que o grupo vê, o que barra, o chão e a ordem da procura. Cada parte só se calcula
+/// se alguém precisar, e uma vez só.
+pub(super) struct Sight<'a> {
+    board: &'a Board,
+    map: &'a Map,
+    glance: &'a Glance<'a>,
+    /// O mapa só com os objetos que o grupo vê. `None` se não há objeto nenhum.
+    known_map: OnceCell<Option<Map>>,
+    /// Os muros de [`Sight::walls`]: os de quem o grupo não vê, os de quem ele vê, e estes só com o que ele vê.
+    walls: [OnceCell<Vec<Wall>>; 3],
+    ground: OnceCell<Ground>,
+    /// As das procuras, pelo alcance: quase todas são de poucos tamanhos.
+    grids: RefCell<ById<Rc<Grid>>>,
+}
+
+impl<'a> Sight<'a> {
+    pub(super) fn new(board: &'a Board, map: &'a Map, glance: &'a Glance<'a>) -> Self {
+        Self {
+            board,
+            map,
+            glance,
+            known_map: OnceCell::new(),
+            walls: Default::default(),
+            ground: OnceCell::new(),
+            grids: RefCell::new(ById::new()),
+        }
+    }
+
+    fn get(&self) -> &Seen {
+        self.glance.get()
     }
 
     /// O mapa com os objetos; com `known`, só com os que o grupo vê.
@@ -180,19 +221,19 @@ impl<'a> Sight<'a> {
     }
 
     fn grid(&self, reach: i32) -> Rc<Grid> {
-        let mut last = self.grid.borrow_mut();
-        if let Some(grid) = last.as_ref().filter(|g| g.reach == reach) {
+        let key = reach.unsigned_abs();
+        let mut grids = self.grids.borrow_mut();
+        if let Some(grid) = grids.get(key) {
             return Rc::clone(grid);
         }
         let grid = Rc::new(Grid::new(reach));
-        *last = Some(Rc::clone(&grid));
+        grids.insert(key, Rc::clone(&grid));
         grid
     }
 }
 
 /// Os pontos em volta de uma peça, do mais perto ao mais longe.
 struct Grid {
-    reach: i32,
     step: i32,
     /// Quantos passos para cada lado, no máximo [`STEPS_MAX`].
     n: i32,
@@ -215,12 +256,7 @@ impl Grid {
             }
         }
         list.sort_unstable();
-        Self {
-            reach,
-            step,
-            n,
-            list,
-        }
+        Self { step, n, list }
     }
 
     /// Os passos em x e em y de um ponto da lista.
@@ -242,7 +278,7 @@ fn packed(parts: &[(i32, u32)]) -> u64 {
 }
 
 /// Onde a peça pode ficar de pé.
-struct Spots<'a> {
+pub(super) struct Spots<'a> {
     board: &'a Board,
     map: &'a Map,
     piece: u32,
@@ -253,7 +289,7 @@ struct Spots<'a> {
 }
 
 /// O que barra em volta da peça.
-struct Around {
+struct Around<'a> {
     /// O que barra no lugar.
     walls: Vec<Wall>,
     others: Vec<(u32, Shape)>,
@@ -264,6 +300,8 @@ struct Around {
     reach: i32,
     /// Só o que o grupo vê.
     known: bool,
+    /// A base tem de ficar a essa distância do contorno, no máximo.
+    beside: Option<(&'a [Point], i32)>,
 }
 
 impl<'a> Spots<'a> {
@@ -273,8 +311,20 @@ impl<'a> Spots<'a> {
         (piece, p): (u32, &'a Piece),
         sight: &'a Sight<'a>,
     ) -> Self {
+        let others = blockers(board, Some(piece), p);
+        Self::among(board, map, (piece, p), sight, others)
+    }
+
+    /// O [`Spots::new`] com as peças `others` por únicas de pé.
+    pub(super) fn among(
+        board: &'a Board,
+        map: &'a Map,
+        (piece, p): (u32, &'a Piece),
+        sight: &'a Sight<'a>,
+        others: Vec<(u32, Shape)>,
+    ) -> Self {
         Self {
-            others: blockers(board, Some(piece), p),
+            others,
             board,
             map,
             piece,
@@ -328,12 +378,45 @@ impl<'a> Spots<'a> {
             .or_else(|| object().map(Bump::Object))
     }
 
+    /// O lugar livre mais perto, com a base a até `beside` do contorno. No caminho até ele só conta o que barra na visão `way`, e
+    /// nenhuma peça.
+    pub(super) fn beside(
+        &self,
+        beside: (&[Point], i32),
+        way: &Sight<'_>,
+        reach: i32,
+    ) -> Option<Point> {
+        let blind = !self.sight.glance.has(self.piece);
+        self.search(&Around {
+            walls: self.walls(self.sight, (blind, false), reach),
+            others: self.others.clone(),
+            way: self.walls(way, (blind, !blind), reach),
+            on_way: Vec::new(),
+            reach,
+            known: false,
+            beside: Some(beside),
+        })
+    }
+
+    /// Os muros de `sight` a que se chega de até `reach` ([`Sight::walls`]).
+    fn walls(&self, sight: &Sight<'_>, (blind, known): (bool, bool), reach: i32) -> Vec<Wall> {
+        let (r, at) = (self.p.radius, self.p.pos);
+        let near = |w: &&Wall| {
+            let far = reach + r + w.thickness();
+            let apart = |a: i32, b: i32, c: i32| a.min(b) > c + far || a.max(b) < c - far;
+            !apart(w.a().x(), w.b().x(), at.x()) && !apart(w.a().y(), w.b().y(), at.y())
+        };
+        let walls = sight.walls(blind, known).iter();
+        walls.filter(near).copied().collect()
+    }
+
     /// O que está em volta. Com `known`, só o que o grupo vê.
-    fn around(&self, known: bool) -> Around {
+    fn around(&self, known: bool) -> Around<'_> {
         let (r, at) = (self.p.radius, self.p.pos);
         // de quem o grupo não vê, tudo conta: o lugar dela ele também não vê
-        let blind = !self.sight.has(self.piece);
-        let knows = |id: u32| blind || self.sight.has(id);
+        let glance = self.sight.glance;
+        let blind = !glance.has(self.piece);
+        let knows = |id: u32| blind || glance.has(id);
         let mut over: Vec<u32> = on_top(r, at, &self.others).collect();
         if over.iter().any(|&id| knows(id)) {
             over.retain(|&id| knows(id));
@@ -341,15 +424,7 @@ impl<'a> Spots<'a> {
         let radius = |id: &u32| self.board.pieces.get(*id).map_or(0, |q| q.radius);
         let widest = over.iter().map(radius).max().unwrap_or(0);
         let reach = widest + r + BESIDE;
-        let near = |w: &&Wall| {
-            let far = reach + r + w.thickness();
-            let apart = |a: i32, b: i32, c: i32| a.min(b) > c + far || a.max(b) < c - far;
-            !apart(w.a().x(), w.b().x(), at.x()) && !apart(w.a().y(), w.b().y(), at.y())
-        };
-        let walls = |known| {
-            let walls = self.sight.walls(blind, known).iter();
-            walls.filter(near).copied().collect::<Vec<Wall>>()
-        };
+        let walls = |known| self.walls(self.sight, (blind, known), reach);
         let way = walls(!blind);
         let close = |id: u32| {
             self.board.pieces.get(id).is_some_and(|q| {
@@ -372,10 +447,11 @@ impl<'a> Spots<'a> {
             way,
             reach,
             known,
+            beside: None,
         }
     }
 
-    fn search(&self, around: &Around) -> Option<Point> {
+    fn search(&self, around: &Around<'_>) -> Option<Point> {
         let (from, r) = (self.p.pos, self.p.pass_radius());
         let grid = self.sight.grid(around.reach);
         let at =
@@ -410,11 +486,17 @@ impl<'a> Spots<'a> {
     }
 
     /// Nem muro nem objeto no lugar, e nada no caminho até ele. As peças de pé no lugar, quem já olhou foi a procura.
-    fn is_free(&self, around: &Around, at: Point) -> bool {
+    fn is_free(&self, around: &Around<'_>, at: Point) -> bool {
         let (r, from) = (self.p.pass_radius(), self.p.pos);
         let inside = |v: i32, size: i32| v >= r && v <= size - r;
+        let beside = |(outline, far): (&[Point], i32)| {
+            let far = i128::from(r + far);
+            let mut sides = outline.iter().zip(outline.iter().cycle().skip(1));
+            sides.any(|(a, b)| dist2_point_segment(at, *a, *b).cmp_int(far * far).is_le())
+        };
         inside(at.x(), self.map.width())
             && inside(at.y(), self.map.height())
+            && around.beside.is_none_or(beside)
             && !self.sight.map(around.known).is_solid(at)
             && check_path(r, &[at, at], &around.walls, &[], &[]).is_ok()
             && check_path(r, &[from, at], &around.way, &around.on_way, &[]).is_ok()
@@ -442,50 +524,43 @@ pub(super) fn rising_now(board: &Board) -> Vec<u32> {
         .collect()
 }
 
-/// Põe de pé as peças `who` onde elas terminaram em `tick`, que ganha os lugares novos, com as portas de `after`, o estado do
-/// fim. Devolve o `levantaram` do evento: cada uma e se ficou de pé.
+/// A ordem em que as peças `who`, em ordem de número, escolhem lugar: primeiro as que o grupo vê, e entre essas a de menor x, e depois a
+/// de menor y; as que ele não vê vêm depois, e não mudam o lugar das outras. Só as do mesmo ponto e do mesmo tamanho se separam pelo
+/// número.
+pub(super) fn in_order(board: &Board, who: Vec<u32>, glance: &Glance<'_>) -> Vec<u32> {
+    if who.len() < 2 {
+        return who;
+    }
+    // o lugar vai de -COORD_MAX a COORD_MAX, e no fim o índice, que é a ordem do número
+    let key = |(k, id): (usize, &u32)| {
+        let p = board.pieces.get(*id)?;
+        let far = |v: i32| (v + COORD_MAX, 16);
+        let k = i32::try_from(k).unwrap_or(0);
+        let hidden = i32::from(!glance.has(*id));
+        let (x, y) = (far(p.pos.x()), far(p.pos.y()));
+        Some(packed(&[(hidden, 1), x, y, (p.radius, 13), (k, 12)]))
+    };
+    let mut keys: Vec<u64> = who.iter().enumerate().filter_map(key).collect();
+    keys.sort_unstable();
+    let nth = |k: &u64| who.get(usize::try_from(k & 0xfff).unwrap_or(0)).copied();
+    keys.iter().filter_map(nth).collect()
+}
+
+/// Põe de pé as peças `who` no estado `end`, o do fim do Tick, e `tick` ganha os lugares novos. Devolve o `levantaram` do evento: cada uma e se ficou de pé.
 ///
-/// Escolhe primeiro quem o grupo vê, e entre esses quem está no menor x, e depois no menor y; os que ele não vê vêm depois, e
-/// não mudam o lugar dos outros. Só as do mesmo ponto e do mesmo tamanho se separam pelo número. Quem caiu de um salto neste Tick segue no chão.
+/// Escolhem na ordem do [`in_order`]. Quem caiu de um salto neste Tick segue no chão.
 pub(super) fn raise(
-    mut after: Board,
+    end: &Board,
     map: &Map,
+    glance: &Glance<'_>,
     tick: &mut TickOutcome,
     who: Vec<u32>,
 ) -> Vec<(u32, bool)> {
-    let mut who: Vec<u32> = who
-        .into_iter()
-        .filter(|id| !tick.drops.contains_key(id))
-        .collect();
-    if who.is_empty() {
-        return Vec::new();
-    }
-    for (&id, &at) in &tick.positions {
-        if let Some(p) = after.pieces.get_mut(id) {
-            p.pos = at;
-        }
-    }
-    if who.len() > 1 {
-        let sight = Sight::new(&after, map);
-        // o lugar vai de -COORD_MAX a COORD_MAX, e no fim o índice, que é a ordem do número
-        let key = |(k, id): (usize, &u32)| {
-            let p = after.pieces.get(*id)?;
-            let far = |v: i32| (v + COORD_MAX, 16);
-            let k = i32::try_from(k).unwrap_or(0);
-            let hidden = i32::from(!sight.has(*id));
-            let (x, y) = (far(p.pos.x()), far(p.pos.y()));
-            Some(packed(&[(hidden, 1), x, y, (p.radius, 13), (k, 12)]))
-        };
-        let mut keys: Vec<u64> = who.iter().enumerate().filter_map(key).collect();
-        keys.sort_unstable();
-        let nth = |k: &u64| who.get(usize::try_from(k & 0xfff).unwrap_or(0)).copied();
-        who = keys.iter().filter_map(nth).collect();
-    }
-    let before = after.clone();
-    // a vista é a de antes de se levantarem: a ordem entre eles não a muda
-    let sight = Sight::new(&before, map);
+    let who = who.into_iter().filter(|id| !tick.drops.contains_key(id));
+    let mut after = end.clone();
+    let sight = Sight::new(end, map, glance);
     let mut out = ById::new();
-    for id in who {
+    for id in in_order(end, who.collect(), glance) {
         let Some(&p) = after.pieces.get(id) else {
             continue;
         };

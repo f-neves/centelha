@@ -92,6 +92,7 @@ fn may_hide(k: &EventKind) -> bool {
             | EventKind::DoorStruck { .. }
             | EventKind::ObjectSet { .. }
             | EventKind::ObjectStruck { .. }
+            | EventKind::Toppled { .. }
             | EventKind::Hidden { .. }
             | EventKind::Unallied { .. }
     )

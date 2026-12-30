@@ -42,7 +42,7 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use super::floor::{FLOOR_BYTES, FLOOR_BYTES_MAX, FLOOR_WORK, Glance, SeenFloor};
-use super::objects::KnownObject;
+use super::objects::{Disc, KnownObject, between, disc};
 use super::{
     Board, Owner, Piece,
     intent::{at_hand, viewer},
@@ -253,6 +253,16 @@ pub(super) fn visible<'a>(
     map: &'a Map,
     audience: Audience,
 ) -> (Cow<'a, Map>, BTreeSet<u32>) {
+    visible_in(board, map, audience, None)
+}
+
+/// O [`visible`] que, com `near`, só pergunta dos objetos que contam para o que há nesses círculos ([`super::objects::Objects::seen`]).
+fn visible_in<'a>(
+    board: &Board,
+    map: &'a Map,
+    audience: Audience,
+    near: Option<&[Disc]>,
+) -> (Cow<'a, Map>, BTreeSet<u32>) {
     if map.objects().is_empty() && board.objects().is_empty() {
         return (Cow::Borrowed(map), BTreeSet::new());
     }
@@ -263,7 +273,7 @@ pub(super) fn visible<'a>(
     let eyes = board.pieces().iter();
     let eyes = eyes.filter(|&(&id, p)| is_eye(audience, board, id, p));
     let party: Vec<Viewer> = eyes.map(|(_, p)| viewer(&ground, p)).collect();
-    let ids = board.objects().seen(&bare, &sight, &party);
+    let ids = board.objects().seen(&bare, &sight, &party, near);
     let with = board
         .objects()
         .furnish_onto(&bare, &bare, &|id| ids.contains(&id));
@@ -320,6 +330,12 @@ fn sighted_with(
 /// conhece, a peça aparece livre, sem a ação e sem ordem de andar: dizer que ela está numa porta já contaria a secreta. A de
 /// parar fica, porque vale em qualquer fase.
 fn door_numbers(own: &mut Own, clock: &Clock, number: impl Fn(usize) -> Option<usize>) {
+    // o que se tomba, o grupo só sabe quando cai
+    if let Some(r) = own.time.as_mut().and_then(|t| t.running.as_mut())
+        && let ActionKind::Topple(what) = &mut r.action.kind
+    {
+        *what = None;
+    }
     if let Some(time) = own.time.as_mut()
         && let Some(r) = time.running.as_mut()
         && let ActionKind::Door { wall, .. } = &mut r.action.kind
@@ -729,7 +745,28 @@ pub struct Seen {
 /// As peças e as aberturas que a audiência vê agora. O `validate` do jogador lê só isto: a porta fechada que o
 /// grupo não vê não recusa a rota, ela a corta (ADR 0018, item 11).
 pub fn seen_now(board: &Board, map: &Map, audience: Audience) -> Seen {
-    let (map, objects) = visible(board, map, audience);
+    seen_in(board, map, audience, None)
+}
+
+/// O [`seen_now`] só com as peças, as aberturas e os objetos que tocam os círculos `near`: para esses, a resposta é a mesma.
+pub fn seen_near(board: &Board, map: &Map, audience: Audience, near: &[(Point, i32)]) -> Seen {
+    let bare = map.bare();
+    let touches = |d: Disc| near.iter().any(|&n| between(n.0, d, n));
+    let mut goals = near.to_vec();
+    let things = board.objects().standing(&bare);
+    goals.extend(things.map(|s| disc(s.outline)).filter(|&d| touches(d)));
+    let doors = bare.openings().iter();
+    let doors = doors.filter_map(|o| bare.walls().get(o.wall()));
+    let doors = doors.map(|w| disc(&[w.a(), w.b()]));
+    goals.extend(doors.filter(|&d| touches(d)));
+    let pieces = board.pieces().iter();
+    let pieces = pieces.map(|(_, p)| (p.pos, p.radius));
+    goals.extend(pieces.filter(|&d| touches(d)));
+    seen_in(board, map, audience, Some(&goals))
+}
+
+fn seen_in(board: &Board, map: &Map, audience: Audience, near: Option<&[Disc]>) -> Seen {
+    let (map, objects) = visible_in(board, map, audience, near);
     let map = &*map;
     let (players, origin) = board.doors().players_map(map);
     let states = board.doors().players_states(map);

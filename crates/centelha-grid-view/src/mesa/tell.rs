@@ -116,6 +116,7 @@ impl Table {
             ActionKind::Strike { .. } => "o ataque".to_owned(),
             ActionKind::Other => "a outra ação".to_owned(),
             ActionKind::Stand => "o levantar-se".to_owned(),
+            ActionKind::Topple(_) => "o tombar do objeto".to_owned(),
             ActionKind::Door { wall, what } => named(
                 self.map(),
                 wall,
