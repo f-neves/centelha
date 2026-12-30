@@ -8,7 +8,7 @@
 
 import { CAIDO_DESLIGADO } from "./nucleo.ts";
 import { cena, PECA_1, virar } from "./teste_cena.ts";
-import { assert, assertEquals, estado, FIXTURES, jwtUsuario, lerFixture, MESA_URL, motor, sql, U } from "./teste_apoio.ts";
+import { assert, assertEquals, estado, FIXTURES, jwtUsuario, lerFixture, MAPA_TEXTO, MESA_URL, motor, sql, U } from "./teste_apoio.ts";
 
 const dentro = { ignore: !!MESA_URL };
 /** A função montada tem a chave do ambiente com que subiu. */
@@ -63,9 +63,20 @@ Deno.test("com a chave desligada, ninguém cai nem se levanta, e nada se grava",
   }
 });
 
+/**
+ * O mapa das fixtures com a peça 1 numa cela sem outro lugar livre. Aí a escondida, por cima dela, a seguraria no chão, e o motor
+ * daria um `esbarrou` no lugar do `de_pe`: a chave que só olhasse os eventos responderia `{"ok":true}` ao jogador.
+ */
+const CELA = (() => {
+  const mapa = JSON.parse(MAPA_TEXTO);
+  const cantos = [[260, 160], [340, 160], [340, 240], [260, 240], [260, 160]];
+  for (let i = 0; i < 4; i++) mapa.muros.push({ de: cantos[i], ate: cantos[i + 1], espessura: 10, tapa: true });
+  return JSON.stringify(mapa);
+})();
+
 Deno.test("com a chave desligada, o jogador barrado por uma peça que o grupo não vê recebe o mesmo que sem ela", { ignore: MONTADA }, async () => {
   const recebe = async (escondida: boolean) => {
-    const c = await cena();
+    const c = await cena({}, CELA);
     try {
       await c.faz(CAIDA);
       if (escondida) await c.por({ peca: 5, pos: PECA_1.corpo.pos, escondida: true });

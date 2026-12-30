@@ -23,6 +23,7 @@ O motor já sabe que uma peça caída não barra o caminho e é mais baixa, mas 
    - O que o grupo não vê só conta quando ocupa o próprio lugar: aí a peça vai para o seguinte da mesma ordem. No caminho até lá, não conta. O jogador só recebe o lugar final; **limite aceito**, como na peça que esbarra numa escondida. De quem o grupo não vê, tudo conta.
    - Segundo efeito aceito: se o escondido ocupa o único lugar, a peça fica no chão, e só o Mestre sabe por quê.
    - O estado de uma passagem que o grupo não conhece também não conta. Para quem ele vê, a secreta não revelada é parede, mesmo aberta, e a porta aberta fora da vista dele barra como a fechada.
+   - **Canto conhecido:** a peça caída sobre uma porta aberta que está fora da vista do grupo, com alguém por cima, não acha lugar nenhum, nem com o `agora`: para ela, a porta barra como a fechada. O Mestre a move antes.
    - Dois que se levantam no mesmo Tick: escolhe primeiro o de menor x, depois o de menor y. Quem o grupo não vê escolhe por último e não muda o lugar de quem ele vê.
    - Sem lugar livre: na ação, a peça continua Caída, e os Ticks se gastaram. Nos gestos que valem na hora, é a recusa `lugar_ocupado`, e nada se gasta. Se o que falta é por algo que o grupo não vê, o jogador não ouve a recusa: paga, a peça continua no chão, e o Mestre recebe o `esbarrou`.
    - Quem quer ficar e disputar o lugar com quem está em cima diz na mesa e rola: o Mestre põe a peça de pé com o `agora`, ou a deixa Caída.
