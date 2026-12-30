@@ -1227,3 +1227,11 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 | pôr, ajustar e tirar | `AddObject`, `ArrangeObject`, `RemoveObject` | como o Mestre o quer | `Arranged` |
 | o golpe no objeto | `StrikeObject`, `ObjectStruck` | o que se golpeia (porta ou objeto) | `Struck` |
 | o objeto na tela | `Thing` (`things.rs`) | o que o Mestre leva ou tomba | `Carry` |
+
+## Cair e levantar-se (acréscimo de 29/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| derrubar (cair, `caida`) | `Down`, `Downed` | levantar-se (`levantar`, `de_pe`) | `Stand`, `Stood` |
+| como a peça se levanta | `Rise` | a ação de se levantar | `ActionKind::Stand`, `STAND_TIMING` |
+| quem se levantou, ou não achou lugar | `risen` | onde ela pode ficar de pé | `Spots` (`board/prone.rs`) |

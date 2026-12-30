@@ -409,7 +409,7 @@ fn column(clock: &Clock, ids: &[u32]) -> Column {
                             ..
                         })
                     ),
-                other: acting && kind == Some(ActionKind::Other),
+                other: acting && matches!(kind, Some(ActionKind::Other | ActionKind::Stand)),
                 off_balance: clock.off_balance(id, now)?,
                 action_off_balance,
             })

@@ -7,8 +7,8 @@
 use centelha_grid::board::batch::filter;
 use centelha_grid::board::view::{Audience, Memory, View, project, project_with};
 use centelha_grid::board::{
-    Board, Event, EventKind, Intent, Owner, Piece, Refusal, Role, apply, history, restore, undo,
-    validate, wire,
+    Board, Event, EventKind, Intent, Owner, Piece, Refusal, Rise, Role, apply, history, restore,
+    undo, validate, wire,
 };
 use centelha_grid::clock::{Action, ActionKind, Mode, Pace};
 use centelha_grid::door::{DoorAction, DoorUse, sees_opening};
@@ -189,7 +189,7 @@ pub(crate) fn sees_corner(b: &Board, m: &Map, ids: &[u32]) -> bool {
 pub(crate) type Pick = (u8, usize, i32, i32, u8);
 
 pub(crate) fn arb_pick() -> impl Strategy<Value = Pick> {
-    (0..38_u8, 0..6_usize, 30..970_i32, 30..970_i32, 0..12_u8)
+    (0..42_u8, 0..6_usize, 30..970_i32, 30..970_i32, 0..12_u8)
 }
 
 pub(crate) fn strike() -> Action {
@@ -315,6 +315,11 @@ pub(crate) fn intent_of(b: &Board, ids: &[u32], &(kind, k, x, y, n): &Pick) -> I
         26..=28 => Intent::PlaceHidden {
             piece: [5, 6, id][usize::from(n) % 3],
             body: piece(x, y, Owner::Master),
+        },
+        38 => Intent::Down { piece: id },
+        39..=41 => Intent::Stand {
+            piece: id,
+            how: [Rise::Action, Rise::OffBeat, Rise::Now][usize::from(kind) - 39],
         },
         _ => Intent::CloseTick,
     }
