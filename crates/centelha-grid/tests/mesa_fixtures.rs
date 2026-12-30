@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use centelha_grid::board::objects::{Arranged, Kept};
 use centelha_grid::board::wire::{
     self, event_from_json, event_to_json, intent_from_json, intent_to_json,
 };
@@ -22,7 +23,9 @@ use centelha_grid::clock::{
 };
 use centelha_grid::door::{Condition, DoorAction, DoorUse, Hurt, Weapon};
 use centelha_grid::ground::{JumpDown, Support};
-use centelha_grid::map::{DoorMake, DoorState, Map, Material, OpeningKind, Toughness};
+use centelha_grid::map::{
+    DoorMake, DoorState, Map, Material, Object, ObjectKind, OpeningKind, Toughness,
+};
 use centelha_grid::tick::Order;
 use centelha_grid::timing::{MAX_CYCLE_TICKS, Timing, TimingPhase};
 use centelha_grid::{Dir, Point};
@@ -415,6 +418,58 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 },
             },
         ),
+        (
+            "objeto-posto".into(),
+            EventKind::ObjectSet {
+                id: 3,
+                now: Some(Kept {
+                    added: Some(chair()),
+                    ..Kept::default()
+                }),
+            },
+        ),
+        (
+            "objeto-ferido".into(),
+            EventKind::ObjectSet {
+                id: 1,
+                now: Some(Kept {
+                    hurt: Some(Hurt { left: 0, max: 25 }),
+                    ..Kept::default()
+                }),
+            },
+        ),
+        (
+            "objeto-tirado".into(),
+            EventKind::ObjectSet {
+                id: 1,
+                now: Some(Kept {
+                    gone: true,
+                    ..Kept::default()
+                }),
+            },
+        ),
+        (
+            "objeto-como-no-mapa".into(),
+            EventKind::ObjectSet { id: 1, now: None },
+        ),
+        (
+            "objeto-golpeado".into(),
+            EventKind::ObjectStruck {
+                piece: 1,
+                id: 2,
+                blow: said(14, 3, Weapon::Axe),
+                hurt: Some(Hurt { left: 12, max: 25 }),
+            },
+        ),
+        (
+            "objeto-golpeado-sem-estrago".into(),
+            EventKind::ObjectStruck {
+                piece: 1,
+                id: 2,
+                blow: said(2, 0, Weapon::Projectile),
+                hurt: None,
+            },
+        ),
     ]
 }
 
@@ -690,7 +745,53 @@ fn intent_examples() -> Vec<(String, Intent)> {
             "golpear-porta-fora-de-hora".into(),
             blow(Weapon::Projectile, Some(5)),
         ),
+        (
+            "golpear-objeto".into(),
+            Intent::StrikeObject {
+                piece: 1,
+                outline: vec![p(320, 250), p(480, 250), p(480, 330), p(320, 330)],
+                blow: DoorBlow {
+                    damage: 14,
+                    bonus: 3,
+                    weapon: Weapon::Axe,
+                },
+                price: None,
+            },
+        ),
+        ("por-objeto".into(), Intent::AddObject { object: chair() }),
+        (
+            "ajustar-objeto".into(),
+            arrange(0, p(400, 290), Some(east()), Some(7)),
+        ),
+        ("tirar-objeto".into(), Intent::RemoveObject { id: 1 }),
     ]
+}
+
+fn east() -> Dir {
+    Dir::new(1, 0).unwrap_or_else(|_| bad("direção"))
+}
+
+/// A cadeira que o Mestre põe, no lado do grupo.
+fn chair() -> Object {
+    Object {
+        kind: ObjectKind::Chair,
+        outline: vec![p(200, 600), p(245, 600), p(245, 645), p(200, 645)],
+        height: 90,
+        own_weight: None,
+        own: None,
+    }
+}
+
+fn arrange(id: u32, center: Point, fallen: Option<Dir>, left: Option<u32>) -> Intent {
+    Intent::ArrangeObject {
+        id,
+        to: Arranged {
+            center,
+            turn: east(),
+            fallen,
+            left,
+        },
+    }
 }
 
 #[allow(clippy::panic)]
@@ -2785,6 +2886,10 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(through_the_window(&map_json));
     files.extend(door_adjusted(&map_json));
     files.extend(door_struck(&map_json));
+    let objects = objects_in_play(&map);
+    let map_json = &objects["mapa-objetos.json"];
+    files.extend(object_struck(map_json));
+    files.extend(objects);
     files
 }
 
@@ -3284,6 +3389,133 @@ fn door_struck(map_json: &str) -> BTreeMap<String, String> {
     set_apart(s, "cenario-porta-golpeada/")
 }
 
+/// Outra partida curta, `cenario-objetos-golpe/`, no `mapa-objetos.json`: a peça 1 golpeia a mesa no Tick de Golpe, e o barril
+/// que ela não vê recusa como se não existisse; o Mestre dá um golpe fora de hora, que a quebra, e o desfaz.
+fn object_struck(map_json: &str) -> BTreeMap<String, String> {
+    let mut s = Scene::new(map_json);
+    let reply = wire::new_combat(map_json, "pgr");
+    s.record(
+        "novo-combate",
+        format!(
+            r#"{{"chamada":"novo_combate","mapa":"mapa-objetos.json","sistema":"pgr","resposta":{reply}}}"#
+        ),
+        &reply,
+    );
+    let put = Intent::Place {
+        piece: 1,
+        body: piece(440, 450, Owner::Player(7)),
+    };
+    s.intent("por-a-peca-1", "mestre", &put, None);
+    let rolls = vec![(1, 12, 6)];
+    s.intent("iniciativa", "mestre", &Intent::Initiative { rolls }, None);
+    let tick = |s: &mut Scene| s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+    tick(&mut s);
+    let base = s.snapshots.len() - 1;
+    let square = |(x, y): (i32, i32), (w, h): (i32, i32)| {
+        vec![p(x, y), p(x + w, y), p(x + w, y + h), p(x, y + h)]
+    };
+    let table = square((320, 250), (160, 80));
+    let barrel = square((680, 420), (60, 60));
+    let hit = |outline: &[Point], damage, price| Intent::StrikeObject {
+        piece: 1,
+        outline: outline.to_vec(),
+        blow: DoorBlow {
+            damage,
+            bonus: 0,
+            weapon: Weapon::Axe,
+        },
+        price,
+    };
+    let view = |s: &mut Scene, name: &str| {
+        let reply = wire::view(&s.now(), map_json, "jogadores", "", KEY);
+        s.record(
+            name,
+            format!(
+                r#"{{"chamada":"vista","audiencia":"jogadores","chave":"{KEY}","vista_anterior":null,"resposta":{reply}}}"#
+            ),
+            &reply,
+        );
+        text(&json(&reply)["vista"]["objetos"])
+    };
+    let attack = Intent::Declare {
+        piece: 1,
+        action: Action {
+            timing: Timing::new(1, 1, 3).unwrap_or_else(|_| bad("régua")),
+            kind: ActionKind::Strike {
+                charge: false,
+                jumping: false,
+                off_hand_guard: false,
+                dual: false,
+                ranged: false,
+                reload: false,
+            },
+        },
+    };
+    let early = Some("porta_fora_do_golpe");
+    s.intent(
+        "golpe-antes-da-hora",
+        "jogador:7",
+        &hit(&table, 14, None),
+        early,
+    );
+    s.intent("declarar-o-ataque", "mestre", &attack, None);
+    tick(&mut s);
+    let unseen = Some("objeto_fora_da_vista");
+    s.intent(
+        "golpear-o-que-nao-ve",
+        "jogador:7",
+        &hit(&barrel, 14, None),
+        unseen,
+    );
+    let ghost = square((600, 600), (60, 60));
+    s.intent(
+        "golpear-o-que-nao-ha",
+        "jogador:7",
+        &hit(&ghost, 14, None),
+        unseen,
+    );
+    let done = s.intent("golpear", "jogador:7", &hit(&table, 14, None), None);
+    assert_eq!(
+        text(&done["eventos"][0]["ferida"]),
+        r#"{"resta":8,"inteira":20}"#
+    );
+    let spent = Some("porta_golpes_dados");
+    s.intent(
+        "golpear-de-novo",
+        "jogador:7",
+        &hit(&table, 14, None),
+        spent,
+    );
+    assert!(view(&mut s, "vista-danificada").contains("danificada"));
+    tick(&mut s);
+    let done = s.intent(
+        "golpear-fora-de-hora",
+        "mestre",
+        &hit(&table, 30, Some(5)),
+        None,
+    );
+    assert_eq!(
+        text(&done["eventos"][1]["ferida"]),
+        r#"{"resta":0,"inteira":20}"#
+    );
+    assert!(view(&mut s, "vista-quebrada").contains("quebrada"));
+    let seq = seq_of(&done, 0);
+    let log = s.log_after(base);
+    let until = Some(seq_of(&done, 1));
+    let it = intent_to_json(&Intent::Undo { seq, until });
+    let it = it.unwrap_or_else(|e| bad(&format!("{e}")));
+    let reply = wire::undo_by_intent(&s.snapshots[base], map_json, "mestre", &log, &it);
+    s.record(
+        "desfazer",
+        format!(
+            r#"{{"chamada":"desfazer","papel":"mestre","base_passo":{base},"evento":{seq},"intencao":{it},"resposta":{reply}}}"#
+        ),
+        &reply,
+    );
+    assert!(view(&mut s, "vista-de-antes").contains("danificada"));
+    set_apart(s, "cenario-objetos-golpe/")
+}
+
 /// A sala com dois cantos atrás de um muro que tapa, e neles as portas 2 e 5, que o grupo não vê de fora.
 const CORNER: &str = r#"{"version": 4, "nome": "Sala com canto", "fonte": "Centelha", "licenca": "CC BY 4.0",
     "largura": 1000, "altura": 1000,
@@ -3412,6 +3644,132 @@ fn door_already_open() -> BTreeMap<String, String> {
     ] {
         files.extend(set_apart(s, to));
     }
+    files
+}
+
+/// Outra partida curta, `cenario-objetos/`, no mapa da versão 6 (`mapa-objetos.json`): do lado do grupo, a mesa; do outro lado
+/// da porta, o barril, e longe de tudo o caixote. O Mestre tomba a mesa, quebra o caixote que ninguém vê, põe e tira uma cadeira,
+/// desfaz e refaz, e o jogador abre a porta e vê o barril. O estado guarda só o que não está como no mapa, na versão 5.
+fn objects_in_play(plain: &Map) -> BTreeMap<String, String> {
+    let square =
+        |x: i32, y: i32, w: i32, h: i32| vec![p(x, y), p(x + w, y), p(x + w, y + h), p(x, y + h)];
+    let object = |kind: &str, outline: Vec<Point>, height: i32| {
+        let points: Vec<_> = outline.iter().map(|q| [q.x(), q.y()]).collect();
+        serde_json::json!({"tipo": kind, "pontos": points, "altura": height})
+    };
+    let mut v = json(&plain.to_json());
+    v["version"] = 6.into();
+    v["objetos"] = Value::Array(vec![
+        object("mesa", square(320, 250, 160, 80), 80),
+        object("barril", square(680, 420, 60, 60), 90),
+        object("caixote", square(850, 850, 80, 50), 50),
+    ]);
+    let map = Map::from_json(&v.to_string()).unwrap_or_else(|e| bad(&format!("{e}")));
+    let map_json = map.to_json();
+    let mut s = Scene::new(&map_json);
+    let reply = wire::new_combat(&map_json, "pgr");
+    s.record(
+        "novo-combate",
+        format!(
+            r#"{{"chamada":"novo_combate","mapa":"mapa-objetos.json","sistema":"pgr","resposta":{reply}}}"#
+        ),
+        &reply,
+    );
+    let version = |s: &Scene| s.now().get(3).copied();
+    let mut before = String::new();
+    let mut view = |s: &mut Scene, name: &str| {
+        let reply = wire::view(&s.now(), &map_json, "jogadores", &before, KEY);
+        let old = if before.is_empty() { "null" } else { &before };
+        s.record(
+            name,
+            format!(
+                r#"{{"chamada":"vista","audiencia":"jogadores","chave":"{KEY}","vista_anterior":{old},"resposta":{reply}}}"#
+            ),
+            &reply,
+        );
+        let v = json(&reply)["vista"].clone();
+        before = text(&v);
+        text(&v["objetos"])
+    };
+    let put = Intent::Place {
+        piece: 1,
+        body: piece(440, 450, Owner::Player(7)),
+    };
+    s.intent("por-a-peca-1", "mestre", &put, None);
+    let first = view(&mut s, "vista-a-mesa");
+    assert!(
+        first.contains("mesa") && !first.contains("barril"),
+        "{first}"
+    );
+    assert_eq!(version(&s), Some(3));
+    let base = s.snapshots.len() - 1;
+    let west = Dir::new(-1, 0).unwrap_or_else(|_| bad("direção"));
+    let tip = arrange(0, p(400, 290), Some(west), None);
+    s.intent("tombar-a-mesa", "mestre", &tip, None);
+    assert_eq!(version(&s), Some(5));
+    let tipped = view(&mut s, "vista-a-mesa-tombada");
+    assert!(tipped.contains("tombado"), "{tipped}");
+    let on_top = arrange(0, p(440, 450), None, None);
+    s.intent(
+        "a-mesa-em-cima-da-peca",
+        "mestre",
+        &on_top,
+        Some("lugar_ocupado"),
+    );
+    let ask = arrange(0, p(400, 290), None, None);
+    s.intent("o-jogador-nao-ajusta", "jogador:7", &ask, Some("so_mestre"));
+    let smash = arrange(2, p(890, 875), None, Some(0));
+    s.intent("quebrar-o-caixote-que-ninguem-ve", "mestre", &smash, None);
+    assert_eq!(view(&mut s, "vista-nada-mudou"), tipped);
+    let add = Intent::AddObject { object: chair() };
+    s.intent("por-a-cadeira", "mestre", &add, None);
+    let with_chair = view(&mut s, "vista-a-cadeira");
+    assert!(with_chair.contains("cadeira"), "{with_chair}");
+    let gone = Intent::RemoveObject { id: 3 };
+    let done = s.intent("tirar-a-cadeira", "mestre", &gone, None);
+    let seq = seq_of(&done, 0);
+    for (name, intent) in [
+        ("desfazer", Intent::Undo { seq, until: None }),
+        ("refazer", Intent::Restore { seq }),
+    ] {
+        let log = s.log_after(base);
+        let it = intent_to_json(&intent).unwrap_or_else(|e| bad(&format!("{e}")));
+        let reply = wire::undo_by_intent(&s.snapshots[base], &map_json, "mestre", &log, &it);
+        s.record(
+            name,
+            format!(
+                r#"{{"chamada":"desfazer","papel":"mestre","base_passo":{base},"evento":{seq},"intencao":{it},"resposta":{reply}}}"#
+            ),
+            &reply,
+        );
+    }
+    assert_eq!(view(&mut s, "vista-sem-a-cadeira"), tipped);
+    let open = Intent::Door {
+        piece: None,
+        wall: 1,
+        action: DoorAction::Open,
+    };
+    s.intent("abrir-a-porta", "mestre", &open, None);
+    let seen = view(&mut s, "vista-o-barril");
+    assert!(
+        seen.contains("barril") && !seen.contains("caixote"),
+        "{seen}"
+    );
+    for hidden in ["peso", "absorcao", "vida", "resta"] {
+        assert!(!seen.contains(hidden), "{hidden}: {seen}");
+    }
+    // o mapa dos jogadores é o de um mapa sem objeto nenhum
+    let players = wire::players_map(&s.now(), &map_json);
+    assert!(!players.contains("objeto"), "{players}");
+    let base_objects = [
+        ("levantar-a-mesa", arrange(0, p(400, 290), None, None)),
+        ("consertar-o-caixote", arrange(2, p(890, 875), None, None)),
+    ];
+    for (name, i) in base_objects {
+        s.intent(name, "mestre", &i, None);
+    }
+    let mut files = BTreeMap::from([("mapa-objetos.json".to_string(), map_json.clone())]);
+    files.extend(set_apart(s, "cenario-objetos/"));
     files
 }
 

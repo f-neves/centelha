@@ -1,19 +1,23 @@
 //! O menu do Mestre: o que a peça escolhida faz com o que está sob o ponteiro, e a parte dele, que vale na hora e não
 //! gasta Tick.
 
-use centelha_grid::Dir;
 use centelha_grid::board::view::{Audience, seen};
 use centelha_grid::board::{Intent, Owner, window_ahead};
 use centelha_grid::map::DoorState;
+use centelha_grid::{Dir, Point};
 
 use super::{
     Table, ally_intent, door_intent, floor_intent, free_move, give_up_intent, hide_intent,
     show_intent, unally_intent,
 };
-use crate::breach::{adjust_menu, lock_uses, probe, strike_line};
+use crate::board::Route;
+use crate::breach::{Struck, adjust_menu, lock_uses, strike_line};
 use crate::combat::capital;
-use crate::menu::{Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title};
+use crate::menu::{
+    Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title, strike_title,
+};
 use crate::orders::{Aim, aim, stop_intent};
+use crate::things;
 
 impl Table {
     /// O menu do que está sob o ponteiro. `chosen` é a peça escolhida: o lugar dela na cena e o número. Nada, se não há o
@@ -22,22 +26,57 @@ impl Table {
         match under {
             Under::Piece(id) => self.piece_menu(chosen.map(|(_, me)| me), id),
             Under::Wall(wall) => self.wall_menu(ground, chosen, wall),
+            // o Mestre vê todos, e não lembra nenhum
+            Under::Thing(id) | Under::Remembered { id, .. } => {
+                let line = |text: &str, i| self.by_master(text, i);
+                let state = (self.board(), self.map());
+                let mut menu = things::menu(state, id, &line)?;
+                let tell = |i: &Intent| self.tell(i, None);
+                let blow = chosen.and_then(|(_, me)| things::strike(state, id, me, &tell, true));
+                menu.lines.splice(0..0, blow);
+                Some(menu)
+            }
             Under::Floor { at, stop, pass } => {
-                let (_, me) = chosen?;
                 let mut lines = Vec::new();
-                let walk =
-                    stop.and_then(|r| Some((floor_intent(self, me, &r.points, false)?, r.cost)));
-                lines.extend(walk.map(|(i, cost)| self.menu_line("Andar até aqui", i, cost)));
-                lines.extend(Line::way_point(at, pass));
-                let from = self.piece(me)?.pos;
-                let face = Dir::between(from, at).ok();
-                let face = face.map(|facing| Intent::Face { piece: me, facing });
-                lines.extend(face.map(|i| self.menu_line("Virar para cá", i, None)));
-                let put = free_move(self, me, at);
-                lines.extend(put.map(|i| self.by_master("Pôr aqui, sem andar", i)));
+                let me = chosen.map(|(_, me)| me);
+                lines.extend(
+                    me.into_iter()
+                        .flat_map(|me| self.walk_lines(me, (at, stop, pass))),
+                );
+                let line = |text: &str, i| self.by_master(text, i);
+                let state = (self.board(), self.map());
+                if things::allowed(state.0, state.1) {
+                    let does = Does::Menu(Box::new(things::put_menu(at, &line)));
+                    lines.push(Line::here("Pôr um objeto…", does).by_master());
+                }
+                if let Some((id, name)) = things::rubble_at(state.0, state.1, at)
+                    && let Some(m) = things::menu(state, id, &line)
+                {
+                    let text = format!("Escombros: {}…", name.to_lowercase());
+                    lines.push(Line::here(&text, Does::Menu(Box::new(m))).by_master());
+                }
                 Menu::new("Chão".to_owned(), lines)
             }
         }
+    }
+
+    /// As linhas da peça `me` no chão.
+    fn walk_lines(
+        &self,
+        me: u32,
+        (at, stop, pass): (Point, Option<&Route>, Option<&Route>),
+    ) -> Vec<Line> {
+        let mut lines = Vec::new();
+        let walk = stop.and_then(|r| Some((floor_intent(self, me, &r.points, false)?, r.cost)));
+        lines.extend(walk.map(|(i, cost)| self.menu_line("Andar até aqui", i, cost)));
+        lines.extend(Line::way_point(at, pass));
+        let from = self.piece(me).map(|p| p.pos);
+        let face = from.and_then(|from| Dir::between(from, at).ok());
+        let face = face.map(|facing| Intent::Face { piece: me, facing });
+        lines.extend(face.map(|i| self.menu_line("Virar para cá", i, None)));
+        let put = free_move(self, me, at);
+        lines.extend(put.map(|i| self.by_master("Pôr aqui, sem andar", i)));
+        lines
     }
 
     fn menu_line(&self, text: &str, i: Intent, cost: Option<u64>) -> Line {
@@ -83,15 +122,9 @@ impl Table {
                 lines.extend(line);
             }
             if !now.broken() {
-                let told = self.tell(&probe(who.1, wall, None), None);
-                // o que não cabe no Tick de agora ainda pode caber fora de hora, com o preço que ele der
-                let off_beat = !told.1 && self.preview(&probe(who.1, wall, Some(1))).is_ok();
-                let told = if off_beat {
-                    (String::new(), true)
-                } else {
-                    told
-                };
-                lines.push(strike_line(map, (who.1, wall), told, off_beat));
+                let tell = |i: &Intent| self.tell(i, None);
+                let title = strike_title(map, wall);
+                lines.push(strike_line(title, who.1, Struck::Door(wall), &tell, true));
             }
         }
         let now = if open { "Fechar agora" } else { "Abrir agora" };
@@ -541,7 +574,7 @@ mod tests {
         }
         let away = Intent::Reposition {
             piece: 1,
-            to: centelha_grid::Point::new(100, 450).unwrap(),
+            to: Point::new(100, 450).unwrap(),
         };
         act(&mut t, &away);
         let m = menu(&t, Some(1), Under::Wall(1)).unwrap();
@@ -594,7 +627,7 @@ mod tests {
             ["Porta aberta", "*Fechar agora", "*Ajustar…"]
         );
         let floor = Under::Floor {
-            at: centelha_grid::Point::new(300, 420).unwrap(),
+            at: Point::new(300, 420).unwrap(),
             stop: None,
             pass: None,
         };
@@ -711,7 +744,7 @@ mod tests {
     #[test]
     fn the_floor_walks_turns_and_puts() {
         let t = at(14);
-        let p = |x, y| centelha_grid::Point::new(x, y).unwrap();
+        let p = |x, y| Point::new(x, y).unwrap();
         let from = t.piece(1).unwrap().pos;
         let to = p(from.x() - 100, from.y());
         let (scene, ids) = crate::mesa::scene_of(&t, &[], &mut Default::default());

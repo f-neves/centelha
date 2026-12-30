@@ -2442,6 +2442,8 @@ fn same_or_stops(
                     Bump::Wall(w) => m.walls().get(*w).is_some_and(|w| {
                         check_path(me + SLACK, &[at, at], &[*w], &[], &[]).is_err()
                     }),
+                    // estes mapas não têm objeto
+                    Bump::Object(_) => false,
                 };
                 let touching = close(*pos);
                 // ou ela voltou pela rota: da parada até junto do que o esbarrou aponta, nenhum ponto inteiro servia. A
@@ -2728,6 +2730,7 @@ fn the_lost_target_goes_to_the_mark() {
             views.push(View {
                 marks: Vec::new(),
                 floor: None,
+                objects: Vec::new(),
                 ..after
             });
         }
@@ -5757,6 +5760,7 @@ fn no_refusal_carries_a_piece_number() {
             | Refusal::AlreadyAlly
             | Refusal::NotAlly
             | Refusal::InGap
+            | Refusal::Object(_)
             | Refusal::NoWay => "nada",
         }
     }

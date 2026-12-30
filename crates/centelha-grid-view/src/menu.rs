@@ -24,6 +24,10 @@ pub enum Under<'a> {
     Piece(u32),
     /// O muro, que pode ter uma porta ou uma janela.
     Wall(usize),
+    /// O objeto do mapa, pelo número dele no tabuleiro desta tela.
+    Thing(u32),
+    /// O objeto que o grupo só lembra, com o caminho da peça escolhida até o lugar dele: ele pode já não estar ali.
+    Remembered { id: u32, stop: Option<&'a Route> },
     /// O chão, com os dois caminhos da peça escolhida até lá, pelos pontos de passagem já postos: o de quem para ali, que é
     /// o do clique, e o de quem só passa, que é o do Shift e clique.
     Floor {
@@ -51,6 +55,9 @@ pub enum Does {
     Menu(Box<Menu>),
     /// Abre uma caixa de números.
     Form(Form),
+    /// Espera o clique no chão, para mover ou tombar o objeto.
+    #[cfg(feature = "mestre")]
+    Carry(crate::things::Carry),
     /// Só fecha a caixa.
     Stay,
     /// Abre a caixa de escrever ao Mestre o que a peça quer tentar no ponto, em centímetros.
@@ -251,6 +258,11 @@ pub(crate) fn opening_noun(map: &Map, wall: usize) -> &'static str {
 /// `text`, que fala em "porta", com o nome certo da abertura do muro `wall`.
 pub(crate) fn named(map: &Map, wall: usize, text: &str) -> String {
     text.replace("porta", opening_noun(map, wall))
+}
+
+/// O título da caixa do golpe na abertura do muro `wall`.
+pub(crate) fn strike_title(map: &Map, wall: usize) -> String {
+    format!("Golpear a {}", opening_noun(map, wall))
 }
 
 /// A recusa de `intent`, que o motor diz sempre com "porta", com o nome certo da abertura.

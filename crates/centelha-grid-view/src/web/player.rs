@@ -596,6 +596,9 @@ impl Player {
                     self.floor_click(to, e.shift_key());
                 }
             }
+            Some(Hit::Thing(_)) => {
+                self.menu_at(client(e));
+            }
             Some(Hit::Wall(w)) => {
                 self.use_door(w, e.shift_key());
             }

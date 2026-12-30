@@ -364,12 +364,12 @@ fn the_map_version_two_refuses_bad_heights() {
         ))),
         MapError::UnknownField("regiao")
     );
-    // a versão 1 não tem altura, e não há versão 5
+    // a versão 1 não tem altura, e não há versão 7
     let one = v2(&format!(r#"{{"tipo": "piso", {tri}, "altura": 10}}"#))
         .replace("\"version\": 2", "\"version\": 1");
     assert_eq!(err(&one), MapError::UnknownField("regiao"));
-    let six = v2("").replace("\"version\": 2", "\"version\": 6");
-    assert_eq!(err(&six), MapError::Version);
+    let next = v2("").replace("\"version\": 2", "\"version\": 7");
+    assert_eq!(err(&next), MapError::Version);
 }
 
 #[test]

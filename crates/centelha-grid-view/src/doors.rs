@@ -167,6 +167,10 @@ pub struct Doors {
     /// Para cada muro da versão dos jogadores, os muros do Mestre que ele cobre.
     origin: Vec<Vec<usize>>,
     as_player: bool,
+    /// O mapa com os objetos no lugar, no combate que os tem: é dele o que barra e o que tapa.
+    furnished: Option<Map>,
+    /// O mesmo sem os objetos que o jogador só lembra, quando há algum: eles podem já não estar ali.
+    sure: Option<Map>,
 }
 
 impl Doors {
@@ -180,6 +184,8 @@ impl Doors {
             players,
             origin,
             as_player: false,
+            furnished: None,
+            sure: None,
         }
     }
 
@@ -206,6 +212,22 @@ impl Doors {
         })
     }
 
+    /// Põe os objetos: `all` é o mapa com todos no lugar; `sure`, só com os que se veem agora, se algum é só lembrado. Os muros
+    /// do mapa continuam na frente, com os mesmos números.
+    pub fn furnish(&mut self, all: Option<Map>, sure: Option<Map>) {
+        (self.furnished, self.sure) = (all, sure);
+    }
+
+    /// As mesmas portas sem os objetos só lembrados; nada, se não há nenhum.
+    pub fn without_remembered(&self) -> Option<Self> {
+        let sure = self.sure.clone()?;
+        Some(Self {
+            furnished: Some(sure),
+            sure: None,
+            ..self.clone()
+        })
+    }
+
     pub fn as_player(&self) -> bool {
         self.as_player
     }
@@ -226,7 +248,10 @@ impl Doors {
             // os estados que o jogador conhece, nos índices do mapa dele, pelo motor
             (&self.players, self.now.players_states(&self.master))
         } else {
-            (&self.master, self.now.states())
+            (
+                self.furnished.as_ref().unwrap_or(&self.master),
+                self.now.states(),
+            )
         }
     }
 

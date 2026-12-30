@@ -117,7 +117,7 @@ function play(dir) {
         got = mesa.aplicar(snapshots[step.instantaneo_passo], map, JSON.stringify(step.evento));
         break;
       case 'vista':
-        got = mesa.vista(now, map, step.audiencia, '', step.chave);
+        got = mesa.vista(now, map, step.audiencia, step.vista_anterior === null ? '' : JSON.stringify(step.vista_anterior), step.chave);
         break;
       default:
         fail(`${file}: chamada desconhecida ${step.chamada}`);
@@ -142,6 +142,9 @@ play('cenario-porta-aberta');
 // a da porta que o Mestre tranca, fere, quebra e conserta
 play('cenario-porta-ajustada');
 play('cenario-porta-golpeada');
+// as dos objetos, no mapa da versão 6
+play('cenario-objetos');
+play('cenario-objetos-golpe');
 
 // As recusas.
 for (const name of list('recusas')) {

@@ -201,6 +201,8 @@ pub(super) struct Stage {
     raf_pending: bool,
     chained: bool,
     pub(super) dirty_inst: bool,
+    /// O objeto sob o ponteiro é outro: os muros se desenham de novo.
+    dirty_walls: bool,
     drag: Option<Drag>,
     /// A peça que o ponteiro pegou, no modo livre do Mestre: ele a leva, e não a câmera.
     taken: Option<u32>,
@@ -308,6 +310,7 @@ impl Stage {
             raf_pending: false,
             chained: false,
             dirty_inst: true,
+            dirty_walls: false,
             drag: None,
             taken: None,
             lent: None,
@@ -552,6 +555,15 @@ impl Stage {
             Some(Hit::Wall(w)) => Some(w),
             _ => None,
         };
+        let thing = match hit {
+            Some(Hit::Thing(i)) => Some(i),
+            _ => None,
+        };
+        if self.scene.lit_thing != thing {
+            self.scene.lit_thing = thing;
+            self.dirty_walls = true;
+            self.request();
+        }
         self.set_shift(at.shift);
         let over = self.stop_under(at, false).is_some();
         let _ = self.canvas.toggle_attribute_with_force("data-ponto", over);
@@ -855,6 +867,10 @@ impl Stage {
                     let w = self.scene.drawn_wall(w)?;
                     (to_cm((w.a.0 + w.b.0) * 0.5)?, to_cm((w.a.1 + w.b.1) * 0.5)?)
                 }
+                Hit::Thing(i) => {
+                    let p = self.scene.things.get(i)?.middle();
+                    (to_cm(p.0)?, to_cm(p.1)?)
+                }
                 hit @ Hit::Floor { .. } => return Some(hit),
             };
             Some(Hit::Floor {
@@ -1100,6 +1116,7 @@ impl Stage {
         if !doors_changed {
             scene.lit = self.scene.lit;
             scene.told.clone_from(&self.scene.told);
+            scene.lit_thing = self.scene.lit_thing;
         }
         self.scene = scene;
         self.ids = ids;
@@ -1211,7 +1228,8 @@ impl Stage {
     pub(super) fn draw(&mut self, bands: &[u8]) {
         let lit = self.lit();
         let Some(r) = self.r.as_mut() else { return };
-        if self.scene.lit != lit || self.scene.told != self.told {
+        if self.scene.lit != lit || self.scene.told != self.told || self.dirty_walls {
+            self.dirty_walls = false;
             self.scene.lit = lit;
             self.scene.told.clone_from(&self.told);
             r.set_walls(&self.scene);

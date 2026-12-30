@@ -5,6 +5,7 @@ use super::Player;
 use crate::board;
 use crate::menu::{Does, Menu, Under, who_line};
 use crate::pick::Hit;
+use crate::scene::ThingLook;
 use crate::way;
 use crate::web::menu::{Act, MenuBox, Picked, STALE};
 
@@ -62,9 +63,27 @@ impl Player {
             }),
             _ => None,
         };
+        // no lugar do lembrado, a peça pode tentar ir: o clique dali abre este menu, e não anda
+        let memory = match hit {
+            Hit::Thing(i) => self.stage.scene.things.get(i),
+            _ => None,
+        };
+        let memory = memory.filter(|t| t.look == ThingLook::Remembered);
+        let memory = memory.map(|t| t.id).zip(self.point_of(hit));
+        let memory = memory.map(|(id, at)| {
+            let to = board::point(at);
+            (id, to.and_then(|to| self.stage.both_ways(to).0))
+        });
         let under = match (hit, &ways) {
             (Hit::Piece(i), _) => self.stage.ids.get(i).map(|&id| Under::Piece(id)),
             (Hit::Wall(w), _) => Some(Under::Wall(w)),
+            (Hit::Thing(_), _) if memory.is_some() => {
+                memory.as_ref().map(|(id, stop)| Under::Remembered {
+                    id: *id,
+                    stop: stop.as_ref(),
+                })
+            }
+            (Hit::Thing(i), _) => self.stage.scene.things.get(i).map(|t| Under::Thing(t.id)),
             (Hit::Floor { .. }, ways) => ways.as_ref().map(|(at, stop, pass)| Under::Floor {
                 at: *at,
                 stop: stop.as_ref(),
@@ -106,6 +125,10 @@ impl Player {
         match hit {
             Hit::Piece(i) => self.stage.scene.pieces.get(i).map(|p| p.cm),
             Hit::Floor { x_cm, z_cm, .. } => Some((x_cm, z_cm)),
+            Hit::Thing(i) => {
+                let (x, z) = self.stage.scene.things.get(i)?.middle();
+                Some(((x * 100.0) as i32, (z * 100.0) as i32))
+            }
             Hit::Wall(w) => {
                 let w = self.stage.scene.drawn_wall(w)?;
                 let mid = |a: f32, b: f32| ((a + b) * 50.0) as i32;
@@ -162,6 +185,9 @@ impl Player {
                 }
             }
             Does::Stay => {}
+            // esta linha é só do Mestre
+            #[cfg(feature = "mestre")]
+            Does::Carry(_) => {}
             Does::Choose(id) => {
                 self.stage.scene.selected = self.stage.index_of(id);
                 self.tell_how();

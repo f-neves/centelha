@@ -842,6 +842,7 @@ pub fn floor_intent(table: &Table, piece: u32, route: &[Point], jump: bool) -> O
 pub fn scene_of(table: &Table, arts: &[Art], tags: &mut Tags) -> (Scene, Vec<u32>) {
     let (mut scene, ids) =
         combat::scene_of(table.board(), (table.map(), None), &|_| String::new(), arts);
+    crate::things::furnish(&mut scene, table.board(), table.map(), &[]);
     name_pieces(table, tags, &ids, &mut scene.pieces);
     (scene, ids)
 }

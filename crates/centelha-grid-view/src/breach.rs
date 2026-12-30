@@ -1,9 +1,12 @@
-//! A porta trancada e a que se quebra, nos menus das duas telas do combate: as linhas da tranca, o golpe, as caixas de números
+//! A porta trancada, e a porta e o objeto que se quebram, nos menus das duas telas do combate: as linhas da tranca, o golpe, as caixas de números
 //! e, só na do Mestre, o ajuste.
 //!
 //! A tela de quem joga só sabe o que a vista diz: que a porta está trancada, quando o grupo já sabe, e a chave, com a peça à
 //! porta. Nenhum texto daqui conta a ele a Absorção, a Vida ou que arma serve.
 
+use centelha_grid::Point;
+#[cfg(feature = "mestre")]
+use centelha_grid::board::objects::Arranged;
 use centelha_grid::board::{Board, DoorBlow, Intent};
 use centelha_grid::door::{Condition, DoorAction, DoorUse, Weapon};
 use centelha_grid::map::{DOOR_NUMBER_MAX, DoorMake, DoorState, Map, Material, Toughness};
@@ -34,17 +37,64 @@ pub enum Field {
     },
 }
 
+/// O que se golpeia.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Struck {
+    /// A porta deste muro.
+    Door(usize),
+    /// O objeto deste contorno.
+    Object(Vec<Point>),
+}
+
+impl Struck {
+    fn by(&self, piece: u32, blow: DoorBlow, price: Option<u32>) -> Intent {
+        match self {
+            Self::Door(wall) => Intent::StrikeDoor {
+                piece,
+                wall: *wall,
+                blow,
+                price,
+            },
+            Self::Object(outline) => Intent::StrikeObject {
+                piece,
+                outline: outline.clone(),
+                blow,
+                price,
+            },
+        }
+    }
+
+    /// Um golpe de prova, para a prévia dizer se a peça pode golpear agora com alguma arma. É um projétil: fora do Tick do
+    /// golpe, só ele acerta de longe, e o que alcança com as outras armas alcança com ele. Com a arma escolhida, a caixa confere
+    /// de novo.
+    pub(crate) fn probe(&self, piece: u32, price: Option<u32>) -> Intent {
+        let blow = DoorBlow {
+            damage: 0,
+            bonus: 0,
+            weapon: Weapon::Projectile,
+        };
+        self.by(piece, blow, price)
+    }
+}
+
 /// O que os números viram.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Asks {
     Strike {
         piece: u32,
-        wall: usize,
+        what: Struck,
         off_beat: bool,
     },
     Toughness {
         wall: usize,
         now: Condition,
+    },
+    /// A Vida do objeto `id`, que está como `now` e tem `whole` inteiro.
+    #[cfg(feature = "mestre")]
+    Life {
+        id: u32,
+        now: Arranged,
+        whole: u32,
     },
 }
 
@@ -80,8 +130,12 @@ pub(crate) fn material_name(m: Material) -> &'static str {
 }
 
 impl Form {
-    /// A caixa do golpe da peça `piece` na porta do muro `wall`. `off_beat`: fora de hora, com o preço que o Mestre dá.
-    pub(crate) fn strike(map: &Map, piece: u32, wall: usize, off_beat: bool) -> Self {
+    /// A caixa do golpe da peça `piece` em `what`, que se chama `title`. `off_beat`: fora de hora, com o preço que o Mestre dá.
+    fn strike(title: String, piece: u32, what: Struck, off_beat: bool) -> Self {
+        let bonus = match what {
+            Struck::Door(_) => "Bônus contra portas (Pancada Destrutiva, Demolidor)",
+            Struck::Object(_) => "Bônus fora do dano da arma",
+        };
         let number = |label, value: &str| Field::Number {
             label,
             value: value.to_owned(),
@@ -92,19 +146,19 @@ impl Form {
                 label: "Com o quê",
                 options: &WEAPONS,
             },
-            number("Bônus contra portas (Pancada Destrutiva, Demolidor)", "0"),
+            number(bonus, "0"),
         ];
         if off_beat {
             fields.push(number("Custo fora de hora, em Ticks", ""));
         }
         Self {
-            title: format!("Golpear a {}", opening_noun(map, wall)),
+            title,
             note: "O dano da rolagem, antes de qualquer desconto. A mesa faz a conta.",
             fields,
             go: "Golpear",
             asks: Asks::Strike {
                 piece,
-                wall,
+                what,
                 off_beat,
             },
         }
@@ -132,6 +186,21 @@ impl Form {
         }
     }
 
+    /// A caixa da Vida do objeto `id`.
+    #[cfg(feature = "mestre")]
+    pub(crate) fn object_life(id: u32, now: Arranged, whole: u32) -> Self {
+        Self {
+            title: "Vida do objeto".to_owned(),
+            note: "Só você a vê. Em 0, ele fica em pedaços.",
+            fields: vec![Field::Number {
+                label: "Vida que resta",
+                value: now.left.unwrap_or(whole).to_string(),
+            }],
+            go: "Ajustar",
+            asks: Asks::Life { id, now, whole },
+        }
+    }
+
     /// A caixa é de um gesto da peça escolhida, e não do que o Mestre muda na porta.
     pub const fn of_the_piece(&self) -> bool {
         matches!(self.asks, Asks::Strike { .. })
@@ -141,6 +210,16 @@ impl Form {
     /// segundo "Ajustar" vale.
     #[cfg(feature = "mestre")]
     pub fn renew(&mut self, board: &Board, map: &Map) -> Option<String> {
+        if let Asks::Life { id, now, .. } = &mut self.asks {
+            let Some(today) = crate::things::now(board, map, *id) else {
+                return Some("O objeto já não está no mapa.".to_owned());
+            };
+            if *now == today {
+                return None;
+            }
+            *now = today;
+            return Some("O objeto mudou com a caixa aberta. Confira e mande de novo.".to_owned());
+        }
         let Asks::Toughness { wall, now } = &mut self.asks else {
             return None;
         };
@@ -169,10 +248,10 @@ impl Form {
                     None => "Falta um número.".to_owned(),
                 })
         };
-        match self.asks {
+        match &self.asks {
             Asks::Strike {
                 piece,
-                wall,
+                what,
                 off_beat,
             } => {
                 let damage = number(0)?;
@@ -184,12 +263,17 @@ impl Form {
                     weapon: *weapon.ok_or("Diga com o quê.")?,
                 };
                 let price = off_beat.then(|| number(3)).transpose()?;
-                Ok(Intent::StrikeDoor {
-                    piece,
-                    wall,
-                    blow,
-                    price,
-                })
+                Ok(what.by(*piece, blow, price))
+            }
+            #[cfg(feature = "mestre")]
+            Asks::Life { id, now, whole } => {
+                let left = number(0)?;
+                if left > *whole {
+                    return Err("A Vida que resta não passa da inteira.".to_owned());
+                }
+                let left = (left < *whole).then_some(left);
+                let to = Arranged { left, ..*now };
+                Ok(Intent::ArrangeObject { id: *id, to })
             }
             Asks::Toughness { wall, now } => {
                 let own = Toughness {
@@ -207,7 +291,7 @@ impl Form {
                     ..now.make
                 };
                 Ok(Intent::AdjustDoor {
-                    wall,
+                    wall: *wall,
                     make,
                     left: (left < own.life).then_some(left),
                     told: None,
@@ -254,33 +338,21 @@ pub(crate) fn lock_uses(
     Some(it)
 }
 
-/// Um golpe de prova na porta, para a prévia dizer se a peça pode golpear agora com alguma arma. É um projétil: fora do Tick do
-/// golpe, só ele acerta de longe, e o que alcança com as outras armas alcança com ele. Com a arma escolhida, a caixa confere de
-/// novo.
-pub(crate) fn probe(piece: u32, wall: usize, price: Option<u32>) -> Intent {
-    Intent::StrikeDoor {
-        piece,
-        wall,
-        blow: DoorBlow {
-            damage: 0,
-            bonus: 0,
-            weapon: Weapon::Projectile,
-        },
-        price,
-    }
-}
-
-/// A linha do golpe. `told` é a prévia dele, e `off_beat`, se ele só cabe fora de hora.
+/// A linha do golpe da peça `piece` em `what`, que se chama `title` na caixa. `told` diz a prévia de uma intenção; com `prices`,
+/// o que não cabe no Tick de agora ainda pode caber fora de hora, com o preço que o Mestre der.
 pub(crate) fn strike_line(
-    map: &Map,
-    (piece, wall): (u32, usize),
-    told: (String, bool),
-    off_beat: bool,
+    title: String,
+    piece: u32,
+    what: Struck,
+    tell: &dyn Fn(&Intent) -> (String, bool),
+    prices: bool,
 ) -> Line {
-    let form = Form::strike(map, piece, wall, off_beat);
+    let told = tell(&what.probe(piece, None));
+    let off_beat = prices && !told.1 && tell(&what.probe(piece, Some(1))).1;
+    let form = Form::strike(title, piece, what, off_beat);
     Line {
         price: off_beat.then(|| "fora de hora".to_owned()),
-        refused: (!told.1).then_some(told.0),
+        refused: (!told.1 && !off_beat).then_some(told.0),
         ..Line::here("Golpear…", Does::Form(form))
     }
 }

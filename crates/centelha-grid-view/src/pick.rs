@@ -7,7 +7,7 @@
 
 use crate::camera::Ray;
 use crate::math::Vec3;
-use crate::scene::{Region, Scene, Wall};
+use crate::scene::{Region, Scene, Thing, Wall};
 
 /// O que o raio acertou primeiro.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -17,6 +17,8 @@ pub enum Hit {
     /// O muro de índice `usize` em `Scene::walls`, como desenhado (a porta aberta é a folha): só a porta faz
     /// algo com o clique (G015).
     Wall(usize),
+    /// O objeto de índice `usize` em `Scene::things`. O que está em pedaços não tapa o chão.
+    Thing(usize),
     /// O chão, no ponto `(x, z)` em centímetros inteiros, na altura `y` (metros).
     Floor { x_cm: i32, z_cm: i32, y: f32 },
 }
@@ -70,6 +72,52 @@ pub fn ray_wall(ray: &Ray, w: &Wall) -> Option<f32> {
     (t0 > 0.0).then_some(t0)
 }
 
+/// O dobro da área do contorno, com o sinal da volta dele.
+fn twice_area(outline: &[(f32, f32)]) -> f32 {
+    let sides = outline.iter().zip(outline.iter().cycle().skip(1));
+    sides.map(|(a, b)| a.0 * b.1 - b.0 * a.1).sum()
+}
+
+/// Se o ponto está dentro do contorno convexo, em qualquer volta.
+pub fn covers(outline: &[(f32, f32)], (x, z): (f32, f32)) -> bool {
+    let turn = twice_area(outline);
+    let mut sides = outline.iter().zip(outline.iter().cycle().skip(1));
+    turn != 0.0
+        && sides.all(|(a, b)| ((b.0 - a.0) * (z - a.1) - (b.1 - a.1) * (x - a.0)) * turn >= 0.0)
+}
+
+/// A distância até o objeto: o raio cortado pela altura e por cada lado do contorno convexo.
+pub fn ray_thing(ray: &Ray, t: &Thing) -> Option<f32> {
+    let turn = if twice_area(&t.outline) < 0.0 {
+        -1.0
+    } else {
+        1.0
+    };
+    let (mut t0, mut t1) = (0.0f32, f32::INFINITY);
+    // dentro é onde `at + speed · t` não é negativo
+    let mut cut = |at: f32, speed: f32| {
+        if speed.abs() < 1e-9 {
+            return at >= 0.0;
+        }
+        let hit = -at / speed;
+        if speed > 0.0 {
+            t0 = t0.max(hit);
+        } else {
+            t1 = t1.min(hit);
+        }
+        t0 <= t1
+    };
+    let (o, d) = (ray.origin, ray.dir);
+    let mut sides = t.outline.iter().zip(t.outline.iter().cycle().skip(1));
+    let inside = cut(o.y - t.base, d.y)
+        && cut(t.top - o.y, -d.y)
+        && sides.all(|(a, b)| {
+            let (x, z) = ((b.0 - a.0) * turn, (b.1 - a.1) * turn);
+            cut(x * (o.z - a.1) - z * (o.x - a.0), x * d.z - z * d.x)
+        });
+    (inside && t0 > 0.0).then_some(t0)
+}
+
 /// A distância até o plano da região, se o ponto cair dentro dela.
 pub fn ray_region(ray: &Ray, r: &Region) -> Option<f32> {
     let (sx, sz) = r.gradient();
@@ -118,6 +166,9 @@ pub fn pick(scene: &Scene, ray: &Ray, right: Vec3) -> Option<Hit> {
         if let Some(w) = scene.drawn_wall(i) {
             take(ray_wall(ray, &w), Hit::Wall(i));
         }
+    }
+    for (i, t) in scene.things.iter().enumerate().filter(|(_, t)| !t.broken) {
+        take(ray_thing(ray, t), Hit::Thing(i));
     }
     for r in &scene.regions {
         if let Some(t) = ray_region(ray, r) {

@@ -449,6 +449,8 @@ pub fn from_seen(map: &Map, floor: Option<&SeenFloor>, arts: &[Art]) -> Scene {
         difficult,
         sides,
         pieces,
+        things: Vec::new(),
+        lit_thing: None,
         areas: Vec::new(),
         path: Vec::new(),
         selected,

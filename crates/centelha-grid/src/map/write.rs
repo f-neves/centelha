@@ -147,7 +147,22 @@ impl Map {
             ends(&mut out, w);
             out.push('}');
         }
-        out.push_str("]}");
+        out.push(']');
+        for (i, o) in self.objects.iter().enumerate() {
+            out.push_str(if i == 0 { ",\"objetos\":[" } else { "," });
+            out.push_str(&format!("{{\"tipo\":\"{}\",\"pontos\":", o.kind.word()));
+            points(&mut out, &o.outline);
+            out.push_str(&format!(",\"altura\":{}", o.height));
+            if let Some(kg) = o.own_weight {
+                out.push_str(&format!(",\"peso\":{kg}"));
+            }
+            if let Some(own) = o.own {
+                let (absorption, life) = (own.absorption, own.life);
+                out.push_str(&format!(",\"absorcao\":{absorption},\"vida\":{life}"));
+            }
+            out.push('}');
+        }
+        out.push_str(if self.objects.is_empty() { "}" } else { "]}" });
         out
     }
 }

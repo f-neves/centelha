@@ -1815,7 +1815,8 @@ impl App {
                 }
             }
             Some(Hit::Wall(i)) => self.door_click(i),
-            None => {}
+            // a página de demonstração não tem objeto
+            Some(Hit::Thing(_)) | None => {}
         }
         if let Some(m) = self.meas.as_mut() {
             m.clicked();

@@ -56,6 +56,7 @@ pub fn window_ahead(
     (piece, at): (u32, Point),
     wall: usize,
 ) -> Result<Landing, Refusal> {
+    let map = &*board.objects().furnish(map);
     let p = placed(board, map, (piece, at), wall)?;
     let way = way(board, (map, &map.ground()), &p, wall)?;
     Ok(way
@@ -131,7 +132,7 @@ fn ends(board: &Board, map: &Map, p: &Piece, wall: usize) -> Result<(Point, Poin
     if !free([p.pos, near], &walls) {
         return Err(Refusal::Reach);
     }
-    if !free([far, far], &walls) {
+    if map.is_solid(far) || !free([far, far], &walls) {
         return Err(Refusal::Occupied);
     }
     if !free([near, far], &others) {

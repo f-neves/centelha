@@ -4,16 +4,17 @@
 //! versão desconhecida, se refaz pelos eventos desde o começo do combate. O instantâneo guarda o `seq` do último
 //! evento aplicado, e quem o usa confere esse `seq` com o último gravado antes de confiar nele.
 //!
-//! O formato (versões 3 e 4):
+//! O formato (versões 3, 4 e 5):
 //! - `CGB` em ASCII e a versão num byte;
 //! - o XXH64 do `Map::to_json` do Mestre em `u64` little-endian, o único campo de largura fixa;
 //! - o `seq`, o relógio (na ordem do `Clock::write`), as portas, as peças em ordem de número, as ordens pendentes
 //!   , as peças escondidas (ADR 0018, fatia d2), cada uma com o número e a marca num byte, e os aliados (fatia d3),
 //!   cada um com o número e as intenções num byte;
-//! - só na versão 4, as portas que não estão como o mapa as fez (`Doors::encode_changed`) e a contagem dos golpes dados
-//!   nelas no Tick, por peça.
+//! - da versão 4 em diante, as portas que não estão como o mapa as fez (`Doors::encode_changed`) e a contagem dos golpes dados
+//!   nelas no Tick, por peça;
+//! - só na versão 5, os objetos que não estão como o mapa os pôs ([`objects`]).
 //!
-//! O escritor grava a versão 4 só quando alguma porta difere do mapa, e a 3 em todo o resto: o combate sem porta mexida tem
+//! O escritor grava a versão 5 só com objeto mexido, e a parte da 4 vai nela, vazia ou não. Grava a 4 só quando alguma porta difere do mapa, e a 3 em todo o resto: o combate sem porta mexida tem
 //! os bytes e o hash de antes, e o que volta ao mapa volta à 3. A leitura recusa a 4 sem porta nenhuma, para cada estado ter
 //! uma escrita só. Ela aceita também a 1, que acaba nas ordens e dá o estado sem escondida e sem aliado, e a 2, que acaba
 //! nas escondidas e dá o estado sem aliado.
@@ -33,11 +34,13 @@ use crate::ground::Support;
 use crate::hash::{Canonical, hash_bytes};
 use crate::map::{MAX_BYTES, Map};
 use crate::tick::{Body, Order};
+use objects::Objects;
 
 pub mod batch;
 pub mod floor;
 mod intent;
 pub mod number;
+pub mod objects;
 mod one;
 pub mod preview;
 pub mod view;
@@ -61,7 +64,10 @@ pub use crate::tick::{PATH_POINTS_MAX as TICK_PATH_POINTS_MAX, TICK_END};
 const MAGIC: &[u8; 3] = b"CGB";
 
 /// A versão do formato que o escritor grava. A leitura aceita também a 1 e a 2.
-pub const VERSION: u8 = 4;
+pub const VERSION: u8 = 5;
+
+/// A versão de quem tem porta mexida ou golpe contado, e nenhum objeto mexido.
+const DOORS_VERSION: u8 = 4;
 
 /// A versão de quem não tem nada da parte nova da 4: os bytes são os de antes dela.
 const PLAIN_VERSION: u8 = 3;
@@ -467,6 +473,7 @@ pub struct Board {
     allies: ById<bool>,
     /// Quantos golpes cada peça já deu em porta neste Tick. Não é do [`PieceState`]: desfazer só na peça não mexe nele.
     struck: ById<u32>,
+    objects: Objects,
 }
 
 /// Por que o instantâneo foi recusado. Qualquer recusa leva ao mesmo caminho: o estado se refaz pelos eventos.
@@ -585,6 +592,7 @@ impl Board {
             hidden: ById::new(),
             allies: ById::new(),
             struck: ById::new(),
+            objects: Objects::default(),
         }
     }
 
@@ -607,6 +615,7 @@ impl Board {
             hidden: ById::new(),
             allies: ById::new(),
             struck: ById::new(),
+            objects: Objects::default(),
         };
         b.check()?;
         Ok(b)
@@ -706,6 +715,16 @@ impl Board {
         }
     }
 
+    /// Os objetos que não estão como o mapa os pôs.
+    pub fn objects(&self) -> &Objects {
+        &self.objects
+    }
+
+    /// Os objetos, para quem monta um estado (os testes e o `apply`).
+    pub fn objects_mut(&mut self) -> &mut Objects {
+        &mut self.objects
+    }
+
     /// O estado no hash: o mapa (`u64`), o `seq` (`u64`), o relógio (`Clock::write`), as portas (`Doors::write`)
     /// e as peças (a contagem em `u32` e, peça a peça em ordem de número, o número em `u32`, x, y, o raio e a
     /// direção em `i32`, de pé em `u8` (e mais 2 no enxame, com o raio do indivíduo em `i32` logo depois), o lado e a FAH em `u32`, o alcance e a altura em `i32`, o apoio em `u8`
@@ -720,7 +739,7 @@ impl Board {
     /// contagem em `u32` e, por aliado em ordem de número, a peça em `u32` e as intenções em `u8`; sem nenhum, nada
     /// segue. Com porta fora de como o mapa a fez, o marcador 4 em `u8` e a lista delas (`Doors::write_changed`). Com golpe dado
     /// em porta neste Tick, o marcador 5 em `u8`, a contagem em `u32` e, por peça em ordem de número, ela e os golpes em
-    /// `u32`. Só para o Mestre, a função e os testes (ADR
+    /// `u32`. Com objeto mexido, o marcador 6 em `u8`, o tamanho em `u32` e os bytes deles no instantâneo. Só para o Mestre, a função e os testes (ADR
     /// 0017, item 7).
     pub fn write(&self, c: &mut Canonical) {
         c.u64(self.map).u64(self.seq);
@@ -761,6 +780,10 @@ impl Board {
                 c.u32(*id).u32(*blows);
             }
         }
+        if !self.objects.is_empty() {
+            c.u8(6);
+            self.objects.write(c);
+        }
     }
 
     /// Se há algo que só a versão 4 do instantâneo guarda.
@@ -779,8 +802,13 @@ impl Board {
     pub fn encode(&self) -> Result<Vec<u8>, BoardError> {
         let mut w = Writer(Vec::new());
         w.0.extend_from_slice(MAGIC);
-        let changed = self.is_plain_no_more();
-        w.0.push(if changed { VERSION } else { PLAIN_VERSION });
+        let furniture = !self.objects.is_empty();
+        let changed = furniture || self.is_plain_no_more();
+        w.0.push(match () {
+            () if furniture => VERSION,
+            () if changed => DOORS_VERSION,
+            () => PLAIN_VERSION,
+        });
         w.0.extend_from_slice(&self.map.to_le_bytes());
         w.u(self.seq);
         self.clock.encode(&mut w);
@@ -809,6 +837,9 @@ impl Board {
             for (id, blows) in self.struck.iter() {
                 w.u(u64::from(*id)).u(u64::from(*blows));
             }
+        }
+        if furniture {
+            self.objects.encode(&mut w);
         }
         if w.0.len() > MAX_BYTES {
             return Err(BoardError::TooBig);
@@ -886,7 +917,14 @@ impl Board {
                 struck.insert(id, blows);
             }
             // sem nada da parte nova, o estado se grava na versão de antes
-            if struck.is_empty() && !doors.any_changed() {
+            if version == DOORS_VERSION && struck.is_empty() && !doors.any_changed() {
+                return Err(BoardError::Invalid);
+            }
+        }
+        let mut objects = Objects::default();
+        if version >= VERSION {
+            objects = Objects::decode(&mut r)?;
+            if objects.is_empty() {
                 return Err(BoardError::Invalid);
             }
         }
@@ -903,6 +941,7 @@ impl Board {
             hidden,
             allies,
             struck,
+            objects,
         };
         b.check()?;
         Ok(b)
@@ -912,7 +951,7 @@ impl Board {
     /// têm de ser as do mapa (os mesmos muros, revelada só a secreta). Senão, `MapMismatch`.
     pub fn read(bytes: &[u8], map: &Map) -> Result<Self, BoardError> {
         let b = Self::decode(bytes)?;
-        if b.map != Self::map_hash(map) || !b.doors.fits(map) {
+        if b.map != Self::map_hash(map) || !b.doors.fits(map) || !b.objects.fits(map) {
             return Err(BoardError::MapMismatch);
         }
         // a ordem de usar e a ação numa porta servem ao mapa e à peça, como no `apply`

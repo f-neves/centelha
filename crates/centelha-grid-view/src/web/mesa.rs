@@ -50,6 +50,7 @@ use crate::names::Tags;
 use crate::num::fixed;
 use crate::orders::{shift_hint, use_door};
 use crate::pick::Hit;
+use crate::things;
 use crate::unread::{APART, MAYBE_IN, OLD_PAGE, Unread};
 use crate::way;
 
@@ -82,6 +83,8 @@ enum Armed {
     Reveal,
     /// Abrir ou fechar como Mestre, com qualquer peça escolhida.
     Door,
+    /// O objeto que espera o clique no chão.
+    Object(things::Carry),
 }
 
 impl Armed {
@@ -91,6 +94,7 @@ impl Armed {
             Self::Reposition => "reposicionar",
             Self::Reveal => "revelar",
             Self::Door => "porta",
+            Self::Object(_) => "objeto",
         }
     }
 }
@@ -818,6 +822,11 @@ impl Mesa {
                         .preview_text(&self.table.preview(&reposition_intent(id, to)))
                 })
             }
+            (Some(Armed::Object(carry)), Some(g)) => {
+                things::carried(self.table.board(), self.table.map(), carry, g)
+                    .map(|i| self.table.tell(&i, None))
+                    .map(|(why, fits)| (if fits { carry.go().to_owned() } else { why }, fits))
+            }
             _ => match (&self.stage.route, self.stage.selected_id()) {
                 (Some(route), Some(_)) if self.stage.passing() => Some(way::tell(route)),
                 (Some(route), Some(id)) => floor_intent(&self.table, id, &route.points, false)
@@ -1096,7 +1105,8 @@ impl Mesa {
             let blow = fresh
                 .iter()
                 .find(|e| {
-                    row.seqs.contains(&e.seq) && matches!(e.kind, EventKind::DoorStruck { .. })
+                    let blow = EventKind::is_blow_on_things;
+                    row.seqs.contains(&e.seq) && blow(&e.kind)
                 })
                 .map(|e| e.seq);
             let kind = if blow.is_some() {
@@ -1416,7 +1426,10 @@ impl Mesa {
             }
             return self.stage.pick_at(at, true);
         }
-        let floor = matches!(self.armed, Some(Armed::Place | Armed::Reposition));
+        let floor = matches!(
+            self.armed,
+            Some(Armed::Place | Armed::Reposition | Armed::Object(_))
+        );
         self.stage.pick_at(at, floor)
     }
 
@@ -1516,6 +1529,9 @@ impl Mesa {
                 }
             }
             Some(Hit::Wall(w)) => self.wall_click(w, e.shift_key()),
+            Some(Hit::Thing(_)) => {
+                self.menu_at((f64::from(e.client_x()), f64::from(e.client_y())));
+            }
             // fora do tabuleiro
             None => {
                 self.cancel();
@@ -1546,6 +1562,19 @@ impl Mesa {
                 }
             }
             Some(Armed::Reveal | Armed::Door) => {}
+            Some(Armed::Object(carry)) => {
+                let intent = things::carried(self.table.board(), self.table.map(), carry, g);
+                let Some(intent) = intent else { return };
+                let (why, fits) = self.table.tell(&intent, None);
+                if fits {
+                    self.arm(None);
+                    self.send(intent, None);
+                } else {
+                    // continua armado: o Mestre escolhe outro lugar
+                    self.say(why);
+                    self.refresh_panels();
+                }
+            }
             None => {
                 let Some(i) = self.stage.scene.selected else {
                     return;
