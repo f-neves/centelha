@@ -3,11 +3,12 @@
 //! O objeto é um contorno convexo de 3 a 8 vértices em cm inteiros, com uma altura. O contorno em pontos, e não em
 //! centro e ângulo, deixa a conta toda em inteiros: o barril é um octógono, e empurrar é somar o mesmo passo a todo
 //! vértice. O pé fica no chão mais baixo entre o centro e os vértices, para não sobrar fresta por baixo, e o topo sai do
-//! chão do centro.
+//! chão em que ele se apoia ([`rest`]), o mais alto entre os cantos e o centro.
 //!
 //! O que é do Mestre (o peso, a Absorção e a Vida) está aqui e nunca vai ao jogador. O mapa dos jogadores não traz objeto
 //! nenhum: o que o grupo vê chega pela vista.
 
+use super::pose::over_root;
 use super::{DOOR_NUMBER_MAX, Fields, Json, MapError, Toughness, point};
 use crate::geometry::{Point, orient};
 use crate::ground::Ground;
@@ -251,6 +252,34 @@ pub(crate) fn center(outline: &[Point]) -> Option<Point> {
     Point::new(mean(Point::x)?, mean(Point::y)?).ok()
 }
 
+/// Quanto o canto se recua para dentro do contorno, ao longo de cada um dos dois lados dele, para se ler o chão embaixo dele, em cm.
+const REST_INSET: i64 = 3;
+
+/// O chão em que o objeto se apoia: o mais alto entre os cantos e o centro, com `floor` dizendo o de cada ponto. Por cima de um
+/// buraco, ele fica na beira; todo dentro, no fundo. O canto conta um pouco para dentro ([`REST_INSET`]): encostar num degrau não
+/// é se apoiar nele. `None` sem contorno.
+pub(crate) fn rest(outline: &[Point], floor: impl Fn(Point) -> i32) -> Option<i32> {
+    let toward = |a: Point, b: Point| {
+        let (x, y) = (i64::from(b.x() - a.x()), i64::from(b.y() - a.y()));
+        let d = x * x + y * y;
+        // o lado curto se recua no máximo até o meio, para o ponto não sair do contorno
+        if d < 4 * REST_INSET * REST_INSET {
+            return (x / 2, y / 2);
+        }
+        (over_root(x * REST_INSET, d), over_root(y * REST_INSET, d))
+    };
+    let around = outline.iter().cycle();
+    let before = around.clone().skip(outline.len().saturating_sub(1));
+    let corners = outline.iter().zip(before.zip(around.skip(1)));
+    let inner = corners.filter_map(|(&at, (&a, &b))| {
+        let ((ax, ay), (bx, by)) = (toward(at, a), toward(at, b));
+        let x = i32::try_from(i64::from(at.x()) + ax + bx).ok()?;
+        let y = i32::try_from(i64::from(at.y()) + ay + by).ok()?;
+        Point::new(x, y).ok()
+    });
+    inner.chain(center(outline)).map(floor).max()
+}
+
 /// Os lados do contorno, como muros de espessura 0 com o pé e o topo sobre o chão `ground`.
 pub(crate) fn sides(outline: &[Point], height: i32, ground: &Ground) -> Vec<Wall> {
     let Some(center) = center(outline) else {
@@ -258,7 +287,8 @@ pub(crate) fn sides(outline: &[Point], height: i32, ground: &Ground) -> Vec<Wall
     };
     let floor = ground.floor_at(center);
     let foot = outline.iter().map(|p| ground.floor_at(*p)).min();
-    let (foot, top) = (foot.unwrap_or(floor).min(floor), floor + height);
+    let foot = foot.unwrap_or(floor).min(floor);
+    let top = rest(outline, |p| ground.floor_at(p)).unwrap_or(floor) + height;
     let next = outline.iter().cycle().skip(1);
     outline
         .iter()

@@ -73,7 +73,7 @@ pub use object::{
     MAX_OBJECTS, MAX_OUTLINE, OBJECT_HEIGHT_MAX, OBJECT_SPAN_MAX, OBJECT_WEIGHT_MAX, Object,
     ObjectKind, POSE_SPAN_MAX,
 };
-pub(crate) use object::{center, covers, is_shape, sides};
+pub(crate) use object::{center, covers, is_shape, rest, sides};
 pub use opening::{
     DOOR_NUMBER_MAX, DoorMake, DoorState, Material, Opener, Opening, OpeningKind, Toughness,
 };
