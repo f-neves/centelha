@@ -639,13 +639,17 @@ Deno.test("um mapa cheio, com 200 objetos e 20 peças andando: o Tick e a vista 
   }
 });
 
-/** O pior desenho para a visão: 200 objetos de 9 m por 4 num mapa de 100 m, cada um tapado por vários, e só olhos de jogador. */
-Deno.test("200 objetos de 9 m e muitos olhos de jogador: a vista cabe em 600 ms", () => {
+/** O pior desenho para a visão: 200 objetos de 9 m por 4 num mapa de 100 m, cada um tapado por vários. */
+function mapaDeObjetosGrandes(): string {
   const objetos = Array.from({ length: 200 }, (_, i) => {
     const [x, y] = [100 + (i % 10) * 980, 100 + Math.floor(i / 10) * 490];
     return { tipo: "caixote", pontos: [[x, y], [x + 900, y], [x + 900, y + 400], [x, y + 400]], altura: 250 };
   });
-  const mapa = JSON.stringify({ version: 6, nome: "m", fonte: "Centelha", licenca: "x", largura: 10000, altura: 10000, regioes: [], muros: [], beiras: [], objetos });
+  return JSON.stringify({ version: 6, nome: "m", fonte: "Centelha", licenca: "x", largura: 10000, altura: 10000, regioes: [], muros: [], beiras: [], objetos });
+}
+
+Deno.test("200 objetos de 9 m e muitos olhos de jogador: a vista cabe em 600 ms", () => {
+  const mapa = mapaDeObjetosGrandes();
   for (const [olhos, memoria] of [[6, ""], [6, "chao"], [20, ""], [20, "chao"]] as const) {
     let agora: Uint8Array = deBase64(JSON.parse(motor.novo_combate(mapa, "pgr")).instantaneo);
     const pede = (i: unknown) => resposta(motor.intencao(agora, mapa, "mestre", JSON.stringify(i)));
@@ -663,6 +667,55 @@ Deno.test("200 objetos de 9 m e muitos olhos de jogador: a vista cabe em 600 ms"
       return fim;
     }).sort((a, b) => a - b);
     console.log(`custo da vista com 200 objetos de 9 m e ${olhos} olhos${memoria ? ", com o chão" : ""}: mediana ${tempos[2].toFixed(0)} ms, maior ${tempos[4].toFixed(0)}; ${referencia()}`);
+    assert(tempos[2] <= TETO_MS, `${tempos[2].toFixed(0)} ms passa de ${TETO_MS} ms`);
+  }
+});
+
+/**
+ * O que o jogador espera do motor ao andar: o pedido dele e a vista que sai, com o chão na vista. No pior desenho, com todo objeto
+ * que coube girado e metade tombada, e na taverna.
+ */
+Deno.test("com muitos objetos e muitos olhos, andar e receber a vista cabem em 600 ms", () => {
+  const taverna = Deno.readTextFileSync(new URL("../../../crates/centelha-grid/maps/taverna/mapa.json", import.meta.url));
+  for (const [nome, mapa, olhos] of [["girados", mapaDeObjetosGrandes(), 12], ["girados", mapaDeObjetosGrandes(), 25], ["taverna", taverna, 25]] as const) {
+    let agora: Uint8Array = deBase64(JSON.parse(motor.novo_combate(mapa, "pgr")).instantaneo);
+    const tenta = (i: unknown): boolean => {
+      const r = JSON.parse(motor.intencao(agora, mapa, "mestre", JSON.stringify(i)));
+      if (r.eventos !== undefined) agora = deBase64(r.instantaneo);
+      return r.eventos !== undefined;
+    };
+    const { objetos, largura, altura } = JSON.parse(mapa);
+    let tombados = 0;
+    for (let i = 0; nome === "girados" && i < objetos.length; i++) {
+      const [a, , c] = objetos[i].pontos;
+      const gira = { v: 2, tipo: "ajustar_objeto", objeto: i, centro: [(a[0] + c[0]) >> 1, (a[1] + c[1]) >> 1], giro: [3, 1], tombado: null, resta: null };
+      // o da beira não cabe tombado, e fica só girado
+      if (i % 2 === 1 && tenta({ ...gira, tombado: i % 4 === 1 ? [1, 3] : [-1, -3] })) tombados++;
+      else tenta(gira);
+    }
+    const lugares: [number, number][] = [];
+    for (let k = 1; lugares.length < olhos; k++) {
+      assert(k < 5000, `só ${lugares.length} olhos couberam`);
+      const pos: [number, number] = [30 + (k * 7919) % (largura - 60), 30 + (k * 6101) % (altura - 60)];
+      const { corpo, ...resto } = JSON.parse(por(lugares.length, pos));
+      if (tenta({ ...resto, corpo: { ...corpo, dono: lugares.length, lado: 0 } })) lugares.push(pos);
+    }
+    const vista = JSON.stringify(JSON.parse(motor.vista(agora, mapa, "jogadores", "chao", CHAVE)).vista);
+    const peca = JSON.parse(motor.numero(CHAVE, "jogadores", 0)).numero;
+    const [x, y] = lugares[0];
+    const pede = (rota: number[][]) => JSON.parse(motor.intencao_jogador_vista(agora, mapa, "jogador:0", JSON.stringify({ v: 1, tipo: "mover", peca, rota, visto: [x, y] }), CHAVE, vista));
+    const rota = [[30, 0], [-30, 0], [0, 30], [0, -30]].map(([dx, dy]) => [[x, y], [x + dx, y + dy]]).find((r) => pede(r).eventos !== undefined);
+    assert(rota, "a peça anda para algum lado");
+    const tempos = Array.from({ length: 5 }, () => {
+      const inicio = performance.now();
+      const andou = pede(rota);
+      const texto = motor.filtrar(vista, deBase64(andou.instantaneo), mapa, "jogadores", JSON.stringify(andou.eventos), CHAVE);
+      const fim = performance.now() - inicio;
+      assert(JSON.parse(texto).vista !== undefined, texto.slice(0, 200));
+      return fim;
+    }).sort((a, b) => a - b);
+    console.log(`custo de andar e receber a vista, ${nome}, ${objetos.length} objetos (${tombados} tombados) e ${olhos} olhos: mediana ${tempos[2].toFixed(0)} ms, maior ${tempos[4].toFixed(0)}; ${referencia()}`);
+    assert(nome !== "girados" || tombados > 50, `${tombados} tombados`);
     assert(tempos[2] <= TETO_MS, `${tempos[2].toFixed(0)} ms passa de ${TETO_MS} ms`);
   }
 });
