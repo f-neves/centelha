@@ -148,10 +148,10 @@ if [ "${FUNCAO_MONTADA:-0}" = "1" ]; then
   ( cd "$dir" && "$DENO" check index.ts )
   jwks="$(python3 -c 'import json,os; print(json.dumps(json.loads(os.environ["TESTE_CHAVES"])["jwks"]))' 2>/dev/null || python -c 'import json,os; print(json.dumps(json.loads(os.environ["TESTE_CHAVES"])["jwks"]))')"
   servico="$(python3 -c 'import json,os; print(json.loads(os.environ["TESTE_CHAVES"])["servico"])' 2>/dev/null || python -c 'import json,os; print(json.loads(os.environ["TESTE_CHAVES"])["servico"])')"
-  # $1: a porta; $2: a chave do chão não visto e a dos objetos; $3: a de cair e levantar-se (vazias: desligadas, como sem elas).
+  # $1: a porta; $2: a chave do chão não visto; $3: a dos objetos; $4: a de cair e levantar-se (vazia: desligada, como sem ela).
   subir() {
     ( cd "$dir" && SUPABASE_URL="https://teste.supabase.co" SUPABASE_JWKS="$jwks" \
-        SUPABASE_SERVICE_ROLE_KEY="$servico" MESA_REST_URL="$POSTGREST_URL" MESA_PORTA="$1" MESA_CHAO="$2" MESA_OBJETOS="$2" MESA_CAIDO="$3" \
+        SUPABASE_SERVICE_ROLE_KEY="$servico" MESA_REST_URL="$POSTGREST_URL" MESA_PORTA="$1" MESA_CHAO="$2" MESA_OBJETOS="$3" MESA_CAIDO="$4" \
         MESA_ORIGENS="https://site.exemplo" MESA_JOGADOR=1 MESA_VARREDURA=1 \
         MESA_ARQUIVOS_URL="http://127.0.0.1:8789" exec "$DENO" run --allow-env --allow-net --allow-read index.ts \
         > "${TMPDIR:-/tmp}/mesa-montada-$1.log" 2>&1 ) &
@@ -161,12 +161,15 @@ if [ "${FUNCAO_MONTADA:-0}" = "1" ]; then
       sleep 0.5
     done
   }
-  subir 8788 "" ""
+  subir 8788 "" "" ""
   MESA_URL="http://127.0.0.1:8788" "$DENO" test --allow-net --allow-read --allow-env funcao.test.ts jogada.test.ts mapa.test.ts declarar.test.ts por_peca.test.ts varredura.test.ts pedido.test.ts chao.test.ts objetos.test.ts caido.test.ts
-  subir 8790 1 ""
+  # As chaves da produção de hoje: o chão ligado, e os objetos e o cair desligados.
+  subir 8791 1 "" ""
+  MESA_URL="http://127.0.0.1:8791" MESA_CHAO=1 "$DENO" test --allow-net --allow-read --allow-env chao.test.ts objetos.test.ts caido.test.ts
+  subir 8790 1 1 ""
   MESA_URL="http://127.0.0.1:8790" MESA_CHAO=1 MESA_OBJETOS=1 "$DENO" test --allow-net --allow-read --allow-env chao.test.ts objetos.test.ts caido.test.ts
-  # Em produção, a de cair só se liga depois da dos objetos: a quarta combinação não existe.
-  subir 8791 1 1
-  MESA_URL="http://127.0.0.1:8791" MESA_CHAO=1 MESA_OBJETOS=1 MESA_CAIDO=1 "$DENO" test --allow-net --allow-read --allow-env objetos.test.ts caido.test.ts
+  # A de cair só se liga depois da dos objetos: a combinação sem ela não existe em produção.
+  subir 8792 1 1 1
+  MESA_URL="http://127.0.0.1:8792" MESA_CHAO=1 MESA_OBJETOS=1 MESA_CAIDO=1 "$DENO" test --allow-net --allow-read --allow-env objetos.test.ts caido.test.ts
 fi
 echo "funcao.sh: tudo passou"
