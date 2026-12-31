@@ -5,12 +5,13 @@
 
 use centelha_grid::board::objects::Kept;
 use centelha_grid::board::{
-    Bump, DoorBlow, Event, EventKind, Going, Intent, Owner, Refusal, Through,
+    Bump, DoorBlow, Event, EventKind, Going, HpGesture, Intent, Owner, Refusal, Through,
 };
 use centelha_grid::clock::{ActionKind, ClockEvent};
 use centelha_grid::door::Condition;
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
+use centelha_grid::wounds::{Harm, Wounds};
 
 use super::{Table, comma};
 use crate::breach::weapon_name;
@@ -38,7 +39,7 @@ impl Table {
         // a peça que já saiu do mapa: o dono é o de quando ela entrou
         let placed = || {
             self.log().iter().rev().find_map(|e| match &e.kind {
-                EventKind::Placed { piece, body } if *piece == id => Some(body.owner),
+                EventKind::Placed { piece, body, .. } if *piece == id => Some(body.owner),
                 _ => None,
             })
         };
@@ -186,6 +187,17 @@ impl Table {
                 format!("{who} golpeou {what} com {}: {left}.", blow_words(*blow))
             }
             EventKind::Downed { piece } => format!("{} caiu.", self.who(*piece)),
+            EventKind::HpSet { piece, gesture, hp } => {
+                format!("{}: {}.", self.who(*piece), hp_words(*gesture, *hp))
+            }
+            EventKind::ConditionSet { piece, id, shown } => {
+                let does = match shown {
+                    Some(true) => "tem agora a condição",
+                    Some(false) => "tem agora, sem o grupo ver, a condição",
+                    None => "não tem mais a condição",
+                };
+                format!("{} {does} {}.", self.who(*piece), id.replace('-', " "))
+            }
             EventKind::Stood { piece, to } => {
                 let place = to.map_or("", |_| ", no lugar livre mais perto");
                 format!("{} se levantou{place}.", self.who(*piece))
@@ -582,6 +594,27 @@ fn object_line(map: &Map, id: u32, now: Option<&Kept>) -> String {
     format!("{what}: {place}, {life}.")
 }
 
+/// "10 de dano letal, Vida −5 de 30".
+fn hp_words(gesture: Option<HpGesture>, hp: Option<Wounds>) -> String {
+    let left = hp.map(|hp| {
+        let sign = if hp.hp() < 0 { "−" } else { "" };
+        format!("Vida {sign}{} de {}", hp.hp().abs(), hp.max())
+    });
+    let did = gesture.map(|g| match g {
+        HpGesture::Hurt(Harm::Nonlethal, n) => format!("{n} de dano não letal"),
+        HpGesture::Hurt(Harm::Lethal, n) => format!("{n} de dano letal"),
+        HpGesture::Hurt(Harm::Aggravated, n) => format!("{n} de dano agravado"),
+        HpGesture::KnockOut(n) => format!("{n} de dano não letal, só para derrubar"),
+        HpGesture::Heal(n) => format!("{n} de cura"),
+        HpGesture::HealAggravated(n) => format!("{n} de cura do agravado"),
+    });
+    match (did, left) {
+        (Some(did), Some(left)) => format!("{did}, {left}"),
+        (None, Some(left)) => left,
+        (_, None) => "sem Vida anotada".to_owned(),
+    }
+}
+
 /// "machado, dano 12 mais 3 de bônus".
 fn blow_words(blow: DoorBlow) -> String {
     let more = match blow.bonus {
@@ -762,6 +795,53 @@ mod tests {
             assert_eq!(t.doors_of(&undo), [1]);
             go(&mut t, &undo_intent(seq));
             assert_eq!(t.doors_told(t.seq()), [1]);
+        }
+    }
+
+    /// O registro do Mestre diz o dano, a cura e a condição, com a Vida que ficou.
+    #[test]
+    fn the_wounds_are_told() {
+        let mut t = fight();
+        let hp = |lethal| Some(Wounds::new(30, 0, lethal, 0).unwrap());
+        let does = |gesture| Intent::Hp { piece: 3, gesture };
+        let mark = |shown| Intent::Condition {
+            piece: 3,
+            id: "em-chamas".into(),
+            shown,
+        };
+        for (it, want) in [
+            (
+                Intent::AdjustHp {
+                    piece: 3,
+                    hp: hp(5),
+                },
+                "Lobo: Vida 25 de 30.",
+            ),
+            (
+                does(HpGesture::Hurt(Harm::Lethal, 27)),
+                "Lobo: 27 de dano letal, Vida −2 de 30.",
+            ),
+            (
+                does(HpGesture::Heal(12)),
+                "Lobo: 12 de cura, Vida 10 de 30.",
+            ),
+            (
+                does(HpGesture::KnockOut(4)),
+                "Lobo: 4 de dano não letal, só para derrubar, Vida 6 de 30.",
+            ),
+            (mark(Some(true)), "Lobo tem agora a condição em chamas."),
+            (
+                mark(Some(false)),
+                "Lobo tem agora, sem o grupo ver, a condição em chamas.",
+            ),
+            (mark(None), "Lobo não tem mais a condição em chamas."),
+            (
+                Intent::AdjustHp { piece: 3, hp: None },
+                "Lobo: sem Vida anotada.",
+            ),
+        ] {
+            go(&mut t, &it);
+            assert_eq!(last(&t), want);
         }
     }
 

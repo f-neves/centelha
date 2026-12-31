@@ -1,0 +1,1 @@
+{"v":1,"tipo":"por","peca":3,"corpo":{"pos":[400,300],"raio":25,"direcao":[1,0],"de_pe":true,"lado":1,"fah":10,"alcance":100,"altura":170,"apoio":"bipede","dono":"mestre","passos":{"batalha":250,"arranque":600,"corrida":900},"chaves":{"iniciativa":0,"raciocinio":3,"prontidao":2,"destreza":4,"d6":0},"vida":{"maxima":30,"nao_letal":0,"letal":0,"agravado":0}}}

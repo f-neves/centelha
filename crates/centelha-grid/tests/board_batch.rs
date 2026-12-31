@@ -710,6 +710,7 @@ fn the_narration_table() {
         EventKind::Placed {
             piece: 9,
             body: piece(1, 1, Owner::Player(7)),
+            hp: None,
         },
         EventKind::Removed { piece: 1 },
         EventKind::Repositioned {

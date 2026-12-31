@@ -252,6 +252,8 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
         | EventKind::Hidden { piece, .. }
         | EventKind::Shown { piece }
         | EventKind::Allied { piece, .. }
+        | EventKind::HpSet { piece, .. }
+        | EventKind::ConditionSet { piece, .. }
         | EventKind::Unallied { piece } => *piece = f(*piece),
         EventKind::Bumped { piece, into, .. } => {
             *piece = f(*piece);
@@ -360,6 +362,10 @@ pub fn renumber_intent(intent: &Intent, f: &dyn Fn(u32) -> u32) -> Intent {
     let mut out = intent.clone();
     match &mut out {
         Intent::Place { piece, .. }
+        | Intent::PlaceWithHp { piece, .. }
+        | Intent::Hp { piece, .. }
+        | Intent::AdjustHp { piece, .. }
+        | Intent::Condition { piece, .. }
         | Intent::Remove { piece }
         | Intent::Move { piece, .. }
         | Intent::Reposition { piece, .. }

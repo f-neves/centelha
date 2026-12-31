@@ -1225,9 +1225,8 @@ mod tests {
         }
     }
 
-    /// Nos cantos do que um ponto e uma altura podem ser, a conta não estoura (só prova com a soma conferida, a do perfil de
-    /// desenvolvimento), e dá o mesmo.
-    #[cfg(debug_assertions)]
+    /// Nos cantos do que um ponto e uma altura podem ser, a conta não estoura, e dá o mesmo que a larga. No perfil de
+    /// desenvolvimento a soma conferida acusa o estouro; no de entrega, sem ela, quem o acusa é a resposta diferente.
     #[test]
     fn the_thin_wall_fits_at_the_largest_numbers() {
         let far = [-COORD_MAX, 1, COORD_MAX];
