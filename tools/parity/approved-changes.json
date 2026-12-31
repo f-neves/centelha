@@ -3444,6 +3444,11 @@
           {
             "k": "tr",
             "c": "",
+            "t": "\u0001Tonfa\u0001 | \u0001Leve\u0001 | \u0001★I\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+2\u0001 | \u00011\u0001 | \u0001Bastão de punho lateral, junto do antebraço: apara muito\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
             "t": "\u0001Leque de Guerra\u0001 | \u0001Leve\u0001 | \u0001★I · C\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+2\u0001 | \u00011\u0001 | \u0001Fechado, bate e apara; aberto, corta\u0001"
           },
           {
@@ -3475,6 +3480,11 @@
             "k": "tr",
             "c": "",
             "t": "\u0001Katana\u0001 | \u0001Média\u0001 | \u0001★C · P(N1)\u0001 | \u00016\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u0001Rende como a Espada Longa, e a coluna Mãos segue a dela\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Espada-Gancho\u0001 | \u0001Média\u0001 | \u0001★C · P(N0)\u0001 | \u00016\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+2\u0001 | \u00011\u0001 | \u0001O gancho prende a arma do outro: apara muito; a ponta só fura pele\u0001"
           }
         ]
       },
@@ -3567,6 +3577,11 @@
             "k": "tr",
             "c": "",
             "t": "\u0001Nagamaki\u0001 | \u0001Haste de Guerra\u0001 | \u0001★C · P(N1)\u0001 | \u00017\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u0001Alcance, pesada (lenta). Lâmina comprida em cabo comprido; a ponta fura as frestas\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Kusarigama\u0001 | \u0001Haste de Guerra\u0001 | \u0001★C · I\u0001 | \u00017\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u00010\u0001 | \u00012\u0001 | \u0001Alcance, corrente. Foice com peso na corrente: corta ou bate de longe\u0001"
           },
           {
             "k": "tr",
@@ -4402,7 +4417,7 @@
           {
             "k": "li",
             "c": "",
-            "t": "\u0001Quem chega a 0 de Vida cai e desmaia.\u0001 Se houver dano não letal (o de Impacto), fica Desacordado, sem risco de morrer. Se tudo for letal, fica Incapacitado. Ferimentos, morte e sangramento são assunto do capítulo \u0001Vida, Ferimentos & Cura\u0001 (Cap. IV).",
+            "t": "\u0001Quem chega a 0 de Vida cai e desmaia.\u0001 Fica Desacordado se parte do dano for não letal (o de Impacto), ou Incapacitado se o letal sozinho encheu a Vida. Ferimentos, morte e sangramento são assunto do capítulo \u0001Vida, Ferimentos & Cura\u0001 (Cap. IV).",
             "l": [
               [
                 "Vida, Ferimentos & Cura",
@@ -5498,6 +5513,11 @@
           {
             "k": "tr",
             "c": "",
+            "t": "\u0001Tonfa\u0001 | \u000160 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
             "t": "\u0001Leque de Guerra\u0001 | \u0001150 pc\u0001"
           },
           {
@@ -5535,6 +5555,11 @@
             "k": "tr",
             "c": "",
             "t": "\u0001Katana\u0001 | \u0001300 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Espada-Gancho\u0001 | \u0001260 pc\u0001"
           }
         ]
       },
@@ -5691,6 +5716,11 @@
             "k": "tr",
             "c": "",
             "t": "\u0001Nagamaki\u0001 | \u0001300 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Kusarigama\u0001 | \u0001120 pc\u0001"
           }
         ]
       },
@@ -6272,7 +6302,7 @@
           {
             "k": "p",
             "c": "",
-            "t": "A Vida é uma só, e todo dano desconta dela, com as mesmas penalidades. O que muda é a \u0001marca\u0001 que cada dano deixa: \u0001não letal\u0001, \u0001letal\u0001 ou \u0001agravado\u0001. A marca decide o que acontece em 0 PV e quanto tempo a ferida leva para fechar (ver \u0001Os três tipos de dano\u0001).",
+            "t": "A Vida é uma só, e todo dano desconta dela, com as mesmas penalidades. O que muda é a \u0001marca\u0001 que cada dano deixa: \u0001não letal\u0001, \u0001letal\u0001 ou \u0001agravado\u0001. A marca decide o quanto você aguenta abaixo de zero e quanto tempo a ferida leva para fechar (ver \u0001Os três tipos de dano\u0001).",
             "l": [
               [
                 "Os três tipos de dano",
@@ -6308,27 +6338,37 @@
           {
             "k": "tr",
             "c": "",
-            "t": "\u0001Marca\u0001 | \u0001De onde vem\u0001 | \u0001Em 0 PV\u0001"
+            "t": "\u0001Marca\u0001 | \u0001De onde vem\u0001 | \u0001Como fecha\u0001"
           },
           {
             "k": "tr",
             "c": "",
-            "t": "\u0001\u0001Não letal\u0001\u0001 | \u0001Impacto: soco, bastão, maça, martelo\u0001 | \u0001com algum não letal marcado, \u0001Desacordado\u0001, sem risco de morrer\u0001"
+            "t": "\u0001\u0001Não letal\u0001\u0001 | \u0001Impacto: soco, bastão, maça, martelo\u0001 | \u0001primeiro, e com o dobro da velocidade\u0001"
           },
           {
             "k": "tr",
             "c": "",
-            "t": "\u0001\u0001Letal\u0001\u0001 | \u0001Cortante, Perfurante, fogo, frio, raio, ácido e veneno\u0001 | \u0001com tudo letal ou agravado, \u0001Incapacitado\u0001\u0001"
+            "t": "\u0001\u0001Letal\u0001\u0001 | \u0001Cortante, Perfurante, fogo, frio, raio, ácido e veneno\u0001 | \u0001depois do não letal\u0001"
           },
           {
             "k": "tr",
             "c": "",
-            "t": "\u0001\u0001Agravado\u0001\u0001 | \u0001a Fraqueza da criatura e o Efeito Marca do Fim\u0001 | \u0001conta como letal, e não fecha com descanso\u0001"
+            "t": "\u0001\u0001Agravado\u0001\u0001 | \u0001a Fraqueza da criatura e o Efeito Marca do Fim\u0001 | \u0001só com tratamento específico ou com a Arte de Cura\u0001"
           },
           {
             "k": "p",
             "c": "",
-            "t": "\u0001O Impacto que mata.\u0001 A queda alta, o esmagamento e o golpe de uma criatura gigante são de Impacto, usam a Absorção de Impacto e causam dano \u0001letal\u0001."
+            "t": "\u0001O mais grave empurra o mais leve.\u0001 O agravado ocupa a Vida primeiro, depois o letal, e por último o não letal. Um dano novo entra no lugar dele e empurra para baixo o que for mais leve. Nada se transforma: quem levou 20 pontos não letais continua com 20 pontos não letais para curar."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001A cura vem de baixo para cima:\u0001 fecha primeiro o não letal, depois o letal. O agravado se cura à parte, e pode ser curado antes dos outros por um poder que o alcance."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001O Impacto que fere de verdade.\u0001 A queda alta, o esmagamento e o golpe de uma criatura gigante são de Impacto, usam a Absorção de Impacto e causam dano \u0001letal\u0001."
           },
           {
             "k": "p",
@@ -6336,14 +6376,29 @@
             "t": "\u0001Terra, gelo e água\u0001 podem ser letais ou não letais, conforme o efeito."
           },
           {
-            "k": "p",
-            "c": "",
-            "t": "\u0001Bater em quem está Desacordado.\u0001 Em 0 PV, cada ponto novo de dano transforma um ponto não letal em letal. Só quando tudo é letal ou agravado a Vida desce abaixo de zero."
-          },
+            "k": "div",
+            "c": "callout.exemplo",
+            "t": "\u0001Exemplo\u0001Um guarda de \u0001PV 30\u0001 tem 20 pontos não letais e 5 letais: restam 5 PV. Uma espada causa mais 10 letais. Agora são 15 letais, que empurram os 20 não letais para baixo, e a Vida dele é \u0001−5\u0001. Os 5 pontos abaixo de zero são não letais: ele está \u0001Desacordado\u0001."
+          }
+        ]
+      },
+      {
+        "at": 27,
+        "questions": [
+          "Tipos de dano (31/12/2026)"
+        ],
+        "before": [
           {
             "k": "div",
             "c": "callout.exemplo",
-            "t": "\u0001Exemplo\u0001Bram (\u0001PV 34\u0001) leva 20 de espada e 14 de maça. Chega a 0 com 14 pontos não letais: está \u0001Desacordado\u0001, e não morre disso. Se alguém continuar batendo nele, os próximos 14 pontos de dano só transformam o não letal em letal. A partir daí ele está \u0001Incapacitado\u0001, e a Vida começa a descer abaixo de zero."
+            "t": "\u0001Exemplo\u0001Bram, um dos personagens dos exemplos deste livro, tem \u0001PV 34\u0001. Numa briga feia, leva \u000128\u0001 de dano somado (malho, lâmina e uma queda). Restam \u00016 PV\u0001 (17% → \u0001Grave\u0001). Está mal, mas ainda de pé, e o chão dele é longe. Cai em \u00010\u0001 e só morre em \u0001−17\u0001, que é metade do seu PV máximo abaixo do zero."
+          }
+        ],
+        "after": [
+          {
+            "k": "div",
+            "c": "callout.exemplo",
+            "t": "\u0001Exemplo\u0001Bram, um dos personagens dos exemplos deste livro, tem \u0001PV 34\u0001. Numa briga feia, leva \u000128\u0001 de dano somado (malho, lâmina e uma queda). Restam \u00016 PV\u0001 (17% → \u0001Grave\u0001). Está mal, mas ainda de pé, e o chão dele é longe. Cai em \u00010\u0001 e só morre em \u0001−17\u0001, que é metade do seu PV máximo abaixo do zero, ou mais longe ainda, porque parte do dano é não letal."
           }
         ]
       },
@@ -6382,18 +6437,83 @@
             "k": "p",
             "c": "",
             "t": "A Vida não para no zero. Ela continua descendo, e é abaixo do zero que mora a morte."
+          },
+          {
+            "k": "p",
+            "c": "formula",
+            "t": "Morre em Vida ≤ −(PV máximo ÷ 2)"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Metade do seu PV máximo, contada abaixo do zero, é a margem que você tem depois de cair. Bram, de \u0001PV 34\u0001, cai em \u00010\u0001 e morre em \u0001−17\u0001. Nesse caso, a divisão é exata."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Quando ela não é exata, a Centelha decide para que lado o meio ponto cai\u0001. Quem não tem Centelha arredonda para baixo. Quem tem arredonda para cima. Um \u0001PV 37\u0001 sem Centelha morre em \u0001−18\u0001. O mesmo \u0001PV 37\u0001 de quem tem Centelha morre em \u0001−19\u0001. É um ponto de diferença, e ele fica com quem tem a fagulha."
           }
         ],
         "after": [
           {
             "k": "p",
             "c": "",
-            "t": "Quem chega a \u00010 PV\u0001 cai e desmaia na hora, fora da briga e ainda vivo. Com algum dano não letal marcado, fica \u0001Desacordado\u0001, sem risco de morrer. Com tudo letal ou agravado, fica \u0001Incapacitado\u0001. Os dois normalmente deixam \u0001Inconsciente\u0001. Esse desmaio não tem teste. Nem a Resistência o evita. As exceções são as Proezas que mantêm de pé ou deixam agir em 0 PV ou menos (Não Vou Cair, Último Suspiro, Não Sentir Dor) e o Mestre."
+            "t": "Quem chega a \u00010 PV ou menos\u0001 cai e desmaia na hora, fora da briga e ainda vivo. O estado depende do que encheu a Vida:"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Desacordado:\u0001 há dano não letal, e o letal e o agravado, sozinhos, não chegam ao PV máximo."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Incapacitado:\u0001 o letal e o agravado, sozinhos, já chegam ao PV máximo."
           },
           {
             "k": "p",
             "c": "",
-            "t": "Para o Incapacitado, a Vida não para no zero. Ela continua descendo, e é abaixo do zero que mora a morte."
+            "t": "Os dois normalmente deixam \u0001Inconsciente\u0001. Esse desmaio não tem teste. Nem a Resistência o evita. As exceções são as Proezas que mantêm de pé ou deixam agir em 0 PV ou menos (Não Vou Cair, Último Suspiro, Não Sentir Dor) e o Mestre."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "A Vida não para no zero. Todo dano continua contando, inclusive o não letal, e é abaixo do zero que mora a morte."
+          },
+          {
+            "k": "p",
+            "c": "formula",
+            "t": "Morre em Vida ≤ −(PV máximo ÷ 2 + dano não letal), até no máximo −PV máximo"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Quem só tem dano letal ou agravado morre na metade do PV máximo abaixo do zero. Cada ponto \u0001não letal\u0001 marcado afasta a morte em 1 ponto, até o PV máximo inteiro. Uma surra também mata, mas demora o dobro."
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Bram, PV 34\u0001 | \u0001Morre em\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001sem dano não letal\u0001 | \u0001−17\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001com 5 pontos não letais\u0001 | \u0001−22\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001com 17 ou mais pontos não letais\u0001 | \u0001−34\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Quando a metade não é exata, a Centelha decide para que lado o meio ponto cai\u0001. Quem não tem Centelha arredonda para baixo. Quem tem arredonda para cima. Um \u0001PV 37\u0001 sem Centelha e sem dano não letal morre em \u0001−18\u0001. O mesmo \u0001PV 37\u0001 de quem tem Centelha morre em \u0001−19\u0001. É um ponto de diferença, e ele fica com quem tem a fagulha."
           }
         ]
       },
@@ -6428,12 +6548,17 @@
           {
             "k": "p",
             "c": "",
-            "t": "O \u0001Desacordado\u0001 não acorda em pouco tempo. Passado um dia, e depois uma vez por dia, ele testa \u0001Vigor + Resistência\u0001. A Dificuldade começa em \u000112\u0001 e cai \u00012 por dia\u0001. Quando o total supera a Dificuldade, ele acorda com \u00011 PV\u0001, em Crítico."
+            "t": "O \u0001Desacordado\u0001 não acorda em pouco tempo. Se a Vida dele está abaixo de zero, ele recupera por dia o \u0001dobro do Vigor\u0001 em PV não letais, até chegar a \u00010\u0001. Só então começa a tentar acordar."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Em 0 PV, uma vez por dia, ele testa \u0001Vigor + Resistência\u0001. A Dificuldade começa em \u000112\u0001 e cai \u00012 por dia\u0001. Quando o total supera a Dificuldade, ele acorda com \u00011 PV\u0001, em Crítico."
           },
           {
             "k": "tr",
             "c": "",
-            "t": "\u0001Dia\u0001 | \u00011º\u0001 | \u00012º\u0001 | \u00013º\u0001 | \u00014º\u0001 | \u00015º\u0001 | \u00016º\u0001 | \u00017º\u0001"
+            "t": "\u0001Dia em 0 PV\u0001 | \u00011º\u0001 | \u00012º\u0001 | \u00013º\u0001 | \u00014º\u0001 | \u00015º\u0001 | \u00016º\u0001 | \u00017º\u0001"
           },
           {
             "k": "tr",
@@ -6443,12 +6568,12 @@
           {
             "k": "p",
             "c": "",
-            "t": "Uma pessoa comum leva perto de cinco dias, e um aventureiro resistente, perto de três. Qualquer cura de PV que o leve a 1 PV ou mais o acorda na hora."
+            "t": "Uma pessoa comum leva perto de cinco dias, e um aventureiro resistente, perto de três. Quem cuida dele pode fazer o teste do dia no lugar dele, com \u0001Raciocínio + Cura\u0001 e a mesma Dificuldade. Qualquer cura de PV que o leve a 1 PV ou mais o acorda na hora."
           },
           {
             "k": "p",
             "c": "",
-            "t": "O Desacordado não usa Tratar. Se o dano dele virar todo letal, ele passa a Incapacitado, e valem as regras de \u0001Tratar\u0001.",
+            "t": "O Desacordado não usa Tratar. Se o letal e o agravado chegarem ao PV máximo, ele passa a Incapacitado, e valem as regras de \u0001Tratar\u0001.",
             "l": [
               [
                 "Tratar",
@@ -6632,7 +6757,7 @@
           {
             "k": "tr",
             "c": "",
-            "t": "\u0001Desacordado (0 PV)\u0001 | \u0001·\u0001 | \u0001acorda com 1 PV\u0001 | \u0001teste por dia (ver \u0001Acordar\u0001)\u0001",
+            "t": "\u0001Desacordado (0 PV ou menos)\u0001 | \u0001·\u0001 | \u0001Vigor × 2, até 0 PV\u0001 | \u0001por dia; em 0, teste para \u0001Acordar\u0001\u0001",
             "l": [
               [
                 "Acordar",
@@ -7203,6 +7328,11 @@
           {
             "k": "tr",
             "c": "astro-hvcaqdkx",
+            "t": "\u0001Tonfa\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+2\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Impacto\u0001 | \u0001Armas\u0001 | \u0001 \u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
             "t": "\u0001Clava\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001★Impacto\u0001 | \u0001Armas\u0001 | \u0001 \u0001"
           }
         ]
@@ -7224,6 +7354,11 @@
             "k": "tr",
             "c": "astro-hvcaqdkx",
             "t": "\u0001Espada Serrilhada\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001★Cortante · Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001sangramento\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Espada-Gancho\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+2\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001★Cortante · Perfurante (N0)\u0001 | \u0001Armas\u0001 | \u0001 \u0001"
           },
           {
             "k": "tr",
@@ -7360,7 +7495,8 @@
       {
         "at": 48,
         "questions": [
-          192
+          192,
+          "Armas novas (31/12/2026)"
         ],
         "before": [
           {
@@ -7379,6 +7515,11 @@
             "k": "tr",
             "c": "astro-hvcaqdkx",
             "t": "\u0001Guisarme\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Cortante · Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Kusarigama\u0001 | \u0001Haste\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001Impacto · ★Cortante\u0001 | \u0001Armas\u0001 | \u0001alcance, corrente\u0001"
           }
         ]
       },
@@ -8102,7 +8243,7 @@
           {
             "k": "li",
             "c": "",
-            "t": "\u0001Desacordado\u0001: em 0 de Vida com algum dano não letal, em \u0001Vida, Ferimentos & Cura\u0001. Fica Inconsciente, sem risco de morrer, e testa uma vez por dia para acordar.",
+            "t": "\u0001Desacordado\u0001: em 0 de Vida ou menos, quando parte do dano é não letal, em \u0001Vida, Ferimentos & Cura\u0001. Fica Inconsciente e, de volta a 0, testa uma vez por dia para acordar.",
             "l": [
               [
                 "Vida, Ferimentos & Cura",
@@ -8113,7 +8254,7 @@
           {
             "k": "li",
             "c": "",
-            "t": "\u0001Incapacitado\u0001: em 0 de Vida ou menos com tudo letal ou agravado, em \u0001Vida, Ferimentos & Cura\u0001. Chegar a ela normalmente deixa Inconsciente (\u0001Queda e Morte\u0001).",
+            "t": "\u0001Incapacitado\u0001: em 0 de Vida ou menos, quando o letal e o agravado sozinhos já chegam ao PV máximo, em \u0001Vida, Ferimentos & Cura\u0001. Chegar a ela normalmente deixa Inconsciente (\u0001Queda e Morte\u0001).",
             "l": [
               [
                 "Vida, Ferimentos & Cura",
