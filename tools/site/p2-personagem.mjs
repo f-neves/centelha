@@ -32,6 +32,10 @@
 //   com sessão, desgaste    a ficha já enviada, que o jogador só lê: a caixa do Desgaste mostra o degrau do banco, a escolha
 //                           grava só ele (a ficha não se grava), recarregar o traz de volta, e a recusa volta ao que era.
 //                           Com o banco sem a tabela, a página abre sem a caixa.
+//   com sessão, dano        a caixa da Vida (ADR 0021): o dono com a ficha enviada vê a Vida que resta, fere e cura, e cada
+//                           clique grava as três marcas e mais nada; a recusa volta ao que era. Na ficha que se edita, a
+//                           máxima nova chega à caixa, e gravar a ficha não leva o dano. O Mestre vê e grava. O colega não
+//                           vê a caixa, e a página nem pergunta. Com o banco sem a tabela, a ficha abre sem ela.
 //
 // O retrato e os arquivos (F4d) têm entradas próprias, em `p2-personagem-retrato.mjs`.
 import { writeFileSync } from 'node:fs';
@@ -49,11 +53,13 @@ export const PERSONAGEM_ENTRIES = [
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, mestre' },
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, limites' },
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, desgaste' },
+  { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, dano' },
   ...PORTRAIT_VIEWERS.map((viewer) => ({ rel: PERSONAGEM_REL, part: null, viewer })),
 ];
 
-/** As recusas que a entrada do Desgaste provoca de propósito. */
-export const expectedPersonagemFailure = (viewer, url, text, fakeUrl) => viewer === 'com sessão, desgaste' && !!url?.startsWith(`${fakeUrl}/rest/v1/personagem_desgaste`) && /status of 40[34]/.test(text);
+/** As recusas que as entradas do Desgaste e do dano provocam de propósito. */
+const REFUSING = { 'com sessão, desgaste': 'personagem_desgaste', 'com sessão, dano': 'personagem_dano' };
+export const expectedPersonagemFailure = (viewer, url, text, fakeUrl) => !!REFUSING[viewer] && !!url?.startsWith(`${fakeUrl}/rest/v1/${REFUSING[viewer]}?`) && /status of 40[34]/.test(text);
 
 /** A entrada é de `personagem/`? */
 export const isPersonagemEntry = (rel, viewer) => rel === PERSONAGEM_REL && PERSONAGEM_ENTRIES.some((e) => e.viewer === viewer);
@@ -117,7 +123,7 @@ function addRoutes(fakeAuth) {
     if (!session) return denied;
     const id = eq(entry.query, 'id');
     if (id.endsWith('-lento')) await new Promise((ok) => setTimeout(ok, SLOW_MS));
-    const master = id.includes('-mestre') ? { dono_id: 'outra-pessoa', mesa_id: 'p2-pmesa-2', revisao_nota: '' } : {};
+    const master = id.includes('-mestre') ? { dono_id: 'outra-pessoa', mesa_id: 'p2-pmesa-2', revisao_nota: '' } : id.includes('-colega') ? { dono_id: 'outra-pessoa', revisao_nota: '' } : {};
     const c = { ...data(session.user).character, id, ...(id.includes('-enviado') ? { status: 'enviado' } : {}), ...master, ...portraitOf(id) };
     const lim = limitCase(id);
     if (lim) Object.assign(c, { ficha: { id: { nome: 'Bruni' }, ...LIMIT_SHEET }, mesa_id: lim.alone ? null : `p2-pmesa-lim-${id.split('-lim-')[1]}`, revisao_nota: '' }, lim.master ? { dono_id: 'outra-pessoa' } : {});
@@ -151,6 +157,21 @@ function addRoutes(fakeAuth) {
     if (body.degrau === 4) return { status: 403, json: { code: '42501', details: null, hint: null, message: 'new row violates row-level security policy for table "personagem_desgaste"' } };
     degrees.set(body.personagem_id, body.degrau);
     return { status: 201, json: [{ degrau: body.degrau }] };
+  });
+  // o dano: três marcas por personagem; 99 de agravado é recusado, e o `-semdano` vê o banco de antes da migração
+  const harms = new Map([['p2-pers-1-enviado-dano', { nao_letal: 2, letal: 1, agravado: 0 }]]);
+  fakeAuth.route('GET', (p) => p === '/rest/v1/personagem_dano', ({ session, entry }) => {
+    if (!session) return denied;
+    const id = eq(entry.query, 'personagem_id');
+    if (id.endsWith('-semdano')) return { status: 404, json: { ...noTable.json, message: "Could not find the table 'public.personagem_dano' in the schema cache" } };
+    return { json: harms.has(id) ? [harms.get(id)] : [] };
+  });
+  fakeAuth.route('POST', (p) => p === '/rest/v1/personagem_dano', ({ session, entry }) => {
+    if (!session) return denied;
+    const { personagem_id: id, ...marks } = [JSON.parse(entry.body)].flat()[0];
+    if (marks.agravado >= 99) return { status: 403, json: { code: '42501', details: null, hint: null, message: 'new row violates row-level security policy for table "personagem_dano"' } };
+    harms.set(id, marks);
+    return { status: 201, json: [marks] };
   });
   fakeAuth.route('POST', (p) => p === '/rest/v1/personagem_xp', ({ session }) => (session ? { status: 201, raw: '', type: 'text/plain' } : denied));
   fakeAuth.route('POST', (p) => p.startsWith('/rest/v1/rpc/'), ({ session }) => (session ? { status: 204, raw: '', type: 'text/plain' } : denied), { last: true });
@@ -236,6 +257,83 @@ async function checkStrain({ open, problem, calls, rel, ev }) {
   return `ilhas em ${hydrateMs} ms`;
 }
 
+/** A caixa da Vida: o dono, a ficha que se edita, o Mestre, o colega e o banco sem a tabela. */
+async function checkHarm({ open, problem, calls, rel, ev }) {
+  const look = "((b) => JSON.stringify([b.hidden, ...['vida', 'estado', 'marcas'].map((k) => b.querySelector(`[data-dano=${k}]`).textContent)]))(document.getElementById('dano-ficha'))";
+  const until = (page, want, why) => page.waitFor(`${look} === ${JSON.stringify(JSON.stringify([false, ...want]))}`, 10000).catch(async () => problem(`dano, ${why}: ${await ev(page, look)} em vez de ${JSON.stringify(want)}`));
+  const max = async (page) => {
+    await page.waitFor("document.querySelector('#derived .dv')", 20000).catch(() => problem('dano: a ficha não abriu'));
+    return +(await ev(page, "document.querySelector('#derived .dv').textContent"));
+  };
+  const click = (page, gesture, points) => ev(page, `((b) => { b.querySelector('input').value = '${points}'; b.querySelector('[data-gesto=${gesture}]').click(); })(document.getElementById('dano-ficha'))`);
+  const saves = () => calls.filter((c) => c.method !== 'GET');
+  const settle = () => new Promise((ok) => setTimeout(ok, 800));
+  const marks = (n, l, a) => `Não letal ${n} · Letal ${l} · Agravado ${a}`;
+
+  const path = `${rel}?id=p2-pers-1-enviado-dano`;
+  const { page, hydrateMs } = await open(path);
+  const hp = await max(page);
+  await until(page, [`${hp - 3} de ${hp}`, 'Saudável', marks(2, 1, 0)], 'ao abrir');
+  if (process.env.FOTOS) {
+    await ev(page, "document.getElementById('dano-ficha').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    writeFileSync(join(process.env.FOTOS, 'dano.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  }
+  // dois cliques seguidos somam, um pedido para cada
+  await click(page, 'letal', 3);
+  await click(page, 'agravado', 1);
+  await until(page, [`${hp - 7} de ${hp}`, ((hp - 7) * 100) / hp >= 61 ? 'Saudável' : 'Machucado', marks(2, 4, 1)], 'depois de dois golpes');
+  await click(page, 'nao_letal', hp);
+  await until(page, [`−7 de ${hp}`, 'Desacordado', marks(hp + 2, 4, 1)], 'com a Vida abaixo de 0');
+  await click(page, 'curar', hp + 4);
+  await until(page, [`${hp - 3} de ${hp}`, 'Saudável', marks(0, 2, 1)], 'depois da cura');
+  const sent = saves().map((c) => [c.path, [JSON.parse(c.body)].flat()[0]]);
+  const want = [[2, 4, 0], [2, 4, 1], [hp + 2, 4, 1], [0, 2, 1]];
+  const same = sent.length === want.length && sent.every(([p, b], i) => p === '/rest/v1/personagem_dano' && Object.keys(b).length === 4 && b.personagem_id === 'p2-pers-1-enviado-dano' && b.nao_letal === want[i][0] && b.letal === want[i][1] && b.agravado === want[i][2]);
+  if (!same) problem(`dano, o que se gravou: ${JSON.stringify(sent)}`);
+  await click(page, 'agravado', 98);
+  await page.waitFor("document.querySelector('dialog.ui-dlg[open]')?.textContent.includes('mudam o dano')", 10000).catch(() => problem('dano: a recusa não avisou'));
+  await until(page, [`${hp - 3} de ${hp}`, 'Saudável', marks(0, 2, 1)], 'depois da recusa');
+  const before = saves().length;
+  await click(page, 'letal', '');
+  await click(page, 'letal', 0);
+  await settle();
+  if (saves().length !== before) problem('dano: o número que não serve foi gravado');
+  const again = await open(path);
+  await max(again.page);
+  await until(again.page, [`${hp - 3} de ${hp}`, 'Saudável', marks(0, 2, 1)], 'ao abrir de novo');
+
+  // a ficha que se edita: a máxima nova chega à caixa, e a ficha gravada não leva o dano
+  const draft = await open(`${rel}?id=p2-pers-1-rascunho-dano`);
+  const first = await max(draft.page);
+  await until(draft.page, [`${first} de ${first}`, 'Saudável', marks(0, 0, 0)], 'sem linha no banco');
+  const from = saves().length;
+  await ev(draft.page, "document.querySelector('.dots[data-kind=\"attr\"][data-key=\"vigor\"] .dot[data-d=\"4\"]').click()");
+  const grown = await max(draft.page);
+  if (!(grown > first)) problem(`dano: o Vigor não mudou a Vida (${first}, ${grown})`);
+  await until(draft.page, [`${grown} de ${grown}`, 'Saudável', marks(0, 0, 0)], 'com o Vigor novo');
+  for (const end = Date.now() + 6000; saves().length === from && Date.now() < end;) await new Promise((ok) => setTimeout(ok, 50));
+  await settle();
+  const kept = saves().slice(from);
+  if (!kept.length || kept.some((c) => c.method !== 'PATCH' || c.path !== '/rest/v1/personagens' || /nao_letal|agravado|"dano"/.test(c.body))) problem(`dano, o que a ficha gravou: ${JSON.stringify(kept).slice(0, 400)}`);
+
+  const master = await open(`${rel}?id=p2-pers-1-mestre-enviado-dano`);
+  const his = await max(master.page);
+  await until(master.page, [`${his} de ${his}`, 'Saudável', marks(0, 0, 0)], 'na tela do Mestre');
+  await click(master.page, 'letal', 1);
+  await until(master.page, [`${his - 1} de ${his}`, 'Saudável', marks(0, 1, 0)], 'o golpe do Mestre');
+
+  for (const [who, id, asks] of [['o colega', 'p2-pers-1-enviado-colega', false], ['sem a tabela', 'p2-pers-1-enviado-semdano', true]]) {
+    const start = calls.length;
+    const other = await open(`${rel}?id=${id}`);
+    await max(other.page);
+    await settle();
+    if ((await ev(other.page, "document.getElementById('dano-ficha').hidden")) !== true) problem(`dano, ${who}: a caixa apareceu`);
+    if ((await ev(other.page, "!!document.querySelector('dialog[open]')")) !== false) problem(`dano, ${who}: um aviso na tela`);
+    if (calls.slice(start).some((c) => c.path === '/rest/v1/personagem_dano') !== asks) problem(`dano, ${who}: a página ${asks ? 'não leu' : 'pediu'} o dano`);
+  }
+  return `ilhas em ${hydrateMs} ms`;
+}
+
 /**
  * Roda a entrada `viewer`. `env`: `{ server, base, fakeAuth, openWithIslands, newTab, contextId }`.
  * Os problemas vão para `ctx.problems`; devolve o resumo da linha da página.
@@ -299,6 +397,7 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
     return checkMaster(page, { problem, calls, user, fakeAuth, hydrateMs });
   }
   if (viewer === 'com sessão, desgaste') return checkStrain({ open, problem, calls, rel, ev });
+  if (viewer === 'com sessão, dano') return checkHarm({ open, problem, calls, rel, ev });
   if (viewer === 'com sessão, limites') return checkLimits({ open, problem, calls, rel, ev });
   const after = viewer === 'com sessão, ilha depois';
   const readOnly = viewer === 'com sessão, só ler';
@@ -372,7 +471,8 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
     // o que o readOnly do site atual deixa: abrir e fechar, ver e ampliar (o resto é edição)
     // os botões do fluxo (#status-acoes) não são da ficha: o dono de uma ficha enviada pode cancelar o envio
     // os arquivos (.arq-tools, #arqs) também não: o dono os gerencia em qualquer estado da ficha (F4d)
-    const keep = '#status-acoes, .arq-tools, #arqs, .ftab-bar, .barh-tog, #deriv-toggle, #cam-all, #fx-mais, a[href], .rolador, [data-camtog], [data-eftog], [data-ef-all], [data-ef-so], .arte-nm, [data-efpop], [data-eqm-tog], [data-eq-zoom], [data-eq-zoom-arte], .eq-lb-fechar, .trow .nm';
+    // a caixa da Vida (#dano-ficha) também não: o dono marca o dano em qualquer estado da ficha (ADR 0021)
+    const keep = '#status-acoes, #dano-ficha, .arq-tools, #arqs, .ftab-bar, .barh-tog, #deriv-toggle, #cam-all, #fx-mais, a[href], .rolador, [data-camtog], [data-eftog], [data-ef-all], [data-ef-so], .arte-nm, [data-efpop], [data-eqm-tog], [data-eq-zoom], [data-eq-zoom-arte], .eq-lb-fechar, .trow .nm';
     const all = [...document.querySelectorAll('#pg button, #pg .dot, #pg [data-tech], #pg input[type=checkbox], #pg .pill, #pg [data-efeito]')].filter((e) => !e.closest(keep));
     all.forEach((e) => e.click());
     return all.length;

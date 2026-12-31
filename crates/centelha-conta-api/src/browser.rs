@@ -427,6 +427,24 @@ impl FilesApi for BrowserApi {
     }
 }
 
+/// O dano de `personagem/` (ADR 0021, item 8).
+impl centelha_supabase::HarmApi for BrowserApi {
+    async fn read_harm(
+        &self,
+        character_id: &str,
+    ) -> Remote<Result<centelha_supabase::HarmRow, String>> {
+        self.session_api().read_harm(character_id).await
+    }
+
+    async fn save_harm(
+        &self,
+        character_id: &str,
+        marks: centelha_supabase::HarmRow,
+    ) -> Remote<Result<centelha_supabase::HarmRow, String>> {
+        self.session_api().save_harm(character_id, marks).await
+    }
+}
+
 /// O Desgaste de `personagem/` (G024).
 impl centelha_supabase::StrainApi for BrowserApi {
     async fn read_strain(&self, character_id: &str) -> Option<u32> {

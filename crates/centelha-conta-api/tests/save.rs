@@ -58,6 +58,8 @@ fn route(r: &Request) -> &'static str {
         "token"
     } else if m == "PATCH" && u.contains("/rest/v1/personagens?") {
         "atualiza"
+    } else if u.contains("/rest/v1/personagem_dano?") {
+        if m == "GET" { "dano" } else { "danoup" }
     } else if u.contains("/rest/v1/personagem_desgaste?") {
         if m == "GET" { "desgaste" } else { "desgasteup" }
     } else if m == "POST" && u.contains("/rest/v1/personagem_xp") {
@@ -295,4 +297,59 @@ fn the_strain_is_read_and_saved_apart_from_the_sheet() {
     let body: Value = serde_json::from_str(requests[0].body.as_deref().unwrap()).unwrap();
     let row = body.as_array().map_or(&body, |rows| &rows[0]);
     assert_eq!(*row, json!({"personagem_id": "p1", "degrau": 3}));
+}
+
+#[test]
+fn the_harm_is_read_and_saved_apart_from_the_sheet() {
+    use centelha_supabase::{HARM_REFUSED_TEXT, HarmApi, HarmRow};
+    let marks = |nonlethal, lethal, aggravated| HarmRow {
+        nonlethal,
+        lethal,
+        aggravated,
+    };
+    let a = auth(Some(&valid()));
+    let read = |reply: Value| {
+        let script = Script::new(vec![("dano", reply)]);
+        let c = Client::new(config(), &script);
+        block_on(api(&a, &c).read_harm("p1"))
+    };
+    let row = json!({"nao_letal": 20, "letal": 5, "agravado": 1});
+    assert_eq!(
+        read(json!({"status": 200, "json": [row]})),
+        Remote::Ready(Ok(marks(20, 5, 1)))
+    );
+    // sem linha, inteiro; sem a tabela, o texto da falha
+    assert_eq!(
+        read(json!({"status": 200, "json": []})),
+        Remote::Ready(Ok(marks(0, 0, 0)))
+    );
+    let missing =
+        json!({"status": 404, "json": {"code": "PGRST205", "message": "Could not find the table"}});
+    assert!(matches!(read(missing), Remote::Ready(Err(_))));
+
+    let refused = json!({"status": 403, "json": {"code": "42501", "message": "new row violates row-level security policy"}});
+    let script = Script::new(vec![
+        ("danoup", json!({"status": 201, "json": [row]})),
+        ("danoup", refused),
+    ]);
+    let c = Client::new(config(), &script);
+    let api = api(&a, &c);
+    assert_eq!(
+        block_on(api.save_harm("p1", marks(20, 5, 1))),
+        Remote::Ready(Ok(marks(20, 5, 1)))
+    );
+    assert_eq!(
+        block_on(api.save_harm("p1", marks(0, 0, 0))),
+        Remote::Ready(Err(HARM_REFUSED_TEXT.to_owned()))
+    );
+    let requests = script.requests.borrow();
+    assert!(requests[0].url.contains("on_conflict=personagem_id"));
+    // as três marcas sempre, também as de zero
+    for (request, want) in requests.iter().zip([
+        json!({"personagem_id": "p1", "nao_letal": 20, "letal": 5, "agravado": 1}),
+        json!({"personagem_id": "p1", "nao_letal": 0, "letal": 0, "agravado": 0}),
+    ]) {
+        let body: Value = serde_json::from_str(request.body.as_deref().unwrap()).unwrap();
+        assert_eq!(body, want);
+    }
 }
