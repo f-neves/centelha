@@ -3557,7 +3557,7 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
         1 => Support::Quadruped,
         _ => Support::Other,
     };
-    // a peça de fora do grupo tem só os 9 campos do corpo; a do grupo, os 16. O enxame tem mais um, e mais dois
+    // a peça de fora do grupo não tem nenhum campo do dono, e a do grupo os tem todos; os do enxame, da Vida e das condições vêm à parte
     let own = if f.has("dono") {
         let p = Fields::of(
             f.get("passos")?,
