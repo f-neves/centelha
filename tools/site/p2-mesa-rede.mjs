@@ -463,7 +463,8 @@ export function installFakeMesa(fakeAuth) {
     return { status: 200, raw: pgJson([...m.notes].map(([peca, n]) => ({ peca, texto: n.text }))), type: 'application/json' };
   }, FIRST);
 
-  // o dano das fichas (`personagem_dano`), como o PostgREST o lê e o grava
+  // o dano das fichas (`personagem_dano`), como o PostgREST o lê e o grava; de quem não é o Mestre de um combate, é a página da ficha
+  // (`p2-personagem.mjs`) quem responde
   const HARM_FAULTS = {
     tabela: { status: 404, json: { code: 'PGRST205', message: "Could not find the table 'public.personagem_dano' in the schema cache" } },
     recusa: { status: 403, json: { code: '42501', message: 'new row violates row-level security policy for table "personagem_dano"' } },
@@ -472,7 +473,7 @@ export function installFakeMesa(fakeAuth) {
   const HARM_KEYS = ['nao_letal', 'letal', 'agravado'];
   fakeAuth.route('GET', (p) => p === '/rest/v1/personagem_dano', ({ entry, session }) => {
     const m = session && ownedBy(session);
-    if (!m) return { status: 401, json: { code: '42501', message: 'permission denied for table personagem_dano' } };
+    if (!m) return { next: true };
     m.harmReads += 1;
     const fault = m.harmReadFaults.shift();
     if (fault) return HARM_FAULTS[fault];
@@ -482,7 +483,7 @@ export function installFakeMesa(fakeAuth) {
   }, FIRST);
   fakeAuth.route('POST', (p) => p === '/rest/v1/personagem_dano', ({ entry, session }) => {
     const m = session && ownedBy(session);
-    if (!m) return { status: 401, json: { code: '42501', message: 'permission denied for table personagem_dano' } };
+    if (!m) return { next: true };
     const { personagem_id: id, ...marks } = JSON.parse(entry.body);
     m.harmCalls.push({ id, marks });
     if (entry.query.on_conflict !== 'personagem_id' || Object.keys(marks).join() !== HARM_KEYS.join() || Object.values(marks).some((n) => !Number.isInteger(n))) m.problems.push(`a gravação do dano: ${entry.body}`);
