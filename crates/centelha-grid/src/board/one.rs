@@ -303,8 +303,19 @@ fn back(
 ) -> Result<Option<(Vec<Event>, Board)>, Refusal> {
     let passed = board.clock.tick().checked_sub(then.tick);
     let passed = passed.ok_or(Refusal::BadHistory)?;
+    let now = PieceState::of(board, id);
     let state = then.state.map(|mut s| {
-        s.time = s.time.map(|t| t.later(passed));
+        // o que só mexeu na Vida ou nas condições não mexe no relógio: o grupo veria o tempo da peça mudar sem motivo à vista
+        let vitals_only = now.as_ref().is_some_and(|n| {
+            s.vitals != n.vitals
+                && PieceState {
+                    vitals: n.vitals.clone(),
+                    ..s.clone()
+                } == *n
+        });
+        if !vitals_only {
+            s.time = s.time.map(|t| t.later(passed));
+        }
         // o alvo que não existe mais leva a ordem
         let gone = |o: &Order| target(o).is_some_and(|t| !board.pieces.contains(t));
         s.order = s.order.filter(|o| !gone(o));

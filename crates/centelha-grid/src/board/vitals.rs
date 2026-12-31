@@ -4,10 +4,11 @@
 //! **Desmaiada** é a peça com a Vida em 0 ou menos que nada mantém de pé ([`Vitals::is_faint`]): ela cai no evento que a leva a 0, a
 //! ação e a ordem dela acabam, e até acordar ela não age. O enxame não cai, mas para do mesmo jeito.
 //!
-//! O Tick não lê nada daqui. A vista do grupo mostra a peça no chão, e ainda não traz nada do resto.
+//! O Tick não lê nada daqui. O que o grupo recebe é a vista que diz ([`super::view::SeenVitals`]).
 
 use super::intent::own;
 use super::{Board, BoardError, EventKind, Intent, Refusal, Role, flag, len_max, prone};
+use crate::clock::ById;
 use crate::codec::{Reader, Writer};
 use crate::geometry::Point;
 use crate::hash::Canonical;
@@ -216,6 +217,14 @@ pub(super) fn stay_up(
     })
 }
 
+/// O Mestre mostra ao grupo a Vida das peças dele, todas juntas, ou deixa de mostrar.
+pub(super) fn show_foes(board: &Board, on: bool) -> Result<EventKind, Refusal> {
+    if board.foes_shown == on {
+        return Err(Refusal::SameFoesShown);
+    }
+    Ok(EventKind::FoesShown { on })
+}
+
 /// A desmaiada não age, nem pela mão do Mestre: ele a acorda, ou a muda de lugar. A recusa é da peça de quem pede, que já se
 /// conferiu, e não olha o resto do pedido.
 pub(super) fn awake(board: &Board, role: Role, intent: &Intent) -> Result<(), Refusal> {
@@ -366,13 +375,14 @@ pub(super) fn write(board: &Board, c: &mut Canonical) {
 }
 
 /// A máxima e as três marcas, na ordem do [`Wounds::new`].
-fn numbers(hp: Wounds) -> [i32; 4] {
+pub(super) fn numbers(hp: Wounds) -> [i32; 4] {
     let [n, l, a] = [Harm::Nonlethal, Harm::Lethal, Harm::Aggravated].map(|h| hp.mark(h));
     [hp.max(), n, l, a]
 }
 
 /// No instantâneo, a contagem e, por peça em ordem de número: ela, o que há dela (1 a Vida, 2 se não desmaia, e a soma), a Vida
 /// (a máxima, o não letal, o letal e o agravado) e as condições, cada uma com o tamanho do `id`, os bytes dele e se está à vista.
+/// No fim, se o grupo vê a Vida dos inimigos.
 pub(super) fn encode(board: &Board, w: &mut Writer) {
     w.len(board.vitals.len());
     for (&id, v) in board.vitals.iter() {
@@ -390,10 +400,11 @@ pub(super) fn encode(board: &Board, w: &mut Writer) {
             w.byte(u8::from(x.shown));
         }
     }
+    w.byte(u8::from(board.foes_shown));
 }
 
 /// Lê o que o [`encode`] escreve. A ordem das condições e o resto quem confere é o [`check`].
-pub(super) fn decode(r: &mut Reader<'_>) -> Result<Vec<(u32, Vitals)>, BoardError> {
+pub(super) fn decode(r: &mut Reader<'_>) -> Result<(ById<Vitals>, bool), BoardError> {
     let n = len_max(r, VITALS_MIN, super::MAX_PIECES)?;
     let mut out: Vec<(u32, Vitals)> = Vec::new();
     for _ in 0..n {
@@ -427,5 +438,5 @@ pub(super) fn decode(r: &mut Reader<'_>) -> Result<Vec<(u32, Vitals)>, BoardErro
         };
         out.push((id, v));
     }
-    Ok(out)
+    Ok((out.into_iter().collect(), flag(r)?))
 }

@@ -1,5 +1,4 @@
-//! A Vida e as condições no combate (ADR 0021): os gestos do Mestre, o que se guarda, o desfazer, o JSON, e o jogador que não recebe
-//! nada disso.
+//! A Vida e as condições no combate (ADR 0021): os gestos do Mestre, o que se guarda, o desfazer e o JSON.
 
 mod table;
 
@@ -11,8 +10,7 @@ use centelha_grid::board::{
 use centelha_grid::clock::Mode;
 use centelha_grid::map::Map;
 use centelha_grid::wounds::{Harm, MARK_MAX, Wounds};
-use proptest::prelude::*;
-use table::{MAP, World, arb_pick, bad, intent_of, p, piece, worlds};
+use table::{MAP, World, bad, p, piece};
 
 const GM: Role = Role::Master;
 const PLAYER: Role = Role::Player(7);
@@ -427,7 +425,7 @@ fn the_snapshot_is_strict() {
     let bytes = w.board.encode().unwrap_or_default();
     // duas peças: a 1 com a Vida e duas condições, a 3 só com uma
     let tail = [
-        2, 1, 1, 18, 2, 4, 6, 2, 2, b'a', b'b', 1, 2, b'c', b'd', 0, 3, 0, 1, 2, b'a', b'b', 1,
+        2, 1, 1, 18, 2, 4, 6, 2, 2, b'a', b'b', 1, 2, b'c', b'd', 0, 3, 0, 1, 2, b'a', b'b', 1, 0,
     ];
     assert!(bytes.ends_with(&tail));
     let at = bytes.len() - tail.len();
@@ -457,10 +455,10 @@ fn the_snapshot_is_strict() {
     assert_eq!(with(16, 4), bad_value);
     // a peça sem Vida nem condição, e a 7 sem ninguém
     let mut empty = bytes[..at].to_vec();
-    empty.extend([1, 1, 0, 0]);
+    empty.extend([1, 1, 0, 0, 0]);
     assert_eq!(Board::decode(&empty).err(), bad_value);
     empty.truncate(at);
-    empty.push(0);
+    empty.extend([0, 0]);
     assert_eq!(Board::decode(&empty).err(), bad_value);
     // a 6 sem ninguém se levantando segue recusada, e a 7 pode ter alguém
     let mut six = bytes[..at].to_vec();
@@ -650,115 +648,6 @@ fn the_wire_keeps_them() {
         assert_eq!(text, put(life));
         assert_eq!(wire::intent_from_json(&text), Ok(it));
         assert!(wire::intent_from_json(&put("null")).is_err());
-    }
-}
-
-/// Um gesto na Vida ou nas condições de uma das peças `ids`, pelos números sorteados.
-fn vital(b: &Board, ids: &[u32], &(kind, k, n, m): &(u8, usize, i32, i32)) -> Intent {
-    let id = ids[k % ids.len()];
-    let has = b.vitals().get(id).is_some_and(|v| v.hp.is_some());
-    let name = ["cego", "sangrando", "em-chamas", "morto"][(n % 4) as usize];
-    match kind {
-        0 | 1 if has => hurt(id, Harm::Nonlethal, n),
-        2 | 3 if has => hurt(id, Harm::Lethal, n),
-        4 if has => hurt(id, Harm::Aggravated, n),
-        5 if has => does(id, HpGesture::KnockOut(n)),
-        6 if has => does(id, HpGesture::Heal(n)),
-        7 if has => does(id, HpGesture::HealAggravated(n)),
-        8 if has => give(id, None),
-        9 | 10 => mark(id, name, Some(m % 2 == 0)),
-        11 => mark(id, name, None),
-        14 | 15 => Intent::StaysUp {
-            piece: id,
-            on: kind == 14,
-        },
-        _ => give(id, Some(hp(m, n / 3, n / 4, n / 5))),
-    }
-}
-
-fn is_faint(w: &World, id: u32) -> bool {
-    of(w, id).is_faint()
-}
-
-/// O gesto faria a peça desmaiar ou acordar: isso os dois mundos fazem juntos.
-fn turns_faint(w: &World, m: &Map, it: &Intent) -> bool {
-    let mut after = w.board.clone();
-    for e in validate(&w.board, m, GM, it).unwrap_or_default() {
-        assert_eq!(apply(&mut after, m, &e), Ok(()));
-    }
-    let faint = |b: &Board, id: u32| b.vitals().get(id).is_some_and(Vitals::is_faint);
-    (1..5).any(|id| faint(&after, id) != faint(&w.board, id))
-}
-
-/// A peça desmaia nos dois mundos, ou acorda, cada um com a Vida dele.
-fn faint_or_wake(m: &Map, (a, b): (&mut World, &mut World), id: u32, (n, k): (i32, i32)) {
-    assert_eq!(is_faint(a, id), is_faint(b, id));
-    if !a.board.pieces().contains(id) {
-        return;
-    }
-    let (one, two) = if is_faint(a, id) {
-        (None, hp(60, n / 3, 0, 1))
-    } else {
-        if of(b, id).stays_up {
-            // só do segundo mundo, e a peça segue acordada
-            b.act(m, GM, &give(id, Some(hp(60, 0, 0, 0))), true);
-            let off = Intent::StaysUp {
-                piece: id,
-                on: false,
-            };
-            assert!(b.act(m, GM, &off, true));
-        }
-        (Some(hp(10, 0, 10, 0)), hp(k, k, n, 0))
-    };
-    assert!(a.act(m, GM, &give(id, one), false));
-    assert!(b.act(m, GM, &give(id, Some(two)), false));
-}
-
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(1000))]
-
-    /// Dois mundos: o segundo tem Vida e condições em qualquer peça, do grupo ou não, no meio dos mesmos gestos, e a peça que desmaia
-    /// ou acorda o faz nos dois, com Vidas diferentes. A vista do grupo ainda não traz nada disso: as vistas, os lotes e as
-    /// respostas ao jogador são os mesmos, também no desfazer e no refazer.
-    #[test]
-    fn the_players_get_nothing_in_two_worlds(
-        steps in prop::collection::vec(
-            (arb_pick(), (0..16_u8, 0..4_usize, 1..40_i32, 1..60_i32), 0..16_u8, arb_pick()),
-            1..16,
-        ),
-    ) {
-        let m = the_map();
-        let (mut a, _) = worlds(&m);
-        let mut b = a.clone();
-        let ids = [1, 2, 3, 4];
-        for (shared, only, what, asked) in &steps {
-            let it = vital(&b.board, &ids, only);
-            let sent = b.lots.len();
-            if !turns_faint(&b, &m, &it) && b.act(&m, GM, &it, true) {
-                prop_assert_eq!(b.lots.len(), sent, "{:?}", it);
-                // o gesto novo acaba com o que se podia refazer: os dois mundos seguem com a mesma pilha
-                a.undone.clear();
-            }
-            if *what < 9 {
-                let it = intent_of(&a.board, &ids, shared);
-                prop_assert_eq!(a.act(&m, GM, &it, false), b.act(&m, GM, &it, false));
-            } else if *what >= 12 {
-                faint_or_wake(&m, (&mut a, &mut b), ids[only.1], (only.2, only.3));
-            } else {
-                // só na ida ou só na volta, e os dois passam pelo mesmo gesto comum
-                let back = *what < 11;
-                prop_assert_eq!(a.turn_shared(&m, back), b.turn_shared(&m, back));
-            }
-            prop_assert_eq!(&a.view, &b.view);
-            prop_assert_eq!(&a.lots, &b.lots);
-            kept(&b.board, &m);
-            let it = intent_of(&a.board, &ids, asked);
-            let says = |w: &World| {
-                let got = validate(&w.board, &m, PLAYER, &it);
-                got.map(|l| l.into_iter().map(|e| e.kind).collect::<Vec<_>>())
-            };
-            prop_assert_eq!(says(&a), says(&b), "{:?}", it);
-        }
     }
 }
 

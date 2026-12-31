@@ -310,6 +310,7 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
         EventKind::Door { .. }
         | EventKind::DoorAdjusted { .. }
         | EventKind::ObjectSet { .. }
+        | EventKind::FoesShown { .. }
         | EventKind::Reverted { .. }
         | EventKind::Restored { .. }
         | EventKind::BumpsOmitted { .. } => {}
@@ -403,6 +404,7 @@ pub fn renumber_intent(intent: &Intent, f: &dyn Fn(u32) -> u32) -> Intent {
             order_mut(order, f);
         }
         Intent::CloseTick
+        | Intent::ShowFoes { .. }
         | Intent::AdjustDoor { .. }
         | Intent::AddObject { .. }
         | Intent::ArrangeObject { .. }

@@ -11,8 +11,8 @@ const MAX_DEPTH: u32 = 16;
 /// O máximo de chaves num objeto do mapa: a conferência da chave repetida é quadrática, e o formato tem no máximo 12.
 const MAX_FIELDS: usize = 16;
 
-/// O da leitura estrita, da mesa: a peça do grupo que é enxame tem 18 na vista.
-const MAX_FIELDS_STRICT: usize = 18;
+/// O da leitura estrita, da mesa: a peça do grupo que é enxame, ferida e com condição tem 21 na vista.
+const MAX_FIELDS_STRICT: usize = 21;
 
 /// O que está errado no texto, antes de olhar o formato.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,7 +32,7 @@ pub(crate) enum JsonError {
     OutOfRange,
     /// A mesma chave duas vezes no mesmo objeto.
     DuplicateField,
-    /// Mais de 16 chaves num objeto (18 na leitura estrita).
+    /// Mais de 16 chaves num objeto (21 na leitura estrita).
     TooManyFields,
 }
 
@@ -567,13 +567,13 @@ mod tests {
             assert_eq!(strict(bad), Err(JsonError::Syntax { at }), "{bad:?}");
             assert!(parse(bad).is_ok(), "o mapa lê {bad:?}");
         }
-        // o objeto da mesa vai até 18 chaves, e o do mapa até 16
+        // o objeto da mesa vai até 21 chaves, e o do mapa até 16
         let keys = |n: usize| {
             let list: Vec<String> = (0..n).map(|k| format!("\"k{k}\":0")).collect();
             format!("{{{}}}", list.join(","))
         };
-        assert!(strict(&keys(18)).is_ok() && parse(&keys(16)).is_ok());
-        assert_eq!(strict(&keys(19)), Err(JsonError::TooManyFields));
+        assert!(strict(&keys(21)).is_ok() && parse(&keys(16)).is_ok());
+        assert_eq!(strict(&keys(22)), Err(JsonError::TooManyFields));
         assert_eq!(parse(&keys(17)), Err(JsonError::TooManyFields));
         // o -0 do mapa continua o zero
         assert_eq!(parse("-0"), Ok(Json::Int(0)));

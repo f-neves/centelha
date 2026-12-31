@@ -33,9 +33,10 @@ use super::batch::{
 use super::number::{Key, renumber_batch, renumber_intent, renumber_view, to_audience, to_engine};
 use super::objects::{Arranged, Kept, KnownObject};
 use super::view::{
-    Audience, KnownDoor, LastSeen, Memory, Own, SeenPiece, VIEW_VERSION, View, project_with,
+    Audience, KnownDoor, LastSeen, Memory, Own, SeenPiece, SeenVitals, VIEW_VERSION, View,
+    project_with,
 };
-use super::vitals::is_condition_id;
+use super::vitals::{CONDITIONS_MAX, is_condition_id};
 use super::{
     ApplyError, Board, BoardError, Bump, ConditionMark, DoorBlow, EVENT_VERSION, Entering, Event,
     EventKind, Going, HpGesture, Intent, MAX_PIECES, Owner, PIECE_LOG_BYTES_MAX, Piece, PieceState,
@@ -869,6 +870,7 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::BumpsOmitted { .. } => "esbarroes_omitidos",
         EventKind::HpSet { .. } => "vida",
         EventKind::StaysUpSet { .. } => "nao_desmaia",
+        EventKind::FoesShown { .. } => "vida_dos_inimigos",
         EventKind::ConditionSet { .. } => "condicao",
     }
 }
@@ -996,6 +998,9 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             if let Some(at) = up {
                 o.key("de_pe").point(*at);
             }
+        }
+        EventKind::FoesShown { on } => {
+            o.key("a_vista").flag(*on);
         }
         EventKind::ConditionSet { piece, id, shown } => {
             o.key("peca").int(i64::from(*piece));
@@ -1461,6 +1466,7 @@ pub fn intent_name(i: &Intent) -> &'static str {
         Intent::Condition { shown: Some(_), .. } => "marcar",
         Intent::Condition { shown: None, .. } => "desmarcar",
         Intent::StaysUp { .. } => "nao_desmaia",
+        Intent::ShowFoes { .. } => "mostrar_vida",
     }
 }
 
@@ -1505,6 +1511,9 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
         Intent::AdjustHp { piece, hp } => {
             o.key("peca").int(i64::from(*piece));
             write_hp(&mut o, *hp);
+        }
+        Intent::ShowFoes { on } => {
+            o.key("inimigos").flag(*on);
         }
         Intent::StaysUp { piece, on } => {
             o.key("peca").int(i64::from(*piece)).key("sim").flag(*on);
@@ -1867,7 +1876,8 @@ fn name_version(name: &str) -> u8 {
         | "mostrar" | "por_escondida" | "aliar" | "desaliar" | "objeto" | "por_objeto"
         | "ajustar_objeto" | "tirar_objeto" | "objeto_golpeado" | "golpear_objeto" | "caida"
         | "de_pe" | "cair" | "levantar" | "vida" | "condicao" | "ferir" | "curar"
-        | "ajustar_vida" | "marcar" | "desmarcar" | "nao_desmaia" => 2,
+        | "ajustar_vida" | "marcar" | "desmarcar" | "nao_desmaia" | "vida_dos_inimigos"
+        | "mostrar_vida" => 2,
         _ => EVENT_VERSION,
     }
 }
@@ -2072,7 +2082,7 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
     })
 }
 
-const EVENT_NAMES: [&str; 29] = [
+const EVENT_NAMES: [&str; 30] = [
     "colocada",
     "retirada",
     "movida",
@@ -2102,6 +2112,7 @@ const EVENT_NAMES: [&str; 29] = [
     "vida",
     "condicao",
     "nao_desmaia",
+    "vida_dos_inimigos",
 ];
 
 const CLOCK_NAMES: [&str; 9] = [
@@ -2233,6 +2244,7 @@ fn kind_from(
         "de_pe" => &["peca", "lugar"],
         "vida" => &["peca", "gesto", "valor", "vida", "caiu"],
         "nao_desmaia" => &["peca", "sim", "caiu", "de_pe"],
+        "vida_dos_inimigos" => &["a_vista"],
         "condicao" => &["peca", "condicao", "a_vista"],
         "esbarrou" => &["peca", "em", "pos"],
         "esbarroes_omitidos" => &["quantos"],
@@ -2254,6 +2266,9 @@ fn kind_from(
                 gesture: read_gesture(&f)?,
                 hp: read_hp(&f)?,
                 fell: read_only_true(&f, "caiu")?,
+            },
+            "vida_dos_inimigos" => EventKind::FoesShown {
+                on: f.flag("a_vista")?,
             },
             "nao_desmaia" => EventKind::StaysUpSet {
                 piece: f.u32("peca")?,
@@ -2773,7 +2788,7 @@ pub fn log_from_json(text: &str) -> Result<Vec<Event>, WireError> {
     Ok(out)
 }
 
-const INTENT_NAMES: [&str; 41] = [
+const INTENT_NAMES: [&str; 42] = [
     "por",
     "tirar",
     "mover",
@@ -2815,6 +2830,7 @@ const INTENT_NAMES: [&str; 41] = [
     "marcar",
     "desmarcar",
     "nao_desmaia",
+    "mostrar_vida",
 ];
 
 /// Lê uma intenção, com até [`MAX_JSON_BYTES`].
@@ -2851,6 +2867,7 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         "marcar" => &["peca", "condicao", "a_vista"],
         "desmarcar" => &["peca", "condicao"],
         "nao_desmaia" => &["peca", "sim"],
+        "mostrar_vida" => &["inimigos"],
         _ => &["peca"],
     };
     let f = Fields::of(&v, "intencao", &["v", "tipo"], keys)?;
@@ -2903,6 +2920,9 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
             piece: f.u32("peca")?,
             id: read_condition(&f)?,
             shown: None,
+        },
+        "mostrar_vida" => Intent::ShowFoes {
+            on: f.flag("inimigos")?,
         },
         "nao_desmaia" => Intent::StaysUp {
             piece: f.u32("peca")?,
@@ -3093,6 +3113,19 @@ fn write_seen(o: &mut Out, q: &SeenPiece) {
     o.key("aliado").flag(q.ally);
     if q.swarm {
         o.key("enxame").flag(true);
+    }
+    if q.vitals.hp.is_some() {
+        write_hp(o, q.vitals.hp);
+    }
+    if q.vitals.faint {
+        o.key("desmaiada").flag(true);
+    }
+    if !q.vitals.conditions.is_empty() {
+        o.key("condicoes").list();
+        for id in &q.vitals.conditions {
+            o.word(id);
+        }
+        o.end();
     }
     if let Some(own) = &q.own {
         o.key("dono");
@@ -3478,8 +3511,39 @@ const SEEN_OWN: [&str; 7] = [
 /// Os campos que só o enxame tem: o sinal, em todo enxame, e o raio do indivíduo, com os campos do dono.
 const SEEN_SWARM: [&str; 2] = ["enxame", "passa"];
 
+/// A Vida e as condições, cada campo só quando há o que dizer.
+const SEEN_VITALS: [&str; 3] = ["vida", "desmaiada", "condicoes"];
+
+fn read_seen_vitals(f: &Fields<'_>) -> Result<SeenVitals, WireError> {
+    let mut out = SeenVitals {
+        hp: None,
+        faint: read_only_true(f, "desmaiada")?,
+        conditions: Vec::new(),
+    };
+    if f.has("vida") {
+        out.hp = Some(read_hp(f)?.ok_or(WireError::BadValue("vida"))?);
+    }
+    if f.has("condicoes") {
+        for c in f.list("condicoes")? {
+            match c {
+                Json::Str(id) if is_condition_id(id) => out.conditions.push(id.clone()),
+                _ => return Err(WireError::BadValue("condicoes")),
+            }
+        }
+        let fits = (1..=CONDITIONS_MAX).contains(&out.conditions.len());
+        if !fits || !increasing(&out.conditions) {
+            return Err(WireError::BadValue("condicoes"));
+        }
+    }
+    // a Vida acima de 0 não desmaia
+    if out.faint && out.hp.is_some_and(|hp| !hp.is_out()) {
+        return Err(WireError::BadValue("desmaiada"));
+    }
+    Ok(out)
+}
+
 fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
-    let rest = [&SEEN_OWN[..], &SEEN_SWARM].concat();
+    let rest = [&SEEN_OWN[..], &SEEN_SWARM, &SEEN_VITALS].concat();
     let f = Fields::of(v, "peca_vista", &SEEN_BODY, &rest)?;
     let swarm = f.has("enxame");
     if swarm && !f.flag("enxame")? {
@@ -3546,7 +3610,7 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
                 },
             },
         })
-    } else if f.0.len() == SEEN_BODY.len() + usize::from(swarm) {
+    } else if !SEEN_OWN.iter().chain(&["passa"]).any(|k| f.has(k)) {
         None
     } else {
         return Err(WireError::UnknownField("peca_vista"));
@@ -3562,6 +3626,7 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
         support,
         ally: f.flag("aliado")?,
         swarm,
+        vitals: read_seen_vitals(&f)?,
         own,
     })
 }
@@ -3961,6 +4026,7 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::NoCondition => "sem_condicao",
         Refusal::SameStaysUp => "nao_desmaia_igual",
         Refusal::Fainted => "desmaiada",
+        Refusal::SameFoesShown => "vida_dos_inimigos_igual",
     };
     plain.to_string()
 }
@@ -4207,6 +4273,7 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
         | Intent::PlaceWithHp { .. }
         | Intent::Hp { .. }
         | Intent::AdjustHp { .. }
+        | Intent::ShowFoes { .. }
         | Intent::StaysUp { .. }
         | Intent::Condition { .. }
         | Intent::Stand { how: Rise::Now, .. }
@@ -4932,6 +4999,7 @@ mod tests {
                 standing: true,
                 ally: false,
                 swarm: false,
+                vitals: super::SeenVitals::default(),
                 support: Support::Biped,
                 own: Some(Own {
                     owner: super::Owner::Player(7),
