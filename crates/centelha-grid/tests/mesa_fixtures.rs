@@ -15,8 +15,8 @@ use centelha_grid::board::wire::{
     self, event_from_json, event_to_json, intent_from_json, intent_to_json,
 };
 use centelha_grid::board::{
-    Board, Bump, DoorBlow, Entering, Event, EventKind, Going, Intent, Owner, Piece, PieceState,
-    Rise, Role, TickMore, apply, validate,
+    Board, Bump, ConditionMark, DoorBlow, Entering, Event, EventKind, Going, HpGesture, Intent,
+    Owner, Piece, PieceState, Rise, Role, TickMore, Vitals, apply, validate,
 };
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, Mode, MoveRefusal, OffBeat, Pace,
@@ -28,6 +28,7 @@ use centelha_grid::map::{
 };
 use centelha_grid::tick::Order;
 use centelha_grid::timing::{MAX_CYCLE_TICKS, STAND_TIMING, Timing, TimingPhase};
+use centelha_grid::wounds::{Harm, Wounds};
 use centelha_grid::{Dir, Point};
 use serde_json::Value;
 
@@ -130,6 +131,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
             EventKind::Placed {
                 piece: 1,
                 body: piece(300, 200, Owner::Player(7)),
+                hp: None,
             },
         ),
         ("retirada".into(), EventKind::Removed { piece: 3 }),
@@ -292,6 +294,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
                     key: None,
                     ..piece(700, 450, Owner::Master)
                 },
+                hp: None,
             },
         ),
         ("restaurado".into(), EventKind::Restored { seq: 18 }),
@@ -503,6 +506,63 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 },
             },
         ),
+        (
+            "colocada-com-vida".into(),
+            EventKind::Placed {
+                piece: 3,
+                body: piece(400, 300, Owner::Master),
+                hp: Some(hp(30, 0, 0, 0)),
+            },
+        ),
+        (
+            "vida-letal".into(),
+            life(Some(HpGesture::Hurt(Harm::Lethal, 10)), (20, 15, 0)),
+        ),
+        (
+            "vida-derrubar".into(),
+            life(Some(HpGesture::KnockOut(40)), (25, 5, 0)),
+        ),
+        (
+            "vida-curar".into(),
+            life(Some(HpGesture::Heal(22)), (0, 13, 2)),
+        ),
+        (
+            "vida-curar-agravado".into(),
+            life(Some(HpGesture::HealAggravated(1)), (0, 13, 1)),
+        ),
+        ("vida-ajustar".into(), life(None, (0, 4, 0))),
+        (
+            "vida-tirada".into(),
+            EventKind::HpSet {
+                piece: 3,
+                gesture: None,
+                hp: None,
+            },
+        ),
+        ("condicao-a-vista".into(), condition(Some(true))),
+        ("condicao-oculta".into(), condition(Some(false))),
+        ("condicao-tirada".into(), condition(None)),
+        (
+            "peca-devolvida-com-vida".into(),
+            EventKind::PieceBack {
+                piece: 3,
+                seq: 7,
+                redo: false,
+                state: Some(Box::new(PieceState {
+                    vitals: Vitals {
+                        hp: Some(hp(30, 20, 5, 0)),
+                        conditions: [("cego", false), ("sangrando", true)]
+                            .map(|(id, shown)| ConditionMark {
+                                id: id.into(),
+                                shown,
+                            })
+                            .into(),
+                    },
+                    ..whole_piece()
+                })),
+                going: Vec::new(),
+            },
+        ),
     ]
 }
 
@@ -529,7 +589,28 @@ fn blow(weapon: Weapon, price: Option<u32>) -> Intent {
     }
 }
 
-/// A peça do Mestre com tudo o que o estado dela leva, pelo motor: na luta, com ordem, escondida e aliada.
+fn hp(max: i32, nonlethal: i32, lethal: i32, aggravated: i32) -> Wounds {
+    Wounds::new(max, nonlethal, lethal, aggravated).unwrap_or_else(|e| bad(&format!("{e:?}")))
+}
+
+/// O `vida` da peça 3, com a máxima 30 e as marcas dadas.
+fn life(gesture: Option<HpGesture>, (n, l, a): (i32, i32, i32)) -> EventKind {
+    EventKind::HpSet {
+        piece: 3,
+        gesture,
+        hp: Some(hp(30, n, l, a)),
+    }
+}
+
+fn condition(shown: Option<bool>) -> EventKind {
+    EventKind::ConditionSet {
+        piece: 3,
+        id: "sangrando".into(),
+        shown,
+    }
+}
+
+/// A peça do Mestre com o corpo, o tempo, a ordem e os sinais dela, pelo motor: na luta, com ordem, escondida e aliada.
 fn whole_piece() -> PieceState {
     let map = Map::from_json(MAP).unwrap_or_else(|e| bad(&format!("{e}")));
     let mut board = Board::new(&map, Mode::Pgr);
@@ -798,10 +879,52 @@ fn intent_examples() -> Vec<(String, Intent)> {
         ),
         ("tirar-objeto".into(), Intent::RemoveObject { id: 1 }),
         ("cair".into(), Intent::Down { piece: 1 }),
+        (
+            "por-com-vida".into(),
+            Intent::PlaceWithHp {
+                piece: 3,
+                body: piece(400, 300, Owner::Master),
+                hp: hp(30, 0, 0, 0),
+                hidden: false,
+            },
+        ),
+        ("ferir".into(), vital(3, HpGesture::Hurt(Harm::Lethal, 10))),
+        ("ferir-so-derrubar".into(), vital(3, HpGesture::KnockOut(8))),
+        ("curar".into(), vital(3, HpGesture::Heal(4))),
+        (
+            "curar-agravado".into(),
+            vital(3, HpGesture::HealAggravated(1)),
+        ),
+        (
+            "ajustar-vida".into(),
+            Intent::AdjustHp {
+                piece: 3,
+                hp: Some(hp(30, 0, 4, 0)),
+            },
+        ),
+        (
+            "ajustar-vida-tirar".into(),
+            Intent::AdjustHp { piece: 3, hp: None },
+        ),
+        ("marcar".into(), mark("sangrando", Some(true))),
+        ("marcar-oculta".into(), mark("sangrando", Some(false))),
+        ("desmarcar".into(), mark("sangrando", None)),
         ("levantar".into(), stand(Rise::Action)),
         ("levantar-fora-de-hora".into(), stand(Rise::OffBeat)),
         ("levantar-agora".into(), stand(Rise::Now)),
     ]
+}
+
+fn vital(piece: u32, gesture: HpGesture) -> Intent {
+    Intent::Hp { piece, gesture }
+}
+
+fn mark(id: &str, shown: Option<bool>) -> Intent {
+    Intent::Condition {
+        piece: 3,
+        id: id.into(),
+        shown,
+    }
 }
 
 fn stand(how: Rise) -> Intent {
@@ -2928,6 +3051,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(door_adjusted(&map_json));
     files.extend(door_struck(&map_json));
     files.extend(fallen(&map_json));
+    files.extend(wounded(&map_json));
     let objects = objects_in_play(&map);
     let map_json = &objects["mapa-objetos.json"];
     files.extend(object_struck(map_json));
@@ -3520,6 +3644,84 @@ fn fallen(map_json: &str) -> BTreeMap<String, String> {
     assert_eq!(done["eventos"].as_array().map(Vec::len), Some(2));
     view(&mut s, "vista-fora-de-hora");
     set_apart(s, "cenario-caido/")
+}
+
+/// Outra partida curta, `cenario-vida/`: a peça 1 entra sem Vida e a 3, inteira; o Mestre as fere, cura e marca, e desfaz o último
+/// gesto. A vista do grupo é a mesma do começo ao fim.
+fn wounded(map_json: &str) -> BTreeMap<String, String> {
+    let mut s = Scene::new(map_json);
+    let reply = wire::new_combat(map_json, "pgr");
+    s.record(
+        "novo-combate",
+        format!(r#"{{"chamada":"novo_combate","sistema":"pgr","resposta":{reply}}}"#),
+        &reply,
+    );
+    let gm = "mestre";
+    let base = s.snapshots.len() - 1;
+    let put = Intent::Place {
+        piece: 1,
+        body: piece(300, 200, Owner::Player(7)),
+    };
+    s.intent("por-a-peca-1", gm, &put, None);
+    assert_eq!(s.now()[3], 3);
+    let put = Intent::PlaceWithHp {
+        piece: 3,
+        body: piece(420, 200, Owner::Master),
+        hp: hp(30, 0, 0, 0),
+        hidden: false,
+    };
+    s.intent("por-a-peca-3", gm, &put, None);
+    assert_eq!(s.now()[3], 7);
+    let view = |s: &mut Scene, name: &str| {
+        let reply = wire::view(&s.now(), map_json, "jogadores", "", KEY);
+        s.record(
+            name,
+            format!(
+                r#"{{"chamada":"vista","audiencia":"jogadores","chave":"{KEY}","vista_anterior":null,"resposta":{reply}}}"#
+            ),
+            &reply,
+        );
+        reply
+    };
+    let before = view(&mut s, "vista-inteira");
+    let blow = |piece, harm, n| vital(piece, HpGesture::Hurt(harm, n));
+    let ten = blow(3, Harm::Lethal, 10);
+    s.intent("ferir-jogador", "jogador:7", &ten, Some("so_mestre"));
+    let none = blow(1, Harm::Lethal, 10);
+    s.intent("ferir-sem-vida", gm, &none, Some("sem_vida"));
+    let full = Intent::AdjustHp {
+        piece: 1,
+        hp: Some(hp(20, 0, 0, 0)),
+    };
+    s.intent("dar-a-vida", gm, &full, None);
+    s.intent("dar-de-novo", gm, &full, Some("vida_igual"));
+    s.intent("ferir-nao-letal", gm, &blow(3, Harm::Nonlethal, 20), None);
+    s.intent("ferir-letal", gm, &blow(3, Harm::Lethal, 5), None);
+    let done = s.intent("ferir-letal-de-novo", gm, &ten, None);
+    let left = r#"{"maxima":30,"nao_letal":20,"letal":15,"agravado":0}"#;
+    assert_eq!(done["eventos"][0]["vida"], json(left));
+    let grave = blow(1, Harm::Aggravated, 4);
+    s.intent("ferir-agravado", gm, &grave, None);
+    s.intent("curar", gm, &vital(3, HpGesture::Heal(22)), None);
+    let deep = vital(1, HpGesture::HealAggravated(1));
+    s.intent("curar-agravado", gm, &deep, None);
+    s.intent("marcar", gm, &mark("sangrando", Some(true)), None);
+    s.intent("marcar-oculta", gm, &mark("cego", Some(false)), None);
+    let done = s.intent("desmarcar", gm, &mark("sangrando", None), None);
+    let seq = seq_of(&done, 0);
+    let log = s.log_after(base);
+    let it = intent_to_json(&Intent::Undo { seq, until: None });
+    let it = it.unwrap_or_else(|e| bad(&format!("{e}")));
+    let reply = wire::undo_by_intent(&s.snapshots[base], map_json, gm, &log, &it);
+    s.record(
+        "desfazer-o-desmarcar",
+        format!(
+            r#"{{"chamada":"desfazer","papel":"{gm}","base_passo":{base},"evento":{seq},"intencao":{it},"resposta":{reply}}}"#
+        ),
+        &reply,
+    );
+    assert_eq!(view(&mut s, "vista-de-depois"), before);
+    set_apart(s, "cenario-vida/")
 }
 
 /// Outra partida curta, `cenario-objetos-golpe/`, no `mapa-objetos.json`: a peça 1 golpeia a mesa no Tick de Golpe, e o barril

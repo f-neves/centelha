@@ -107,7 +107,7 @@ const comObjetos = (mapa: string) => JSON.parse(mapa.replace(/^\uFEFF/, "")).ver
 const versaoDe = (base64: string) => atob(base64.slice(0, 8)).charCodeAt(3);
 const temObjeto = (eventos: Evento[] | undefined) => (eventos ?? []).some((e) => e.tipo === "objeto");
 /**
- * A resposta põe o primeiro objeto do combate? A versão 6 é a de quem se levanta, com ou sem objeto: nela, quem diz é o
+ * A resposta põe o primeiro objeto do combate? A versão 6 é a de quem se levanta, e a 7, a da Vida, com ou sem objeto: nelas, quem diz é o
  * evento, e se já havia algum, o histórico inteiro, que só se lê quando ia recusar. O Tick que volta da 6 para a 5 não põe nada.
  */
 async function poeObjeto(
@@ -148,6 +148,24 @@ export async function caidoDesligado(deps: Deps, combate: string, algo: string |
   const tudo = await deps.banco.historico(combate, 0);
   return !temCaido(tudo?.eventos ?? []);
 }
+
+/** A Vida e as condições das peças (ADR 0021): o motor as conhece, e nenhuma mesa as liga ainda. */
+export const VIDA_DESLIGADA = { recusa: "vida_desligada", frase: "A Vida e as condições das peças ainda não estão ligadas nesta mesa." };
+const GESTOS_DA_VIDA = ["ferir", "curar", "ajustar_vida", "marcar", "desmarcar"];
+
+/**
+ * O pedido fere, cura, marca, ou põe uma peça já com Vida? Olha-se só o pedido, antes do motor: sem nenhum destes gravado, o
+ * refazer não tem o que trazer de volta. O texto que não é JSON quem recusa é o motor.
+ */
+export function pedeVida(texto: string): boolean {
+  try {
+    const i = JSON.parse(texto);
+    return GESTOS_DA_VIDA.includes(i?.tipo) || (["por", "por_escondida"].includes(i?.tipo) && i.corpo?.vida !== undefined);
+  } catch {
+    return false;
+  }
+}
+
 /** O banco recusou a gravação por ter eventos demais. */
 export function passouDoTeto(e: unknown): boolean {
   return e instanceof ErroBanco && e.codigo === "22023" && e.message.endsWith("eventos_fora_da_faixa");
@@ -451,6 +469,7 @@ async function tentar(
   const demais = estadoDemais(carga, deps.config);
   if (demais !== null) return erro(413, demais);
   if (await caidoDesligado(deps, p.combate, p.texto)) return { status: 200, corpo: CAIDO_DESLIGADO };
+  if (pedeVida(p.texto)) return { status: 200, corpo: VIDA_DESLIGADA };
 
   let resposta: RespostaMotor;
   const volta = tipoDaVolta(p.texto);
