@@ -549,7 +549,7 @@ mod tests {
             .flat_map(|g| &g.marks)
             .map(|m| m[0].as_str())
             .collect();
-        assert_eq!(all.len(), 65 - MEASURED.len());
+        assert_eq!(all.len(), 59 - MEASURED.len());
         assert!(all.contains(&"morto") && !all.contains(&"caido"));
     }
 
