@@ -203,6 +203,9 @@
       "art-nouveau",
       "nordico"
     ],
+    "espada-gancho": [
+      "comum"
+    ],
     "espada-longa": [
       "comum",
       "gotico",
@@ -285,6 +288,9 @@
       "nordico"
     ],
     "kukri": [
+      "comum"
+    ],
+    "kusarigama": [
       "comum"
     ],
     "lamelar": [
@@ -519,6 +525,9 @@
       "nordico"
     ],
     "tetsubo": [
+      "comum"
+    ],
+    "tonfa": [
       "comum"
     ],
     "tridente": [

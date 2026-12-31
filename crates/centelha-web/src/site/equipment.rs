@@ -381,7 +381,7 @@ mod tests {
                 e.armors.len(),
                 e.shields.len()
             ),
-            (45, 22, 14, 7)
+            (48, 22, 14, 7)
         );
 
         let first = &e.melee[0];

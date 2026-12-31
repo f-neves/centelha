@@ -2584,5 +2584,121 @@
     "armadura": null,
     "escudo": null,
     "municao": null
+  },
+  {
+    "id": "tonfa",
+    "nome": "Tonfa",
+    "tipo": "arma",
+    "preco": {
+      "pc": 60
+    },
+    "peso": 0.7,
+    "descricao": "Bastão curto com um punho de lado, que gira ao longo do antebraço: apara muito e bate sem cortar.",
+    "tags": [],
+    "arma": {
+      "classe": "leve",
+      "atrib": "destreza",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": -2,
+      "acerto": 1,
+      "defesaArma": 2,
+      "maos": 1,
+      "ticks": 5,
+      "tipoDano": "impacto",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "impacto",
+          "principal": true
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "espada-gancho",
+    "nome": "Espada-Gancho",
+    "tipo": "arma",
+    "preco": {
+      "pc": 260
+    },
+    "peso": 1.1,
+    "descricao": "Lâmina de ponta curva em gancho, com guarda em meia-lua: corta e prende a arma do outro. A ponta só fura pele (N0).",
+    "tags": [],
+    "arma": {
+      "classe": "media",
+      "atrib": "destreza",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": 0,
+      "acerto": 0,
+      "defesaArma": 2,
+      "maos": 1,
+      "ticks": 6,
+      "tipoDano": "corte",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "corte",
+          "principal": true
+        },
+        {
+          "tipo": "perfurante",
+          "perf": 0,
+          "principal": false
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "kusarigama",
+    "nome": "Kusarigama",
+    "tipo": "arma",
+    "preco": {
+      "pc": 120
+    },
+    "peso": 1.5,
+    "descricao": "Foice curta presa a uma corrente comprida com um peso na ponta: a foice corta, e o peso bate de longe, por cima do escudo.",
+    "tags": [
+      "alcance",
+      "corrente"
+    ],
+    "arma": {
+      "classe": "haste",
+      "atrib": "destreza",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": 0,
+      "acerto": 1,
+      "defesaArma": 0,
+      "maos": 2,
+      "ticks": 7,
+      "pgr": [
+        3,
+        1,
+        3
+      ],
+      "tipoDano": "corte",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "corte",
+          "principal": true
+        },
+        {
+          "tipo": "impacto",
+          "principal": false
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
   }
 ]

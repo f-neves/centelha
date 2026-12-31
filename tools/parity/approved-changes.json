@@ -9325,6 +9325,18 @@
           {
             "value": "a:tetsubo",
             "rotulo": "Tetsubo: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:tonfa",
+            "rotulo": "Tonfa: 5/+1/1d6−2/+2"
+          },
+          {
+            "value": "a:espada-gancho",
+            "rotulo": "Espada-Gancho: 6/+0/1d6/+2"
+          },
+          {
+            "value": "a:kusarigama",
+            "rotulo": "Kusarigama: 7/+1/1d6/+0"
           }
         ],
         "paths": [

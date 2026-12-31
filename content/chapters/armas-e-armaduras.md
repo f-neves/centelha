@@ -97,10 +97,12 @@ O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o M
 | Rapieira | Leve | ★P(N1) | 5 | 1d6−2 | +2 | +1 | 1 | Ágil. Lâmina longa de estocada |
 | Katar | Leve | ★P(N1) | 5 | 1d6−2 | +2 | 0 | 1 | Ágil. A estocada com o peso do soco: usa Força |
 | Jitte | Leve | ★I | 5 | 1d6−2 | +1 | +2 | 1 | Vara de ferro com gancho: apara muito e não corta |
+| Tonfa | Leve | ★I | 5 | 1d6−2 | +1 | +2 | 1 | Bastão de punho lateral, junto do antebraço: apara muito |
 | Leque de Guerra | Leve | ★I · C | 5 | 1d6−2 | +1 | +2 | 1 | Fechado, bate e apara; aberto, corta |
 | Nunchaku | Leve | ★I | 5 | 1d6−2 | +2 | 0 | 1 | Corrente. Rápido, passa por cima do escudo; apara pouco |
 | Espada Longa | Média | ★C · P(N1) | 6 | 1d6 | +1 | +1 | 1 | Arma de duas mãos (a versão grande da espada). A coluna Mãos ainda mostra o catálogo, que a trata como versátil |
 | Katana | Média | ★C · P(N1) | 6 | 1d6 | +1 | +1 | 1 | Rende como a Espada Longa, e a coluna Mãos segue a dela |
+| Espada-Gancho | Média | ★C · P(N0) | 6 | 1d6 | +0 | +2 | 1 | O gancho prende a arma do outro: apara muito; a ponta só fura pele |
 | Machado | Média | ★C · I | 6 | 1d6 | +1 | 0 | 1 | Corta ou bate de chapa. Guarda menor que a espada, mas alterna pro Impacto |
 | Espada Serrilhada | Média | ★C · P(N1) | 6 | 1d6 | +0 | +1 | 1 | Sangramento (−Acerto): feridas que continuam drenando |
 | Maça | Média | ★I | 6 | 1d6 | +1 | +1 | 1 | Anti-placa: o Impacto quase não é absorvido |
@@ -116,6 +118,7 @@ O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o M
 | Foice Grande | Haste de Guerra | ★C | 7 | 1d6+2 | +0 | +0 | 2 | Alcance, pesada (lenta). Lâmina curva de lavoura: só corta |
 | Guisarme | Haste de Guerra | ★C · P(N1) | 7 | 1d6+2 | +0 | +0 | 2 | Alcance, pesada (lenta). Lâmina com gancho no dorso; a ponta fura as frestas |
 | Nagamaki | Haste de Guerra | ★C · P(N1) | 7 | 1d6+2 | +0 | +0 | 2 | Alcance, pesada (lenta). Lâmina comprida em cabo comprido; a ponta fura as frestas |
+| Kusarigama | Haste de Guerra | ★C · I | 7 | 1d6 | +1 | 0 | 2 | Alcance, corrente. Foice com peso na corrente: corta ou bate de longe |
 | Poleaxe | Haste de Guerra | ★I · P(N2) · C | 7 | 1d6+2 | +0 | +0 | 2 | Alcance, pesada (lenta). Martelo, bico e gume numa haste: feita contra placa |
 | Montante | Pesada | ★C · P(N1) · I | 7 | 2d6 | +0 | −2 | 2 | Espadão; dano alto, guarda baixa, te expõe entre os golpes |
 | Martelo de Guerra | Pesada | ★I · P(N2) | 7 | 2d6 | +0 | −2 | 2 | Esmaga placas; o bico fura quando precisa. Pouca defesa |

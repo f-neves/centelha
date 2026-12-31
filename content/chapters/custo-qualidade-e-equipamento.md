@@ -132,11 +132,13 @@ O machado custa de metade a três quartos do preço da espada do mesmo tamanho, 
 | Katar | 120 pc |
 | Sai | 100 pc |
 | Jitte | 80 pc |
+| Tonfa | 60 pc |
 | Leque de Guerra | 150 pc |
 | Nunchaku | 40 pc |
 | Clava | 15 pc |
 | Espada Longa | 250 pc |
 | Katana | 300 pc |
+| Espada-Gancho | 260 pc |
 | Espada Serrilhada | 250 pc |
 | Maça | 250 pc |
 | Maça Estrela | 320 pc |
@@ -158,6 +160,7 @@ O machado custa de metade a três quartos do preço da espada do mesmo tamanho, 
 | Glaive | 280 pc |
 | Guisarme | 250 pc |
 | Nagamaki | 300 pc |
+| Kusarigama | 120 pc |
 | Lança | 50 pc |
 | Lança Longa | 90 pc |
 | Poleaxe | 320 pc |
