@@ -11,13 +11,13 @@
 //    o código do erro.
 
 import { ErroBanco } from "./banco.ts";
-import { DONO_INVALIDO, type Deps, erro, estadoDemais, EVENTOS_DEMAIS, insistir, passouDoTeto, pedirAoMotor, prepararGravacao } from "./nucleo.ts";
+import { aceitaVida, DONO_INVALIDO, type Deps, erro, estadoDemais, EVENTOS_DEMAIS, insistir, passouDoTeto, pedirAoMotor, prepararGravacao, VIDA_DESLIGADA } from "./nucleo.ts";
 import type { CargaParaPor, NumerosDaPeca, Resposta } from "./tipos.ts";
 
 type Origem =
   | { tipo: "ficha"; id: string }
   | { tipo: "criatura"; id: string }
-  | { tipo: "improvisada"; raciocinio: number; prontidao: number; destreza: number };
+  | { tipo: "improvisada"; raciocinio: number; prontidao: number; destreza: number; vida?: number };
 
 interface Pedido {
   peca: number;
@@ -43,6 +43,9 @@ const LIMITES = [
   ["prontidao", "a Prontidão", 0, 6],
   ["destreza", "a Destreza", 1, 7],
 ] as const;
+
+/** A maior Vida que o combate guarda. */
+const MAIOR_VIDA = 10_000;
 
 const FRASES: Record<string, string> = {
   ficha_desconhecida: "a mesa não tem esta ficha",
@@ -74,9 +77,10 @@ function lerOrigem(v: unknown): Origem | string {
     return { tipo, id };
   }
   if (tipo === "improvisada") {
-    const o = objeto(v, ["tipo", "raciocinio", "prontidao", "destreza"]);
-    if (o === null || !LIMITES.every(([k]) => Number.isSafeInteger(o[k]))) {
-      return "a origem improvisada leva raciocinio, prontidao e destreza, números inteiros";
+    const o = objeto(v, ["tipo", "raciocinio", "prontidao", "destreza", "vida"]);
+    const inteiros = o !== null && LIMITES.every(([k]) => Number.isSafeInteger(o[k]));
+    if (!inteiros || (o.vida !== undefined && !Number.isSafeInteger(o.vida))) {
+      return "a origem improvisada leva raciocinio, prontidao e destreza, e a vida, se tiver, números inteiros";
     }
     return o as unknown as Origem;
   }
@@ -144,13 +148,18 @@ export async function porPeca(
     }
     const demais = estadoDemais(carga, deps.config);
     if (demais !== null) return erro(413, demais);
+    // a cada volta do conflito, pelo combate de agora
+    const comVida = aceitaVida(deps.config, carga);
+    if (!comVida && pedido.origem.tipo === "improvisada" && pedido.origem.vida !== undefined) {
+      return { status: 200, corpo: VIDA_DESLIGADA };
+    }
 
     if (numeros === undefined) {
       const n = await calcular(deps, pedido, carga);
       if ("resposta" in n) return n.resposta;
       numeros = n.numeros;
     }
-    const resposta = await pedirAoMotor(deps, p.combate, carga, carga.papel, intencaoDe(pedido, numeros));
+    const resposta = await pedirAoMotor(deps, p.combate, carga, carga.papel, intencaoDe(pedido, numeros, comVida));
     if ("status" in resposta) return resposta;
     if ("erro" in resposta) return erro(500, "motor");
     if ("recusa" in resposta) return { status: 200, corpo: resposta };
@@ -194,6 +203,7 @@ async function calcular(
   const recusado = (r: Recusa) => ({ resposta: { status: 200, corpo: r } });
   const { origem } = pedido;
   let texto: string;
+  let digitada: NumerosDaPeca["vida"];
   if (origem.tipo === "ficha") {
     if (carga.ficha === null) return recusado(recusar("ficha_desconhecida"));
     if (carga.ficha.vaga && pedido.dono !== "mestre") return recusado(recusar("vaga_sem_jogador"));
@@ -207,6 +217,13 @@ async function calcular(
         const frase = `${nome} da peça improvisada vai de ${min} a ${max}`;
         return recusado({ recusa: "improvisada_fora_do_limite", frase });
       }
+    }
+    if (origem.vida !== undefined) {
+      if (!inteiro(origem.vida, 1, MAIOR_VIDA)) {
+        return recusado({ recusa: "improvisada_fora_do_limite", frase: "a Vida da peça improvisada vai de 1 a 10.000" });
+      }
+      // sem ficha que diga a Centelha, a metade sobe
+      digitada = { maxima: origem.vida, metade: Math.ceil(origem.vida / 2) };
     }
     // A Centelha 4 é só para o teto do Atributo chegar a 7: nenhum número da peça a lê. A Força
     // vai escrita porque a ficha sem ela conta como por preencher.
@@ -223,7 +240,7 @@ async function calcular(
     console.error(`mesa-intencao: fichas ${lido.erro}`);
     return { resposta: erro(500, "motor") };
   }
-  const numeros = lido as NumerosDaPeca;
+  const numeros = { ...lido as NumerosDaPeca, ...(digitada ? { vida: digitada } : {}) };
   if (numeros.alcance === null) {
     if (pedido.alcance === null) return recusado(recusar("falta_alcance"));
     return { numeros: { ...numeros, alcance: pedido.alcance } };
@@ -234,8 +251,8 @@ async function calcular(
   return { numeros };
 }
 
-/** A intenção do motor: a peça em pé, com a iniciativa por rolar. */
-function intencaoDe(pedido: Pedido, n: NumerosDaPeca): string {
+/** A intenção do motor: a peça em pé, com a iniciativa por rolar e, se `comVida`, com a Vida dela inteira. */
+function intencaoDe(pedido: Pedido, n: NumerosDaPeca, comVida: boolean): string {
   return JSON.stringify({
     v: pedido.escondida ? 2 : 1,
     tipo: pedido.escondida ? "por_escondida" : "por",
@@ -253,6 +270,7 @@ function intencaoDe(pedido: Pedido, n: NumerosDaPeca): string {
       dono: pedido.dono,
       passos: n.passos,
       chaves: { iniciativa: 0, raciocinio: n.raciocinio, prontidao: n.prontidao, destreza: n.destreza, d6: 0 },
+      ...(comVida && n.vida ? { vida: { maxima: n.vida.maxima, nao_letal: 0, letal: 0, agravado: 0 } } : {}),
     },
   });
 }

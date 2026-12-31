@@ -82,6 +82,8 @@ export interface NumerosDaPeca {
   fah: number;
   /** Em centímetros; nulo na criatura cujo alcance falta na fonte. */
   alcance: number | null;
+  /** A máxima e a metade para o limite da morte, que só o Mestre lê; nula em quem não tem Vida. */
+  vida?: { maxima: number; metade: number } | null;
   [campo: string]: unknown;
 }
 
