@@ -1239,3 +1239,13 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 | derrubar (cair, `caida`) | `Down`, `Downed` | levantar-se (`levantar`, `de_pe`) | `Stand`, `Stood` |
 | como a peça se levanta | `Rise` | a ação de se levantar | `ActionKind::Stand`, `STAND_TIMING` |
 | quem se levantou, ou não achou lugar | `risen` | onde ela pode ficar de pé | `Spots` (`board/prone.rs`) |
+
+## A Vida e as condições no combate (acréscimo de 31/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| a Vida e as condições de uma peça | `Vitals` (`board/vitals.rs`) | uma condição marcada | `ConditionMark` |
+| ferir e curar (`ferir`, `curar`) | `Intent::Hp`, `HpGesture` | só derrubar | `HpGesture::KnockOut` |
+| ajustar a Vida (`ajustar_vida`) | `AdjustHp` | o evento `vida` | `HpSet` |
+| marcar e desmarcar (`marcar`, `desmarcar`) | `Intent::Condition` | o evento `condicao` | `ConditionSet` |
+| pôr a peça com a Vida | `PlaceWithHp` | à vista do grupo (`a_vista`) | `shown` |

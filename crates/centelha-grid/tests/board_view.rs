@@ -5764,6 +5764,13 @@ fn no_refusal_carries_a_piece_number() {
             | Refusal::AlreadyUp
             | Refusal::SwarmStays
             | Refusal::StandByGesture
+            | Refusal::NoHp
+            | Refusal::BadHp
+            | Refusal::SameHp
+            | Refusal::BadCondition
+            | Refusal::TooManyConditions
+            | Refusal::SameCondition
+            | Refusal::NoCondition
             | Refusal::InGap
             | Refusal::Object(_)
             | Refusal::NoWay => "nada",

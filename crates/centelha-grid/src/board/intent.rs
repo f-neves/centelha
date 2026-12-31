@@ -23,6 +23,7 @@ use super::objects::{Arranged, Kept, ObjectRefusal, Objects};
 use super::one::{PieceState, apply_back};
 use super::prone::{self, Rise};
 use super::view::{Audience, Seen, hides_order, seen_among, seen_now, visible};
+use super::vitals::{self, HpGesture, Vitals};
 use super::window::{Crossing, Through, Way, barred, crossings, gap, way};
 use super::{Board, MAX_PIECES, Owner, Piece};
 use crate::clock::{
@@ -48,6 +49,7 @@ use crate::tick::{
     resolve_whole, split_path, swarm_walk,
 };
 use crate::timing::TimingPhase;
+use crate::wounds::Wounds;
 
 /// A versão do formato dos tipos de evento e de intenção da v1. Os tipos novos da fatia d2 do ADR 0018 (esconder e
 /// mostrar, e o aliado da fatia d3) são da versão 2 ([`EventKind::version`], [`Intent::version`]): cada tipo tem uma versão só, e a v1 está
@@ -388,6 +390,40 @@ pub enum Intent {
         /// Como.
         how: Rise,
     },
+    /// Pôr a peça já com a Vida dela, escondida ou não: o `por` e o `por_escondida` com `vida` no corpo (ADR 0021). Só o Mestre.
+    PlaceWithHp {
+        /// O número da peça nova.
+        piece: u32,
+        /// A peça.
+        body: Piece,
+        /// A Vida.
+        hp: Wounds,
+        /// Já escondida, como no [`Intent::PlaceHidden`].
+        hidden: bool,
+    },
+    /// O Mestre fere (`ferir`) ou cura (`curar`) a peça. Versão 2.
+    Hp {
+        /// A peça.
+        piece: u32,
+        /// O dano ou a cura.
+        gesture: HpGesture,
+    },
+    /// O Mestre dá, corrige ou tira (`None`) a Vida da peça. Versão 2.
+    AdjustHp {
+        /// A peça.
+        piece: u32,
+        /// A Vida.
+        hp: Option<Wounds>,
+    },
+    /// O Mestre marca uma condição na peça, troca se o grupo a vê, ou a tira (`None`). Versão 2.
+    Condition {
+        /// A peça.
+        piece: u32,
+        /// O `id` do catálogo.
+        id: String,
+        /// Se o grupo a vê.
+        shown: Option<bool>,
+    },
 }
 
 impl Intent {
@@ -406,7 +442,11 @@ impl Intent {
             | Self::StrikeDoor { .. }
             | Self::StrikeObject { .. }
             | Self::Down { .. }
-            | Self::Stand { .. } => 2,
+            | Self::Stand { .. }
+            | Self::PlaceWithHp { hidden: true, .. }
+            | Self::Hp { .. }
+            | Self::AdjustHp { .. }
+            | Self::Condition { .. } => 2,
             _ => EVENT_VERSION,
         }
     }
@@ -445,6 +485,8 @@ pub enum EventKind {
         piece: u32,
         /// A peça.
         body: Piece,
+        /// A Vida com que ela entra.
+        hp: Option<Wounds>,
     },
     /// `retirada`.
     Removed {
@@ -637,6 +679,24 @@ pub enum EventKind {
         /// A peça.
         piece: u32,
     },
+    /// `vida`: a Vida com que a peça ficou, e o gesto que a mudou. É só do Mestre. Versão 2.
+    HpSet {
+        /// A peça.
+        piece: u32,
+        /// O dano ou a cura; `None` no ajuste.
+        gesture: Option<HpGesture>,
+        /// A Vida de agora; `None` se o ajuste a tirou.
+        hp: Option<Wounds>,
+    },
+    /// `condicao`: uma condição marcada, à vista do grupo ou não, ou tirada (`None`). É só do Mestre. Versão 2.
+    ConditionSet {
+        /// A peça.
+        piece: u32,
+        /// O `id` do catálogo.
+        id: String,
+        /// Se o grupo a vê.
+        shown: Option<bool>,
+    },
     /// `esbarrou`: a rota do jogador parou numa peça ou numa porta fechada que o grupo não vê (ADR 0018, item 11).
     /// Vem depois da `movida` cortada, ou sozinho se a peça nem saiu do lugar. É do Mestre: não muda o estado e não
     /// é narrado. Versão 2.
@@ -676,6 +736,8 @@ impl EventKind {
             | Self::Bumped { .. }
             | Self::Downed { .. }
             | Self::Stood { .. }
+            | Self::HpSet { .. }
+            | Self::ConditionSet { .. }
             | Self::BumpsOmitted { .. } => 2,
             _ => EVENT_VERSION,
         }
@@ -785,6 +847,20 @@ pub enum Refusal {
     SwarmStays,
     /// Levantar-se se pede pela intenção própria ([`Intent::Stand`]), e não se declara.
     StandByGesture,
+    /// A peça não tem Vida anotada.
+    NoHp,
+    /// O dano ou a cura passa do limite, ou é zero.
+    BadHp,
+    /// A Vida já está assim: não há o que fechar, ou o ajuste é o que ela tem.
+    SameHp,
+    /// O `id` da condição não tem a forma de um.
+    BadCondition,
+    /// A peça já tem [`super::CONDITIONS_MAX`] condições.
+    TooManyConditions,
+    /// A condição já está marcada assim.
+    SameCondition,
+    /// A peça não tem essa condição.
+    NoCondition,
     /// Há uma peça no vão da porta que se quer fechar, e o grupo a vê.
     InGap,
     /// Com o chão na vista: a peça já está encostada no chão que a barra, e não sai do lugar. Não diz o que é.
@@ -849,6 +925,13 @@ impl fmt::Display for Refusal {
                 Self::PlayerPiece => "a peça de jogador não se esconde nem é aliada",
                 Self::AlreadyAlly => "a peça já é aliada assim",
                 Self::NotAlly => "a peça não é aliada",
+                Self::NoHp => "a peça não tem Vida anotada",
+                Self::BadHp => "o dano ou a cura está fora do limite",
+                Self::SameHp => "a Vida da peça já está assim",
+                Self::BadCondition => "essa condição não existe",
+                Self::TooManyConditions => "a peça já tem 16 condições",
+                Self::SameCondition => "a peça já tem essa condição",
+                Self::NoCondition => "a peça não tem essa condição",
                 Self::InGap => "há alguém no vão da porta",
                 Self::NoWay => "a peça não passa dali",
                 _ => "o combate chegou ao fim da numeração",
@@ -2367,7 +2450,12 @@ fn adjust_door(
 }
 
 /// Pôr a peça: o número livre, o teto de peças, as medidas e o lugar livre.
-fn place(board: &Board, map: &Map, piece: u32, body: &Piece) -> Result<EventKind, Refusal> {
+fn place(
+    board: &Board,
+    map: &Map,
+    (piece, body): (u32, &Piece),
+    hp: Option<Wounds>,
+) -> Result<EventKind, Refusal> {
     if board.pieces.contains(piece) {
         return Err(Refusal::Taken);
     }
@@ -2380,7 +2468,28 @@ fn place(board: &Board, map: &Map, piece: u32, body: &Piece) -> Result<EventKind
     if !fits_place(board, map, (None, body), body.pos) {
         return Err(Refusal::Occupied);
     }
-    Ok(EventKind::Placed { piece, body: *body })
+    Ok(EventKind::Placed {
+        piece,
+        body: *body,
+        hp,
+    })
+}
+
+/// Pôr a peça do Mestre já escondida, sem a marca.
+fn place_hidden(
+    board: &Board,
+    map: &Map,
+    (piece, body): (u32, &Piece),
+    hp: Option<Wounds>,
+) -> Result<Vec<EventKind>, Refusal> {
+    if body.owner != Owner::Master {
+        return Err(Refusal::PlayerPiece);
+    }
+    let mark = false;
+    Ok(vec![
+        place(board, map, (piece, body), hp)?,
+        EventKind::Hidden { piece, mark },
+    ])
 }
 
 /// A iniciativa: as peças existem, fora do relógio e sem repetir, e o 1d6 de 0 a 6; a entrada a partir do Tick de
@@ -2519,6 +2628,10 @@ pub fn asks_floor(intent: &Intent) -> bool {
         | Intent::Unally { .. }
         | Intent::Down { .. }
         | Intent::Stand { .. }
+        | Intent::PlaceWithHp { .. }
+        | Intent::Hp { .. }
+        | Intent::AdjustHp { .. }
+        | Intent::Condition { .. }
         | Intent::Complete { .. } => false,
     }
 }
@@ -2559,20 +2672,36 @@ pub(crate) fn validate_with(
     let mut kinds = match intent {
         Intent::Place { piece, body } => {
             master(role)?;
-            vec![place(board, map, *piece, body)?]
+            vec![place(board, map, (*piece, body), None)?]
         }
         Intent::PlaceHidden { piece, body } => {
             master(role)?;
-            if body.owner != Owner::Master {
-                return Err(Refusal::PlayerPiece);
+            place_hidden(board, map, (*piece, body), None)?
+        }
+        Intent::PlaceWithHp {
+            piece,
+            body,
+            hp,
+            hidden,
+        } => {
+            master(role)?;
+            if *hidden {
+                place_hidden(board, map, (*piece, body), Some(*hp))?
+            } else {
+                vec![place(board, map, (*piece, body), Some(*hp))?]
             }
-            vec![
-                place(board, map, *piece, body)?,
-                EventKind::Hidden {
-                    piece: *piece,
-                    mark: false,
-                },
-            ]
+        }
+        Intent::Hp { piece, gesture } => {
+            master(role)?;
+            vec![vitals::gesture(board, role, *piece, *gesture)?]
+        }
+        Intent::AdjustHp { piece, hp } => {
+            master(role)?;
+            vec![vitals::adjust(board, role, *piece, *hp)?]
+        }
+        Intent::Condition { piece, id, shown } => {
+            master(role)?;
+            vec![vitals::condition(board, role, *piece, (id, *shown))?]
         }
         Intent::Hide { piece, mark } => {
             master(role)?;
@@ -3004,11 +3133,27 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
     }
     let map = &*board.objects.furnish(map);
     match kind {
-        EventKind::Placed { piece, body } => {
+        EventKind::Placed { piece, body, hp } => {
             let fits = !board.pieces.contains(*piece)
                 && board.pieces.len() < MAX_PIECES
                 && body.is_valid();
-            fits && board.pieces.insert(*piece, *body).is_none()
+            if fits {
+                board.pieces.insert(*piece, *body);
+                let hp = *hp;
+                vitals::put(
+                    board,
+                    *piece,
+                    Vitals {
+                        hp,
+                        ..Vitals::default()
+                    },
+                );
+            }
+            fits
+        }
+        EventKind::HpSet { piece, gesture, hp } => vitals::apply_hp(board, *piece, *gesture, *hp),
+        EventKind::ConditionSet { piece, id, shown } => {
+            vitals::apply_condition(board, *piece, id, *shown)
         }
         EventKind::Removed { piece } => {
             let out = board.pieces.remove(*piece).is_some();
@@ -3017,6 +3162,7 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
                 board.hidden.remove(*piece);
                 board.allies.remove(*piece);
                 board.struck.remove(*piece);
+                board.vitals.remove(*piece);
                 // a ordem da peça e as que miram nela saem junto
                 board.orders = board
                     .orders
@@ -4555,7 +4701,7 @@ pub(super) fn lost_after(
 }
 
 /// O evento pode tirar uma peça da vista do grupo: muda o lugar de uma peça, uma porta, um olho do grupo ou a
-/// escondida. Virar, o relógio e as ordens não mudam a vista; pôr, mostrar e aliar só a aumentam. O fechamento
+/// escondida. Virar, o relógio, as ordens, a Vida e as condições não mudam a vista; pôr, mostrar e aliar só a aumentam. O fechamento
 /// do Tick muda o lugar das peças, e quem confere é ele mesmo ([`close`]), porque a marca vai
 /// no `seguem`. O completar também ([`complete`]), e a peça que volta ([`super::one`]).
 pub(super) fn may_hide(kind: &EventKind) -> bool {
@@ -4584,6 +4730,8 @@ pub(super) fn may_hide(kind: &EventKind) -> bool {
         | EventKind::Restored { .. }
         | EventKind::Shown { .. }
         | EventKind::Allied { .. }
+        | EventKind::HpSet { .. }
+        | EventKind::ConditionSet { .. }
         | EventKind::Bumped { .. }
         | EventKind::BumpsOmitted { .. } => false,
     }

@@ -11,7 +11,7 @@ use super::intent::{
     may_hide, may_use, placed_hidden, starts_after, still_going, target, to_mark, use_fits,
 };
 use super::view::{Audience, seen_among};
-use super::{Board, Event, EventKind, Going, MAX_PIECES, Piece, Refusal, Role};
+use super::{Board, Event, EventKind, Going, MAX_PIECES, Piece, Refusal, Role, Vitals, vitals};
 use crate::clock::{ActionKind, ClockEvent, PieceClock};
 use crate::map::Map;
 use crate::path::check_path;
@@ -22,8 +22,8 @@ use crate::tick::Order;
 /// por isso quem recusa é o motor, com a frase dele.
 pub const PIECE_LOG_BYTES_MAX: usize = 2_000_000;
 
-/// Uma peça inteira: o corpo, o tempo no relógio, a ordem, e se está escondida ou é aliada, com as marcas do
-/// [`Board::hidden`] e do [`Board::allies`]. É só do servidor e do Mestre.
+/// Uma peça inteira: o corpo, o tempo no relógio, a ordem, se está escondida ou é aliada, com as marcas do
+/// [`Board::hidden`] e do [`Board::allies`], e a Vida e as condições. É só do servidor e do Mestre.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PieceState {
     /// O corpo.
@@ -36,6 +36,8 @@ pub struct PieceState {
     pub hidden: Option<bool>,
     /// Aliada, com as intenções.
     pub ally: Option<bool>,
+    /// A Vida e as condições.
+    pub vitals: Vitals,
 }
 
 impl PieceState {
@@ -47,6 +49,7 @@ impl PieceState {
             order: board.orders.get(id).cloned(),
             hidden: board.hidden.get(id).copied(),
             ally: board.allies.get(id).copied(),
+            vitals: board.vitals.get(id).cloned().unwrap_or_default(),
         })
     }
 
@@ -60,6 +63,7 @@ impl PieceState {
                     && s.order.as_ref() == board.orders.get(id)
                     && s.hidden.as_ref() == board.hidden.get(id)
                     && s.ally.as_ref() == board.allies.get(id)
+                    && s.vitals == board.vitals.get(id).cloned().unwrap_or_default()
             }
             _ => false,
         }
@@ -214,7 +218,7 @@ fn trail(base: &Board, map: &Map, log: &[Event], id: u32) -> Result<Trail, Refus
 /// O Mestre desfaz a última mudança da peça `id`: ela volta inteira a como estava, com o tempo que faltava, e as outras e
 /// as portas ficam. `base` e `log` são os do [`super::undo`]. Devolve o evento e o estado depois dele. Puro.
 ///
-/// **É mudança** o que troca o corpo, o tempo, a ordem, a escondida ou a aliada, e o pôr e o tirar; o que saiu da mesma
+/// **É mudança** o que troca o corpo, o tempo, a ordem, a escondida, a aliada, a Vida ou uma condição, e o pôr e o tirar; o que saiu da mesma
 /// intenção é uma só. A mudança que já não faria diferença é pulada. Cada pedido vai uma mudança mais para trás.
 ///
 /// Sem mudança depois do `base`, a resposta é [`Refusal::OlderBase`], para quem chama descer a um mais antigo.
@@ -410,6 +414,7 @@ pub(super) fn apply_back(
             if let Some(shows) = s.ally {
                 b.allies.insert(id, shows);
             }
+            vitals::put(&mut b, id, s.vitals.clone());
             let door = b.clock.at_doors().find(|d| d.0 == id);
             let fits = (!new || b.pieces.len() <= MAX_PIECES)
                 && s.body.is_valid()

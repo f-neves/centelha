@@ -34,7 +34,7 @@ O motor já sabe que uma peça caída não barra o caminho e é mais baixa, mas 
    - O "Caída" **que fica** já cabe no formato de hoje: é o byte do "de pé" de cada peça. A peça caída não muda a versão, e a função anterior a lê.
    - A versão 6 só é escrita enquanto a ação de se levantar está em curso, que é um tipo novo. Quando ela acaba, o instantâneo volta à versão de antes, com os mesmos bytes. A 6 traz todas as partes, também as vazias, e a leitura a recusa sem ninguém se levantando.
 
-6. **A chave `MESA_CAIDO`**, na função `mesa-intencao`, desligada por padrão; só `1` liga. Desligada, `cair` e `levantar` são recusados pelo pedido, antes do motor: a resposta não depende do que está em volta da peça. O combate que já tem um evento deles segue, para a partida não travar no meio. Tombar um objeto pedirá esta chave e a `MESA_OBJETOS`.
+6. **A chave `MESA_CAIDO`**, na função `mesa-intencao`, desligada por padrão; só `1` liga. Desligada, `cair` e `levantar` são recusados pelo pedido, antes do motor: a resposta não depende do que está em volta da peça. `cair` se recusa sempre. `levantar` vale para a peça caída do combate que já tem um evento deles, para a partida não travar no meio; só com a peça caída se lê o histórico, que num combate de 100.000 eventos leva 1,4 s. Na jogada, quem diz se ela está caída é a vista do próprio jogador, e só para a peça dele: a demora não conta nada do que o grupo não vê. Tombar um objeto pedirá esta chave e a `MESA_OBJETOS`.
    - No CI, só as combinações que vão existir em produção: as duas desligadas, só a `MESA_OBJETOS` e as duas ligadas.
    - Ordem para ligar: a página que lê os eventos novos no ar, a função, e só então a chave e as linhas do menu.
 

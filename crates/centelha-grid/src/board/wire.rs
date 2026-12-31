@@ -35,10 +35,12 @@ use super::objects::{Arranged, Kept, KnownObject};
 use super::view::{
     Audience, KnownDoor, LastSeen, Memory, Own, SeenPiece, VIEW_VERSION, View, project_with,
 };
+use super::vitals::is_condition_id;
 use super::{
-    ApplyError, Board, BoardError, Bump, DoorBlow, EVENT_VERSION, Entering, Event, EventKind,
-    Going, Intent, MAX_PIECES, Owner, PIECE_LOG_BYTES_MAX, Piece, PieceState, ROUTE_MAX, Refusal,
-    Rise, Role, TICK_END, TICK_PATH_POINTS_MAX, TICK_PATHS_MAX, Through, TickMore,
+    ApplyError, Board, BoardError, Bump, ConditionMark, DoorBlow, EVENT_VERSION, Entering, Event,
+    EventKind, Going, HpGesture, Intent, MAX_PIECES, Owner, PIECE_LOG_BYTES_MAX, Piece, PieceState,
+    ROUTE_MAX, Refusal, Rise, Role, TICK_END, TICK_PATH_POINTS_MAX, TICK_PATHS_MAX, Through,
+    TickMore, Vitals,
 };
 use crate::clock::{
     Action, ActionKind, ById, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal,
@@ -54,6 +56,7 @@ use crate::map::{
 };
 use crate::tick::Order;
 use crate::timing::TimingPhase;
+use crate::wounds::{Harm, Wounds};
 
 /// O maior texto de um evento ou de uma intenção, em bytes. O pior caso do formato é o `tick` com 1.024 peças, todas
 /// andando e saltando, e os `caminhos` de 256 delas, medido no teste `the_largest_fits` com os espaços do `jsonb`. O que passar
@@ -179,6 +182,11 @@ const DOOR_USES: [&str; 7] = [
     "destrancar",
     "forcar",
 ];
+/// As marcas de dano, na ordem do [`HARM_KINDS`].
+const HARMS: [&str; 3] = ["nao_letal", "letal", "agravado"];
+const HARM_KINDS: [Harm; 3] = [Harm::Nonlethal, Harm::Lethal, Harm::Aggravated];
+/// O ajuste da Vida, no `gesto` do evento.
+const ADJUSTED: &str = "ajustar";
 /// O que houve com quem ia passar por uma janela, na ordem do [`Through`].
 const THROUGH: [&str; 3] = ["passou", "fechada", "ocupada"];
 const MOVE_REFUSALS: [&str; 10] = [
@@ -365,7 +373,95 @@ impl Out {
     }
 }
 
+/// A Vida, `null` em quem não tem.
+fn write_hp(o: &mut Out, hp: Option<Wounds>) {
+    o.key("vida");
+    let Some(hp) = hp else {
+        o.null();
+        return;
+    };
+    o.open().key("maxima").int(i64::from(hp.max()));
+    for (k, harm) in HARMS.into_iter().zip(HARM_KINDS) {
+        o.key(k).int(i64::from(hp.mark(harm)));
+    }
+    o.close();
+}
+
+fn read_hp(f: &Fields<'_>) -> Result<Option<Wounds>, WireError> {
+    let v = match f.get("vida")? {
+        Json::Null => return Ok(None),
+        v => v,
+    };
+    let g = Fields::of(
+        v,
+        "vida",
+        &["maxima", "nao_letal", "letal", "agravado"],
+        &[],
+    )?;
+    let marks = (g.i32("nao_letal")?, g.i32("letal")?, g.i32("agravado")?);
+    Wounds::new(g.i32("maxima")?, marks.0, marks.1, marks.2)
+        .map(Some)
+        .map_err(|_| WireError::OutOfRange("vida"))
+}
+
+/// O gesto no evento `vida`: a marca do dano, ou a palavra do gesto.
+fn gesture_word(g: HpGesture) -> &'static str {
+    match g {
+        HpGesture::Hurt(Harm::Nonlethal, _) => HARMS[0],
+        HpGesture::Hurt(Harm::Lethal, _) => HARMS[1],
+        HpGesture::Hurt(Harm::Aggravated, _) => HARMS[2],
+        HpGesture::KnockOut(_) => "derrubar",
+        HpGesture::Heal(_) => "curar",
+        HpGesture::HealAggravated(_) => "curar_agravado",
+    }
+}
+
+fn read_gesture(f: &Fields<'_>) -> Result<Option<HpGesture>, WireError> {
+    let words = [
+        HARMS[0],
+        HARMS[1],
+        HARMS[2],
+        "derrubar",
+        "curar",
+        "curar_agravado",
+        ADJUSTED,
+    ];
+    let make = match f.word("gesto", &words)? {
+        3 => HpGesture::KnockOut,
+        4 => HpGesture::Heal,
+        5 => HpGesture::HealAggravated,
+        6 if f.has("valor") => return Err(WireError::BadValue("valor")),
+        6 => return Ok(None),
+        n => return Ok(Some(HpGesture::Hurt(HARM_KINDS[n], f.i32("valor")?))),
+    };
+    Ok(Some(make(f.i32("valor")?)))
+}
+
+/// O `id` da condição, já com a forma de um.
+fn read_condition(f: &Fields<'_>) -> Result<String, WireError> {
+    match f.get("condicao")? {
+        Json::Str(s) if is_condition_id(s) => Ok(s.clone()),
+        Json::Str(_) => Err(WireError::BadValue("condicao")),
+        _ => Err(WireError::WrongType("condicao")),
+    }
+}
+
+/// O corpo da peça que entra, com a `vida` só se ela a tem.
+fn write_body(o: &mut Out, p: &Piece, hp: Option<Wounds>) {
+    write_numbers(o, p);
+    if hp.is_some() {
+        write_hp(o, hp);
+    }
+    o.close();
+}
+
 fn write_piece(o: &mut Out, p: &Piece) {
+    write_numbers(o, p);
+    o.close();
+}
+
+/// O corpo, com o objeto ainda aberto.
+fn write_numbers(o: &mut Out, p: &Piece) {
     o.open().key("pos").point(p.pos);
     o.key("raio").int(i64::from(p.radius));
     o.key("direcao").dir(p.facing);
@@ -406,7 +502,6 @@ fn write_piece(o: &mut Out, p: &Piece) {
     if let Some(r) = p.swarm {
         o.key("enxame").int(i64::from(r));
     }
-    o.close();
 }
 
 fn write_action(o: &mut Out, a: &Action) {
@@ -757,6 +852,8 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::Unallied { .. } => "sem_aliado",
         EventKind::Bumped { .. } => "esbarrou",
         EventKind::BumpsOmitted { .. } => "esbarroes_omitidos",
+        EventKind::HpSet { .. } => "vida",
+        EventKind::ConditionSet { .. } => "condicao",
     }
 }
 
@@ -849,9 +946,30 @@ fn stored_len(json: &str) -> usize {
 fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
     o.key("tipo").word(event_name(kind));
     match kind {
-        EventKind::Placed { piece, body } => {
+        EventKind::Placed { piece, body, hp } => {
             o.key("peca").int(i64::from(*piece)).key("corpo");
-            write_piece(o, body);
+            write_body(o, body, *hp);
+        }
+        EventKind::HpSet { piece, gesture, hp } => {
+            o.key("peca").int(i64::from(*piece)).key("gesto");
+            match gesture {
+                None => {
+                    o.word(ADJUSTED);
+                }
+                Some(g) => {
+                    o.word(gesture_word(*g)).key("valor");
+                    o.int(i64::from(g.amount()));
+                }
+            }
+            write_hp(o, *hp);
+        }
+        EventKind::ConditionSet { piece, id, shown } => {
+            o.key("peca").int(i64::from(*piece));
+            o.key("condicao").word(id).key("a_vista");
+            match shown {
+                Some(shown) => o.flag(*shown),
+                None => o.null(),
+            };
         }
         EventKind::Allied {
             piece,
@@ -1092,7 +1210,7 @@ fn write_going(o: &mut Out, going: &[Going]) {
 }
 
 /// A peça inteira do `peca_devolvida`: o `corpo`, e o `tempo`, a `ordem`, a `escondida` (a marca) e a `aliada` (as
-/// intenções) só se ela os tem.
+/// intenções), a `vida` e as `condicoes` só se ela os tem.
 fn write_whole(o: &mut Out, s: &PieceState) {
     o.open().key("corpo");
     write_piece(o, &s.body);
@@ -1109,12 +1227,40 @@ fn write_whole(o: &mut Out, s: &PieceState) {
             o.key(key).flag(on);
         }
     }
+    if s.vitals.hp.is_some() {
+        write_hp(o, s.vitals.hp);
+    }
+    if !s.vitals.conditions.is_empty() {
+        o.key("condicoes").list();
+        for c in &s.vitals.conditions {
+            o.open().key("condicao").word(&c.id);
+            o.key("a_vista").flag(c.shown).close();
+        }
+        o.end();
+    }
     o.close();
 }
 
 fn read_whole(v: &Json) -> Result<PieceState, WireError> {
-    let more = &["tempo", "ordem", "escondida", "aliada"];
+    let more = &["tempo", "ordem", "escondida", "aliada", "vida", "condicoes"];
     let f = Fields::of(v, "estado", &["corpo"], more)?;
+    let mut vitals = Vitals::default();
+    if f.has("vida") {
+        // o `null` escrito daria outro texto para o mesmo evento
+        vitals.hp = Some(read_hp(&f)?.ok_or(WireError::BadValue("vida"))?);
+    }
+    if f.has("condicoes") {
+        for c in f.list("condicoes")? {
+            let g = Fields::of(c, "condicoes", &["condicao", "a_vista"], &[])?;
+            vitals.conditions.push(ConditionMark {
+                id: read_condition(&g)?,
+                shown: g.flag("a_vista")?,
+            });
+        }
+        if vitals.conditions.is_empty() {
+            return Err(WireError::BadValue("condicoes"));
+        }
+    }
     let flag = |key| f.has(key).then(|| f.flag(key)).transpose();
     Ok(PieceState {
         body: read_piece(f.get("corpo")?)?,
@@ -1128,6 +1274,7 @@ fn read_whole(v: &Json) -> Result<PieceState, WireError> {
             .transpose()?,
         hidden: flag("escondida")?,
         ally: flag("aliada")?,
+        vitals,
     })
 }
 
@@ -1256,6 +1403,15 @@ pub fn intent_name(i: &Intent) -> &'static str {
         Intent::PlaceHidden { .. } => "por_escondida",
         Intent::Ally { .. } => "aliar",
         Intent::Unally { .. } => "desaliar",
+        Intent::PlaceWithHp { hidden: false, .. } => "por",
+        Intent::PlaceWithHp { hidden: true, .. } => "por_escondida",
+        Intent::Hp { gesture, .. } => match gesture {
+            HpGesture::Hurt(..) | HpGesture::KnockOut(_) => "ferir",
+            HpGesture::Heal(_) | HpGesture::HealAggravated(_) => "curar",
+        },
+        Intent::AdjustHp { .. } => "ajustar_vida",
+        Intent::Condition { shown: Some(_), .. } => "marcar",
+        Intent::Condition { shown: None, .. } => "desmarcar",
     }
 }
 
@@ -1271,6 +1427,42 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
         Intent::Place { piece, body } | Intent::PlaceHidden { piece, body } => {
             o.key("peca").int(i64::from(*piece)).key("corpo");
             write_piece(&mut o, body);
+        }
+        Intent::PlaceWithHp {
+            piece, body, hp, ..
+        } => {
+            o.key("peca").int(i64::from(*piece)).key("corpo");
+            write_body(&mut o, body, Some(*hp));
+        }
+        Intent::Hp { piece, gesture } => {
+            o.key("peca").int(i64::from(*piece));
+            let n = i64::from(gesture.amount());
+            match gesture {
+                HpGesture::Hurt(..) | HpGesture::KnockOut(_) => {
+                    let harm = match gesture {
+                        HpGesture::Hurt(..) => gesture_word(*gesture),
+                        _ => HARMS[0],
+                    };
+                    let only = matches!(gesture, HpGesture::KnockOut(_));
+                    o.key("dano").int(n).key("marca").word(harm);
+                    o.key("so_derrubar").flag(only);
+                }
+                HpGesture::Heal(_) | HpGesture::HealAggravated(_) => {
+                    let grave = matches!(gesture, HpGesture::HealAggravated(_));
+                    o.key("cura").int(n).key("agravado").flag(grave);
+                }
+            }
+        }
+        Intent::AdjustHp { piece, hp } => {
+            o.key("peca").int(i64::from(*piece));
+            write_hp(&mut o, *hp);
+        }
+        Intent::Condition { piece, id, shown } => {
+            o.key("peca").int(i64::from(*piece));
+            o.key("condicao").word(id);
+            if let Some(shown) = shown {
+                o.key("a_vista").flag(*shown);
+            }
         }
         Intent::Remove { piece }
         | Intent::Show { piece }
@@ -1622,7 +1814,8 @@ fn name_version(name: &str) -> u8 {
         | "porta_ajustada" | "ajustar_porta" | "porta_golpeada" | "golpear_porta" | "esconder"
         | "mostrar" | "por_escondida" | "aliar" | "desaliar" | "objeto" | "por_objeto"
         | "ajustar_objeto" | "tirar_objeto" | "objeto_golpeado" | "golpear_objeto" | "caida"
-        | "de_pe" | "cair" | "levantar" => 2,
+        | "de_pe" | "cair" | "levantar" | "vida" | "condicao" | "ferir" | "curar"
+        | "ajustar_vida" | "marcar" | "desmarcar" => 2,
         _ => EVENT_VERSION,
     }
 }
@@ -1652,7 +1845,26 @@ fn head<'a>(v: &'a Json, within: &'static str, names: &[&str]) -> Result<&'a str
     }
 }
 
+/// O corpo da peça que entra, com a Vida dela, se a tem.
+fn read_body(v: &Json) -> Result<(Piece, Option<Wounds>), WireError> {
+    let piece = read_numbers(v, &["enxame", "vida"])?;
+    let Json::Object(list) = v else {
+        return Err(WireError::WrongType("corpo"));
+    };
+    let f = Fields(list);
+    if !f.has("vida") {
+        return Ok((piece, None));
+    }
+    // o `null` escrito daria outro texto para o mesmo evento
+    let hp = read_hp(&f)?.ok_or(WireError::BadValue("vida"))?;
+    Ok((piece, Some(hp)))
+}
+
 fn read_piece(v: &Json) -> Result<Piece, WireError> {
+    read_numbers(v, &["enxame"])
+}
+
+fn read_numbers(v: &Json, more: &[&str]) -> Result<Piece, WireError> {
     let f = Fields::of(
         v,
         "corpo",
@@ -1660,7 +1872,7 @@ fn read_piece(v: &Json) -> Result<Piece, WireError> {
             "pos", "raio", "direcao", "de_pe", "lado", "fah", "alcance", "altura", "apoio", "dono",
             "passos", "chaves",
         ],
-        &["enxame"],
+        more,
     )?;
     let support = match f.word("apoio", &SUPPORTS)? {
         0 => Support::Biped,
@@ -1808,7 +2020,7 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
     })
 }
 
-const EVENT_NAMES: [&str; 26] = [
+const EVENT_NAMES: [&str; 28] = [
     "colocada",
     "retirada",
     "movida",
@@ -1835,6 +2047,8 @@ const EVENT_NAMES: [&str; 26] = [
     "esbarroes_omitidos",
     "caida",
     "de_pe",
+    "vida",
+    "condicao",
 ];
 
 const CLOCK_NAMES: [&str; 9] = [
@@ -1964,6 +2178,8 @@ fn kind_from(
         "escondida" => &["peca", "marca"],
         "mostrada" | "sem_aliado" | "caida" => &["peca"],
         "de_pe" => &["peca", "lugar"],
+        "vida" => &["peca", "gesto", "valor", "vida"],
+        "condicao" => &["peca", "condicao", "a_vista"],
         "esbarrou" => &["peca", "em", "pos"],
         "esbarroes_omitidos" => &["quantos"],
         "aliado" => &["peca", "mostra_intencoes"],
@@ -1974,9 +2190,23 @@ fn kind_from(
     } else {
         let f = Fields::of(v, "evento", envelope, keys)?;
         match name {
-            "colocada" => EventKind::Placed {
+            "colocada" => {
+                let (body, hp) = read_body(f.get("corpo")?)?;
+                let piece = f.u32("peca")?;
+                EventKind::Placed { piece, body, hp }
+            }
+            "vida" => EventKind::HpSet {
                 piece: f.u32("peca")?,
-                body: read_piece(f.get("corpo")?)?,
+                gesture: read_gesture(&f)?,
+                hp: read_hp(&f)?,
+            },
+            "condicao" => EventKind::ConditionSet {
+                piece: f.u32("peca")?,
+                id: read_condition(&f)?,
+                shown: match f.get("a_vista")? {
+                    Json::Null => None,
+                    _ => Some(f.flag("a_vista")?),
+                },
             },
             "retirada" => EventKind::Removed {
                 piece: f.u32("peca")?,
@@ -2482,7 +2712,7 @@ pub fn log_from_json(text: &str) -> Result<Vec<Event>, WireError> {
     Ok(out)
 }
 
-const INTENT_NAMES: [&str; 35] = [
+const INTENT_NAMES: [&str; 40] = [
     "por",
     "tirar",
     "mover",
@@ -2518,6 +2748,11 @@ const INTENT_NAMES: [&str; 35] = [
     "desaliar",
     "cair",
     "levantar",
+    "ferir",
+    "curar",
+    "ajustar_vida",
+    "marcar",
+    "desmarcar",
 ];
 
 /// Lê uma intenção, com até [`MAX_JSON_BYTES`].
@@ -2548,13 +2783,63 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         "fechar_tick" => &[],
         "desfazer" => &["evento", "ate"],
         "restaurar" => &["evento"],
+        "ferir" => &["peca", "dano", "marca", "so_derrubar"],
+        "curar" => &["peca", "cura", "agravado"],
+        "ajustar_vida" => &["peca", "vida"],
+        "marcar" => &["peca", "condicao", "a_vista"],
+        "desmarcar" => &["peca", "condicao"],
         _ => &["peca"],
     };
     let f = Fields::of(&v, "intencao", &["v", "tipo"], keys)?;
     Ok(match name {
-        "por" => Intent::Place {
+        "por" | "por_escondida" => {
+            let piece = f.u32("peca")?;
+            let hidden = name == "por_escondida";
+            match read_body(f.get("corpo")?)? {
+                (body, Some(hp)) => Intent::PlaceWithHp {
+                    piece,
+                    body,
+                    hp,
+                    hidden,
+                },
+                (body, None) if hidden => Intent::PlaceHidden { piece, body },
+                (body, None) => Intent::Place { piece, body },
+            }
+        }
+        "ferir" => {
+            let harm = HARM_KINDS[f.word("marca", &HARMS)?];
+            let damage = f.i32("dano")?;
+            let gesture = match (f.flag("so_derrubar")?, harm) {
+                (false, _) => HpGesture::Hurt(harm, damage),
+                (true, Harm::Nonlethal) => HpGesture::KnockOut(damage),
+                (true, _) => return Err(WireError::BadValue("so_derrubar")),
+            };
+            let piece = f.u32("peca")?;
+            Intent::Hp { piece, gesture }
+        }
+        "curar" => {
+            let cure = f.i32("cura")?;
+            let gesture = if f.flag("agravado")? {
+                HpGesture::HealAggravated(cure)
+            } else {
+                HpGesture::Heal(cure)
+            };
+            let piece = f.u32("peca")?;
+            Intent::Hp { piece, gesture }
+        }
+        "ajustar_vida" => Intent::AdjustHp {
             piece: f.u32("peca")?,
-            body: read_piece(f.get("corpo")?)?,
+            hp: read_hp(&f)?,
+        },
+        "marcar" => Intent::Condition {
+            piece: f.u32("peca")?,
+            id: read_condition(&f)?,
+            shown: Some(f.flag("a_vista")?),
+        },
+        "desmarcar" => Intent::Condition {
+            piece: f.u32("peca")?,
+            id: read_condition(&f)?,
+            shown: None,
         },
         "tirar" => Intent::Remove {
             piece: f.u32("peca")?,
@@ -2677,10 +2962,6 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         },
         "desaliar" => Intent::Unally {
             piece: f.u32("peca")?,
-        },
-        "por_escondida" => Intent::PlaceHidden {
-            piece: f.u32("peca")?,
-            body: read_piece(f.get("corpo")?)?,
         },
         "esconder" => Intent::Hide {
             piece: f.u32("peca")?,
@@ -3604,6 +3885,13 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::NotAlly => "nao_aliado",
         Refusal::InGap => "vao_ocupado",
         Refusal::NoWay => "sem_passagem",
+        Refusal::NoHp => "sem_vida",
+        Refusal::BadHp => "vida_fora_do_limite",
+        Refusal::SameHp => "vida_igual",
+        Refusal::BadCondition => "condicao_invalida",
+        Refusal::TooManyConditions => "condicoes_demais",
+        Refusal::SameCondition => "condicao_igual",
+        Refusal::NoCondition => "sem_condicao",
     };
     plain.to_string()
 }
@@ -3847,6 +4135,10 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
         | Intent::Ally { .. }
         | Intent::Unally { .. }
         | Intent::Down { .. }
+        | Intent::PlaceWithHp { .. }
+        | Intent::Hp { .. }
+        | Intent::AdjustHp { .. }
+        | Intent::Condition { .. }
         | Intent::Stand { how: Rise::Now, .. }
         | Intent::Delay { .. }
         | Intent::Dropped { .. }

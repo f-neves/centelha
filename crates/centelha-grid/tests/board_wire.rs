@@ -819,7 +819,11 @@ fn the_round_trip_of_every_variant() {
             }),
             swarm: (k == 1).then_some(-3),
         };
-        kinds.push(EventKind::Placed { piece: 9, body });
+        kinds.push(EventKind::Placed {
+            piece: 9,
+            body,
+            hp: None,
+        });
     }
     let timing = Timing::new(3, 2, 1).unwrap_or_else(|_| bad("régua"));
     let mut actions = vec![

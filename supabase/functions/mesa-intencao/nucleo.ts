@@ -53,7 +53,7 @@ export interface Config {
   chao: boolean;
   /** Combate novo pode nascer em mapa com objetos, e o Mestre pode pô-los em combate que não os tem? Não muda o que já os tem. */
   objetos: boolean;
-  /** O Mestre derruba peças e elas se levantam? O combate em que isso já aconteceu segue. */
+  /** O Mestre derruba peças e elas se levantam? Sem ela, a que ficou caída ainda se levanta. */
   caido: boolean;
 }
 
@@ -107,7 +107,7 @@ const comObjetos = (mapa: string) => JSON.parse(mapa.replace(/^\uFEFF/, "")).ver
 const versaoDe = (base64: string) => atob(base64.slice(0, 8)).charCodeAt(3);
 const temObjeto = (eventos: Evento[] | undefined) => (eventos ?? []).some((e) => e.tipo === "objeto");
 /**
- * A resposta põe o primeiro objeto do combate? A versão 6 é a de quem se levanta, com ou sem objeto: nela, quem diz é o
+ * A resposta põe o primeiro objeto do combate? A versão 6 é a de quem se levanta, e a 7, a da Vida, com ou sem objeto: nelas, quem diz é o
  * evento, e se já havia algum, o histórico inteiro, que só se lê quando ia recusar. O Tick que volta da 6 para a 5 não põe nada.
  */
 async function poeObjeto(
@@ -127,27 +127,69 @@ export const CAIDO_DESLIGADO = { recusa: "caido_desligado", frase: "Cair e se le
 /** Algum evento derruba, levanta ou começa a levantar alguém? A `levantar` é o tipo da ação, na declaração. */
 const temCaido = (eventos: Evento[]) => eventos.some((e) => /"tipo":"(caida|de_pe|levantar)"/.test(JSON.stringify(e)));
 
-/** O pedido é de cair ou de se levantar? O texto que não é JSON quem recusa é o motor. */
-function pedeCaido(texto: string): boolean {
+/** O pedido, se é de cair ou de se levantar. O texto que não é JSON quem recusa é o motor. */
+function pedidoDeCaido(texto: string): { tipo: "cair" | "levantar"; peca: unknown } | null {
   try {
-    return ["cair", "levantar"].includes(JSON.parse(texto)?.tipo);
+    const i = JSON.parse(texto);
+    return ["cair", "levantar"].includes(i?.tipo) ? i : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Alguém já caiu ou se levantou neste combate? Lê o histórico inteiro. */
+const jaTeveCaido = async (deps: Deps, combate: string) => temCaido((await deps.banco.historico(combate, 0))?.eventos ?? []);
+
+/**
+ * Com a `MESA_CAIDO` desligada, `cair` se recusa sempre, e `levantar` só vale para a peça caída do combate em que alguém já caiu
+ * ou se levantou, para não travar no meio. Só com a peça caída se lê o histórico.
+ *
+ * Olha-se antes do motor: a resposta dele, que depende do que está em volta da peça, contaria ao jogador o que o grupo não vê. O
+ * `caida` também não pode depender disso, nem no tempo que leva; na dúvida, ele diz que sim.
+ */
+export async function caidoDesligado(
+  deps: Deps,
+  combate: string,
+  texto: string,
+  caida: (peca: unknown) => boolean,
+): Promise<boolean> {
+  const pedido = deps.config.caido ? null : pedidoDeCaido(texto);
+  if (pedido === null) return false;
+  return pedido.tipo === "cair" || !caida(pedido.peca) || !(await jaTeveCaido(deps, combate));
+}
+
+/** A Vida e as condições das peças (ADR 0021): o motor as conhece, e nenhuma mesa as liga ainda. */
+export const VIDA_DESLIGADA = { recusa: "vida_desligada", frase: "A Vida e as condições das peças ainda não estão ligadas nesta mesa." };
+const GESTOS_DA_VIDA = ["ferir", "curar", "ajustar_vida", "marcar", "desmarcar"];
+
+/**
+ * O pedido fere, cura, marca, ou põe uma peça já com Vida? Olha-se só o pedido, antes do motor: sem nenhum destes gravado, o
+ * refazer não tem o que trazer de volta. O texto que não é JSON quem recusa é o motor.
+ */
+export function pedeVida(texto: string): boolean {
+  try {
+    const i = JSON.parse(texto);
+    return GESTOS_DA_VIDA.includes(i?.tipo) || (["por", "por_escondida"].includes(i?.tipo) && i.corpo?.vida !== undefined);
   } catch {
     return false;
   }
 }
 
-/**
- * Com a `MESA_CAIDO` desligada, ninguém cai nem se levanta no combate em que isso nunca aconteceu; o outro segue, para não
- * travar no meio. Só o que ia ser recusado lê o histórico inteiro.
- *
- * O pedido (`texto`) se olha antes do motor: a resposta dele, que depende do que está em volta da peça, contaria ao jogador o que o
- * grupo não vê. Os `eventos` se olham depois, por causa do refazer.
- */
-export async function caidoDesligado(deps: Deps, combate: string, algo: string | Evento[] | undefined): Promise<boolean> {
-  if (deps.config.caido || !(typeof algo === "string" ? pedeCaido(algo) : temCaido(algo ?? []))) return false;
-  const tudo = await deps.banco.historico(combate, 0);
-  return !temCaido(tudo?.eventos ?? []);
+/** A peça está caída? Quem diz ao Mestre é o motor, pela recusa de derrubá-la de novo. O instantâneo que ele não lê fica na dúvida. */
+function caidaNoEstado(deps: Deps, carga: Carga, papel: string, peca: unknown): boolean {
+  const r = lerMotor(
+    deps.motor.intencao(deBase64(carga.instantaneo), carga.mapa, papel, JSON.stringify({ v: 2, tipo: "cair", peca })),
+  );
+  return "recusa" in r && ["ja_caida", "instantaneo_invalido"].includes(r.recusa);
 }
+
+/** Os eventos do refazer trazem de volta uma queda no combate que, com a chave desligada, não tem nenhuma? */
+async function refazCaido(deps: Deps, combate: string, texto: string, eventos: Evento[] | undefined): Promise<boolean> {
+  // o `levantar` que chegou até aqui já passou pelo `caidoDesligado`
+  if (deps.config.caido || pedidoDeCaido(texto) !== null || !temCaido(eventos ?? [])) return false;
+  return !(await jaTeveCaido(deps, combate));
+}
+
 /** O banco recusou a gravação por ter eventos demais. */
 export function passouDoTeto(e: unknown): boolean {
   return e instanceof ErroBanco && e.codigo === "22023" && e.message.endsWith("eventos_fora_da_faixa");
@@ -450,7 +492,10 @@ async function tentar(
 
   const demais = estadoDemais(carga, deps.config);
   if (demais !== null) return erro(413, demais);
-  if (await caidoDesligado(deps, p.combate, p.texto)) return { status: 200, corpo: CAIDO_DESLIGADO };
+  if (await caidoDesligado(deps, p.combate, p.texto, (peca) => caidaNoEstado(deps, carga, papel, peca))) {
+    return { status: 200, corpo: CAIDO_DESLIGADO };
+  }
+  if (pedeVida(p.texto)) return { status: 200, corpo: VIDA_DESLIGADA };
 
   let resposta: RespostaMotor;
   const volta = tipoDaVolta(p.texto);
@@ -471,7 +516,7 @@ async function tentar(
   if (!deps.config.objetos && !comObjetos(carga.mapa) && await poeObjeto(deps, p.combate, carga.instantaneo, resposta)) {
     return { status: 200, corpo: OBJETOS_DESLIGADOS };
   }
-  if (await caidoDesligado(deps, p.combate, resposta.eventos)) return { status: 200, corpo: CAIDO_DESLIGADO };
+  if (await refazCaido(deps, p.combate, p.texto, resposta.eventos)) return { status: 200, corpo: CAIDO_DESLIGADO };
   const gravacao = prepararGravacao(deps, carga, resposta);
   if (typeof gravacao === "string") return erro(500, gravacao);
   const { eventos } = gravacao;

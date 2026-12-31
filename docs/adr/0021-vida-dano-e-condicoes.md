@@ -1,6 +1,6 @@
 # 0021 · Vida, dano e condições da peça
 
-Data: 30/12/2026, revisto em 31/12/2026 com as respostas do autor. Estado: aceito, sem código ainda.
+Data: 30/12/2026, revisto em 31/12/2026 com as respostas do autor. Estado: aceito, em construção (veja *A divisão*).
 
 ## Contexto
 
@@ -88,7 +88,7 @@ No quadro da peça escolhida: a Vida em números com as três marcas, o estado c
 - a ação e a ordem de movimento dela acabam, e os Ticks se gastaram. O Cair comum não faz isso, porque quem está só Caído age;
 - enquanto está desmaiada, não declara, não anda, não abre porta e não se levanta: a recusa é `desmaiada`.
 
-O evento é um só, `vida {peca, gesto, valor, vida, caiu}`: **um Desfazer devolve tudo**, a Vida, a peça de pé, a ação e a ordem. Vale também para o ajuste que leva a 0.
+O evento é um só, `vida {peca, gesto, valor, vida, caiu}` (o `caiu` só vem quando a peça cai): **um Desfazer devolve tudo**, a Vida, a peça de pé, a ação e a ordem. Vale também para o ajuste que leva a 0.
 
 **A cura que a deixa com 1 ou mais** a acorda, no mesmo evento, e ela segue Caída até se levantar pelo preço de sempre. O dano que ela levar no chão não a derruba de novo; se voltar a 0 ou menos, desmaia outra vez.
 
@@ -157,6 +157,7 @@ Com o botão desligado, **ferir, curar e ajustar um inimigo não muda nada do qu
 ### 9. A chave e a volta
 
 - **`MESA_VIDA`**, na `mesa-intencao`, desligada por padrão. **Só vale com a `MESA_CAIDO` ligada:** sem ela, a peça que acorda não teria como se levantar. Com a `MESA_VIDA` sozinha, a função a trata como desligada e avisa no log.
+- Até a chave existir (PR 7), a função recusa os gestos e o pôr com `vida` sempre: o motor já os conhece, e nada pode se gravar antes de as páginas saberem ler.
 - Desligada, os gestos são recusados pelo pedido, antes do motor (`vida_desligada`), e a peça posta não leva `vida`. O combate que já tem Vida segue, com o levantar-se junto, mesmo que a `MESA_CAIDO` se desligue depois.
 - **No CI,** uma combinação a mais: `MESA_CAIDO` e `MESA_VIDA`, com os objetos como estiverem em produção.
 - **A ordem:** o motor no main; as páginas que leem os campos novos no ar por 10 minutos; a função; a `MESA_CAIDO`, com as linhas do menu dela; a `MESA_VIDA`; e só então a tela que grava. Com a função antiga, as páginas não mostram nada de novo.

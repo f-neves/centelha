@@ -171,6 +171,7 @@ fn the_master_places_and_removes() {
             kind: EventKind::Placed {
                 piece: 1,
                 body: one,
+                hp: None
             },
         }])
     );
@@ -1214,6 +1215,7 @@ fn the_board_is_full() {
                 kind: EventKind::Placed {
                     piece: 5000,
                     body: more,
+                    hp: None
                 },
             }
         ),
@@ -1271,6 +1273,7 @@ fn the_event_that_does_not_fit() {
                 EventKind::Placed {
                     piece: 1,
                     body: piece(300, 500, Owner::Master),
+                    hp: None,
                 },
             ),
             ApplyError::Mismatch,
@@ -1285,6 +1288,7 @@ fn the_event_that_does_not_fit() {
                         radius: 0,
                         ..piece(300, 500, Owner::Master)
                     },
+                    hp: None,
                 },
             ),
             ApplyError::Mismatch,
@@ -1470,7 +1474,14 @@ fn the_hide_and_the_show() {
     assert_eq!(
         kinds,
         vec![
-            (1, EventKind::Placed { piece: 4, body }),
+            (
+                1,
+                EventKind::Placed {
+                    piece: 4,
+                    body,
+                    hp: None
+                }
+            ),
             (
                 2,
                 EventKind::Hidden {
