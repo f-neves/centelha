@@ -30,6 +30,7 @@ pub mod rules;
 pub mod sight;
 pub mod tick;
 pub mod timing;
+pub mod wounds;
 
 pub use error::GridError;
 pub use geometry::{Dir, Frac, Point, Shape, Side};
