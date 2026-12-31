@@ -690,9 +690,10 @@
     }
   ],
   "morte": {
-    "nota": "DANO É DANO, CURA É CURA (`M-21`). Todo dano soma no mesmo número (corte, perfuração, impacto, queimadura, queda, veneno) e qualquer cura cura, seja qual for o método. Não há segunda trilha e não há acumulador separado do que fere de verdade: o tipo do golpe pesa na ABSORÇÃO (`dano.modos`, `dano.soakNatural`) e não na cicatriz. Cai-se em Vida 0 ou menos, e morre-se ao perder vida ALÉM do zero até o limite abaixo.",
+    "nota": "A VIDA É UMA SÓ, COM TRÊS MARCAS (30 e 31/12/2026, no lugar da `M-21`). Todo dano desconta da mesma Vida, com as mesmas penalidades, e deixa a sua marca: não letal, letal ou agravado. O mais grave empurra o mais leve, e nenhuma marca se transforma em outra. A cura comum fecha primeiro o não letal e depois o letal; o agravado se cura à parte. Cai-se em Vida 0 ou menos, e morre-se ao perder Vida ALÉM do zero até o limite abaixo.",
     "quedaVida": 0,
     "estadoQueda": "Incapacitado",
+    "estadoQuedaNaoLetal": "Desacordado",
     "condicaoMorte": "morto",
     "limiteDivisor": 2,
     "limiteArredonda": {
@@ -700,11 +701,11 @@
       "comCentelha": "alto"
     },
     "limiteComparacao": "<=",
-    "limiteNota": "O limite é a METADE do PV MÁXIMO, contada abaixo do zero: morre-se quando a Vida chega a −(PV máximo ÷ 2) ou menos. O NÚMERO NÃO SE ESCREVE em lugar nenhum, aqui inclusive, porque PV máximo varia por Vigor e por porte (`derivados.pv`): ele se deriva de cada ficha por este divisor, e os exemplos moram no capítulo, que é onde o portão os confere.",
+    "limiteNota": "Morre-se em Vida menor ou igual a −mínimo(metade do PV máximo + dano não letal, PV máximo). Só com dano letal ou agravado, o limite é a METADE do PV máximo, contada abaixo do zero. Cada ponto não letal marcado o afasta em 1, até o PV máximo inteiro. O número não se escreve aqui, porque o PV máximo varia por Vigor e por porte (`derivados.pv`) e o não letal muda a cada golpe: ele se deriva de cada ficha por este divisor, e os exemplos moram no capítulo.",
     "limiteArredondaNota": "QUEM NÃO TEM CENTELHA ARREDONDA PARA BAIXO, QUEM TEM ARREDONDA PARA CIMA (`M-21c`). Só muda alguma coisa em PV ímpar, e a diferença é de um ponto: o meio ponto que sobra da divisão vira a favor de quem tem a fagulha. Não é número novo, é a direção do arredondamento de um número que já existia. O contra comprado: é exceção num sistema que arredonda para baixo em toda parte, e exceção de um cálculo só é a cláusula que envelhece calada.",
     "porqueMetade": "Decidido em 15/09/2026 com medição (docs/simulacao/caixa/m21-morte-medicao.md). Socorrer um caído custa cerca de 4 Ticks; o limite de um quarto do PV dá 5 Ticks de margem mediana e empata com o próprio socorro já a 8 metros, enquanto metade dá 10 Ticks no cenário comum. E três coisas que a medição não cobre puxam para o limite maior: o Sangramento come a margem por fora, a medição rodou uma build maximizada, e a Velocidade da ação de estabilizar é suposição.",
-    "contraComprado": "Com metade do PV e o inimigo ignorando quem caiu, ninguém morre por acidente: morrer vira decisão de quem está batendo. Foi comprado de propósito, e é a mesma leitura que substituiu as duas trilhas: fazer de 'não matar' a decisão de PARAR DE BATER, que acontece na mesa e no momento.",
-    "estadoDaMesa": "A tabela `ferimentos` continua respondendo pelo que se vê: Vida 0 ou menos é `Incapacitado`, em qualquer profundidade. O que a régua nova acrescenta abaixo do zero é o FIM dessa faixa, e o estado seguinte é a condição `morto` de condicoes.json. O Grid JÁ aplica o limite (`M-21`, item 4) desde a rodada da Regra do Quase-Acerto (27/09/2026), em `grid.astro`, `motor.mjs` e `artes-grid-mesa.ts`; a migração 40 (RPC `jogador_dano`) rodou em produção em 28/09/2026 (commit `caafa029`), com a Centelha DESCONHECIDA no lado do servidor; o arredondamento exato por Centelha continua em aberto, com as duas opções (a)/(b) documentadas dentro do próprio `supabase/migracao-40.sql`."
+    "contraComprado": "Com metade do PV e o inimigo ignorando quem caiu, ninguém morre por acidente: morrer vira decisão de quem está batendo. Foi comprado de propósito. Quem não quer matar para de bater, ou bate com dano não letal, que afasta a morte: uma surra também mata, mas é preciso o dobro do PV máximo.",
+    "estadoDaMesa": "A última faixa de `ferimentos` diz só `Incapacitado`, e vale para as penalidades: em Vida 0 ou menos, quem caiu está fora da briga. O nome do estado sai das marcas. Se o letal e o agravado, sozinhos, chegam ao PV máximo, é `estadoQueda`; se não chegam, foi o não letal que derrubou, e é `estadoQuedaNaoLetal`. O estado seguinte é a condição `morto` de condicoes.json. A conta do combate e a da ficha são a de `centelha_grid::wounds`."
   },
   "derivados": {
     "pv": {
