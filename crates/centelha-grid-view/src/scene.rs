@@ -190,6 +190,10 @@ pub struct Piece {
     pub tag: String,
     /// Escondida dos jogadores: só a tela do Mestre a tem, e a desenha esmaecida, com o anel tracejado.
     pub hidden: bool,
+    /// Desmaiada: o cartão se desenha em cinza.
+    pub faint: bool,
+    /// O que os rótulos dizem depois do nome, o inteiro ("Vida 18 de 30 · Machucado") e o curto ("18/30"). Vazios, sem nada a dizer.
+    pub note: [String; 2],
     /// O lado no Tick (CB5): 0 as peças do jogador, 1 as do mestre. Peças do mesmo lado são aliadas.
     pub side: u32,
     /// De pé; caída não barra nem é barrada (CB5).
@@ -769,6 +773,8 @@ pub(crate) fn piece(
         name: art.name.clone(),
         tag: String::new(),
         hidden: false,
+        faint: false,
+        note: Default::default(),
         side: 0,
         standing: true,
         lift: 0,

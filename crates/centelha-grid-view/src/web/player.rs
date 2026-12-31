@@ -921,6 +921,13 @@ impl Player {
         self.refresh_buttons();
         let clock = self.seat.board().clock();
         write(&self.tick_el, &clock.tick().to_string());
+        if let Some(doc) = self.stage.win.document() {
+            let lives = self.seat.lives();
+            if let Some(e) = by_id(&doc, ids::LIFE) {
+                let _ = e.toggle_attribute_with_force("hidden", lives.is_empty());
+            }
+            super::fill_list(&doc, ids::LIFE_LIST, &lives);
+        }
         if let Some(el) = &self.fita_el {
             let rows = self.seat.timed();
             let names: Vec<String> = rows.iter().map(|&id| self.seat.label(id)).collect();

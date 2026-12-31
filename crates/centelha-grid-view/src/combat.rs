@@ -62,6 +62,10 @@ pub fn scene_of(
             q.radius = p.radius;
             q.swarm = p.swarm.is_some();
             q.support = p.support;
+            if let Some(v) = board.vitals().get(id) {
+                q.faint = v.is_faint();
+                q.note = crate::life::note(v.hp, q.faint);
+            }
             Some(q)
         })
         .collect();

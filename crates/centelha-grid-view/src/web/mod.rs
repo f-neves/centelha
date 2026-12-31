@@ -372,6 +372,23 @@ fn by_id(doc: &Document, id: &str) -> Option<Element> {
     doc.get_element_by_id(id)
 }
 
+/// Refaz a lista de nomes e do que se diz de cada um. Os textos podem ser de alguém: entram só como texto.
+#[cfg(any(feature = "mestre", feature = "jogador"))]
+fn fill_list<S: AsRef<str>>(doc: &Document, id: &str, lines: &[(S, String)]) {
+    let Some(list) = by_id(doc, id) else {
+        return;
+    };
+    list.set_text_content(None);
+    for (what, said) in lines {
+        for (tag, text) in [("dt", what.as_ref()), ("dd", said.as_str())] {
+            if let Ok(e) = doc.create_element(tag) {
+                e.set_text_content(Some(text));
+                let _ = list.append_child(&e);
+            }
+        }
+    }
+}
+
 /// Quando a pessoa recarregou pelo aviso, para ele dizer mais se voltar logo; e por quanto tempo isso vale, em segundos.
 #[cfg(feature = "mesa")]
 const RELOADED_KEY: &str = "rs:recarregou";
