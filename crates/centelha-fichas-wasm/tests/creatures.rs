@@ -8,6 +8,9 @@
 )]
 
 use std::collections::BTreeMap;
+
+use centelha_engine::bestiary_card::pool_with_penalty;
+use centelha_engine::card_text::format_damage;
 use std::path::{Path, PathBuf};
 
 use centelha_data::{
@@ -310,6 +313,71 @@ fn the_grid_accepts_the_body_of_every_creature() {
             other => panic!("{id}: {other:?} em {text}"),
         }
     }
+}
+
+/// A jogada e o dano de cada ataque são os do cartão que o site mostra (`monsters-mesa.json`), e o texto inteiro de cada
+/// peça cabe com folga no limite do banco (32 KB).
+#[test]
+fn every_creature_rolls_what_its_card_shows() {
+    let site: Vec<Value> = serde_json::from_str(&read("monsters-mesa.json")).unwrap();
+    let mut seen: BTreeMap<&str, u32> = BTreeMap::new();
+    let mut largest = (0, String::new());
+    for m in &site {
+        let id = m["id"].as_str().unwrap();
+        let text = from_creature_id(id);
+        largest = largest.max((text.len(), id.to_owned()));
+        let n: Value = serde_json::from_str(&text).unwrap();
+        let (attacks, cards) = (&n["ataques"], &m["combate"]["ataques"]);
+        assert_eq!(
+            attacks.as_array().unwrap().len(),
+            cards.as_array().unwrap().len()
+        );
+        let worn = &m["combate"]["vestida"];
+        for (a, card) in attacks
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(cards.as_array().unwrap())
+        {
+            let mut count = |k| *seen.entry(k).or_default() += 1;
+            assert_eq!(a["nome"], card["nome"], "{id}");
+            let pool = card["pool"].as_str().unwrap();
+            let without_roll = card["semJogada"] == true;
+            let shown = |text: String| {
+                if without_roll {
+                    Value::Null
+                } else {
+                    json!(text)
+                }
+            };
+            assert_eq!(a.get("jogada"), Some(&shown(pool.to_owned())), "{id}: {a}");
+            let dressed = (!worn.is_null()).then(|| {
+                count("com armadura");
+                shown(pool_with_penalty(pool, num(&worn["penalidade"])))
+            });
+            assert_eq!(a.get("jogada_vestida"), dressed.as_ref(), "{id}: {a}");
+            let damage = match card["dano"].as_str().unwrap() {
+                "nenhum" => {
+                    count("sem dano");
+                    Value::Null
+                }
+                text => json!(format_damage(text)),
+            };
+            assert_eq!(a.get("dano"), Some(&damage), "{id}: {a}");
+            count("ataques");
+            if without_roll {
+                count("sem jogada");
+            }
+            if n["ataques"][0]["no_espaco"] == true {
+                count("de enxame");
+            }
+        }
+    }
+    println!("{seen:?}, a maior: {largest:?}");
+    assert!(
+        seen.len() == 5 && largest.0 < 8 * 1024,
+        "{seen:?} {largest:?}"
+    );
 }
 
 #[test]

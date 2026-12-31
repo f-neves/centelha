@@ -181,7 +181,9 @@
                 "alcance": 71,
                 "teto": 3,
                 "projetil_rapido": false,
-                "no_espaco": false
+                "no_espaco": false,
+                "jogada": "2d6 +1",
+                "dano": "1d6 +1 (I)"
               }
             ],
             "avisos": []
@@ -289,7 +291,9 @@
                 "alcance": 40,
                 "teto": 3,
                 "projetil_rapido": false,
-                "no_espaco": false
+                "no_espaco": false,
+                "jogada": "2d6 +1",
+                "dano": "1d6 −1 (I)"
               }
             ],
             "avisos": [
@@ -408,7 +412,9 @@
                 "alcance": 47,
                 "teto": 3,
                 "projetil_rapido": false,
-                "no_espaco": false
+                "no_espaco": false,
+                "jogada": "3d6",
+                "dano": "1d6 +3 (P) · perf. 0"
               }
             ],
             "avisos": []
@@ -516,7 +522,9 @@
                 "alcance": 10,
                 "teto": 3,
                 "projetil_rapido": false,
-                "no_espaco": true
+                "no_espaco": true,
+                "jogada": "2d6+2 +1",
+                "dano": "1d6 −2 (P) · perf. 0"
               }
             ],
             "avisos": [
@@ -662,7 +670,9 @@
                 "alcance": null,
                 "teto": 3,
                 "projetil_rapido": false,
-                "no_espaco": false
+                "no_espaco": false,
+                "jogada": "5d6+2 +6",
+                "dano": "1d6 +9 (C)"
               },
               {
                 "nome": "Mordida",
@@ -676,7 +686,9 @@
                 "alcance": null,
                 "teto": 3,
                 "projetil_rapido": false,
-                "no_espaco": false
+                "no_espaco": false,
+                "jogada": "5d6+2 +6",
+                "dano": "1d6 +9 (P) · perf. 1"
               }
             ],
             "avisos": [
@@ -947,7 +959,9 @@
                 "alcance": 65,
                 "teto": 3,
                 "projetil_rapido": false,
-                "no_espaco": false
+                "no_espaco": false,
+                "jogada": "2d6 +1",
+                "dano": "1d6 (I)"
               }
             ],
             "avisos": []
@@ -1324,7 +1338,9 @@
                 "alcance": 228,
                 "teto": 2,
                 "projetil_rapido": false,
-                "no_espaco": false
+                "no_espaco": false,
+                "jogada": "1d6+2",
+                "dano": "1d6 (P)"
               },
               {
                 "nome": "<script>alert(1)</script> (no arremesso)",
@@ -1509,7 +1525,9 @@
             "alcance": 71,
             "teto": 3,
             "projetil_rapido": false,
-            "no_espaco": false
+            "no_espaco": false,
+            "jogada": "2d6 +1",
+            "dano": "1d6 +1 (I)"
           }
         ],
         "avisos": []
@@ -1553,7 +1571,9 @@
             "alcance": 40,
             "teto": 3,
             "projetil_rapido": false,
-            "no_espaco": false
+            "no_espaco": false,
+            "jogada": "2d6 +1",
+            "dano": "1d6 −1 (I)"
           }
         ],
         "avisos": [
@@ -1601,7 +1621,9 @@
             "alcance": 47,
             "teto": 3,
             "projetil_rapido": false,
-            "no_espaco": false
+            "no_espaco": false,
+            "jogada": "3d6",
+            "dano": "1d6 +3 (P) · perf. 0"
           }
         ],
         "avisos": []
@@ -1645,7 +1667,9 @@
             "alcance": 10,
             "teto": 3,
             "projetil_rapido": false,
-            "no_espaco": true
+            "no_espaco": true,
+            "jogada": "2d6+2 +1",
+            "dano": "1d6 −2 (P) · perf. 0"
           }
         ],
         "avisos": [
@@ -1693,7 +1717,9 @@
             "alcance": null,
             "teto": 3,
             "projetil_rapido": false,
-            "no_espaco": false
+            "no_espaco": false,
+            "jogada": "5d6+2 +6",
+            "dano": "1d6 +9 (C)"
           },
           {
             "nome": "Mordida",
@@ -1707,7 +1733,9 @@
             "alcance": null,
             "teto": 3,
             "projetil_rapido": false,
-            "no_espaco": false
+            "no_espaco": false,
+            "jogada": "5d6+2 +6",
+            "dano": "1d6 +9 (P) · perf. 1"
           }
         ],
         "avisos": [
@@ -1808,7 +1836,9 @@
             "alcance": 228,
             "teto": 2,
             "projetil_rapido": false,
-            "no_espaco": false
+            "no_espaco": false,
+            "jogada": "1d6+2",
+            "dano": "1d6 (P)"
           },
           {
             "nome": "<script>alert(1)</script> (no arremesso)",
@@ -1871,7 +1901,9 @@
             "alcance": 65,
             "teto": 3,
             "projetil_rapido": false,
-            "no_espaco": false
+            "no_espaco": false,
+            "jogada": "2d6 +1",
+            "dano": "1d6 (I)"
           }
         ],
         "avisos": []
