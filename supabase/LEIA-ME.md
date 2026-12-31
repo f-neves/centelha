@@ -20,6 +20,7 @@ O que o Centelha em Rust põe no projeto do Supabase, só em acréscimo ao site 
 - `migracoes/grid-eventos-teto.sql`: o teto de eventos por intenção sobe de 256 para 1.100. Com volta e confere. Sempre depois de `grid-mesa.sql`, que, aplicado de novo, traz o teto antigo.
 - `migracoes/grid-refazer-peca.sql`: desfazer o pôr guarda a linha de `grid_peca`, e refazê-lo a devolve; o `restaurado` apaga os bases que não valem mais. Com volta e confere. Depois de `grid-peca-origem.sql`.
 - `migracoes/grid-pedido.sql`: o pedido de "Outra coisa…", que o jogador escreve e o Mestre responde, e que só os dois leem. Com volta e confere. Depois de `grid-encerrar.sql` e `grid-mapa-jogadores.sql`.
+- `migracoes/grid-ficha-do-dono.sql`: o id da ficha de uma peça, só ao dono dela. Com volta e confere. Depois de `grid-peca-origem.sql` e de `grid-pedido.sql`; a volta dela vem antes das deles.
 - `migracoes/grid-vista.sql`: o banco da vista dos jogadores (ADR 0018): a chave do combate, a vista, os lotes e a política do canal. `grid-vista-volta.sql` desfaz (antes do `grid-mesa-volta.sql`); `grid-vista-confere.sql` confere. Depois do `grid-mesa.sql`.
 - `migracoes/mesa-limites.sql`: os limites da criação que o Mestre põe na mesa (`mesas.limites_criacao`). Com volta, que apaga os limites, e confere. Não depende de outra.
 - `migracoes/admin-promover.sql`: promover e tirar admin, com histórico. Com volta, que apaga o histórico e deixa admin quem foi promovido, e confere. Não depende de outra.

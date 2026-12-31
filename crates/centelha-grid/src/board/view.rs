@@ -5,7 +5,8 @@
 //! - **o grupo** são as peças de jogador (`Owner::Player`, de qualquer membro) e os NPC aliados (fatia d3). As peças
 //!   de jogador vão sempre, com os campos do corpo e os do dono ([`Own`]). O aliado vai sempre, salvo escondido: com
 //!   os campos do dono se o Mestre escolheu as `mostra_intencoes`, e só com os do corpo se não. Todo aliado, escondido ou não,
-//!   é olho do grupo: o que ele vê vai à vista, e a porta que ele vê também;
+//!   é olho do grupo: o que ele vê vai à vista, e a porta que ele vê também. A peça desmaiada ([`super::Vitals::is_faint`]) não é olho
+//!   de ninguém: a de jogador segue na vista, no lugar dela, mas o que só ela veria fica de fora até ela acordar;
 //! - **a visão** é a do motor, [`Sight::sees_with_height`] nos dois sentidos (CB3), sobre o mapa dos jogadores
 //!   ([`Doors::players_map`](crate::door::Doors::players_map)) com as portas no estado de agora: a porta secreta
 //!   não revelada é muro para o grupo, mesmo aberta. A peça de fora do grupo vai quando alguma peça do grupo a vê,
@@ -46,6 +47,7 @@ use super::objects::KnownObject;
 use super::{
     Board, Owner, Piece,
     intent::{at_hand, viewer},
+    vitals::is_faint,
     write_order,
 };
 use crate::clock::{ActionKind, Clock, Mode, Pace, PieceClock};
@@ -214,10 +216,13 @@ impl<'a> From<Option<&'a View>> for Memory<'a> {
     }
 }
 
-/// Se a peça é olho do grupo da audiência: as de jogador e os aliados, escondidos ou não.
-fn is_eye(audience: Audience, board: &Board, id: u32, p: &Piece) -> bool {
+/// Se a peça é olho do grupo da audiência: as de jogador e os aliados, escondidos ou não. A desmaiada não vê nada.
+pub(super) fn is_eye(audience: Audience, board: &Board, id: u32, p: &Piece) -> bool {
     match audience {
-        Audience::Players => matches!(p.owner, Owner::Player(_)) || board.allies().contains(id),
+        Audience::Players => {
+            (matches!(p.owner, Owner::Player(_)) || board.allies().contains(id))
+                && !is_faint(board, id)
+        }
     }
 }
 
@@ -636,7 +641,7 @@ fn floor_now(
 }
 
 /// Quem ensina o chão ao grupo: os olhos dele à vista, com quem se mexeu desde a vista anterior, e as outras peças à
-/// vista, só pelo chão embaixo delas. O aliado escondido não está em nenhuma das duas listas.
+/// vista, com as desmaiadas do grupo, só pelo chão embaixo delas. O aliado escondido não está em nenhuma das duas listas.
 fn floor_eyes(
     board: &Board,
     ground: &Ground,
@@ -655,9 +660,9 @@ fn floor_eyes(
         let stood = previous.and_then(|v| {
             let i = v.pieces.binary_search_by_key(&q.piece, |b| b.piece).ok()?;
             let b = v.pieces.get(i)?;
-            // a peça do Mestre que já estava à vista e virou aliada começa a ver agora
-            let was_eye =
-                b.ally || matches!(&b.own, Some(o) if matches!(o.owner, Owner::Player(_)));
+            // a peça do Mestre que já estava à vista e virou aliada começa a ver agora, e a que acordou, de novo
+            let ours = b.ally || matches!(&b.own, Some(o) if matches!(o.owner, Owner::Player(_)));
+            let was_eye = ours && !b.vitals.faint;
             Some(was_eye && (b.pos, b.standing, b.height) == (q.pos, q.standing, q.height))
         });
         eyes.push(FloorEye {

@@ -45,6 +45,7 @@ use crate::door::DoorRefusal;
 use crate::geometry::Point;
 use crate::map::{Map, OpeningKind};
 use crate::tick::Order;
+use crate::wounds::Wounds;
 
 /// O tabuleiro que a vista descreve, sobre o mapa dos jogadores `players`.
 pub fn board_of(view: &View, players: &Map) -> Board {
@@ -78,8 +79,10 @@ pub fn board_of(view: &View, players: &Map) -> Board {
                 swarm: q.swarm.then(|| own.and_then(|o| o.passes).unwrap_or(1)),
             },
         );
-        // a prévia só pergunta se a peça de quem pede está desmaiada, e a dela traz sempre a Vida
-        if let Some(hp) = q.vitals.hp {
+        // a prévia só pergunta se a peça está desmaiada: a de quem pede, que não age, e a do grupo, que não vê. A do Mestre pode vir
+        // sem a Vida, e então qualquer Vida em 0 serve
+        let faint = || q.vitals.faint.then(|| Wounds::new(1, 1, 0, 0).ok())?;
+        if let Some(hp) = q.vitals.hp.or_else(faint) {
             let stays_up = hp.is_out() && !q.vitals.faint;
             let v = Vitals {
                 hp: Some(hp),

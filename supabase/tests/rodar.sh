@@ -8,11 +8,11 @@
 #      grid-anotacao.sql, grid-mapa-jogadores.sql, grid-jogador.sql, grid-jogador-abrir.sql,
 #      grid-combates.sql, grid-encerrar.sql, grid-dono.sql, grid-nome-jogador.sql e
 #      grid-aviso-encerrar.sql, grid-balde.sql, grid-orfas.sql, grid-peca-origem.sql, grid-eventos-teto.sql,
-#      grid-refazer-peca.sql e grid-pedido.sql), e o resumo DEPOIS: igual (só acrescenta);
+#      grid-refazer-peca.sql, grid-pedido.sql e grid-ficha-do-dono.sql), e o resumo DEPOIS: igual (só acrescenta);
 #   4. as migrações de novo (idempotentes) e a conferência de cada uma;
 #   5. as provas (banco.sql, vista.sql, aparencia.sql, nome_jogador.sql, anotacao.sql, mapa_jogadores.sql,
 #      jogador.sql, abrir_jogador.sql, combates.sql, encerrar.sql, aviso_encerrar.sql, dono.sql, balde.sql, orfas.sql,
-#      por_peca.sql, eventos_teto.sql, refazer.sql, pedido.sql), cada uma sobre a definição final de toda função, e a fila com sessões de
+#      por_peca.sql, eventos_teto.sql, refazer.sql, pedido.sql, ficha_do_dono.sql), cada uma sobre a definição final de toda função, e a fila com sessões de
 #      verdade (fila.sh, fila_vista.sh, fila_jogador.sh, fila_abrir.sh, fila_teto.sh,
 #      fila_encerrar.sh, fila_nome.sh, fila_por_peca.sh, fila_refazer.sh, fila_pedido.sh);
 #   6. o desfazer (os `*-volta.sql`, na ordem inversa): nada do Grid
@@ -75,6 +75,7 @@ anexar=$(o_anexar)
 P -f "$mig/grid-eventos-teto.sql"
 P -f "$mig/grid-refazer-peca.sql"
 P -f "$mig/grid-pedido.sql"
+P -f "$mig/grid-ficha-do-dono.sql"
 resumo > "$depois"
 diff "$antes" "$depois" && echo "o catálogo do site é o mesmo antes e depois ($(wc -l < "$antes") itens)"
 
@@ -98,6 +99,7 @@ P -f "$mig/grid-peca-origem.sql"
 P -f "$mig/grid-eventos-teto.sql"
 P -f "$mig/grid-refazer-peca.sql"
 P -f "$mig/grid-pedido.sql"
+P -f "$mig/grid-ficha-do-dono.sql"
 resumo > "$depois"
 diff "$antes" "$depois"
 
@@ -247,6 +249,22 @@ for errado in \
   [ "$ruins" = 1 ] || { echo "FALHOU: a conferência do pedido deu $ruins itens ruins com: $errado"; exit 1; }
 done
 echo "conferência do pedido: pega os sete estados errados"
+P -At -F '|' -f "$mig/grid-ficha-do-dono-confere.sql" > "$aqui/../../target/confere-ficha.txt"
+total=$(wc -l < "$aqui/../../target/confere-ficha.txt")
+ruins=$(grep -c '|f$' "$aqui/../../target/confere-ficha.txt" || true)
+grep '|f$' "$aqui/../../target/confere-ficha.txt" || true
+echo "conferência da ficha do dono: $total itens, $ruins ruins"
+[ "$total" = 12 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência da ficha do dono"; exit 1; }
+for errado in \
+  "grant execute on function public.grid_ficha_da_peca(uuid, bigint) to anon;" \
+  "grant execute on function public.grid_numero_do_motor(bytea, bigint) to authenticated;" \
+  "alter function public.grid_ficha_da_peca(uuid, bigint) volatile;" \
+  "$(troca grid_ficha_da_peca "and public.grid_eh_jogador(c.mesa_id, j.usuario)" "")" \
+  "$(troca grid_peca_do_jogador ", 'dono', p_n" "")"; do
+  ruins=$(P -At -F '|' -c "begin" -c "$errado" -f "$mig/grid-ficha-do-dono-confere.sql" -c "rollback" | grep -c '|f$' || true)
+  [ "$ruins" = 1 ] || { echo "FALHOU: a conferência da ficha do dono deu $ruins itens ruins com: $errado"; exit 1; }
+done
+echo "conferência da ficha do dono: pega os cinco estados errados"
 v2=$(P -At -F '|' -f "$mig/grid-evento-v2-confere.sql")
 echo "conferência do evento v2: $v2"
 [ "$(echo "$v2" | grep -c '|t$')" = "1" ] || { echo "FALHOU: a conferência do evento v2"; exit 1; }
@@ -292,6 +310,8 @@ bateria -v origem_sql="$mig/grid-peca-origem.sql" -v volta_sql="$mig/grid-peca-o
 bateria -v teto_sql="$mig/grid-eventos-teto.sql" -v volta_sql="$mig/grid-eventos-teto-volta.sql" -f "$aqui/eventos_teto.sql"
 bateria -v refazer_sql="$mig/grid-refazer-peca.sql" -v volta_sql="$mig/grid-refazer-peca-volta.sql" -f "$aqui/refazer.sql"
 bateria -v pedido_sql="$mig/grid-pedido.sql" -v volta_sql="$mig/grid-pedido-volta.sql" -f "$aqui/pedido.sql"
+bateria -v ficha_sql="$mig/grid-ficha-do-dono.sql" -v volta_sql="$mig/grid-ficha-do-dono-volta.sql" \
+  -v vetor="$(cat "$aqui/../../crates/centelha-grid/tests/fixtures/mesa/numero/vetor.json")" -f "$aqui/ficha_do_dono.sql"
 P -f "$finais"
 bash "$aqui/fila.sh"
 bash "$aqui/fila_vista.sh"
@@ -305,6 +325,7 @@ bash "$aqui/fila_refazer.sh"
 bash "$aqui/fila_pedido.sh"
 
 echo "== o desfazer"
+P -f "$mig/grid-ficha-do-dono-volta.sql"
 P -f "$mig/grid-pedido-volta.sql"
 P -f "$mig/grid-refazer-peca-volta.sql"
 P -f "$mig/grid-eventos-teto-volta.sql"
@@ -352,6 +373,7 @@ P -f "$mig/grid-peca-origem.sql"
 P -f "$mig/grid-eventos-teto.sql"
 P -f "$mig/grid-refazer-peca.sql"
 P -f "$mig/grid-pedido.sql"
+P -f "$mig/grid-ficha-do-dono.sql"
 # As que tocam no site, num banco à parte.
 bash "$aqui/site.sh"
 echo "rodar.sh: tudo passou"

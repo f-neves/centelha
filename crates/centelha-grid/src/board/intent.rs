@@ -22,7 +22,7 @@ use super::floor::SeenFloor;
 use super::objects::{Arranged, Kept, ObjectRefusal, Objects};
 use super::one::{PieceState, apply_back};
 use super::prone::{self, Rise};
-use super::view::{Audience, Seen, hides_order, seen_among, seen_now, visible};
+use super::view::{Audience, Seen, hides_order, is_eye, seen_among, seen_now, visible};
 use super::vitals::{self, HpGesture, Vitals};
 use super::window::{Crossing, Through, Way, barred, crossings, gap, way};
 use super::{Board, MAX_PIECES, Owner, Piece};
@@ -1840,12 +1840,12 @@ fn asked_wall(board: &Board, map: &Map, role: Role, wall: usize) -> Result<usize
     }
 }
 
-/// Quem vê o vão de uma porta que se abre: as peças de jogador e os aliados, escondidos ou não (ADR 0018, item 14).
+/// Quem vê o vão de uma porta que se abre: os olhos do grupo, também o aliado escondido (ADR 0018, item 14).
 fn watchers(board: &Board, ground: &Ground) -> Vec<Viewer> {
     board
         .pieces
         .iter()
-        .filter(|&(&id, p)| matches!(p.owner, Owner::Player(_)) || board.allies.contains(id))
+        .filter(|&(&id, p)| is_eye(Audience::Players, board, id, p))
         .map(|(_, p)| viewer(ground, p))
         .collect()
 }
@@ -2164,9 +2164,10 @@ fn door(
     })
 }
 
-/// A peça é do grupo no que ela tenta numa porta: a de jogador, e o aliado à vista que mostra as intenções ([`shows`]).
+/// A peça é do grupo no que ela tenta numa porta, ou alcança dela: a de jogador, e o aliado à vista que mostra as intenções
+/// ([`shows`]). A desmaiada não conta nada a ninguém.
 fn tells(board: &Board, id: u32) -> bool {
-    shows(board, id) && !board.hidden.contains(id)
+    shows(board, id) && !board.hidden.contains(id) && !vitals::is_faint(board, id)
 }
 
 /// O grupo vê a porta do muro `wall`, com as portas como ele as conhece.
@@ -4775,14 +4776,15 @@ pub(super) fn lost_after(
 }
 
 /// O evento pode tirar uma peça da vista do grupo: muda o lugar de uma peça, uma porta, um olho do grupo ou a
-/// escondida. Virar, o relógio, as ordens, a Vida de quem não cai e as condições não mudam a vista; pôr, mostrar e aliar só a aumentam. O fechamento
+/// escondida. Virar, o relógio, as ordens, a Vida de quem segue acima de 0 e as condições não mudam a vista; pôr, mostrar e aliar só a aumentam. O fechamento
 /// do Tick muda o lugar das peças, e quem confere é ele mesmo ([`close`]), porque a marca vai
 /// no `seguem`. O completar também ([`complete`]), e a peça que volta ([`super::one`]).
 pub(super) fn may_hide(kind: &EventKind) -> bool {
     match kind {
-        // como o cair e o levantar-se
-        EventKind::HpSet { fell, .. } => *fell,
-        EventKind::StaysUpSet { fell, up, .. } => *fell || up.is_some(),
+        // quem desmaia deixa de ver, também o enxame e quem já estava no chão, que não caem
+        EventKind::HpSet { hp, .. } => hp.is_some_and(Wounds::is_out),
+        // desligado, pode desmaiar; ligado, só muda a vista quem se levanta
+        EventKind::StaysUpSet { on, up, .. } => !on || up.is_some(),
         EventKind::Removed { .. }
         | EventKind::Moved { .. }
         | EventKind::Repositioned { .. }
