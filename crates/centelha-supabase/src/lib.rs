@@ -61,6 +61,7 @@ mod flow;
 mod group;
 mod group_page;
 mod group_text;
+mod harm;
 mod http;
 mod js_number;
 mod mutation;
@@ -81,6 +82,9 @@ mod tables_page;
 mod transport;
 mod write;
 
+pub use harm::{
+    HARM_REFUSED_TEXT, HarmApi, HarmRow, harm_error_text, harm_query, set_harm_mutation,
+};
 pub use js_number::js_number_text;
 pub use shield_page::{
     CHARACTER_DEFAULT_NAME as SHIELD_CHARACTER_DEFAULT_NAME, CreaturesVisible, FilesVisible,

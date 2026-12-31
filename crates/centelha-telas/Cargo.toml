@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 centelha-supabase = { path = "../centelha-supabase" }
+# Só a conta da Vida e das três marcas (`wounds`), na ficha salva.
+centelha-grid = { path = "../centelha-grid" }
 # A ficha salva vai para o painel como texto JSON (`personagem/`).
 serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
 

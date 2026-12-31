@@ -17,6 +17,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Caminho | `path` | | a trilha do Caminho: `track` (`trilha`) |
 | Arte | `art` | | as Artes mágicas; `artes-grid` vira `art_grid` |
 | Efeito | `effect` | | |
+| Dano do personagem (as três marcas na ficha) | `harm` | | |
 | Desgaste | `strain` | | |
 | Absorção | `soak` | | |
 | Defesa | `defense` | | Defesa Mental: `mental_defense`; Social: `social_defense`; de agarrão: `grapple_defense` |

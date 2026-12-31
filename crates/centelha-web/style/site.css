@@ -1492,6 +1492,11 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   .desgaste label { display: inline-flex; align-items: center; gap: .25rem; cursor: pointer; }
   .desgaste:disabled label { cursor: default; }
   .desgaste p { flex-basis: 100%; margin: 0; font-size: var(--fs-micro); }
+  .dano .dano-agora { font-size: var(--fs-corpo); }
+  .dano input { width: 5.5rem; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--panel-border); border-radius: var(--r-sm); padding: .1rem .3rem; }
+  .dano-gestos { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; flex-basis: 100%; }
+  .dano-gestos > span { min-width: 3rem; }
+  .dano-gestos .btn { padding: .2rem .6rem; font-size: var(--fs-micro); }
   #cortejo:empty { display: none; }
   .queda summary { cursor: pointer; padding: .2rem 0; font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--accent-strong); text-transform: uppercase; }
   .queda table { width: 100%; border-collapse: collapse; font-size: var(--fs-aux); }
