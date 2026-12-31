@@ -35,10 +35,26 @@ pub fn state_name(state: WoundState) -> &'static str {
     }
 }
 
+/// O que o estado tira, pelo livro: nas ações físicas e na Defesa Física.
+pub fn penalty(state: WoundState) -> &'static str {
+    match state {
+        WoundState::Healthy => "nenhuma",
+        WoundState::Hurt => "−2 nas ações físicas e −2 na Defesa Física",
+        WoundState::Severe => "−1d6 nas ações físicas e −4 na Defesa Física",
+        WoundState::Critical => "−2d6 nas ações físicas e −8 na Defesa Física",
+        WoundState::Unconscious | WoundState::Incapacitated => "fora da briga",
+    }
+}
+
+/// O número com o sinal de menos da página: "−5".
+pub fn signed(n: i32) -> String {
+    let sign = if n < 0 { "−" } else { "" };
+    format!("{sign}{}", n.abs())
+}
+
 /// "18 de 30", ou "−5 de 30".
 pub fn left(hp: Wounds) -> String {
-    let sign = if hp.hp() < 0 { "−" } else { "" };
-    format!("{sign}{} de {}", hp.hp().abs(), hp.max())
+    format!("{} de {}", signed(hp.hp()), hp.max())
 }
 
 /// "10 não letal, 2 letal": as marcas de dano que há. Vazio, sem nenhuma.
@@ -100,6 +116,46 @@ mod tests {
             assert!(list.iter().any(|c| c["id"] == id), "{id}");
         }
         assert_eq!(condition_name("coisa-nova"), "Coisa nova");
+    }
+
+    /// As penalidades são as do livro.
+    #[test]
+    fn the_penalties_are_the_ones_in_the_rules() {
+        let all = include_str!("../../../content/data/regras.json");
+        let all: Value = serde_json::from_str(all).unwrap();
+        fn table(v: &Value) -> Option<&Vec<Value>> {
+            match v {
+                Value::Array(l) if l.iter().any(|r| r.get("penAcaoDados").is_some()) => Some(l),
+                Value::Array(l) => l.iter().find_map(table),
+                Value::Object(o) => o.values().find_map(table),
+                _ => None,
+            }
+        }
+        let rows = table(&all).unwrap();
+        let states = [
+            WoundState::Healthy,
+            WoundState::Hurt,
+            WoundState::Severe,
+            WoundState::Critical,
+        ];
+        for state in states {
+            let row = rows.iter().find(|r| r["estado"] == state_name(state));
+            let n = |k: &str| row.unwrap()[k].as_i64().unwrap() as i32;
+            let acts = match (n("penAcao"), n("penAcaoDados")) {
+                (0, 0) => {
+                    assert_eq!(n("penDefesa"), 0);
+                    assert_eq!(penalty(state), "nenhuma");
+                    continue;
+                }
+                (flat, 0) => signed(flat),
+                (_, dice) => format!("{}d6", signed(dice)),
+            };
+            let want = format!(
+                "{acts} nas ações físicas e {} na Defesa Física",
+                signed(n("penDefesa"))
+            );
+            assert_eq!(penalty(state), want);
+        }
     }
 
     #[test]

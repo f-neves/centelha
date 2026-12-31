@@ -11,14 +11,15 @@
 
 use centelha_grid_view::fita;
 use centelha_grid_view::ids::mesa as ids;
+use centelha_grid_view::mesa::wound::{Button, CURES, FOES_OFF, HARMS, MEASURED};
 use centelha_grid_view::mesa::{ALLY_TELLS, step_log};
 use leptos::prelude::*;
-use leptos::serde_json::json;
+use leptos::serde_json::{self, Value, json};
 
 use super::creature_art::PIECE_ART_FILE;
 use super::drawer::{Drawer, DrawerButton};
-use super::grid_page::{self, GridData};
-use super::{MESA_COMBATE_PKG_NAME, PKG_VERSION_MARK, SiteError};
+use super::grid_page::{self, ConditionGroup, GridData};
+use super::{MESA_COMBATE_PKG_NAME, PKG_VERSION_MARK, SiteError, io_error};
 
 /// O caminho da página.
 pub const PATH: &str = "mesa/combate";
@@ -132,7 +133,31 @@ pub fn data(content_dir: &std::path::Path) -> Result<GridData, SiteError> {
             "armas": grid_page::weapons_json(&list),
         })),
         actions: list.iter().map(fita::action_label).collect(),
+        conditions: conditions(content_dir)?,
     })
+}
+
+/// As condições que o Mestre marca à mão, por grupo, na ordem do catálogo: todas, menos as que o tabuleiro já sabe ou mede.
+fn conditions(content_dir: &std::path::Path) -> Result<Vec<ConditionGroup>, SiteError> {
+    let path = content_dir.join("data").join("condicoes.json");
+    let text = std::fs::read_to_string(&path).map_err(io_error(&path))?;
+    let all: Value =
+        serde_json::from_str(&text).map_err(|e| SiteError::Page(format!("condicoes.json: {e}")))?;
+    let list = |k: &str| all[k].as_array().cloned().unwrap_or_default();
+    let word = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_owned();
+    let marks = list("lista");
+    Ok(list("grupos")
+        .iter()
+        .map(|g| ConditionGroup {
+            name: word(g, "nome"),
+            marks: marks
+                .iter()
+                .filter(|c| c["grupo"] == g["id"])
+                .map(|c| [word(c, "id"), word(c, "nome"), word(c, "nota")])
+                .filter(|c| !MEASURED.contains(&c[0].as_str()))
+                .collect(),
+        })
+        .collect())
 }
 
 /// A ajuda da página (tarefa 146): os gestos e a legenda das cores do desenho.
@@ -152,6 +177,7 @@ fn HowToUse() -> impl IntoView {
                 <li><b>"Declarar: "</b>"com uma peça da luta escolhida, o painel “Ação”, abaixo do tabuleiro, declara o ataque, a Corrida ou o Salto dela. Os ataques da ficha ou do bestiário vêm primeiro na lista. A linha “Livres neste Tick” lembra quem falta, mas você pode fechar o Tick mesmo assim."</li>
                 <li><b>"Desfazer só desta peça: "</b>"no painel “Ação”, a peça escolhida volta a como estava antes da última mudança dela. As outras peças e as portas ficam como estão. O “Refazer só desta peça” devolve a mudança, enquanto nada novo mexer nela."</li>
                 <li><b>"Os nomes: "</b>"cada peça tem o nome em cima, e as de nome igual ganham um número. Com muita gente junta, parte dos nomes só aparece ao apontar a peça. O nome da escolhida tem a borda dourada. A peça que os jogadores não veem fica esmaecida, com o anel e o nome tracejados. O ponteiro sobre a peça mostra o rótulo inteiro."</li>
+                <li><b>"A Vida e as condições: "</b>"com uma peça escolhida, o quadro dela, abaixo do tabuleiro, tem um campo de número e os botões de dano e de cura. O dano é o que já passou da Absorção. Em 0 ou menos, a peça desmaia e cai sozinha, e perde a ação e o caminho. A cura que a deixa com 1 ou mais a acorda no chão. “Não desmaia” a mantém de pé. As condições são só marcas, com um clique para pôr e outro para tirar, e o efeito é você quem aplica. A morte também é uma marca sua: o quadro avisa quando a Vida chega ao limite. Nada disso gasta Tick, e o Desfazer devolve cada um."</li>
                 <li><b>"Completar já: "</b>"no painel “Ação”, faz a peça escolhida terminar agora a ação e o caminho dela, sem fechar o Tick. As outras peças não andam. A linha ao lado do botão diz o que ela completa."</li>
                 <li><b>"Os pedidos dos jogadores: "</b>"quando um jogador escolhe “Outra coisa…”, o pedido aparece no registro, no ponto do tabuleiro e na lista “Pedidos dos jogadores”, aonde o botão “Pedidos” leva. Responda recusando, deixando de graça ou pondo um preço em Ticks: com preço, a ação só vale quando o jogador confirma."</li>
                 <li><b>"Portas: "</b>"clique na porta para abrir ou fechar. Com uma peça escolhida, quem abre é ela. Na luta, ela vai até a porta e gasta 2 Ticks. Fechar depressa, com Shift e clique (sem caminho começado) ou pelo menu da porta, gasta 1 Tick e faz barulho. Fora da luta ela age na hora, e precisa alcançar a porta. O botão “Porta pelo Mestre” abre ou fecha de qualquer lugar, na hora."</li>
@@ -288,7 +314,29 @@ fn PlacePanel(base: String) -> impl IntoView {
 
 /// O quadro da peça escolhida: o que o banco guarda de quem veio do painel de pôr.
 #[component]
-fn OwnPanel() -> impl IntoView {
+fn OwnPanel(conditions: Vec<ConditionGroup>) -> impl IntoView {
+    let buttons = |list: &'static [Button]| {
+        list.iter()
+            .map(|b| view! { <button type="button" class="btn" data-gesto=b.key title=b.hint>{b.text}</button> })
+            .collect_view()
+    };
+    let fields = ["Vida máxima", "Não letal", "Letal", "Agravado"]
+        .into_iter()
+        .zip(ids::LIFE_FIELDS)
+        .map(|(name, id)| view! { <label>{name}" "<input type="number" id=id min="0" step="1" inputmode="numeric" autocomplete="off"/></label> })
+        .collect_view();
+    let groups = conditions
+        .into_iter()
+        .map(|g| {
+            let name = g.name.clone();
+            let marks = g
+                .marks
+                .into_iter()
+                .map(|[id, name, note]| view! { <button type="button" class="btn mini" data-gesto="marcar" data-condicao=id aria-pressed="false" title=note>{name}</button> })
+                .collect_view();
+            view! { <div class="mesa-vida-linha" role="group" aria-label=name><b>{g.name}</b>{marks}</div> }
+        })
+        .collect_view();
     view! {
         <section class="mesa-peca" id=ids::OWN_PANEL aria-labelledby="mesa-peca-titulo" hidden>
             <h2 id="mesa-peca-titulo">"A peça escolhida"</h2>
@@ -296,8 +344,52 @@ fn OwnPanel() -> impl IntoView {
             <dl id=ids::OWN_LIST></dl>
             // aqui, e não ao lado da caixa: na barra de cima a frase empurraria o tabuleiro com o ponteiro nele
             <p id=ids::ALLY_TELLS role="status" hidden>{ALLY_TELLS}</p>
+            <p class="mesa-linha-aviso" id=ids::LIFE_DEATH role="status" hidden>"A Vida chegou ao limite da morte. Se a peça morreu, ponha nela a marca “Morto”."</p>
+            <div class="mesa-vida" id=ids::LIFE_GESTURES>
+                <h3>"Dano e cura"</h3>
+                <div class="mesa-vida-linha" id=ids::LIFE_ROW role="group" aria-label="Dano e cura">
+                    <label>"Quanto "<input type="number" id=ids::LIFE_AMOUNT min="1" step="1" inputmode="numeric" autocomplete="off"/></label>
+                    <span class="mesa-vida-linha" role="group" aria-label="Dano, já sem a Absorção">"Dano: "{buttons(&HARMS)}</span>
+                    <span class="mesa-vida-linha" role="group" aria-label="Cura">"Cura: "{buttons(&CURES)}</span>
+                </div>
+                <div class="mesa-vida-linha">
+                    <button type="button" class="btn" id=ids::LIFE_STAYS_UP data-gesto="nao-desmaia" aria-pressed="false" title="Em 0 ou menos, ela segue de pé e age. Fica ligado até você desligar">"Não desmaia"</button>
+                </div>
+                <details id=ids::LIFE_ADJUST>
+                    <summary id=ids::LIFE_ADJUST_TITLE>"Ajustar a Vida"</summary>
+                    <div class="mesa-vida-linha">
+                        {fields}
+                        <button type="button" class="btn" data-gesto="ajustar">"Gravar"</button>
+                        <button type="button" class="btn" id=ids::LIFE_TAKE data-gesto="tirar-vida" title="A peça fica sem Vida anotada">"Tirar a Vida"</button>
+                    </div>
+                </details>
+                <p class="mesa-vida-fala" id=ids::LIFE_SAID role="status"></p>
+            </div>
+            <h3 id=ids::MARKS_TITLE tabindex="-1">"Condições"</h3>
+            <ul class="mesa-condicoes" id=ids::MARKS_LIST></ul>
+            <div class="mesa-vida" id=ids::MARKS_ADD>
+                <p class="mesa-vida-fala" id=ids::MARKS_SAID role="status"></p>
+                <details>
+                    <summary>"Pôr ou tirar uma condição"</summary>
+                    <label><input type="checkbox" id=ids::MARKS_SHOWN checked/>" o grupo vê a que eu puser"</label>
+                    {groups}
+                </details>
+            </div>
         </section>
         <p class="muted mesa-rede" id=ids::OWN_FAILED role="status" hidden>"Não deu para ler os nomes e os números das peças. A tela tenta de novo quando você escolher outra."</p>
+    }
+}
+
+/// A Vida dos inimigos à vista do grupo: vale para o combate todo, e não para a peça escolhida.
+#[component]
+fn FoesPanel() -> impl IntoView {
+    view! {
+        <section class="mesa-peca" aria-labelledby="mesa-inimigos-titulo">
+            <h2 id="mesa-inimigos-titulo">"A Vida dos inimigos"</h2>
+            <p id=ids::FOES_TEXT role="status">{FOES_OFF}</p>
+            <button type="button" class="btn" id=ids::FOES aria-pressed="false" aria-describedby=ids::FOES_TEXT>"Mostrar a Vida dos inimigos aos jogadores"</button>
+            <p class="mesa-vida-fala" id=ids::FOES_SAID role="status"></p>
+        </section>
     }
 }
 
@@ -330,7 +422,7 @@ fn Board(base: String) -> impl IntoView {
 #[component]
 pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
     let script = mount_script(&base);
-    let (actions, data) = (data.actions, data.json);
+    let (actions, conditions, data) = (data.actions, data.conditions, data.json);
     view! {
         <div class="grid-jogo mesa-combate">
             <div class="grid-topo">
@@ -406,7 +498,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
             </div>
         </dialog>
         <Drawer name="Painéis do Mestre" goes=vec![("mesa-acao-titulo", "Ação"), (ids::ASKS_TITLE, "Pedidos"), ("mesa-fita-titulo", "Fita"), ("mesa-iniciativa-titulo", "Iniciativa")]>
-            <OwnPanel/>
+            <OwnPanel conditions=conditions/>
             <ActionPanel actions=actions/>
             <PetitionPanel/>
             <section class="grid-fita" aria-labelledby="mesa-fita-titulo">
@@ -423,6 +515,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                 <p class="muted">"Cada jogador vê o combate pelo link dele: é o mesmo para todos, e pede a conta de quem está na mesa."</p>
                 <button type="button" class="btn" id=ids::PLAYER_LINK>"Copiar o link do jogador"</button>
             </section>
+            <FoesPanel/>
         </Drawer>
         <script type="application/json" id=ids::DATA inner_html=data></script>
         <script type="module" inner_html=script></script>
@@ -443,6 +536,21 @@ mod tests {
         assert!(s.contains("mesa_combate_montar(\"/centelha/\")"));
         assert!(s.contains(PACKAGE_FAILED_TEXT));
         assert!(!s.contains("fixture"));
+    }
+
+    #[test]
+    fn the_conditions_are_the_ones_the_board_does_not_know() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content");
+        let groups = conditions(std::path::Path::new(dir)).unwrap();
+        assert_eq!(groups.len(), 6);
+        assert!(groups.iter().all(|g| !g.name.is_empty()));
+        let all: Vec<&str> = groups
+            .iter()
+            .flat_map(|g| &g.marks)
+            .map(|m| m[0].as_str())
+            .collect();
+        assert_eq!(all.len(), 65 - MEASURED.len());
+        assert!(all.contains(&"morto") && !all.contains(&"caido"));
     }
 
     #[test]

@@ -67,6 +67,8 @@ pub struct Numbers {
     /// O que se soma ao 1d6 da Iniciativa: Raciocínio + Prontidão.
     pub initiative: Option<i32>,
     pub attacks: Vec<Attack>,
+    /// A Vida máxima e a metade dela, já arredondada, para o limite da morte.
+    pub life: Option<(i32, i32)>,
 }
 
 /// Um ataque da peça.
@@ -131,7 +133,12 @@ fn read_numbers(f: &[(String, String)]) -> Numbers {
         .and_then(object_fields)
         .and_then(|s| Some([cm(&s, "batalha")?, cm(&s, "arranque")?, cm(&s, "corrida")?]));
     let attacks = of(f, "ataques").and_then(array_items).unwrap_or_default();
+    let life = of(f, "vida").and_then(object_fields).and_then(|l| {
+        let n = |k| of(&l, k)?.parse::<i32>().ok();
+        Some((n("maxima")?, n("metade")?))
+    });
     Numbers {
+        life,
         steps,
         height: cm(f, "altura"),
         reach: cm(f, "alcance"),
@@ -325,11 +332,9 @@ impl Table {
         out
     }
 
-    /// A Vida e as condições da peça, no mesmo quadro, com o que o grupo não vê. Vazio, se ela não tem nada disso.
+    /// A Vida da peça, no mesmo quadro. Vazio, se ela não tem Vida nem o "não desmaia".
     pub fn life_lines(&self, piece: u32) -> Vec<(&'static str, String)> {
-        let Some(v) = self.board().vitals().get(piece) else {
-            return Vec::new();
-        };
+        let v = self.vitals(piece);
         let mut out = Vec::new();
         if let Some(hp) = v.hp {
             let marks = [Harm::Nonlethal, Harm::Lethal, Harm::Aggravated].map(|h| hp.mark(h));
@@ -338,18 +343,13 @@ impl Table {
             let marks = format!("{nonlethal} não letal, {lethal} letal e {aggravated} agravado");
             out.push(("Dano", marks));
             out.push(("Estado", life::state_name(hp.state()).to_owned()));
+            out.push(("Penalidade", life::penalty(hp.state()).to_owned()));
+            let line = life::signed(self.death_line(piece, hp));
+            out.push(("Limite da morte", format!("Vida em {line} ou menos")));
         }
         if v.stays_up {
             let on = "ligado: ela não cai nem para em 0 ou menos";
             out.push(("Não desmaia", on.to_owned()));
-        }
-        let told = v.conditions.iter().map(|c| {
-            let unseen = if c.shown { "" } else { " (o grupo não vê)" };
-            life::condition_name(&c.id) + unseen
-        });
-        let told: Vec<String> = told.collect();
-        if !told.is_empty() {
-            out.push(("Condições", told.join(", ")));
         }
         out
     }

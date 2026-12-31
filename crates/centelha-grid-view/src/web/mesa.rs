@@ -922,6 +922,7 @@ impl Mesa {
         let Some(sent) = self.waiting.take() else {
             return;
         };
+        let life = self.life_asked();
         let mut placed = None;
         let mut failed = sent.placing.then(String::new);
         let reply = res.map_err(Unread::Why).and_then(|t| {
@@ -963,7 +964,9 @@ impl Mesa {
                         }
                     }
                     None => {
-                        self.say(self.table.refused(&sent.text, &phrase));
+                        let line = self.table.refused(&sent.text, &phrase);
+                        self.life_refused(life, &line);
+                        self.say(line);
                         // o dono escolhido já saiu da mesa: a lista de jogadores estava velha
                         if code == m::OWNER_GONE {
                             self.ask(Aside::Players);
@@ -981,7 +984,11 @@ impl Mesa {
                         self.old_page();
                         self.say(MAYBE_IN.to_owned());
                     }
-                    Unread::Why(e) => self.say(format!("Sem resposta da mesa: {e}.")),
+                    Unread::Why(e) => {
+                        let line = format!("Sem resposta da mesa: {e}.");
+                        self.life_refused(life, &line);
+                        self.say(line);
+                    }
                 }
             }
         }

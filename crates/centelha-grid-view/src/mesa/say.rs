@@ -669,7 +669,7 @@ pub fn doors_changed(k: &EventKind) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use centelha_grid::Point;
     use centelha_grid::board::Piece;
     use centelha_grid::clock::{Action, Mode};
@@ -685,7 +685,7 @@ mod tests {
     use crate::orders::{Aim, aim};
 
     /// O passo 14 da partida: as peças 1 e 3 entram no Tick 1, a 2, no Tick 2, e a porta 1 está aberta ao lado da 1.
-    fn fight() -> Table {
+    pub(crate) fn fight() -> Table {
         let mut t = Table::open(&map(), Mode::Pgr, &log_through(14)).unwrap();
         t.meet(vec![Player {
             number: 7,
@@ -697,7 +697,7 @@ mod tests {
         t
     }
 
-    fn go(t: &mut Table, i: &Intent) -> Vec<Event> {
+    pub(crate) fn go(t: &mut Table, i: &Intent) -> Vec<Event> {
         let events = t.preview(i).unwrap();
         t.take_fresh(events).unwrap()
     }
@@ -918,7 +918,7 @@ mod tests {
         }
     }
 
-    /// O quadro da peça diz a Vida, as marcas, o estado, o "não desmaia" e as condições, com a que o grupo não vê; na cena, a que
+    /// O quadro da peça diz a Vida, as marcas, o estado com a penalidade, o limite da morte e o "não desmaia"; na cena, a que
     /// desmaiou fica em cinza. Sem nada disso, o quadro não ganha linha nenhuma.
     #[test]
     fn the_panel_shows_the_wounds() {
@@ -931,8 +931,7 @@ mod tests {
         };
         go(&mut t, &mark("em-panico", true));
         go(&mut t, &mark("amaldicoado", false));
-        let told = "Amaldiçoado (o grupo não vê), Em pânico".to_owned();
-        assert_eq!(t.life_lines(3), [("Condições", told.clone())]);
+        assert!(t.life_lines(3).is_empty());
         let hp = Some(Wounds::new(30, 20, 5, 1).unwrap());
         go(&mut t, &Intent::AdjustHp { piece: 3, hp });
         let look = |t: &Table| {
@@ -955,20 +954,24 @@ mod tests {
             row("Vida", "−6 de 30"),
             row("Dano", "20 não letal, 15 letal e 1 agravado"),
             row("Estado", "Desacordado"),
-            ("Condições", told),
+            row("Penalidade", "fora da briga"),
+            row("Limite da morte", "Vida em −30 ou menos"),
         ];
         assert_eq!(t.life_lines(3), want);
         assert_eq!(look(&t), (true, "Vida −6 de 30 · Desacordado".to_owned()));
         go(&mut t, &Intent::StaysUp { piece: 3, on: true });
         let on = "ligado: ela não cai nem para em 0 ou menos";
-        want.insert(3, row("Não desmaia", on));
+        want.push(row("Não desmaia", on));
         assert_eq!(t.life_lines(3), want);
         assert_eq!(look(&t), (false, "Vida −6 de 30 · Consciente".to_owned()));
         assert!(t.life_lines(1).is_empty());
         let hp = Some(Wounds::new(20, 0, 0, 0).unwrap());
         go(&mut t, &Intent::AdjustHp { piece: 1, hp });
         let rows = t.life_lines(1).into_iter().map(|l| l.0);
-        assert_eq!(rows.collect::<Vec<_>>(), ["Vida", "Dano", "Estado"]);
+        assert_eq!(
+            rows.collect::<Vec<_>>(),
+            ["Vida", "Dano", "Estado", "Penalidade", "Limite da morte"]
+        );
     }
 
     /// Quem passa pela janela: a ordem, o painel, a fita e o registro do Mestre dizem o que faz e no que deu.
