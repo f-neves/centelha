@@ -163,6 +163,10 @@
             "altura": 178,
             "apoio": "bipede",
             "fah": 63,
+            "vida": {
+              "maxima": 34,
+              "metade": 17
+            },
             "alcance": 71,
             "ataques": [
               {
@@ -267,6 +271,10 @@
             "altura": 100,
             "apoio": "bipede",
             "fah": 27,
+            "vida": {
+              "maxima": 24,
+              "metade": 12
+            },
             "alcance": 40,
             "ataques": [
               {
@@ -382,6 +390,10 @@
             "altura": 84,
             "apoio": "quadrupede",
             "fah": 54,
+            "vida": {
+              "maxima": 34,
+              "metade": 17
+            },
             "alcance": 47,
             "ataques": [
               {
@@ -486,6 +498,10 @@
             "altura": 8,
             "apoio": "quadrupede",
             "fah": 0,
+            "vida": {
+              "maxima": 28,
+              "metade": 14
+            },
             "alcance": 10,
             "ataques": [
               {
@@ -628,6 +644,10 @@
             "altura": 150,
             "apoio": "outro",
             "fah": 349,
+            "vida": {
+              "maxima": 54,
+              "metade": 27
+            },
             "alcance": 120,
             "ataques": [
               {
@@ -767,6 +787,7 @@
             "altura": 170,
             "apoio": "bipede",
             "fah": 33,
+            "vida": null,
             "alcance": 68,
             "ataques": [
               {
@@ -908,6 +929,10 @@
             "altura": 162,
             "apoio": "bipede",
             "fah": 44,
+            "vida": {
+              "maxima": 31,
+              "metade": 15
+            },
             "alcance": 65,
             "ataques": [
               {
@@ -1281,6 +1306,10 @@
             "altura": 170,
             "apoio": "bipede",
             "fah": 50,
+            "vida": {
+              "maxima": 31,
+              "metade": 15
+            },
             "alcance": 228,
             "ataques": [
               {
@@ -1413,6 +1442,7 @@
             "altura": 170,
             "apoio": "bipede",
             "fah": 33,
+            "vida": null,
             "alcance": 68,
             "ataques": [
               {
@@ -1461,6 +1491,10 @@
         "altura": 178,
         "apoio": "bipede",
         "fah": 63,
+        "vida": {
+          "maxima": 34,
+          "metade": 17
+        },
         "alcance": 71,
         "ataques": [
           {
@@ -1501,6 +1535,10 @@
         "altura": 100,
         "apoio": "bipede",
         "fah": 27,
+        "vida": {
+          "maxima": 24,
+          "metade": 12
+        },
         "alcance": 40,
         "ataques": [
           {
@@ -1545,6 +1583,10 @@
         "altura": 84,
         "apoio": "quadrupede",
         "fah": 54,
+        "vida": {
+          "maxima": 34,
+          "metade": 17
+        },
         "alcance": 47,
         "ataques": [
           {
@@ -1585,6 +1627,10 @@
         "altura": 8,
         "apoio": "quadrupede",
         "fah": 0,
+        "vida": {
+          "maxima": 28,
+          "metade": 14
+        },
         "alcance": 10,
         "ataques": [
           {
@@ -1629,6 +1675,10 @@
         "altura": 150,
         "apoio": "outro",
         "fah": 349,
+        "vida": {
+          "maxima": 54,
+          "metade": 27
+        },
         "alcance": 120,
         "ataques": [
           {
@@ -1695,6 +1745,7 @@
         "altura": 170,
         "apoio": "bipede",
         "fah": 33,
+        "vida": null,
         "alcance": 68,
         "ataques": [
           {
@@ -1739,6 +1790,10 @@
         "altura": 170,
         "apoio": "bipede",
         "fah": 50,
+        "vida": {
+          "maxima": 31,
+          "metade": 15
+        },
         "alcance": 228,
         "ataques": [
           {
@@ -1798,6 +1853,10 @@
         "altura": 162,
         "apoio": "bipede",
         "fah": 44,
+        "vida": {
+          "maxima": 31,
+          "metade": 15
+        },
         "alcance": 65,
         "ataques": [
           {
@@ -1838,6 +1897,7 @@
         "altura": 170,
         "apoio": "bipede",
         "fah": 33,
+        "vida": null,
         "alcance": 68,
         "ataques": [
           {
