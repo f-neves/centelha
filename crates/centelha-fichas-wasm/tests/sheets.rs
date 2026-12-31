@@ -119,6 +119,17 @@ fn the_piece_has_the_numbers_the_site_shows() {
             count("forma gravada");
             continue;
         }
+        // a jogada e o dano da ficha resumida; a Rede não tem dano (resposta 185), e a referência é de antes disso
+        let first = n["ataques"][0].as_object().unwrap();
+        assert_eq!(first.get("jogada"), Some(&site["ataque"]), "{id}");
+        let damage = if site["arma"] == "Rede" {
+            count("arma sem dano");
+            Value::Null
+        } else {
+            site["dano"].clone()
+        };
+        assert_eq!(first.get("dano"), Some(&damage), "{id}");
+        assert_eq!(first.get("jogada_vestida"), None, "{id}");
         assert_eq!(
             int(&n["raciocinio"]),
             int(&site["atributos"]["raciocinio"]),
@@ -229,6 +240,7 @@ fn the_piece_has_the_numbers_the_site_shows() {
         ("Atletismo secundário", 1),
         ("arma diferente do livro", 1),
         ("ponto apagado", 2),
+        ("arma sem dano", 1),
     ] {
         let n = seen.get(what).copied().unwrap_or(0);
         assert!(n >= min, "{what}: só {n} ({seen:?})");
@@ -697,6 +709,11 @@ fn a_weapon_with_two_uses_gives_two_attacks() {
         assert_eq!(hand["distancia"], false, "{n}");
         assert_eq!(hand["teto"], cap, "{n}");
         assert_eq!(thrown["nome"], format!("{name} (no arremesso)"), "{n}");
+        // a ficha não faz a conta do outro uso: os campos faltam, e não saem nulos
+        for (a, there) in [(hand, true), (thrown, false)] {
+            assert_eq!(a.get("jogada").is_some(), there, "{n}");
+            assert_eq!(a.get("dano").is_some(), there, "{n}");
+        }
         assert_eq!(thrown["distancia"], true, "{n}");
         assert_eq!(thrown["alcance"], Value::Null, "{n}");
         assert_eq!(thrown["teto"], 1, "{n}");
@@ -748,6 +765,57 @@ fn a_weapon_with_two_uses_gives_two_attacks() {
     let edited = n["avisos"].as_array().unwrap().iter();
     let edited = edited.filter(|a| a["codigo"] == "arma_diferente_do_livro");
     assert_eq!(edited.count(), 1, "{n}");
+}
+
+/// O que a ficha não disse, ou disse quebrado, não vira rolagem: o campo falta. E nenhum texto do jogador passa por ele.
+#[test]
+fn a_roll_nobody_wrote_is_left_out() {
+    let sheet = |attrs: Value, arma: Value| {
+        json!({"attrs": attrs, "conjuntos": [{"ativo": true, "habil": {"ref": "c", "nome": "Coisa",
+            "item": {"nome": "Coisa", "tipo": "arma", "arma": arma}}}]})
+    };
+    let full = json!({"raciocinio": 2, "destreza": 3, "forca": 2, "vigor": 2});
+    let weapon = |k: &str, v: Value| {
+        let mut w = json!({"classe": "media", "ticks": 6, "dado": 1, "danoBonus": 0, "acerto": 1, "tipoDano": "corte"});
+        w[k] = v;
+        w
+    };
+    let first = |s: &Value| {
+        let n = ask(s);
+        assert_eq!(n["erro"], Value::Null, "{n}");
+        let a = &n["ataques"][0];
+        (a.get("jogada").cloned(), a.get("dano").cloned())
+    };
+    let whole = first(&sheet(full.clone(), weapon("dado", json!(1))));
+    assert_eq!(whole, (Some(json!("1d6+2 +1")), Some(json!("1d6 +2 (C)"))));
+    // o número em texto é o mesmo número
+    assert_eq!(
+        first(&sheet(full.clone(), weapon("dado", json!("1")))),
+        whole
+    );
+    for bad in [
+        json!("<b>9</b>"),
+        json!("CANARIO"),
+        json!([7]),
+        json!(-1),
+        json!(1.5),
+        json!(1e9),
+        Value::Null,
+    ] {
+        let (roll, damage) = first(&sheet(full.clone(), weapon("dado", bad.clone())));
+        assert_eq!((roll, damage), (whole.0.clone(), None), "{bad}");
+    }
+    let huge = first(&sheet(full.clone(), weapon("acerto", json!(1e9))));
+    assert_eq!(huge, (None, whole.1.clone()));
+    let huge = first(&sheet(full.clone(), weapon("danoBonus", json!("CANARIO"))));
+    assert!(!format!("{huge:?}").contains("CANARIO"), "{huge:?}");
+    // a improvisada não tem o Vigor escrito, e a Força e a Habilidade dela são um zero que ninguém disse
+    let mut improvised = full;
+    improvised.as_object_mut().unwrap().shift_remove("vigor");
+    assert_eq!(
+        first(&sheet(improvised, weapon("dado", json!(1)))),
+        (None, None)
+    );
 }
 
 /// Um bípede de 1,70 m alcança 68 cm; cada arma soma o que a ponta passa da mão (`combate.alcance.corpoACorpo`), e a

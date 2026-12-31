@@ -527,10 +527,17 @@ Deno.test("o jogador não sabe de onde a peça do Mestre veio: com o mesmo corpo
       const recebido = JSON.stringify([abriu.corpo, lotes.corpo, mensagens, joga, [p.status, p.texto], tabela.corpo])
         .replaceAll(c.combate, "<combate>");
       assert(mensagens.length > 0 && recebido.includes("300"));
-      for (const s of [...CANARIOS, "origem", "criatura", "improvisada", "numeros", "ataques", "avisos", "regua"]) {
+      for (const s of [...CANARIOS, "origem", "criatura", "improvisada", "numeros", "ataques", "avisos", "regua", "jogada", "dano"]) {
         assert(!recebido.includes(s), `${s} chegou ao jogador`);
       }
       if (o.id) assert(!recebido.includes(o.id), `${o.id} chegou ao jogador`);
+      // A improvisada não tem jogada nem dano; as outras têm, e só o Mestre os lê.
+      const { jogada, dano } = r.corpo.peca.numeros.ataques[0];
+      assertEquals([typeof jogada, typeof dano], o.tipo === "improvisada" ? ["undefined", "undefined"] : ["string", "string"]);
+      // Entre aspas, soltas ou dentro de outro JSON: sem elas, "3d6" casa com um pedaço de UUID.
+      for (const t of [jogada, dano].filter((t) => t !== undefined)) {
+        assert(!recebido.includes(`"${t}"`) && !recebido.includes(`"${t}\\"`), `${t} chegou ao jogador`);
+      }
       return { recebido, numeros: r.corpo.peca.numeros };
     } finally {
       await c.parar();

@@ -1137,13 +1137,74 @@ pub fn combat_summary(t: &SheetTables, sheet: &Value) -> CombatSummary {
     )
 }
 
+/// O modo de dano que a ficha mostra da arma: o escolhido, o principal ou o primeiro.
+fn main_damage_mode(weapon: &Value) -> Option<Value> {
+    let w = Some(weapon);
+    let mut modes: Vec<Value> = if let Some(Value::Array(m)) = get(w, "modos") {
+        m.clone()
+    } else {
+        let mut m = Map::new();
+        super::value::set(&mut m, "tipo", get(w, "tipoDano").cloned());
+        m.insert("principal".into(), json!(true));
+        vec![Value::Object(m)]
+    };
+    v8_sort(&mut modes, |x, y| mode_order(x) - mode_order(y));
+    let chosen = get(w, "fichaModo");
+    modes
+        .iter()
+        .find(|m| strict_eq(get(Some(m), "tipo"), chosen))
+        .or_else(|| modes.iter().find(|m| truthy(get(Some(m), "principal"))))
+        .or_else(|| modes.first())
+        .cloned()
+}
+
+/// A jogada de ataque da arma em uso, como o resumo da ficha a escreve (`3d6+2 +4`).
+pub fn attack_text(a: &HandSet) -> String {
+    format!(
+        "{}d6{}{}",
+        js::number_to_string(a.dice),
+        if or0(a.roll_bonus) == 0.0 { "" } else { "+2" },
+        if or0(a.flat) == 0.0 {
+            String::new()
+        } else {
+            format!(" {}", signed_number(a.flat))
+        }
+    )
+}
+
+/// O dano da arma em uso, como o resumo da ficha o escreve (`1d6 +3 (P)`). A arma sem dano (a Rede) não tem rolagem
+/// de dano no resumo (resposta 185): o texto fica vazio, e o cartão mostra o traço.
+pub fn attack_damage_text(a: &HandSet) -> String {
+    let w = Some(&a.attack_weapon);
+    if truthy(get(w, "semDano")) {
+        return String::new();
+    }
+    let main = main_damage_mode(&a.attack_weapon);
+    let main_type = get(main.as_ref(), "tipo");
+    let sigla = DAMAGE_MODES
+        .iter()
+        .find(|(id, _, _)| is_str(main_type, id))
+        .map_or("", |(_, _, s)| s);
+    let ap = a.versions[0].bonus;
+    format!(
+        "{}d6{}{}",
+        to_js_string(get(w, "dado")),
+        if or0(ap) == 0.0 {
+            String::new()
+        } else {
+            format!(" {}", signed_number(ap))
+        },
+        if sigla.is_empty() {
+            String::new()
+        } else {
+            format!(" {sigla}")
+        }
+    )
+}
+
 /// `combatePersonagem` com os números e as armaduras vestidas já contados
 /// (`sheet` é a ficha que o TypeScript recebe, de onde saem o passo, os
 /// Atributos e as Habilidades).
-#[expect(
-    clippy::too_many_lines,
-    reason = "port de função grande do TypeScript: a mesma forma da fonte deixa a paridade legível"
-)]
 #[expect(
     clippy::many_single_char_names,
     reason = "os nomes de uma letra (a, b, c...) são os da fonte TypeScript, para a paridade ler lado a lado"
@@ -1160,57 +1221,10 @@ fn combat_summary_with(
 ) -> CombatSummary {
     let a = &n.hands;
     let w = Some(&a.attack_weapon);
-    let attack = format!(
-        "{}d6{}{}",
-        js::number_to_string(a.dice),
-        if or0(a.roll_bonus) == 0.0 { "" } else { "+2" },
-        if or0(a.flat) == 0.0 {
-            String::new()
-        } else {
-            format!(" {}", signed_number(a.flat))
-        }
-    );
-    let mut modes: Vec<Value> = if let Some(Value::Array(m)) = get(w, "modos") {
-        m.clone()
-    } else {
-        let mut m = Map::new();
-        super::value::set(&mut m, "tipo", get(w, "tipoDano").cloned());
-        m.insert("principal".into(), json!(true));
-        vec![Value::Object(m)]
-    };
-    v8_sort(&mut modes, |x, y| mode_order(x) - mode_order(y));
-    let chosen = get(w, "fichaModo");
-    let main = modes
-        .iter()
-        .find(|m| strict_eq(get(Some(m), "tipo"), chosen))
-        .or_else(|| modes.iter().find(|m| truthy(get(Some(m), "principal"))))
-        .or_else(|| modes.first());
-    let main_type = get(main, "tipo");
-    let sigla = DAMAGE_MODES
-        .iter()
-        .find(|(id, _, _)| is_str(main_type, id))
-        .map_or("", |(_, _, s)| s);
-    let ap = a.versions[0].bonus;
-    // A arma sem dano (a Rede) não tem rolagem de dano no resumo (resposta
-    // 185): o texto fica vazio, e o cartão mostra o traço.
-    let damage = if truthy(get(w, "semDano")) {
-        String::new()
-    } else {
-        format!(
-            "{}d6{}{}",
-            to_js_string(get(w, "dado")),
-            if or0(ap) == 0.0 {
-                String::new()
-            } else {
-                format!(" {}", signed_number(ap))
-            },
-            if sigla.is_empty() {
-                String::new()
-            } else {
-                format!(" {sigla}")
-            }
-        )
-    };
+    let attack = attack_text(a);
+    let main = main_damage_mode(&a.attack_weapon);
+    let main_type = get(main.as_ref(), "tipo");
+    let damage = attack_damage_text(a);
     let raw = Some(sheet);
     let at = or(get(raw, "attrs"), None)
         .cloned()
@@ -1247,7 +1261,8 @@ fn combat_summary_with(
         dash: js::max(0.0, dz.dash - pen),
         run: js::max(0.0, dz.run - pen),
     };
-    let weapon_pierce = is_str(main_type, "perfurante").then(|| num_or(get(main, "perf"), 0.0));
+    let weapon_pierce =
+        is_str(main_type, "perfurante").then(|| num_or(get(main.as_ref(), "perf"), 0.0));
     let origin = get(w, "origem");
     let qa_weapon = if truthy(origin) {
         Some(json!(""))
