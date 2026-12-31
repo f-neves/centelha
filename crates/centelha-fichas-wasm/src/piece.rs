@@ -164,7 +164,7 @@ pub struct PieceAttack {
     pub line: Option<BookLine>,
     /// O alcance de borda a borda, em centímetros.
     pub reach: Result<u32, WithoutReach>,
-    /// A arma da ficha tem o nome ou a origem de uma do livro, com outra classe, Velocidade ou dano.
+    /// A arma da ficha tem o nome ou a origem de uma do livro, com outra classe, Velocidade, acerto ou dano.
     pub unlike_the_book: bool,
     /// Quantos golpes a Rajada com ele dá, pela classe (`combate.rajada.teto`); 1 em quem não faz Rajada.
     pub flurry_cap: u32,
@@ -466,7 +466,7 @@ impl Tables {
             ["classe", "tipoDano"]
                 .iter()
                 .any(|k| text(weapon, k) != text(book, k))
-                || ["ticks", "dado", "danoBonus"]
+                || ["ticks", "dado", "danoBonus", "acerto"]
                     .iter()
                     .any(|k| (number(weapon, k) - number(book, k)).abs() > 1e-9)
         })

@@ -517,6 +517,8 @@ fn the_master_is_told_when_the_weapon_is_not_the_one_of_the_book() {
         ("ticks", json!(6)),
         ("dado", json!(9)),
         ("danoBonus", json!(20)),
+        ("acerto", json!(3)),
+        ("acerto", Value::Null),
         ("tipoDano", json!("impacto")),
     ] {
         let mut item = copy("adaga");
