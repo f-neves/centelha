@@ -13,7 +13,7 @@
 //! - da versão 4 em diante, as portas que não estão como o mapa as fez (`Doors::encode_changed`) e a contagem dos golpes dados
 //!   nelas no Tick, por peça;
 //! - da versão 5 em diante, os objetos que não estão como o mapa os pôs ([`objects`]);
-//! - na 7, a Vida e as condições de cada peça que as tem ([`vitals`], ADR 0021).
+//! - na 7, a Vida e as condições de cada peça que as tem ([`Vitals`], ADR 0021).
 //!
 //! O escritor grava a versão 5 só com objeto mexido, e a parte da 4 vai nela, vazia ou não. Grava a 4 só quando alguma porta difere do mapa, e a 3 em todo o resto: o combate sem porta mexida tem
 //! os bytes e o hash de antes, e o que volta ao mapa volta à 3. A leitura recusa a 4 sem porta nenhuma, para cada estado ter
