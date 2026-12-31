@@ -64,6 +64,7 @@
   --on-accent-strong: #f3e9d6;
   --rule: #c8b28a;
   --gold: #7d5806;
+  --selo: #fbb913;        /* o selo do fundo: o ouro da paleta, que aqui não é texto e não precisa escurecer */
   --shadow: rgba(68,51,78,.16);
   --perigo: #a02017;      /* texto/borda de acao destrutiva */
   --perigo-bg: var(--perigo);   /* mesma acao, preenchida */
@@ -102,6 +103,7 @@
   --on-accent-strong: #191b24;
   --rule: #57455f;
   --gold: #fbb913;
+  --selo: var(--gold);
   --shadow: rgba(0,0,0,.45);
   --perigo: #ff9b91;
   --perigo-bg: #c1352c;
@@ -179,6 +181,7 @@
   --on-accent-strong: #f6efda;
   --rule: #cdbd92;
   --gold: #7D6429;
+  --selo: #d9b85f;
   --shadow: rgba(60,45,15,.12);
   --on-gold: var(--on-accent-strong);
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%230B3B47' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");

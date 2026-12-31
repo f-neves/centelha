@@ -27,6 +27,22 @@ fn reference() -> Value {
     serde_json::from_str(&text).unwrap()
 }
 
+/// As frases que mudaram de propósito (`preferences` do `tools/parity/approved-changes.json`), cada uma uma vez.
+fn apply_approved_places(r: &mut Value) {
+    let text = include_str!("../../../tools/parity/approved-changes.json");
+    let approved: Value = serde_json::from_str(text).unwrap();
+    for change in approved["preferences"].as_array().unwrap() {
+        let mut colors = r["groups"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .flat_map(|g| g["cores"].as_array_mut().unwrap());
+        let color = colors.find(|c| c["v"] == change["token"]).unwrap();
+        assert_eq!(color["onde"], change["before"]);
+        color["onde"] = change["after"].clone();
+    }
+}
+
 fn config(v: &Value) -> Config {
     v.as_object().cloned().unwrap()
 }
@@ -168,7 +184,8 @@ fn contrast_ratios() {
 
 #[test]
 fn groups_and_pairs() {
-    let r = reference();
+    let mut r = reference();
+    apply_approved_places(&mut r);
     let groups = r["groups"].as_array().unwrap();
     assert_eq!(groups.len(), GROUPS.len());
     for (g, want) in GROUPS.iter().zip(groups) {
