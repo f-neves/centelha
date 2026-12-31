@@ -76,7 +76,7 @@ No quadro da peça escolhida: a Vida em números com as três marcas, o estado c
 | `nao_desmaia {peca, sim}` | item 4. O evento tem o mesmo nome, com `caiu` ou `de_pe` (o lugar) quando ela cai ou se levanta |
 | `marcar {peca, condicao, a_vista}` | põe a marca, ou troca se o grupo a vê |
 | `desmarcar {peca, condicao}` | tira |
-| `mostrar_vida {inimigos}` | item 6 |
+| `mostrar_vida {inimigos}` | item 6. O evento é `vida_dos_inimigos {a_vista}` |
 
 - `ferir` e `curar` levam a diferença, e não o total: dois cliques seguidos somam, sem um apagar o outro.
 - Tudo vale na hora, sem Ticks e em qualquer fase. Os eventos são só do Mestre. A linha do registro diz "Korg: 10 de dano letal, −5 de 30. Desacordado, caiu".
@@ -102,7 +102,7 @@ O evento é um só, `vida {peca, gesto, valor, vida, caiu}` (o `caiu` só vem qu
 
 **A morte não é automática.** O quadro diz o limite de agora, avisa quando a Vida passou dele, e "Morto" é uma marca do Mestre.
 
-**Desfazer a peça só.** A Vida, a condição e o desmaio são mudanças dela: o `estado` do `peca_devolvida` os leva. O botão de mostrar a Vida dos inimigos não é da peça, e não volta com ela. A Vida da porta segue como está: o desfazer da peça não a devolve.
+**Desfazer a peça só.** A Vida, a condição e o desmaio são mudanças dela: o `estado` do `peca_devolvida` os leva. O botão de mostrar a Vida dos inimigos não é da peça, e não volta com ela. A Vida da porta segue como está: o desfazer da peça não a devolve. Se o que volta é só a Vida, o "não desmaia" ou uma condição, o tempo e a ordem da peça ficam os de agora: devolver o tempo mudaria a peça à vista do grupo, e contaria que havia algo escondido. O que a fez desmaiar volta inteiro.
 
 ### 5. Como a peça recebe a Vida
 

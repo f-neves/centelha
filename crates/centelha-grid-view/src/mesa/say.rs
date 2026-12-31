@@ -906,6 +906,14 @@ mod tests {
                 Intent::AdjustHp { piece: 3, hp: None },
                 "Lobo: sem Vida anotada.",
             ),
+            (
+                Intent::ShowFoes { on: true },
+                "O grupo vê agora a Vida dos inimigos.",
+            ),
+            (
+                Intent::ShowFoes { on: false },
+                "O grupo não vê mais a Vida dos inimigos.",
+            ),
         ] {
             go(&mut t, &it);
             assert_eq!(last(&t), want);

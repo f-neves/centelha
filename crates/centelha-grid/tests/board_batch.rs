@@ -7,7 +7,9 @@ use centelha_grid::board::batch::{
     BatchError, Change, ViewBatch, apply_batch, canonical, diff, filter, narrate,
 };
 use centelha_grid::board::number::{Key, renumber_batch, renumber_view, to_audience};
-use centelha_grid::board::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, View, project};
+use centelha_grid::board::view::{
+    Audience, KnownDoor, LastSeen, Own, SeenPiece, SeenVitals, View, project,
+};
 use centelha_grid::board::wire::{
     self, WireError, batch_from_json, batch_to_json, event_to_json, view_hash_text, view_to_json,
 };
@@ -22,6 +24,7 @@ use centelha_grid::ground::{JumpDown, Support};
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
 use centelha_grid::timing::{Timing, TimingPhase};
+use centelha_grid::wounds::Wounds;
 use centelha_grid::{Dir, Point};
 use proptest::prelude::*;
 use serde_json::Value;
@@ -1467,6 +1470,19 @@ fn arb_view() -> impl Strategy<Value = View> {
                         support: Support::Biped,
                         ally: side == 1 && !standing,
                         swarm: side == 2,
+                        vitals: SeenVitals {
+                            hp: (k > 0).then(|| {
+                                let lethal = if standing { k } else { 9 };
+                                Wounds::new(9, k, lethal, 0)
+                                    .unwrap_or_else(|e| bad(&format!("{e:?}")))
+                            }),
+                            faint: !standing,
+                            conditions: match (own, side) {
+                                (true, 0) => vec!["cego".into()],
+                                (false, 0) => vec!["cego".into(), "surdo".into()],
+                                _ => Vec::new(),
+                            },
+                        },
                         own: own.then_some(Own {
                             owner: Owner::Player(7),
                             reach: 100 + k,
