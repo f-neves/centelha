@@ -12,6 +12,7 @@ import type {
   CargaPedir,
   Gravacao,
   Historico,
+  Marcas,
   PecaDoMestre,
   PedidoLido,
   PedidoSemCarga,
@@ -151,6 +152,7 @@ export function criarBanco(opcoes: OpcoesBanco): Banco {
         p_intencao: intencao,
         p_ficha: ficha,
       }),
+    danoDaFicha: (mesa, ficha) => rpc<Marcas | null>("personagem_dano_na_mesa", { p_mesa: mesa, p_personagem: ficha }),
     anexarPeca: (a) =>
       rpc<ResultadoAnexo & { peca?: PecaDoMestre | null }>("grid_anexar_peca", {
         p_combate: a.combate,

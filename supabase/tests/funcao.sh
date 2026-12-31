@@ -125,10 +125,13 @@ P -f "$mig/grid-peca-origem.sql"
 P -f "$mig/grid-eventos-teto.sql"
 P -f "$mig/grid-refazer-peca.sql"
 P -f "$mig/grid-pedido.sql"
+# O dano da ficha é do site: pede o que o molde do site tem a mais.
+P -f "$aqui/site_apoio.sql"
+P -f "$mig/personagem-dano.sql"
 # O PostgREST relê o esquema depois do aviso, e leva um instante: sem esperar pela última função, o primeiro
 # teste a chama antes de ele a conhecer (`PGRST202`).
 for _ in $(seq 1 60); do
-  curl -s -X POST "$POSTGREST_URL/rpc/grid_pedidos" -H 'Content-Type: application/json' -d '{"p_combate":null}' | grep -q PGRST202 || break
+  curl -s -X POST "$POSTGREST_URL/rpc/personagem_dano_na_mesa" -H 'Content-Type: application/json' -d '{"p_mesa":null,"p_personagem":null}' | grep -q PGRST202 || break
   sleep 0.5
 done
 # Duas imagens de um combate que não existe, uma delas de hoje: a varredura (`varredura.test.ts`) só leva a antiga.
@@ -173,6 +176,6 @@ if [ "${FUNCAO_MONTADA:-0}" = "1" ]; then
   MESA_URL="http://127.0.0.1:8792" MESA_CHAO=1 MESA_OBJETOS=1 MESA_CAIDO=1 "$DENO" test --allow-net --allow-read --allow-env objetos.test.ts caido.test.ts
   # A da Vida, com a de cair, e os objetos como em produção: desligados.
   subir 8793 1 "" 1 1
-  MESA_URL="http://127.0.0.1:8793" MESA_CHAO=1 MESA_CAIDO=1 MESA_VIDA=1 "$DENO" test --allow-net --allow-read --allow-env caido.test.ts vida.test.ts
+  MESA_URL="http://127.0.0.1:8793" MESA_CHAO=1 MESA_CAIDO=1 MESA_VIDA=1 "$DENO" test --allow-net --allow-read --allow-env caido.test.ts vida.test.ts dano.test.ts
 fi
 echo "funcao.sh: tudo passou"
