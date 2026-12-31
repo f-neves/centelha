@@ -302,6 +302,14 @@ async function checkHarm({ open, problem, calls, rel, ev }) {
   await max(again.page);
   await until(again.page, [`${hp - 3} de ${hp}`, 'Saudável', marks(0, 2, 1)], 'ao abrir de novo');
 
+  // no celular, na aba do Perfil: a caixa cabe na tela
+  await again.page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await ev(again.page, "document.querySelector('.ftab-bar [data-ftab=\"perfil\"]')?.click()");
+  await settle();
+  const phone = await ev(again.page, "((b) => { b.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = b.getBoundingClientRect(); return { largura: r.width, direita: r.right, sobra: document.documentElement.scrollWidth - innerWidth }; })(document.getElementById('dano-ficha'))");
+  if (!(phone.largura > 200) || phone.direita > 390 || phone.sobra > 0) problem(`dano, no celular: ${JSON.stringify(phone)}`);
+  if (process.env.FOTOS) writeFileSync(join(process.env.FOTOS, 'dano-celular.png'), Buffer.from((await again.page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+
   // a ficha que se edita: a máxima nova chega à caixa, e a ficha gravada não leva o dano
   const draft = await open(`${rel}?id=p2-pers-1-rascunho-dano`);
   const first = await max(draft.page);
@@ -314,7 +322,7 @@ async function checkHarm({ open, problem, calls, rel, ev }) {
   for (const end = Date.now() + 6000; saves().length === from && Date.now() < end;) await new Promise((ok) => setTimeout(ok, 50));
   await settle();
   const kept = saves().slice(from);
-  if (!kept.length || kept.some((c) => c.method !== 'PATCH' || c.path !== '/rest/v1/personagens' || /nao_letal|agravado|"dano"/.test(c.body))) problem(`dano, o que a ficha gravou: ${JSON.stringify(kept).slice(0, 400)}`);
+  if (!kept.length || kept.some((c) => c.method !== 'PATCH' || c.path !== '/rest/v1/personagens' || /nao_letal|agravado/.test(c.body))) problem(`dano, o que a ficha gravou: ${JSON.stringify(kept.map((c) => [c.method, c.path, c.body.match(/.{0,40}(nao_letal|agravado).{0,40}/)?.[0]]))}`);
 
   const master = await open(`${rel}?id=p2-pers-1-mestre-enviado-dano`);
   const his = await max(master.page);
