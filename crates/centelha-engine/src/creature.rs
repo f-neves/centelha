@@ -239,6 +239,22 @@ pub fn hp_from_size(rules: &Rules, stamina: f64, size: Size) -> f64 {
     base + stamina * mult
 }
 
+/// O PV da criatura: o do quadrado cheio, no enxame que vale um Tamanho (`swarm`), ou o da massa. `None` sem massa nenhuma.
+pub fn creature_hp(
+    rules: &Rules,
+    (stamina, bonus): (f64, f64),
+    body: &Body,
+    swarm: Option<Size>,
+) -> Option<f64> {
+    let hp = if let Some(size) = swarm {
+        hp_from_size(rules, stamina, size)
+    } else {
+        let kg = mass_for_math(&rules.creature.mass_band, body)?;
+        hp_from_mass(rules, kg, stamina, body.hp_line)
+    };
+    Some(hp + bonus)
+}
+
 /// O peso erguido pela R15, em kg, com duas casas.
 pub fn lifted_weight(
     rules: &SheetRules,
@@ -332,14 +348,9 @@ pub fn carapace_soak(rules: &Rules, level: f64, profile: Option<CarapaceProfile>
     clippy::cast_precision_loss,
     reason = "indivíduos por quadrado é um inteiro pequeno do dado (abaixo de 2^53)"
 )]
-fn swarm_state(rules: &Rules, c: &Creature, swarm: &Swarm) -> SwarmState {
+fn swarm_state(full_hp: f64, swarm: &Swarm) -> SwarmState {
     let full = swarm.individuals_per_square as f64;
     let present = full;
-    let full_hp = hp_from_size(
-        rules,
-        f64::from(c.attributes.stamina),
-        swarm.equivalent_size,
-    ) + f64::from(c.hp_bonus.unwrap_or(0));
     SwarmState {
         full_hp,
         hp: (full_hp * present / full).floor(),
@@ -655,16 +666,13 @@ pub fn derive(t: &Tables, c: &Creature) -> CreatureDerived {
         pierce: spark + cs.pierce,
     };
     let has_arts = c.arts.values().any(|n| *n > 0);
-    let swarm = c.swarm.as_ref().map(|s| swarm_state(rules, c, s));
-
-    let hp = match (&swarm, kg) {
-        (Some(s), _) => Some(s.full_hp),
-        (None, None) => None,
-        (None, Some(kg)) => Some(
-            hp_from_mass(rules, kg, f64::from(at.stamina), body.hp_line)
-                + f64::from(c.hp_bonus.unwrap_or(0)),
-        ),
-    };
+    let hp = creature_hp(
+        rules,
+        (f64::from(at.stamina), f64::from(c.hp_bonus.unwrap_or(0))),
+        body,
+        c.swarm.as_ref().map(|s| s.equivalent_size),
+    );
+    let swarm = c.swarm.as_ref().zip(hp).map(|(s, hp)| swarm_state(hp, s));
     let lifted = lifting_mass(&rules.creature.mass_band, body).map(|kg| {
         lifted_weight(
             rules,

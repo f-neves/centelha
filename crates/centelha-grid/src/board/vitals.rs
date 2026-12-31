@@ -1,12 +1,17 @@
 //! A Vida e as condições de cada peça no combate (ADR 0021). Só o Mestre mexe, na hora e sem gastar Ticks. A conta das marcas é a
 //! de [`crate::wounds`]; aqui estão o que se guarda por peça, os gestos e o que cada evento faz.
 //!
-//! O Tick não lê nada daqui, e a vista do grupo ainda não traz nada disto.
+//! **Desmaiada** é a peça com a Vida em 0 ou menos que nada mantém de pé ([`Vitals::is_faint`]): ela cai no evento que a leva a 0, a
+//! ação e a ordem dela acabam, e até acordar ela não age. O enxame não cai, mas para do mesmo jeito.
+//!
+//! O Tick não lê nada daqui. A vista do grupo mostra a peça no chão, e ainda não traz nada do resto.
 
 use super::intent::own;
-use super::{Board, BoardError, EventKind, Refusal, Role, flag, len_max};
+use super::{Board, BoardError, EventKind, Intent, Refusal, Role, flag, len_max, prone};
 use crate::codec::{Reader, Writer};
+use crate::geometry::Point;
 use crate::hash::Canonical;
+use crate::map::Map;
 use crate::wounds::{Harm, MARK_MAX, WoundError, Wounds};
 
 /// O máximo de condições numa peça.
@@ -15,7 +20,7 @@ pub const CONDITIONS_MAX: usize = 16;
 /// O maior `id` de uma condição, em bytes.
 pub const CONDITION_ID_MAX: usize = 32;
 
-/// O menor tamanho no arquivo: o número da peça, se há Vida e a contagem das condições, um byte cada.
+/// O menor tamanho no arquivo: o número da peça, o que há dela e a contagem das condições, um byte cada.
 const VITALS_MIN: usize = 3;
 
 /// O menor tamanho de uma condição no arquivo: o tamanho do `id`, uma letra e se está à vista, um byte cada.
@@ -35,6 +40,8 @@ pub struct ConditionMark {
 pub struct Vitals {
     /// A Vida. A peça pode não ter.
     pub hp: Option<Wounds>,
+    /// Não desmaia em 0: a Proeza que mantém de pé, o morto-vivo. Fica até o Mestre desligar.
+    pub stays_up: bool,
     /// As condições, em ordem de `id`.
     pub conditions: Vec<ConditionMark>,
 }
@@ -82,7 +89,12 @@ pub(super) fn is_condition_id(id: &str) -> bool {
 
 impl Vitals {
     fn is_empty(&self) -> bool {
-        self.hp.is_none() && self.conditions.is_empty()
+        self.hp.is_none() && !self.stays_up && self.conditions.is_empty()
+    }
+
+    /// Está desmaiada: a Vida chegou a 0, e nada a mantém acordada.
+    pub fn is_faint(&self) -> bool {
+        !self.stays_up && self.hp.is_some_and(Wounds::is_out)
     }
 
     fn is_valid(&self) -> bool {
@@ -135,11 +147,7 @@ pub(super) fn gesture(
     if to == now {
         return Err(Refusal::SameHp);
     }
-    Ok(EventKind::HpSet {
-        piece,
-        gesture: Some(gesture),
-        hp: Some(to),
-    })
+    Ok(set_hp(board, piece, Some(gesture), Some(to)))
 }
 
 /// O Mestre dá, corrige ou tira a Vida.
@@ -153,11 +161,83 @@ pub(super) fn adjust(
     if board.vitals.get(piece).and_then(|v| v.hp) == hp {
         return Err(Refusal::SameHp);
     }
-    Ok(EventKind::HpSet {
+    Ok(set_hp(board, piece, None, hp))
+}
+
+/// O que se anota da peça agora.
+fn of(board: &Board, piece: u32) -> Vitals {
+    board.vitals.get(piece).cloned().unwrap_or_default()
+}
+
+/// A peça está desmaiada.
+pub(super) fn is_faint(board: &Board, piece: u32) -> bool {
+    board.vitals.get(piece).is_some_and(Vitals::is_faint)
+}
+
+/// Com `to`, a peça que está de pé desmaia, e cai. A que já estava desmaiada está no chão, e o enxame não cai.
+fn falls(board: &Board, piece: u32, to: &Vitals) -> bool {
+    let stands = |p: &super::Piece| p.standing && p.swarm.is_none();
+    to.is_faint() && board.pieces.get(piece).is_some_and(stands)
+}
+
+fn set_hp(board: &Board, piece: u32, gesture: Option<HpGesture>, hp: Option<Wounds>) -> EventKind {
+    let mut to = of(board, piece);
+    to.hp = hp;
+    EventKind::HpSet {
         piece,
-        gesture: None,
+        gesture,
         hp,
+        fell: falls(board, piece, &to),
+    }
+}
+
+/// O Mestre liga ou desliga o "não desmaia". Ligado em quem está desmaiada, ela acorda e fica de pé na hora, no lugar que o
+/// levantar-se escolheria; sem lugar, acorda e segue no chão. Desligado com a Vida em 0 ou menos, ela desmaia.
+pub(super) fn stay_up(
+    board: &Board,
+    map: &Map,
+    role: Role,
+    (piece, on): (u32, bool),
+) -> Result<EventKind, Refusal> {
+    let p = own(board, role, piece)?;
+    let mut to = of(board, piece);
+    if to.stays_up == on {
+        return Err(Refusal::SameStaysUp);
+    }
+    to.stays_up = on;
+    let wakes = is_faint(board, piece) && !p.standing;
+    Ok(EventKind::StaysUpSet {
+        piece,
+        on,
+        fell: falls(board, piece, &to),
+        up: wakes
+            .then(|| prone::place_to_stand(board, map, piece, p))
+            .flatten(),
     })
+}
+
+/// A desmaiada não age, nem pela mão do Mestre: ele a acorda, ou a muda de lugar. A recusa é da peça de quem pede, que já se
+/// conferiu, e não olha o resto do pedido.
+pub(super) fn awake(board: &Board, role: Role, intent: &Intent) -> Result<(), Refusal> {
+    let acts = match intent {
+        Intent::Move { piece, .. }
+        | Intent::Order { piece, .. }
+        | Intent::Declare { piece, .. }
+        | Intent::GiveUp { piece }
+        | Intent::OffBeat { piece, .. }
+        | Intent::OffBeatMove { piece, .. }
+        | Intent::StrikeDoor { piece, .. }
+        | Intent::StrikeObject { piece, .. }
+        | Intent::Stand { piece, .. } => Some(*piece),
+        Intent::Door { piece, .. } => *piece,
+        // o Mestre a vira como a arrasta
+        Intent::Face { piece, .. } if role != Role::Master => Some(*piece),
+        _ => None,
+    };
+    match acts.filter(|&id| own(board, role, id).is_ok() && is_faint(board, id)) {
+        Some(_) => Err(Refusal::Fainted),
+        None => Ok(()),
+    }
 }
 
 /// O Mestre marca, mostra, esconde ou tira (`None`) uma condição.
@@ -188,16 +268,23 @@ pub(super) fn condition(
     })
 }
 
-/// Troca o que se anota da peça. `false`, e nada muda, se ela não existe, se o novo não vale ou se já está assim.
-fn change(board: &mut Board, piece: u32, f: impl FnOnce(&mut Vitals)) -> bool {
+/// Troca o que se anota da peça. Quem desmaia para o que fazia, e cai se estava de pé. `false`, e nada muda, se ela não existe, se
+/// o novo não vale, se já está assim ou se o `fell` do evento não é o que acontece.
+fn change(board: &mut Board, piece: u32, fell: bool, f: impl FnOnce(&mut Vitals)) -> bool {
     if !board.pieces.contains(piece) {
         return false;
     }
-    let now = board.vitals.get(piece).cloned().unwrap_or_default();
+    let now = of(board, piece);
     let mut to = now.clone();
     f(&mut to);
-    if to == now || !to.is_valid() {
+    if to == now || !to.is_valid() || falls(board, piece, &to) != fell {
         return false;
+    }
+    if to.is_faint() && !now.is_faint() {
+        // os Ticks da ação se gastaram, e nada fica marcado no tempo dela: a secreta que o grupo não conhece não se conta
+        board.clock.stop(piece);
+        board.orders.remove(piece);
+        prone::apply_down(board, piece);
     }
     put(board, piece, to);
     true
@@ -217,11 +304,32 @@ pub(super) fn apply_hp(
     board: &mut Board,
     piece: u32,
     gesture: Option<HpGesture>,
-    hp: Option<Wounds>,
+    (hp, fell): (Option<Wounds>, bool),
 ) -> bool {
     let has = board.vitals.get(piece).is_some_and(|v| v.hp.is_some());
     let fits = gesture.is_none_or(|g| g.is_valid() && has && hp.is_some());
-    fits && change(board, piece, |v| v.hp = hp)
+    fits && change(board, piece, fell, |v| v.hp = hp)
+}
+
+/// Aplica o `nao_desmaia`: `up` é onde a peça que acorda ficou de pé.
+pub(super) fn apply_stays_up(
+    board: &mut Board,
+    piece: u32,
+    on: bool,
+    (fell, up): (bool, Option<Point>),
+) -> bool {
+    let down = board.pieces.get(piece).is_some_and(|p| !p.standing);
+    if up.is_some() && !(down && is_faint(board, piece)) {
+        return false;
+    }
+    let fits = change(board, piece, fell, |v| v.stays_up = on);
+    if let Some(p) = board.pieces.get_mut(piece).filter(|_| fits)
+        && let Some(at) = up
+    {
+        p.pos = at;
+        p.standing = true;
+    }
+    fits
 }
 
 /// Aplica o `condicao`.
@@ -231,13 +339,20 @@ pub(super) fn apply_condition(
     id: &str,
     shown: Option<bool>,
 ) -> bool {
-    change(board, piece, |v| v.set(id, shown))
+    change(board, piece, false, |v| v.set(id, shown))
 }
 
-/// Cada anotação é de uma peça do tabuleiro, diz alguma coisa e vale.
+/// Cada anotação é de uma peça do tabuleiro, diz alguma coisa e vale; e a desmaiada está no chão, sem ação e sem ordem.
 pub(super) fn check(board: &Board) -> bool {
-    let mut all = board.vitals.iter();
-    all.all(|(&id, v)| board.pieces.contains(id) && !v.is_empty() && v.is_valid())
+    let rests = |id: u32| {
+        let down = |p: &super::Piece| !p.standing || p.swarm.is_some();
+        board.pieces.get(id).is_some_and(down)
+            && board.clock.action(id).is_none()
+            && !board.orders.contains(id)
+    };
+    board.vitals.iter().all(|(&id, v)| {
+        board.pieces.contains(id) && !v.is_empty() && v.is_valid() && (!v.is_faint() || rests(id))
+    })
 }
 
 /// No hash: o tamanho em `u32` e os bytes do instantâneo.
@@ -256,12 +371,13 @@ fn numbers(hp: Wounds) -> [i32; 4] {
     [hp.max(), n, l, a]
 }
 
-/// No instantâneo, a contagem e, por peça em ordem de número: ela, se tem Vida (com a máxima, o não letal, o letal e o
-/// agravado) e as condições, cada uma com o tamanho do `id`, os bytes dele e se está à vista.
+/// No instantâneo, a contagem e, por peça em ordem de número: ela, o que há dela (1 a Vida, 2 se não desmaia, e a soma), a Vida
+/// (a máxima, o não letal, o letal e o agravado) e as condições, cada uma com o tamanho do `id`, os bytes dele e se está à vista.
 pub(super) fn encode(board: &Board, w: &mut Writer) {
     w.len(board.vitals.len());
     for (&id, v) in board.vitals.iter() {
-        w.u(u64::from(id)).byte(u8::from(v.hp.is_some()));
+        let has = u8::from(v.hp.is_some()) + 2 * u8::from(v.stays_up);
+        w.u(u64::from(id)).byte(has);
         for n in v.hp.iter().flat_map(|hp| numbers(*hp)) {
             w.i(i64::from(n));
         }
@@ -285,7 +401,11 @@ pub(super) fn decode(r: &mut Reader<'_>) -> Result<Vec<(u32, Vitals)>, BoardErro
         if out.last().is_some_and(|l| l.0 >= id) {
             return Err(BoardError::Order);
         }
-        let hp = if flag(r)? {
+        let has = r.byte()?;
+        if has > 3 {
+            return Err(BoardError::Invalid);
+        }
+        let hp = if has & 1 == 1 {
             let hp = Wounds::new(r.i32()?, r.i32()?, r.i32()?, r.i32()?);
             Some(hp.map_err(|_| BoardError::Invalid)?)
         } else {
@@ -299,7 +419,13 @@ pub(super) fn decode(r: &mut Reader<'_>) -> Result<Vec<(u32, Vitals)>, BoardErro
             let shown = flag(r)?;
             conditions.push(ConditionMark { id, shown });
         }
-        out.push((id, Vitals { hp, conditions }));
+        let stays_up = has & 2 == 2;
+        let v = Vitals {
+            hp,
+            stays_up,
+            conditions,
+        };
+        out.push((id, v));
     }
     Ok(out)
 }

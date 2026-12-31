@@ -90,13 +90,16 @@ fn each_gesture_does_its_own() {
         [EventKind::HpSet {
             piece: 3,
             gesture: None,
-            hp: Some(whole)
+            hp: Some(whole),
+            fell: false,
         }]
     );
     let steps = [
         (HpGesture::Hurt(Harm::Nonlethal, 20), (20, 0, 0)),
-        (HpGesture::Hurt(Harm::Lethal, 5), (20, 5, 0)),
-        (HpGesture::Hurt(Harm::Lethal, 5), (20, 10, 0)),
+        (HpGesture::Hurt(Harm::Lethal, 4), (20, 4, 0)),
+        (HpGesture::Hurt(Harm::Lethal, 4), (20, 8, 0)),
+        // aqui ela chega a 0 de pé, e cai
+        (HpGesture::Hurt(Harm::Lethal, 2), (20, 10, 0)),
         (HpGesture::Hurt(Harm::Aggravated, 4), (20, 10, 4)),
         (HpGesture::Heal(22), (0, 8, 4)),
         (HpGesture::HealAggravated(1), (0, 8, 3)),
@@ -109,14 +112,15 @@ fn each_gesture_does_its_own() {
             [EventKind::HpSet {
                 piece: 3,
                 gesture: Some(gesture),
-                hp: to
+                hp: to,
+                fell: (n, l, a) == (20, 10, 0),
             }]
         );
         assert_eq!(of(&w, 3).hp, to);
     }
-    // só a peça ferida muda, e a que ficou em 0 segue de pé: a queda é do gesto que ainda vem
+    // só a peça ferida muda, e a que chegou a 0 está no chão
     assert_eq!(of(&w, 1), Vitals::default());
-    assert_eq!(w.board.pieces().get(3).map(|q| q.standing), Some(true));
+    assert_eq!(w.board.pieces().get(3).map(|q| q.standing), Some(false));
     go(&mut w, &m, &give(3, None));
     assert_eq!(kept(&w.board, &m), 3);
 }
@@ -357,7 +361,12 @@ fn the_forged_event_is_refused() {
         got
     };
     let no = Err(ApplyError::Mismatch);
-    let set = |piece, gesture, hp| EventKind::HpSet { piece, gesture, hp };
+    let set = |piece, gesture, hp| EventKind::HpSet {
+        piece,
+        gesture,
+        hp,
+        fell: false,
+    };
     let cond = |piece, id: &str, shown| EventKind::ConditionSet {
         piece,
         id: id.to_owned(),
@@ -432,7 +441,12 @@ fn the_snapshot_is_strict() {
     // a máxima 0, a marca negativa, o sinal que não existe
     assert_eq!(with(3, 0), bad_value);
     assert_eq!(with(4, 1), bad_value);
-    assert_eq!(with(17, 2), bad_value);
+    assert_eq!(with(2, 4), bad_value);
+    assert_eq!(with(17, 4), bad_value);
+    assert_eq!(with(15, 2), bad_value);
+    // o 2 é o "não desmaia", com a Vida ou sem
+    assert_eq!(with(2, 3), None);
+    assert_eq!(with(17, 2), None);
     // a condição fora de ordem, repetida e fora da forma
     assert_eq!(with(13, b'a'), None);
     assert_eq!(with(9, b'x'), bad_value);
@@ -564,6 +578,7 @@ fn the_wire_keeps_them() {
             piece: 3,
             gesture,
             hp,
+            fell: false,
         })
     };
     let life = r#"{"maxima":30,"nao_letal":20,"letal":5,"agravado":1}"#;
@@ -653,19 +668,62 @@ fn vital(b: &Board, ids: &[u32], &(kind, k, n, m): &(u8, usize, i32, i32)) -> In
         8 if has => give(id, None),
         9 | 10 => mark(id, name, Some(m % 2 == 0)),
         11 => mark(id, name, None),
+        14 | 15 => Intent::StaysUp {
+            piece: id,
+            on: kind == 14,
+        },
         _ => give(id, Some(hp(m, n / 3, n / 4, n / 5))),
     }
+}
+
+fn is_faint(w: &World, id: u32) -> bool {
+    of(w, id).is_faint()
+}
+
+/// O gesto faria a peça desmaiar ou acordar: isso os dois mundos fazem juntos.
+fn turns_faint(w: &World, m: &Map, it: &Intent) -> bool {
+    let mut after = w.board.clone();
+    for e in validate(&w.board, m, GM, it).unwrap_or_default() {
+        assert_eq!(apply(&mut after, m, &e), Ok(()));
+    }
+    let faint = |b: &Board, id: u32| b.vitals().get(id).is_some_and(Vitals::is_faint);
+    (1..5).any(|id| faint(&after, id) != faint(&w.board, id))
+}
+
+/// A peça desmaia nos dois mundos, ou acorda, cada um com a Vida dele.
+fn faint_or_wake(m: &Map, (a, b): (&mut World, &mut World), id: u32, (n, k): (i32, i32)) {
+    assert_eq!(is_faint(a, id), is_faint(b, id));
+    if !a.board.pieces().contains(id) {
+        return;
+    }
+    let (one, two) = if is_faint(a, id) {
+        (None, hp(60, n / 3, 0, 1))
+    } else {
+        if of(b, id).stays_up {
+            // só do segundo mundo, e a peça segue acordada
+            b.act(m, GM, &give(id, Some(hp(60, 0, 0, 0))), true);
+            let off = Intent::StaysUp {
+                piece: id,
+                on: false,
+            };
+            assert!(b.act(m, GM, &off, true));
+        }
+        (Some(hp(10, 0, 10, 0)), hp(k, k, n, 0))
+    };
+    assert!(a.act(m, GM, &give(id, one), false));
+    assert!(b.act(m, GM, &give(id, Some(two)), false));
 }
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(1000))]
 
-    /// Dois mundos: o segundo tem Vida e condições em qualquer peça, do grupo ou não, no meio dos mesmos gestos. A vista do grupo
-    /// ainda não traz nada disso: as vistas, os lotes e as respostas ao jogador são os mesmos, também no desfazer e no refazer.
+    /// Dois mundos: o segundo tem Vida e condições em qualquer peça, do grupo ou não, no meio dos mesmos gestos, e a peça que desmaia
+    /// ou acorda o faz nos dois, com Vidas diferentes. A vista do grupo ainda não traz nada disso: as vistas, os lotes e as
+    /// respostas ao jogador são os mesmos, também no desfazer e no refazer.
     #[test]
     fn the_players_get_nothing_in_two_worlds(
         steps in prop::collection::vec(
-            (arb_pick(), (0..14_u8, 0..4_usize, 1..40_i32, 1..60_i32), 0..12_u8, arb_pick()),
+            (arb_pick(), (0..16_u8, 0..4_usize, 1..40_i32, 1..60_i32), 0..16_u8, arb_pick()),
             1..16,
         ),
     ) {
@@ -676,7 +734,7 @@ proptest! {
         for (shared, only, what, asked) in &steps {
             let it = vital(&b.board, &ids, only);
             let sent = b.lots.len();
-            if b.act(&m, GM, &it, true) {
+            if !turns_faint(&b, &m, &it) && b.act(&m, GM, &it, true) {
                 prop_assert_eq!(b.lots.len(), sent, "{:?}", it);
                 // o gesto novo acaba com o que se podia refazer: os dois mundos seguem com a mesma pilha
                 a.undone.clear();
@@ -684,6 +742,8 @@ proptest! {
             if *what < 9 {
                 let it = intent_of(&a.board, &ids, shared);
                 prop_assert_eq!(a.act(&m, GM, &it, false), b.act(&m, GM, &it, false));
+            } else if *what >= 12 {
+                faint_or_wake(&m, (&mut a, &mut b), ids[only.1], (only.2, only.3));
             } else {
                 // só na ida ou só na volta, e os dois passam pelo mesmo gesto comum
                 let back = *what < 11;
@@ -708,10 +768,10 @@ fn the_body_stays_the_same() {
     let (m, mut w) = scene();
     let body = |w: &World| -> Option<Piece> { w.board.pieces().get(3).copied() };
     let before = body(&w);
-    go(&mut w, &m, &give(3, Some(hp(5, 0, 5, 0))));
+    go(&mut w, &m, &give(3, Some(hp(5, 0, 4, 0))));
     go(&mut w, &m, &mark(3, "morto", Some(true)));
     assert_eq!(body(&w), before);
     let to = p(600, 700);
     go(&mut w, &m, &Intent::Reposition { piece: 3, to });
-    assert_eq!(of(&w, 3).hp, Some(hp(5, 0, 5, 0)));
+    assert_eq!(of(&w, 3).hp, Some(hp(5, 0, 4, 0)));
 }

@@ -387,6 +387,21 @@ fn write_hp(o: &mut Out, hp: Option<Wounds>) {
     o.close();
 }
 
+/// O `caiu`, só quando a peça cai.
+fn write_fell(o: &mut Out, fell: bool) {
+    if fell {
+        o.key("caiu").flag(true);
+    }
+}
+
+/// O campo que só existe quando é verdade.
+fn read_only_true(f: &Fields<'_>, key: &'static str) -> Result<bool, WireError> {
+    match f.has(key) {
+        true if !f.flag(key)? => Err(WireError::BadValue(key)),
+        has => Ok(has),
+    }
+}
+
 fn read_hp(f: &Fields<'_>) -> Result<Option<Wounds>, WireError> {
     let v = match f.get("vida")? {
         Json::Null => return Ok(None),
@@ -853,6 +868,7 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::Bumped { .. } => "esbarrou",
         EventKind::BumpsOmitted { .. } => "esbarroes_omitidos",
         EventKind::HpSet { .. } => "vida",
+        EventKind::StaysUpSet { .. } => "nao_desmaia",
         EventKind::ConditionSet { .. } => "condicao",
     }
 }
@@ -950,7 +966,12 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             o.key("peca").int(i64::from(*piece)).key("corpo");
             write_body(o, body, *hp);
         }
-        EventKind::HpSet { piece, gesture, hp } => {
+        EventKind::HpSet {
+            piece,
+            gesture,
+            hp,
+            fell,
+        } => {
             o.key("peca").int(i64::from(*piece)).key("gesto");
             match gesture {
                 None => {
@@ -962,6 +983,19 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
                 }
             }
             write_hp(o, *hp);
+            write_fell(o, *fell);
+        }
+        EventKind::StaysUpSet {
+            piece,
+            on,
+            fell,
+            up,
+        } => {
+            o.key("peca").int(i64::from(*piece)).key("sim").flag(*on);
+            write_fell(o, *fell);
+            if let Some(at) = up {
+                o.key("de_pe").point(*at);
+            }
         }
         EventKind::ConditionSet { piece, id, shown } => {
             o.key("peca").int(i64::from(*piece));
@@ -1230,6 +1264,9 @@ fn write_whole(o: &mut Out, s: &PieceState) {
     if s.vitals.hp.is_some() {
         write_hp(o, s.vitals.hp);
     }
+    if s.vitals.stays_up {
+        o.key("nao_desmaia").flag(true);
+    }
     if !s.vitals.conditions.is_empty() {
         o.key("condicoes").list();
         for c in &s.vitals.conditions {
@@ -1242,9 +1279,20 @@ fn write_whole(o: &mut Out, s: &PieceState) {
 }
 
 fn read_whole(v: &Json) -> Result<PieceState, WireError> {
-    let more = &["tempo", "ordem", "escondida", "aliada", "vida", "condicoes"];
+    let more = &[
+        "tempo",
+        "ordem",
+        "escondida",
+        "aliada",
+        "vida",
+        "nao_desmaia",
+        "condicoes",
+    ];
     let f = Fields::of(v, "estado", &["corpo"], more)?;
-    let mut vitals = Vitals::default();
+    let mut vitals = Vitals {
+        stays_up: read_only_true(&f, "nao_desmaia")?,
+        ..Vitals::default()
+    };
     if f.has("vida") {
         // o `null` escrito daria outro texto para o mesmo evento
         vitals.hp = Some(read_hp(&f)?.ok_or(WireError::BadValue("vida"))?);
@@ -1412,6 +1460,7 @@ pub fn intent_name(i: &Intent) -> &'static str {
         Intent::AdjustHp { .. } => "ajustar_vida",
         Intent::Condition { shown: Some(_), .. } => "marcar",
         Intent::Condition { shown: None, .. } => "desmarcar",
+        Intent::StaysUp { .. } => "nao_desmaia",
     }
 }
 
@@ -1456,6 +1505,9 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
         Intent::AdjustHp { piece, hp } => {
             o.key("peca").int(i64::from(*piece));
             write_hp(&mut o, *hp);
+        }
+        Intent::StaysUp { piece, on } => {
+            o.key("peca").int(i64::from(*piece)).key("sim").flag(*on);
         }
         Intent::Condition { piece, id, shown } => {
             o.key("peca").int(i64::from(*piece));
@@ -1815,7 +1867,7 @@ fn name_version(name: &str) -> u8 {
         | "mostrar" | "por_escondida" | "aliar" | "desaliar" | "objeto" | "por_objeto"
         | "ajustar_objeto" | "tirar_objeto" | "objeto_golpeado" | "golpear_objeto" | "caida"
         | "de_pe" | "cair" | "levantar" | "vida" | "condicao" | "ferir" | "curar"
-        | "ajustar_vida" | "marcar" | "desmarcar" => 2,
+        | "ajustar_vida" | "marcar" | "desmarcar" | "nao_desmaia" => 2,
         _ => EVENT_VERSION,
     }
 }
@@ -2020,7 +2072,7 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
     })
 }
 
-const EVENT_NAMES: [&str; 28] = [
+const EVENT_NAMES: [&str; 29] = [
     "colocada",
     "retirada",
     "movida",
@@ -2049,6 +2101,7 @@ const EVENT_NAMES: [&str; 28] = [
     "de_pe",
     "vida",
     "condicao",
+    "nao_desmaia",
 ];
 
 const CLOCK_NAMES: [&str; 9] = [
@@ -2178,7 +2231,8 @@ fn kind_from(
         "escondida" => &["peca", "marca"],
         "mostrada" | "sem_aliado" | "caida" => &["peca"],
         "de_pe" => &["peca", "lugar"],
-        "vida" => &["peca", "gesto", "valor", "vida"],
+        "vida" => &["peca", "gesto", "valor", "vida", "caiu"],
+        "nao_desmaia" => &["peca", "sim", "caiu", "de_pe"],
         "condicao" => &["peca", "condicao", "a_vista"],
         "esbarrou" => &["peca", "em", "pos"],
         "esbarroes_omitidos" => &["quantos"],
@@ -2199,6 +2253,13 @@ fn kind_from(
                 piece: f.u32("peca")?,
                 gesture: read_gesture(&f)?,
                 hp: read_hp(&f)?,
+                fell: read_only_true(&f, "caiu")?,
+            },
+            "nao_desmaia" => EventKind::StaysUpSet {
+                piece: f.u32("peca")?,
+                on: f.flag("sim")?,
+                fell: read_only_true(&f, "caiu")?,
+                up: f.has("de_pe").then(|| f.point("de_pe")).transpose()?,
             },
             "condicao" => EventKind::ConditionSet {
                 piece: f.u32("peca")?,
@@ -2712,7 +2773,7 @@ pub fn log_from_json(text: &str) -> Result<Vec<Event>, WireError> {
     Ok(out)
 }
 
-const INTENT_NAMES: [&str; 40] = [
+const INTENT_NAMES: [&str; 41] = [
     "por",
     "tirar",
     "mover",
@@ -2753,6 +2814,7 @@ const INTENT_NAMES: [&str; 40] = [
     "ajustar_vida",
     "marcar",
     "desmarcar",
+    "nao_desmaia",
 ];
 
 /// Lê uma intenção, com até [`MAX_JSON_BYTES`].
@@ -2788,6 +2850,7 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         "ajustar_vida" => &["peca", "vida"],
         "marcar" => &["peca", "condicao", "a_vista"],
         "desmarcar" => &["peca", "condicao"],
+        "nao_desmaia" => &["peca", "sim"],
         _ => &["peca"],
     };
     let f = Fields::of(&v, "intencao", &["v", "tipo"], keys)?;
@@ -2840,6 +2903,10 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
             piece: f.u32("peca")?,
             id: read_condition(&f)?,
             shown: None,
+        },
+        "nao_desmaia" => Intent::StaysUp {
+            piece: f.u32("peca")?,
+            on: f.flag("sim")?,
         },
         "tirar" => Intent::Remove {
             piece: f.u32("peca")?,
@@ -3892,6 +3959,8 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::TooManyConditions => "condicoes_demais",
         Refusal::SameCondition => "condicao_igual",
         Refusal::NoCondition => "sem_condicao",
+        Refusal::SameStaysUp => "nao_desmaia_igual",
+        Refusal::Fainted => "desmaiada",
     };
     plain.to_string()
 }
@@ -4138,6 +4207,7 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
         | Intent::PlaceWithHp { .. }
         | Intent::Hp { .. }
         | Intent::AdjustHp { .. }
+        | Intent::StaysUp { .. }
         | Intent::Condition { .. }
         | Intent::Stand { how: Rise::Now, .. }
         | Intent::Delay { .. }

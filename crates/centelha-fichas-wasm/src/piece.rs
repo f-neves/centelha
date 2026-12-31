@@ -3,10 +3,10 @@
 use std::fmt;
 use std::sync::OnceLock;
 
-use centelha_data::Weapon;
 use centelha_data::bestiary::Size;
-use centelha_data::rules::MassBand;
+use centelha_data::{Rules, Weapon};
 use centelha_engine::body::{DEFAULT_HEIGHT_CM, cm_up, height_of, radius_of};
+use centelha_engine::character::death_limit;
 use centelha_engine::collate::fold;
 use centelha_engine::js;
 use centelha_engine::reach::{NoReach, ReachBlow, ReachBody, ReachRules};
@@ -24,6 +24,8 @@ pub const MAX_SHEET_BYTES: usize = 512 * 1024;
 /// O maior número que sai daqui, em centímetros ou em pontos: acima disso a ficha está estragada.
 const MAX_WHOLE: f64 = 1_000_000.0;
 
+/// A maior Vida que o combate guarda (`HP_MAX` do `centelha-grid`).
+const MAX_LIFE: u32 = 10_000;
 /// A altura que vale numa ficha, em metros. Fora daí é erro de quem a escreveu: entra a da Raça, com o aviso.
 const HEIGHT: std::ops::RangeInclusive<f64> = 0.5..=3.0;
 /// A maior massa de um personagem, em quilos.
@@ -68,7 +70,7 @@ macro_rules! content {
 pub struct Tables {
     pub(crate) sheet: SheetTables,
     pub(crate) weapons: Vec<Weapon>,
-    pub(crate) mass_band: MassBand,
+    pub(crate) rules: Rules,
     reach: ReachRules,
 }
 
@@ -157,6 +159,14 @@ pub struct PieceAttack {
     pub fast_projectile: bool,
 }
 
+/// A Vida da peça.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Life {
+    pub max: u32,
+    /// A metade, para o limite da morte: a que não é exata sobe com Centelha e desce sem ela.
+    pub half: u32,
+}
+
 /// O que a peça pede.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PieceNumbers {
@@ -180,6 +190,8 @@ pub struct PieceNumbers {
     pub swarm: bool,
     /// O peso que levanta acima da cabeça, em quilos inteiros (para baixo).
     pub overhead_lift: u32,
+    /// `None` em quem não tem Vida, ou a tem quebrada ou fora do que o combate guarda (1 a 10.000).
+    pub life: Option<Life>,
     /// O alcance da peça, em centímetros: o do ataque de corpo a corpo que chega mais longe, ou o do corpo sozinho em
     /// quem não tem nenhum (só o arco na mão). `None` sem a medida do corpo, ou se a conta dá zero.
     pub reach: Option<u32>,
@@ -193,9 +205,8 @@ impl Tables {
         let (rules, weapons) = (content!("regras.json"), content!("armas.json"));
         let parsed = centelha_data::parse_rules(rules).map_err(|x| e(&x))?;
         Ok(Self {
-            mass_band: parsed.creature.mass_band.clone(),
             sheet: SheetTables::new(
-                parsed,
+                parsed.sheet.clone(),
                 centelha_data::parse_ancestries(content!("racas.json")).map_err(|x| e(&x))?,
                 Catalog::from_json(
                     weapons,
@@ -206,6 +217,7 @@ impl Tables {
             ),
             weapons: centelha_data::parse_weapons(weapons).map_err(|x| e(&x))?,
             reach: ReachRules::from_json(rules).map_err(PieceError::Tables)?,
+            rules: parsed,
         })
     }
 
@@ -229,6 +241,8 @@ impl Tables {
             attribute("destreza", "Destreza")?,
         );
         attribute("forca", "Força")?;
+        // sem o Vigor escrito, como na improvisada, a conta daria a Vida de um Vigor zero que ninguém disse
+        let has_stamina = attribute("vigor", "Vigor").is_ok();
         let terms = derived_terms(&self.sheet, sheet);
         // a armadura editada com Penalidade negativa daria passo a mais
         if terms.movement.penalty < 0.0 {
@@ -267,9 +281,21 @@ impl Tables {
             assumed_height: written.is_none(),
             swarm: false,
             overhead_lift: kilos(strength_numbers(&self.sheet, sheet).overhead)?,
+            life: self.life(
+                has_stamina.then_some(terms.hit_points.total),
+                trait_value(sheet, TraitKind::Spark, "centelha"),
+            ),
             reach: self.piece_reach(&attacks, &body)?,
             attacks,
         })
+    }
+
+    /// A Vida com a metade dela, pela conta do limite da morte. A que não serve fica de fora, sem recusar a peça.
+    pub(crate) fn life(&self, hp: Option<f64>, spark: f64) -> Option<Life> {
+        let max = whole(hp?, "Vida").ok()?;
+        let limit = death_limit(self.sheet.rules(), hp, Some(spark))?;
+        let half = whole(-limit, "Vida").ok()?;
+        (1..=MAX_LIFE).contains(&max).then_some(Life { max, half })
     }
 
     /// Os traços que as contas leem são inteiros e cabem no teto do livro, e a massa é a de uma pessoa.
@@ -573,6 +599,7 @@ fn to_json(n: &PieceNumbers) -> Value {
         "altura": n.height,
         "apoio": n.support,
         "fah": n.overhead_lift,
+        "vida": n.life.map(|l| json!({"maxima": l.max, "metade": l.half})),
         "alcance": n.reach,
         "ataques": attacks.collect::<Vec<_>>(),
         "avisos": warnings(n),
@@ -609,4 +636,36 @@ fn warnings(n: &PieceNumbers) -> Vec<Value> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Life, PieceError, tables};
+
+    /// A Vida que falta, a quebrada e a que o combate não guarda ficam de fora, e a peça segue.
+    #[test]
+    fn a_life_that_does_not_fit_is_left_out() -> Result<(), PieceError> {
+        let t = tables()?;
+        let bad = [
+            0.0,
+            -3.0,
+            0.5,
+            26.5,
+            10_001.0,
+            1e12,
+            f64::NAN,
+            f64::INFINITY,
+        ];
+        for hp in bad.map(Some).into_iter().chain([None]) {
+            assert_eq!(t.life(hp, 1.0), None, "{hp:?}");
+        }
+        for (hp, spark, max, half) in [
+            (1.0, 0.0, 1, 0),
+            (1.0, 1.0, 1, 1),
+            (10_000.0, 0.0, 10_000, 5_000),
+        ] {
+            assert_eq!(t.life(Some(hp), spark), Some(Life { max, half }));
+        }
+        Ok(())
+    }
 }
