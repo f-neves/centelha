@@ -70,6 +70,12 @@
       "art-nouveau",
       "cottage"
     ],
+    "arco-longo": [
+      "comum"
+    ],
+    "ariete": [
+      "comum"
+    ],
     "arpao": [
       "comum",
       "gotico",
@@ -271,6 +277,12 @@
       "cottage",
       "nordico"
     ],
+    "lanca": [
+      "comum"
+    ],
+    "lanca-longa": [
+      "comum"
+    ],
     "maca": [
       "comum",
       "gotico",
@@ -458,6 +470,9 @@
       "art-nouveau",
       "cottage",
       "nordico"
+    ],
+    "shuriken": [
+      "comum"
     ],
     "targe": [
       "comum",
