@@ -47,7 +47,7 @@ async function tentar(
   if ("feita" in carga) return FEITO;
   const demais = estadoDemais(carga, deps.config);
   if (demais !== null) return falha(demais);
-  if (await caidoDesligado(deps, p.combate, p.texto)) return { status: 200, corpo: CAIDO_DESLIGADO };
+  if (await caidoDesligado(deps, p.combate, p.texto, (peca) => caidaNaVista(carga, peca))) return { status: 200, corpo: CAIDO_DESLIGADO };
 
   let resposta = chamar(deps, carga, carga.instantaneo, p.texto);
   // O instantâneo gravado não serve: o estado se refaz pelos eventos, como no caminho do Mestre.
@@ -80,6 +80,19 @@ async function tentar(
     if (passouDoTeto(e)) return { status: 200, corpo: JOGADA_GRANDE };
     throw e;
   }
+}
+
+/**
+ * A peça é dele e está caída, pelo que ele mesmo vê. A de outro nunca conta, nem a que o grupo não vê: a demora contaria que ela
+ * está caída. Sem a vista guardada, fica na dúvida, igual para qualquer número.
+ */
+function caidaNaVista(carga: Carga, peca: unknown): boolean {
+  let pecas: { peca: number; dono?: number; de_pe: boolean }[] | undefined;
+  try {
+    pecas = JSON.parse(carga.vista ?? "").pecas;
+  } catch { /* a vista se perdeu */ }
+  if (!Array.isArray(pecas)) return true;
+  return pecas.some((p) => p.peca === peca && `jogador:${p.dono}` === carga.papel && !p.de_pe);
 }
 
 function chamar(deps: Deps, carga: Carga, instantaneo: string, texto: string): RespostaMotorJogador {
