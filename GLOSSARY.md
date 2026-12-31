@@ -46,6 +46,10 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Velocidade (custo em Ticks) | `speed` | | |
 | Condição | `condition` | | |
 | Ferimento | `wound` | | |
+| Vida e as marcas de dano da peça | `Wounds` (`hp`, `max`) | | ADR 0021; a marca: `Harm::{Nonlethal, Lethal, Aggravated}` (não letal, letal, agravado) |
+| os estados pela Vida | `WoundState` | | Saudável `Healthy`, Machucado `Hurt`, Grave `Severe`, Crítico `Critical`, Desacordado `Unconscious`, Incapacitado `Incapacitated` |
+| o limite da morte | `death_line` | | a Vida em que se morre |
+| só derrubar | `knock_out` | | o dano não letal que para em 0 |
 | Criatura | `creature` | | |
 | Bestiário | `bestiary` | | |
 | Ameaça | `threat` | | campo `ameaca` da criatura |
