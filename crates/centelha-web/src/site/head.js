@@ -53,3 +53,15 @@
     d.dataset.theme = d.dataset.theme || 'classico';
   }
 })();
+// A barra do navegador no celular leva a cor da barra do topo (`--bg-soft`) da paleta e do tema em uso. O primeiro quadro
+// só corre com a folha de estilo pronta, antes da pintura; depois, segue cada troca de tema ou de paleta.
+(function () {
+  var d = document.documentElement;
+  function paint() {
+    var color = getComputedStyle(d).getPropertyValue('--bg-soft').trim();
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (color && meta && meta.content !== color) meta.content = color;
+  }
+  requestAnimationFrame(paint);
+  new MutationObserver(paint).observe(d, { attributes: true, attributeFilter: ['data-theme', 'data-paleta'] });
+})();
