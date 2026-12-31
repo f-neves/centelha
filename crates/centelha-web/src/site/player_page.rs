@@ -89,6 +89,10 @@ pub fn PlayerPage(base: String) -> impl IntoView {
                 <div class="pedidos-lista" id=ids::ASKS_LIST></div>
                 <p class="muted pedidos-fala" id=ids::ASKS_SAID role="status"></p>
             </section>
+            <section class="mesa-peca" id=ids::LIFE aria-labelledby="jogador-vida-titulo" hidden>
+                <h2 id="jogador-vida-titulo">"A Vida e as condições"</h2>
+                <dl id=ids::LIFE_LIST></dl>
+            </section>
             <section class="grid-fita" aria-labelledby="jogador-fita-titulo">
                 <h2 id="jogador-fita-titulo">"A fita do tempo"</h2>
                 <p class="muted">"As peças do grupo. Os Ticks depois do de agora mostram o que acontece se ninguém agir de novo. Quem declara o ataque é o Mestre: diga a ele o que a sua peça faz."</p>

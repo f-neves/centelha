@@ -68,7 +68,7 @@ import { checkStrike } from './p2-golpear-porta.mjs';
 import { checkPlayerAsk, installFakePetitions } from './p2-outra-coisa.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'traçar', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'golpear', 'objetos', 'outra coisa', 'porta destacada', 'encerrado', 'respostas', 'canário', 'imagem', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'traçar', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'golpear', 'objetos', 'vida', 'outra coisa', 'porta destacada', 'encerrado', 'respostas', 'canário', 'imagem', 'celular'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
 const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'traçar', 'gestos', 'tela cheia', 'gaveta', 'encerrado', 'canário', 'imagem'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
@@ -986,6 +986,20 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const { c, page } = await table(1, 47, { vista: JSON.stringify(vista), hash_visao, mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores.json')) } });
     if (!page) return '';
     return checkStrike({ page, kit: playerGestures({ problem }), canvas: 'jogador-tela', me: vista.pecas[0].peca, wall: 1, sent: async () => c.plays.map((p) => JSON.parse(p.body)), title: 'Porta fechada · trancada · danificada', master: false, name: 'jogador', problem });
+  }
+
+  // a Vida e as condições (ADR 0021): sem elas a seção não aparece, e do inimigo só se lê o que a vista traz
+  if (viewer === 'vida') {
+    const steps = [['03-vista-inteira', null], ['13-vista-da-caida', ['Vida 20 de 20 · Saudável', 'Sem sentidos']], ['22-vista-de-depois', ['Vida 17 de 20 (3 agravado) · Saudável', 'Sangrando']]];
+    for (const [n, [step, want]] of steps.entries()) {
+      const { vista, hash_visao } = read(`cenario-vida/${step}.json`).resposta;
+      bank.combat(id(n + 1), openedAt(47, { vista: JSON.stringify(vista), hash_visao, mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores.json')) } }));
+      const page = await open(`?id=${id(n + 1)}`);
+      if (!(await ready(page))) return '';
+      const got = await page.eval("(() => { const e = document.getElementById('jogador-vida'); return e.hidden ? null : [...e.querySelectorAll('dd')].map((d) => d.textContent); })()");
+      if (JSON.stringify(got) !== JSON.stringify(want)) problem(`${step}: a Vida diz ${JSON.stringify(got)}, e não ${JSON.stringify(want)}`);
+    }
+    return `${steps.length} vistas lidas`;
   }
 
   if (viewer === 'objetos') {

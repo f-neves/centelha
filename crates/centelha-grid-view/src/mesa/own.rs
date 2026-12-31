@@ -2,11 +2,13 @@
 //! números dela. Nada disto é evento, nem entra no estado, nem vai aos jogadores.
 
 use centelha_grid::board::{Event, EventKind};
+use centelha_grid::wounds::Harm;
 
 use super::{Table, array_items, comma, json_string, object_fields};
 use crate::art::Gallery;
 use crate::combat::shown_name;
 use crate::fita::Weapon;
+use crate::life;
 
 /// Por que o ataque da peça não se declara pelo nome.
 const NO_LINE: &str = "sem linha no livro: declare por “Outro ataque”";
@@ -319,6 +321,35 @@ impl Table {
                 })
                 .collect();
             out.push(("Ataques", each.join("; ")));
+        }
+        out
+    }
+
+    /// A Vida e as condições da peça, no mesmo quadro, com o que o grupo não vê. Vazio, se ela não tem nada disso.
+    pub fn life_lines(&self, piece: u32) -> Vec<(&'static str, String)> {
+        let Some(v) = self.board().vitals().get(piece) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        if let Some(hp) = v.hp {
+            let marks = [Harm::Nonlethal, Harm::Lethal, Harm::Aggravated].map(|h| hp.mark(h));
+            let [nonlethal, lethal, aggravated] = marks;
+            out.push(("Vida", life::left(hp)));
+            let marks = format!("{nonlethal} não letal, {lethal} letal e {aggravated} agravado");
+            out.push(("Dano", marks));
+            out.push(("Estado", life::state_name(hp.state()).to_owned()));
+        }
+        if v.stays_up {
+            let on = "ligado: ela não cai nem para em 0 ou menos";
+            out.push(("Não desmaia", on.to_owned()));
+        }
+        let told = v.conditions.iter().map(|c| {
+            let unseen = if c.shown { "" } else { " (o grupo não vê)" };
+            life::condition_name(&c.id) + unseen
+        });
+        let told: Vec<String> = told.collect();
+        if !told.is_empty() {
+            out.push(("Condições", told.join(", ")));
         }
         out
     }

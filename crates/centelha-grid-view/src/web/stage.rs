@@ -1527,7 +1527,18 @@ impl Stage {
         for (i, label) in &mut shown {
             if let Some(p) = pieces.get(*i) {
                 let whole = hovered == Some(*i) || p.tag.is_empty();
-                label.write(if whole { &p.name } else { &p.tag }, p.hidden);
+                let (name, note) = if whole {
+                    (&p.name, &p.note[0])
+                } else if own.contains(&Some(*i)) {
+                    (&p.tag, &p.note[0])
+                } else {
+                    (&p.tag, &p.note[1])
+                };
+                if note.is_empty() {
+                    label.write(name, p.hidden);
+                } else {
+                    label.write(&format!("{name} · {note}"), p.hidden);
+                }
             }
         }
         let (cam, css) = (&self.cam, self.css);

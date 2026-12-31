@@ -3,6 +3,7 @@
 
 use web_sys::Document;
 
+use super::super::fill_list;
 use super::{Mesa, by_id, ids, listen, with};
 use crate::mesa::{Aside, read_own};
 
@@ -65,7 +66,11 @@ impl Mesa {
             return;
         };
         let chosen = self.stage.selected_id();
-        let lines = chosen.map_or_else(Vec::new, |id| self.table.sheet_lines(id));
+        let lines = chosen.map_or_else(Vec::new, |id| {
+            let mut all = self.table.life_lines(id);
+            all.extend(self.table.sheet_lines(id));
+            all
+        });
         let show = |id, on: bool| {
             if let Some(e) = by_id(&doc, id) {
                 let _ = e.toggle_attribute_with_force("hidden", !on);
@@ -75,17 +80,6 @@ impl Mesa {
         show(ids::ALLY_TELLS, tells && self.checked(ids::ALLY_INTENTS));
         show(ids::OWN_FAILED, self.own.failed);
         show(ids::OWN_PANEL, !lines.is_empty());
-        let Some(list) = by_id(&doc, ids::OWN_LIST) else {
-            return;
-        };
-        list.set_text_content(None);
-        for (what, said) in lines {
-            for (tag, text) in [("dt", what), ("dd", said.as_str())] {
-                if let Ok(e) = doc.create_element(tag) {
-                    e.set_text_content(Some(text));
-                    let _ = list.append_child(&e);
-                }
-            }
-        }
+        fill_list(&doc, ids::OWN_LIST, &lines);
     }
 }

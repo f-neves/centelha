@@ -6,12 +6,13 @@
 
 use centelha_grid::Point;
 use centelha_grid::board::preview::board_of;
-use centelha_grid::board::view::{LastSeen, SeenPiece, View};
+use centelha_grid::board::view::{LastSeen, SeenPiece, SeenVitals, View};
 use centelha_grid::board::{Board, Owner, wire};
 use centelha_grid::map::Map;
 
 use crate::art::Gallery;
 use crate::combat;
+use crate::life;
 use crate::names::Tags;
 use crate::scene::{Art, Scene};
 use crate::unread::Unread;
@@ -74,6 +75,30 @@ fn shown(view: &View, sent: Map) -> Map {
         Some(floor) => sent.with_floor(floor),
         None => sent,
     }
+}
+
+/// "Vida 18 de 30 (10 não letal, 2 letal) · Machucado · Cego, Sangrando".
+fn life_line(v: &SeenVitals) -> String {
+    let mut parts = Vec::new();
+    if let Some(hp) = v.hp {
+        let marks = life::marks(hp);
+        let marks = if marks.is_empty() {
+            marks
+        } else {
+            format!(" ({marks})")
+        };
+        parts.push(format!("Vida {}{marks}", life::left(hp)));
+    }
+    let state = life::seen_state(v.hp, v.faint);
+    if !state.is_empty() {
+        parts.push(state.to_owned());
+    }
+    let names = v.conditions.iter().map(|id| life::condition_name(id));
+    let names: Vec<String> = names.collect();
+    if !names.is_empty() {
+        parts.push(names.join(", "));
+    }
+    parts.join(" · ")
 }
 
 impl Seat {
@@ -275,6 +300,16 @@ impl Seat {
         }
     }
 
+    /// A Vida, o estado e as condições de cada peça à vista de que se sabe alguma coisa: o rótulo e o que se diz. Primeiro as de
+    /// quem olha, depois as do grupo, e as outras.
+    pub fn lives(&self) -> Vec<(String, String)> {
+        let known = |p: &&SeenPiece| p.vitals != SeenVitals::default();
+        let mut all: Vec<&SeenPiece> = self.view.pieces.iter().filter(known).collect();
+        all.sort_by_key(|p| (!self.is_mine(p.piece), Self::owner(p).is_none()));
+        let told = |p: &SeenPiece| (self.label(p.piece), life_line(&p.vitals));
+        all.into_iter().map(told).collect()
+    }
+
     /// Os números das peças da vista, em ordem.
     pub fn ids(&self) -> Vec<u32> {
         combat::ids_of(&self.board)
@@ -317,6 +352,11 @@ impl Seat {
         crate::things::furnish(&mut scene, &self.board, &self.map, &self.view.objects);
         for (p, &id) in scene.pieces.iter_mut().zip(&ids) {
             p.tag = self.tag(id);
+            // do inimigo pode-se saber só que desmaiou
+            if let Some(v) = self.piece(id).map(|q| &q.vitals) {
+                p.faint = v.faint;
+                p.note = life::note(v.hp, v.faint);
+            }
         }
         (scene, ids)
     }
@@ -383,6 +423,67 @@ pub(super) mod tests {
                 );
             }
             assert_eq!(s.marks().len(), v["marcas"].as_array().unwrap().len());
+        }
+    }
+
+    /// A vista de um passo do `cenario-vida/`.
+    fn wounded(step: &str) -> Seat {
+        let r = &fixture(&format!("cenario-vida/{step}.json"))["resposta"];
+        let hash = r["hash_visao"].as_str().unwrap();
+        Seat::open(
+            &r["vista"].to_string(),
+            hash,
+            &map("47"),
+            Some(7),
+            Vec::new(),
+        )
+        .unwrap()
+    }
+
+    /// A Vida e o estado da peça de quem olha, sempre; do inimigo, só que desmaiou e as condições à vista, até o Mestre mostrar a
+    /// Vida deles. Quem desmaiou fica em cinza.
+    #[test]
+    fn the_wounds_are_shown_as_far_as_the_party_knows() {
+        let told = |s: &Seat| -> Vec<String> { s.lives().into_iter().map(|l| l.1).collect() };
+        let grey = |s: &Seat| {
+            let (scene, ids) = s.scene(&[]);
+            let mine = ids.iter().map(|&id| s.is_mine(id));
+            let mut all: Vec<_> = mine
+                .zip(&scene.pieces)
+                .map(|(mine, p)| (!mine, p.faint, p.note[0].clone()))
+                .collect();
+            all.sort();
+            all.into_iter().map(|p| (p.1, p.2)).collect::<Vec<_>>()
+        };
+        let whole = wounded("03-vista-inteira");
+        assert!(whole.lives().is_empty());
+        assert!(grey(&whole).iter().all(|p| *p == (false, String::new())));
+        let s = wounded("11-vista-da-ferida");
+        assert_eq!(told(&s), ["Vida 20 de 20 · Saudável"]);
+        let s = wounded("13-vista-da-caida");
+        assert_eq!(told(&s), ["Vida 20 de 20 · Saudável", "Sem sentidos"]);
+        assert_eq!(s.lives()[0].0, "Sua peça");
+        let mine = "Vida 20 de 20 · Saudável".to_owned();
+        assert_eq!(grey(&s), [(false, mine), (true, "Sem sentidos".to_owned())]);
+        let s = wounded("22-vista-de-depois");
+        let hurt = "Vida 17 de 20 (3 agravado) · Saudável";
+        assert_eq!(told(&s), [hurt, "Sangrando"]);
+        assert_eq!(grey(&s)[1], (false, String::new()));
+        // com o botão, o inimigo que algo mantém de pé em 0 tem os números e não está desacordado
+        let s = wounded("30-vista-dos-inimigos");
+        assert_eq!(told(&s)[0], hurt);
+        let foe = told(&s)[1].clone();
+        assert!(
+            foe.starts_with("Vida −") && foe.ends_with(" · Consciente · Sangrando"),
+            "{foe}"
+        );
+        assert!(!grey(&s)[1].0);
+        // para quem não tem peça ali, a do grupo vem antes da do inimigo, em qualquer ordem da vista
+        let mut s = s;
+        s.me = Some(8);
+        for _ in 0..2 {
+            s.view.pieces.reverse();
+            assert_eq!(told(&s)[0], hurt);
         }
     }
 

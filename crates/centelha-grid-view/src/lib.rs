@@ -116,6 +116,9 @@ pub mod ids {
         /// A peça escolhida, em texto, e o número do Tick.
         pub const SELECTED: &str = "jogador-escolhida";
         pub const TICK_N: &str = "jogador-tick-n";
+        /// A Vida e as condições de quem está à vista: a seção e a lista.
+        pub const LIFE: &str = "jogador-vida";
+        pub const LIFE_LIST: &str = "jogador-vida-lista";
         /// A fita do tempo das peças que o grupo acompanha.
         pub const FITA: &str = "jogador-fita";
         /// Os gestos: virar (arma o próximo clique no chão) e soltar a peça.
@@ -303,6 +306,8 @@ pub mod art;
 pub mod breach;
 #[cfg(feature = "mesa")]
 pub mod combat;
+#[cfg(feature = "mesa")]
+pub mod life;
 #[cfg(feature = "mesa")]
 pub mod menu;
 #[cfg(feature = "mesa")]

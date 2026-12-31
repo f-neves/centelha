@@ -109,15 +109,18 @@ out vec2 v_size;
 flat out vec3 v_lsr;
 out float v_fog;
 flat out float v_hid;
+flat out float v_out;
 void main() {
   vec2 size = i_size + vec2(2.0 * u_grow);
   vec3 r = vec3(u_right.x, 0.0, u_right.z);
   vec3 p = i_pos + r * (a_c.x * size.x) + vec3(0.0, a_c.y * size.y - u_grow, 0.0);
   v_l = vec2((a_c.x + 0.5) * size.x - u_grow, a_c.y * size.y - u_grow);
   v_size = i_size;
-  // o estado da escondida vem somado de 4
-  v_hid = step(3.5, i_lsr.y);
-  v_lsr = vec3(i_lsr.x, i_lsr.y - 4.0 * v_hid, i_lsr.z);
+  // o estado da desmaiada vem somado de 8, e o da escondida, de 4
+  v_out = step(7.5, i_lsr.y);
+  float st = i_lsr.y - 8.0 * v_out;
+  v_hid = step(3.5, st);
+  v_lsr = vec3(i_lsr.x, st - 4.0 * v_hid, i_lsr.z);
   v_fog = max(fogv(i_pos.xz), 0.3);
   gl_Position = u_vp * vec4(p, 1.0);
 }
@@ -132,6 +135,7 @@ in vec2 v_size;
 flat in vec3 v_lsr;
 in float v_fog;
 flat in float v_hid;
+flat in float v_out;
 out vec4 o;
 void main() {
   // a escondida se desenha um pixel sim, um não: deixa ver o que está atrás, sem ordenar nada
@@ -148,6 +152,8 @@ void main() {
     } else {
       c = parch * 0.82;
     }
+    // a desmaiada, em cinza: a moldura segue dizendo quem está escolhida
+    if (v_out > 0.5) c = vec3(dot(c, vec3(0.30, 0.59, 0.11)) * 0.75);
   }
   o = vec4(c * v_fog, 1.0);
 }

@@ -225,7 +225,8 @@ impl Table {
                     Some(false) => "tem agora, sem o grupo ver, a condição",
                     None => "não tem mais a condição",
                 };
-                format!("{} {does} {}.", self.who(*piece), id.replace('-', " "))
+                let name = crate::life::condition_name(id).to_lowercase();
+                format!("{} {does} {name}.", self.who(*piece))
             }
             EventKind::Stood { piece, to } => {
                 let place = to.map_or("", |_| ", no lugar livre mais perto");
@@ -625,10 +626,7 @@ fn object_line(map: &Map, id: u32, now: Option<&Kept>) -> String {
 
 /// "10 de dano letal, Vida −5 de 30".
 fn hp_words(gesture: Option<HpGesture>, hp: Option<Wounds>) -> String {
-    let left = hp.map(|hp| {
-        let sign = if hp.hp() < 0 { "−" } else { "" };
-        format!("Vida {sign}{} de {}", hp.hp().abs(), hp.max())
-    });
+    let left = hp.map(|hp| format!("Vida {}", crate::life::left(hp)));
     let did = gesture.map(|g| match g {
         HpGesture::Hurt(Harm::Nonlethal, n) => format!("{n} de dano não letal"),
         HpGesture::Hurt(Harm::Lethal, n) => format!("{n} de dano letal"),
@@ -918,6 +916,59 @@ mod tests {
             go(&mut t, &it);
             assert_eq!(last(&t), want);
         }
+    }
+
+    /// O quadro da peça diz a Vida, as marcas, o estado, o "não desmaia" e as condições, com a que o grupo não vê; na cena, a que
+    /// desmaiou fica em cinza. Sem nada disso, o quadro não ganha linha nenhuma.
+    #[test]
+    fn the_panel_shows_the_wounds() {
+        let mut t = fight();
+        assert!(t.life_lines(3).is_empty() && t.life_lines(99).is_empty());
+        let mark = |id: &str, shown| Intent::Condition {
+            piece: 3,
+            id: id.into(),
+            shown: Some(shown),
+        };
+        go(&mut t, &mark("em-panico", true));
+        go(&mut t, &mark("amaldicoado", false));
+        let told = "Amaldiçoado (o grupo não vê), Em pânico".to_owned();
+        assert_eq!(t.life_lines(3), [("Condições", told.clone())]);
+        let hp = Some(Wounds::new(30, 20, 5, 1).unwrap());
+        go(&mut t, &Intent::AdjustHp { piece: 3, hp });
+        let look = |t: &Table| {
+            let (scene, ids) = crate::mesa::scene_of(t, &[], &mut crate::names::Tags::default());
+            let i = ids.iter().position(|&id| id == 3).unwrap();
+            assert!(
+                !scene
+                    .pieces
+                    .iter()
+                    .enumerate()
+                    .any(|(k, p)| k != i && p.faint)
+            );
+            (scene.pieces[i].faint, scene.pieces[i].note[0].clone())
+        };
+        assert_eq!(look(&t), (false, "Vida 4 de 30 · Grave".to_owned()));
+        let gesture = HpGesture::Hurt(Harm::Lethal, 10);
+        go(&mut t, &Intent::Hp { piece: 3, gesture });
+        let row = |k, v: &str| (k, v.to_owned());
+        let mut want = vec![
+            row("Vida", "−6 de 30"),
+            row("Dano", "20 não letal, 15 letal e 1 agravado"),
+            row("Estado", "Desacordado"),
+            ("Condições", told),
+        ];
+        assert_eq!(t.life_lines(3), want);
+        assert_eq!(look(&t), (true, "Vida −6 de 30 · Desacordado".to_owned()));
+        go(&mut t, &Intent::StaysUp { piece: 3, on: true });
+        let on = "ligado: ela não cai nem para em 0 ou menos";
+        want.insert(3, row("Não desmaia", on));
+        assert_eq!(t.life_lines(3), want);
+        assert_eq!(look(&t), (false, "Vida −6 de 30 · Consciente".to_owned()));
+        assert!(t.life_lines(1).is_empty());
+        let hp = Some(Wounds::new(20, 0, 0, 0).unwrap());
+        go(&mut t, &Intent::AdjustHp { piece: 1, hp });
+        let rows = t.life_lines(1).into_iter().map(|l| l.0);
+        assert_eq!(rows.collect::<Vec<_>>(), ["Vida", "Dano", "Estado"]);
     }
 
     /// Quem passa pela janela: a ordem, o painel, a fita e o registro do Mestre dizem o que faz e no que deu.

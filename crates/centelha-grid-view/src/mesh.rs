@@ -217,6 +217,8 @@ fn state(scene: &Scene, i: usize) -> f32 {
 
 /// O que a peça escondida soma ao estado do cartão e ao do anel.
 const HIDDEN_CARD: f32 = 4.0;
+/// E o da desmaiada, também só no cartão.
+const FAINT_CARD: f32 = 8.0;
 const HIDDEN_RING: f32 = 64.0;
 
 fn veil(p: &crate::scene::Piece, plus: f32) -> f32 {
@@ -231,7 +233,7 @@ pub fn cards(scene: &Scene, ready: &dyn Fn(u32) -> bool) -> Bytes {
             .f(p.width)
             .f(p.height)
             .f(p.layer as f32)
-            .f(state(scene, i) + veil(p, HIDDEN_CARD))
+            .f(state(scene, i) + veil(p, HIDDEN_CARD) + if p.faint { FAINT_CARD } else { 0.0 })
             .f(if ready(p.layer) { 1.0 } else { 0.0 });
     }
     b
@@ -373,6 +375,16 @@ mod tests {
         let (w, nw) = walls(&s);
         assert_eq!(w.len(), nw as usize * 16);
         assert_eq!(cards(&s, &|_| true).len(), 60 * 32);
+        // o estado de cada cartão: a escondida soma 4, e a desmaiada, 8, sem se confundir com a escolhida
+        let mut s = s;
+        s.selected = Some(1);
+        s.pieces[0].hidden = true;
+        s.pieces[1].faint = true;
+        (s.pieces[2].hidden, s.pieces[2].faint) = (true, true);
+        let b = cards(&s, &|_| true);
+        let state =
+            |i: usize| f32::from_le_bytes(b.0[i * 32 + 24..i * 32 + 28].try_into().unwrap());
+        assert_eq!([0, 1, 2, 3].map(state), [4.0, 10.0, 12.0, 0.0]);
         assert_eq!(rings(&s, None, &[]).len(), 60 * 32);
         let one = |pts: usize| (vec![Vec3::new(0.0, 0.0, 0.0); pts], vec![0.0; pts]);
         let (b, n) = paths(&[one(3), one(1), one(4)], 0.1);
