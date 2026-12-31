@@ -5,7 +5,7 @@
 //! tela do jogador só sabe o que o grupo vê. O que o motor ainda não faz não tem linha.
 
 use centelha_grid::Point;
-use centelha_grid::board::{Board, EventKind, Intent, Rise};
+use centelha_grid::board::{Board, Intent, Rise};
 use centelha_grid::door::{DoorAction, DoorUse};
 use centelha_grid::map::{Map, OpeningKind};
 use centelha_grid::tick::Order;
@@ -168,18 +168,14 @@ pub fn who_line(name: Option<&str>, phase: Option<TimingPhase>, posture: &str) -
     name.map_or_else(|| crate::combat::capital(&now), |n| format!("{n}, {now}"))
 }
 
-/// O texto da linha de se levantar e o que ela gasta. `now` são os eventos de a pôr de pé já, que dizem o lugar: o dela, ou o
-/// livre mais perto. Na ação, o lugar só se escolhe no Tick da Ação. `from` é onde a peça está; sem ele, não se diz a distância.
+/// O texto da linha de se levantar e o que ela gasta. `to` é o lugar em que ela ficaria de pé agora, se não é o dela. Na ação, o
+/// lugar só se escolhe no Tick da Ação. `from` é onde a peça está; sem ele, não se diz a distância.
 pub(crate) fn rise(
     text: &str,
     (piece, how): (u32, Rise),
     fights: bool,
-    (now, from): (&[EventKind], Option<Point>),
+    (to, from): (Option<Point>, Option<Point>),
 ) -> (String, Intent, Option<String>) {
-    let to = now.iter().find_map(|k| match k {
-        EventKind::Stood { to, .. } => *to,
-        _ => None,
-    });
     let waits = how == Rise::Action && fights;
     let place = match (to, from) {
         (None, _) => String::new(),

@@ -149,13 +149,15 @@ impl Table {
             return Vec::new();
         }
         let events = |how| self.preview(&Intent::Stand { piece: id, how });
-        let now: Vec<EventKind> = events(Rise::Now)
-            .map(|all| all.into_iter().map(|e| e.kind).collect())
-            .unwrap_or_default();
+        let now = events(Rise::Now).unwrap_or_default();
+        let to = now.iter().find_map(|e| match e.kind {
+            EventKind::Stood { to, .. } => to,
+            _ => None,
+        });
         let clock = self.board().clock();
         let phase = clock.phase(id);
         let line = |text: &str, how| {
-            let at = (&now[..], Some(body.pos));
+            let at = (to, Some(body.pos));
             let (text, i, price) = rise(text, (id, how), phase.is_some(), at);
             Line {
                 price,

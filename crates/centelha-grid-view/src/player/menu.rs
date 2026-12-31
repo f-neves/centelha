@@ -2,8 +2,8 @@
 //! muro, e muro não tem menu; o chão com uma peça escondida em cima é chão. Se algo escondido faria a mesa recusar ou
 //! cortar o gesto, a linha fica acesa, e a resposta vem depois, como no clique.
 
-use centelha_grid::board::preview::{preview, window_ahead};
-use centelha_grid::board::{Intent, Landing, Rise, Role};
+use centelha_grid::board::preview::{place_to_stand, window_ahead};
+use centelha_grid::board::{Intent, Landing, Rise};
 
 use super::{Aim, Seat};
 use crate::breach::{Struck, lock_uses, strike_line};
@@ -33,12 +33,10 @@ impl Seat {
             map: self.map.without_floor(),
             ..self.clone()
         };
-        let how = Rise::Now;
-        let now = Intent::Stand { piece: id, how };
-        // a do Mestre, sobre a vista do grupo: só para saber o lugar
-        let now = preview(&seat.view, &seat.map, Role::Master, &now).unwrap_or_default();
+        let from = self.piece(id)?.pos;
+        let to = place_to_stand(&seat.view, &seat.map, id).filter(|&to| to != from);
         let who = (id, Rise::Action);
-        let (text, i, price) = rise("Levantar-se", who, self.fights(id), (&now, None));
+        let (text, i, price) = rise("Levantar-se", who, self.fights(id), (to, None));
         let told = seat.tell(&i, None);
         Some(Line {
             price,
