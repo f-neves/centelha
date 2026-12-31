@@ -12,11 +12,11 @@ use centelha_supabase::{SessionStorage, Transport};
 use serde_json::Value;
 
 use super::request::{
-    Opened, accounts_request, end_request, events_request, intention_request, looks_request,
-    map_request, name_request, names_list, note_request, notes_request, open_request, own_request,
-    petitions_request, placing_request, players_list, players_request, read_answer, read_end,
-    read_map, read_opened, read_page, read_placing, read_verdict, sheets_list, sheets_request,
-    verdict_request,
+    Opened, accounts_request, end_request, events_request, harm_request, harms_list, harms_request,
+    intention_request, looks_request, map_request, name_request, names_list, note_request,
+    notes_request, open_request, own_request, petitions_request, placing_request, players_list,
+    players_request, read_answer, read_end, read_harm, read_map, read_opened, read_page,
+    read_placing, read_verdict, sheets_list, sheets_request, verdict_request,
 };
 use super::sync::Source;
 
@@ -241,6 +241,21 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
                 // sem os nomes das contas a lista ainda serve, com os números
                 let accounts = ask(accounts_request(ep, &token, &ids)).await;
                 Ok(players_list(&players, &read(accounts.unwrap_or_default())).to_string())
+            }
+            Aside::Harms => {
+                let read = |t: String| serde_json::from_str::<Value>(&t).unwrap_or(Value::Null);
+                let own = read(ask(own_request(ep, &token, combat)).await?);
+                let harms = match harms_request(ep, &token, &own) {
+                    Some(r) => read(s.ask(r, read_harm, &|| {}).await?),
+                    None => Value::Array(Vec::new()),
+                };
+                harms_list(&own, &harms)
+                    .map(|l| l.to_string())
+                    .ok_or_else(|| "a resposta do banco não abre".to_owned())
+            }
+            Aside::PassHarm(row) => {
+                let r = harm_request(ep, &token, &row.sheet, row.now);
+                s.ask(r, read_harm, &|| {}).await
             }
             Aside::Sheets => {
                 let table = self.table.borrow().clone();

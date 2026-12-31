@@ -151,6 +151,8 @@
 //                   a régua digitada, a recusa, desistir, a arma lembrada, a Corrida, e o Tick que se fecha com gente livre;
 //   passos 51 a 59  o Mestre declara pelas três peças com a régua digitada, a 2 desiste, e os Ticks passam até a dívida;
 //   rede encerrar   o botão da barra: a pergunta, desistir dela, encerrar, reabrir sem pergunta, o teto e a rede que cai;
+//   rede passar dano  encerrado, a caixa lista quem tem dano diferente do da ficha, sem nada marcado; a tabela que falta, a
+//                   recusa de um personagem e a rede que cai só avisam, e os outros passam; depois de encerrado, pelo botão;
 //   rede encerrado  outra tela encerra o combate: o aviso à vista, a linha no registro, e nenhum gesto sai; reabre, e o gesto
 //                   sai; encerra sem aviso: o gesto volta com 409, uma vez só, e a conferência traz o aviso da página;
 //
@@ -160,7 +162,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
-import { KEEP_SOCKETS, OFFLINE_ERROR, heldSockets, installFakeMesa, rehearseDrops } from './p2-mesa-rede.mjs';
+import { HURT_LOG, KEEP_SOCKETS, OFFLINE_ERROR, heldSockets, installFakeMesa, rehearseDrops } from './p2-mesa-rede.mjs';
 import { HOW, MASTER_STATE as STATE, masterGestures, readMenu } from './gestos-do-tabuleiro.mjs';
 import { checkFitaStays } from './p2-fita-parada.mjs';
 import { checkLitDoors } from './p2-porta-destacada.mjs';
@@ -171,6 +173,7 @@ import { LIST, WOLF, XORN, photograph, pictureRequests } from './p2-imagem-na-pe
 import { checkMenu } from './p2-menu.mjs';
 import { OBJECTS_MAP, checkMasterObjects, swapMap } from './p2-objetos.mjs';
 import { checkLife, checkLifeOff } from './p2-vida.mjs';
+import { CARRY_OWN, checkCarry } from './p2-passar-dano.mjs';
 import { checkWindow } from './p2-passar-pela-janela.mjs';
 import { checkStrike } from './p2-golpear-porta.mjs';
 import { checkGauge } from './p2-regua-do-mestre.mjs';
@@ -198,7 +201,7 @@ import { MASTER_PETITIONS, checkMasterAsks, holdAnswers, installFakePetitions } 
 export const COMBAT_REL = 'mesa/combate/';
 /** O que se diz da linha escolhida depois que a mesa mudou. */
 const STALE = 'A mesa mudou com o menu aberto: abra de novo e escolha.';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'traçar', 'traçar na luta', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'golpear', 'régua', 'objetos', 'vida', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede imagem', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede vida', 'rede declarar', 'explica', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'traçar', 'traçar na luta', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'golpear', 'régua', 'objetos', 'vida', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede imagem', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede vida', 'rede passar dano', 'rede declarar', 'explica', 'celular'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -265,6 +268,8 @@ export async function checkCombatPart(env, rel, ctx, viewer) {
     if (viewer === 'com sessão' || viewer === 'rede anotação') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_(visao_atual|anotacoes_do_mestre|pecas_do_mestre|eventos_com_avisos)/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     // o teto e a rede que cai, que a prova de encerrar manda de propósito
     if (viewer === 'rede encerrar') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_encerrar_combate/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
+    // a tabela que falta, a recusa e a rede que cai
+    if (viewer === 'rede passar dano') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rest\/v1\/personagem_dano/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     if (viewer === 'rede pedidos') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_pedidos/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     if (viewer === 'rede das quedas do ensaio') for (let i = ctx.messages.length - 1; i >= 0; i--) if (OFFLINE_ERROR.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     if (viewer.startsWith('rede')) for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/functions\/v1\/mesa-intencao/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
@@ -2362,7 +2367,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
 
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { 'rede vida': '00000000-0000-4000-8000-000000000195', 'rede imagem': '00000000-0000-4000-8000-000000000150', 'rede pedidos': '00000000-0000-4000-8000-000000000190', rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede que volta': '00000000-0000-4000-8000-000000000180', 'rede entrada demorada': '00000000-0000-4000-8000-000000000182', 'rede das quedas do ensaio': '00000000-0000-4000-8000-000000000181', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152', 'rede pôr': '00000000-0000-4000-8000-000000000174', 'rede pôr sem dados': '00000000-0000-4000-8000-000000000178', 'rede gestos': '00000000-0000-4000-8000-000000000179' }[viewer];
+  const NET_ID = { 'rede passar dano': '00000000-0000-4000-8000-000000000196', 'rede vida': '00000000-0000-4000-8000-000000000195', 'rede imagem': '00000000-0000-4000-8000-000000000150', 'rede pedidos': '00000000-0000-4000-8000-000000000190', rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede que volta': '00000000-0000-4000-8000-000000000180', 'rede entrada demorada': '00000000-0000-4000-8000-000000000182', 'rede das quedas do ensaio': '00000000-0000-4000-8000-000000000181', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152', 'rede pôr': '00000000-0000-4000-8000-000000000174', 'rede pôr sem dados': '00000000-0000-4000-8000-000000000178', 'rede gestos': '00000000-0000-4000-8000-000000000179' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
@@ -3227,6 +3232,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const page = await openNet(4, { joined: false });
     if (!page) return '';
     return checkLifeOff({ page, kit: masterGestures({ problem }), mock, problem });
+  }
+
+  if (viewer === 'rede passar dano') {
+    mock = fakeMesa.combat(NET_ID, 0, { master: ctx.session.scenario.access, log: HURT_LOG, own: CARRY_OWN });
+    const page = await open(`?id=${NET_ID}`, { still: true });
+    if (!(await until(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !!window.centelhaMesa", 30000))) { problem(`a mesa não abriu: ${JSON.stringify(await notice(page))}`); return ''; }
+    return checkCarry({ page, kit: masterGestures({ problem }), mock, wait, problem });
   }
 
   if (viewer === 'rede erro de gesto') {

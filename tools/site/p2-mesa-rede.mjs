@@ -40,12 +40,16 @@ export function hashAt(n) {
   return null;
 }
 
-/** Os eventos do combate depois do passo `n` (os das respostas das chamadas `intencao` e `desfazer`). */
-function eventsThrough(n) {
+/** Os eventos do combate depois do passo `n` de `steps` (os das respostas das chamadas `intencao` e `desfazer`). */
+function eventsThrough(n, steps = STEPS) {
   const out = [];
-  for (let i = 0; i <= n; i++) if (['intencao', 'desfazer'].includes(STEPS[i].chamada)) out.push(...(STEPS[i].resposta.eventos ?? []));
+  for (let i = 0; i <= n; i++) if (['intencao', 'desfazer'].includes(steps[i].chamada)) out.push(...(steps[i].resposta.eventos ?? []));
   return out;
 }
+
+/** A peça 1 inteira, a 3 com 20 não letal e 15 letal: a partida `cenario-vida` depois de a 3 cair e de a 1 levar 4 agravado. */
+const HURT = readdirSync(new URL('cenario-vida/', FIXTURES)).filter((n) => n.endsWith('.json')).sort().slice(0, 16).map((n) => JSON.parse(readFileSync(new URL(`cenario-vida/${n}`, FIXTURES), 'utf8')));
+export const HURT_LOG = { events: eventsThrough(15, HURT), hash: HURT[15].resposta.hash };
 
 // ------------------------------------------------------------ o WebSocket (só o que o canal pede)
 
@@ -228,6 +232,12 @@ export function installFakeMesa(fakeAuth) {
     /** Os pedidos de encerrar (`true`) e reabrir, e as falhas dos próximos. */
     endCalls: [],
     endFaults: [],
+    /** O dano de cada ficha, as gravações que chegaram, e o que as próximas leituras e gravações respondem no lugar. */
+    harms: new Map(),
+    harmReads: 0,
+    harmCalls: [],
+    harmReadFaults: [],
+    harmFaults: new Map(),
     people: [],
     noteCalls: [],
     noteReads: 0,
@@ -432,6 +442,35 @@ export function installFakeMesa(fakeAuth) {
     return { status: 200, raw: pgJson([...m.notes].map(([peca, n]) => ({ peca, texto: n.text }))), type: 'application/json' };
   }, FIRST);
 
+  // o dano das fichas (`personagem_dano`), como o PostgREST o lê e o grava
+  const HARM_FAULTS = {
+    tabela: { status: 404, json: { code: 'PGRST205', message: "Could not find the table 'public.personagem_dano' in the schema cache" } },
+    recusa: { status: 403, json: { code: '42501', message: 'new row violates row-level security policy for table "personagem_dano"' } },
+    network: { truncated: true },
+  };
+  const HARM_KEYS = ['nao_letal', 'letal', 'agravado'];
+  fakeAuth.route('GET', (p) => p === '/rest/v1/personagem_dano', ({ entry, session }) => {
+    const m = session && ownedBy(session);
+    if (!m) return { status: 401, json: { code: '42501', message: 'permission denied for table personagem_dano' } };
+    m.harmReads += 1;
+    const fault = m.harmReadFaults.shift();
+    if (fault) return HARM_FAULTS[fault];
+    if (entry.query.select !== 'personagem_id,nao_letal,letal,agravado') m.problems.push(`a leitura do dano: ${JSON.stringify(entry.query)}`);
+    const ids = /^in\.\((.*)\)$/.exec(entry.query.personagem_id)?.[1].split(',') ?? [];
+    return { status: 200, json: ids.filter((id) => m.harms.has(id)).map((id) => ({ personagem_id: id, ...m.harms.get(id) })) };
+  }, FIRST);
+  fakeAuth.route('POST', (p) => p === '/rest/v1/personagem_dano', ({ entry, session }) => {
+    const m = session && ownedBy(session);
+    if (!m) return { status: 401, json: { code: '42501', message: 'permission denied for table personagem_dano' } };
+    const { personagem_id: id, ...marks } = JSON.parse(entry.body);
+    m.harmCalls.push({ id, marks });
+    if (entry.query.on_conflict !== 'personagem_id' || Object.keys(marks).join() !== HARM_KEYS.join() || Object.values(marks).some((n) => !Number.isInteger(n))) m.problems.push(`a gravação do dano: ${entry.body}`);
+    const fault = m.harmFaults.get(id);
+    if (fault) return HARM_FAULTS[fault];
+    m.harms.set(id, marks);
+    return { status: 201, raw: '', type: 'application/json' };
+  }, FIRST);
+
   // as peças do painel; o desfazer do pôr apaga a linha
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_pecas_do_mestre', ({ entry, session }) => {
     const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
@@ -530,10 +569,11 @@ export function installFakeMesa(fakeAuth) {
       };
     },
     /** O combate `id`, no passo `upto` do roteiro (os eventos até ele), sem sockets, sem falhas e sem plano. */
-    combat: (id, upto, { hash = null, system = 'pgr', master = null, people = [], looks = {}, own = [] } = {}) => {
+    combat: (id, upto, { hash = null, system = 'pgr', master = null, people = [], looks = {}, own = [], log = null } = {}) => {
       const old = states.get(id);
       if (old) for (const sock of old.sockets) sock.destroy();
       const m = fresh(id, upto);
+      if (log) { m.log = log.events.map((e) => JSON.stringify(e)); m.hash = log.hash; }
       if (hash) m.hash = hash;
       m.system = system;
       m.master = master;
@@ -566,6 +606,12 @@ export function installFakeMesa(fakeAuth) {
         get looks() { return m.looks; },
         get nameCalls() { return m.nameCalls; },
         get endCalls() { return m.endCalls; },
+        /** O dano das fichas: `harms`, por id; `failHarmRead` e `failHarm(id)`: `tabela`, `recusa` ou `network`. */
+        get harms() { return m.harms; },
+        get harmReads() { return m.harmReads; },
+        get harmCalls() { return m.harmCalls; },
+        failHarmRead: (kind) => { m.harmReadFaults.push(kind); },
+        failHarm: (id, kind) => { m.harmFaults.set(id, kind); },
         failEnd: (...faults) => { m.endFaults.push(...faults); },
         get people() { return m.people; },
         get noteCalls() { return m.noteCalls; },

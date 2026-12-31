@@ -178,6 +178,7 @@ fn HowToUse() -> impl IntoView {
                 <li><b>"Desfazer só desta peça: "</b>"no painel “Ação”, a peça escolhida volta a como estava antes da última mudança dela. As outras peças e as portas ficam como estão. O “Refazer só desta peça” devolve a mudança, enquanto nada novo mexer nela."</li>
                 <li><b>"Os nomes: "</b>"cada peça tem o nome em cima, e as de nome igual ganham um número. Com muita gente junta, parte dos nomes só aparece ao apontar a peça. O nome da escolhida tem a borda dourada. A peça que os jogadores não veem fica esmaecida, com o anel e o nome tracejados. O ponteiro sobre a peça mostra o rótulo inteiro."</li>
                 <li><b>"A Vida e as condições: "</b>"com uma peça escolhida, o quadro dela, abaixo do tabuleiro, tem um campo de número e os botões de dano e de cura. O dano é o que já passou da Absorção. Em 0 ou menos, a peça desmaia e cai sozinha, e perde a ação e o caminho. A cura que a deixa com 1 ou mais a acorda no chão. “Não desmaia” a mantém de pé. As condições são só marcas, com um clique para pôr e outro para tirar, e o efeito é você quem aplica. A morte também é uma marca sua: o quadro avisa quando a Vida chega ao limite. Nada disso gasta Tick, e o Desfazer devolve cada um."</li>
+                <li><b>"O dano vai para a ficha: "</b>"quando você encerra o combate, a tela lista os personagens com dano diferente do da ficha. Marque quem leva o dano. Nada passa sem a sua marca. O botão “Passar o dano para a ficha”, ao lado do “Reabrir o combate”, abre a lista de novo."</li>
                 <li><b>"Cair e se levantar: "</b>"no menu da peça, “Cair” a derruba na hora. A caída tem “Levantar-se”, que na luta gasta 3 Ticks, e “Levantar-se agora”, que é seu e não gasta nada. Se há alguém em cima dela, ela fica de pé no lugar livre mais perto."</li>
                 <li><b>"Completar já: "</b>"no painel “Ação”, faz a peça escolhida terminar agora a ação e o caminho dela, sem fechar o Tick. As outras peças não andam. A linha ao lado do botão diz o que ela completa."</li>
                 <li><b>"Os pedidos dos jogadores: "</b>"quando um jogador escolhe “Outra coisa…”, o pedido aparece no registro, no ponto do tabuleiro e na lista “Pedidos dos jogadores”, aonde o botão “Pedidos” leva. Responda recusando, deixando de graça ou pondo um preço em Ticks: com preço, a ação só vale quando o jogador confirma."</li>
@@ -432,6 +433,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                 <HowToUse/>
                 // fora da barra: ela enche a última linha com a peça escolhida, e um botão a mais ali a quebraria, tirando o tabuleiro do lugar
                 <button type="button" class="btn mini" id=ids::END>"Encerrar o combate"</button>
+                <button type="button" class="btn mini" id=ids::CARRY hidden>"Passar o dano para a ficha"</button>
                 <button type="button" class="btn mini mesa-livre" id=ids::FREE_MODE aria-pressed="false" title="Mudar o mapa sem gastar Tick">"Modo livre"</button>
                 <span class="grid-grupo mesa-areas" role="group" aria-label="Medir uma área">
                     <button type="button" class="btn mini" id=ids::TOOLS[0] aria-pressed="false" title="Mede 3 m em volta do ponto. Nada se grava">"Explosão"</button>
@@ -496,6 +498,18 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
             <div class="ui-dlg-pe">
                 <button type="button" class="btn" id=ids::END_NO>"Cancelar"</button>
                 <button type="button" class="btn perigo" id=ids::END_YES>"Encerrar"</button>
+            </div>
+        </dialog>
+        <dialog class="ui-dlg" id=ids::CARRY_ASK aria-labelledby=ids::CARRY_TITLE>
+            <div class="ui-dlg-head"><h2 class="ui-dlg-tit" id=ids::CARRY_TITLE tabindex="-1" autofocus>"Passar o dano para a ficha"</h2></div>
+            <div class="ui-dlg-corpo">
+                <p class="ui-dlg-msg">"Marque quem leva para a ficha o dano deste combate. Ele entra no lugar do que a ficha tem, e as condições não passam. Dá para voltar aqui depois."</p>
+                <ul class="mesa-passar" id=ids::CARRY_LIST></ul>
+                <p class="ui-dlg-msg mesa-passar-fala" id=ids::CARRY_SAID role="status"></p>
+            </div>
+            <div class="ui-dlg-pe">
+                <button type="button" class="btn" id=ids::CARRY_NO>"Fechar"</button>
+                <button type="button" class="btn" id=ids::CARRY_YES>"Passar os marcados"</button>
             </div>
         </dialog>
         <Drawer name="Painéis do Mestre" goes=vec![("mesa-acao-titulo", "Ação"), (ids::ASKS_TITLE, "Pedidos"), ("mesa-fita-titulo", "Fita"), ("mesa-iniciativa-titulo", "Iniciativa")]>

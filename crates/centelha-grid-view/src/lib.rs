@@ -289,6 +289,15 @@ pub mod ids {
         pub const END_ASK: &str = "mesa-encerrar-pergunta";
         pub const END_YES: &str = "mesa-encerrar-sim";
         pub const END_NO: &str = "mesa-encerrar-nao";
+        /// Passar o dano para a ficha, com o combate encerrado: o botão da barra, a caixa com a lista, o que se diz dela e os
+        /// dois botões do pé.
+        pub const CARRY: &str = "mesa-passar";
+        pub const CARRY_ASK: &str = "mesa-passar-caixa";
+        pub const CARRY_TITLE: &str = "mesa-passar-titulo";
+        pub const CARRY_LIST: &str = "mesa-passar-lista";
+        pub const CARRY_SAID: &str = "mesa-passar-fala";
+        pub const CARRY_YES: &str = "mesa-passar-sim";
+        pub const CARRY_NO: &str = "mesa-passar-nao";
         /// O painel da ação: quem está livre no Tick, a situação da peça escolhida, o formulário da declaração, a prévia e
         /// desistir.
         pub const FREE: &str = "mesa-livres";

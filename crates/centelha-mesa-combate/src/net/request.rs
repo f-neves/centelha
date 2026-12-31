@@ -217,6 +217,84 @@ pub fn sheets_request(ep: &Endpoint, token: &str, table: &str) -> Option<Request
     })
 }
 
+/// As fichas das peças de `own` (a resposta de [`own_request`]), cada uma uma vez.
+fn sheets_of(own: &Value) -> Vec<&str> {
+    let mut ids: Vec<&str> = own
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(sheet)
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
+fn sheet(piece: &Value) -> Option<&str> {
+    piece["ficha"].as_str().filter(|id| is_uuid(id))
+}
+
+/// O dano que cada ficha das peças de `own` tem (a tabela `personagem_dano`). Nada, se nenhuma veio de ficha.
+#[must_use]
+pub fn harms_request(ep: &Endpoint, token: &str, own: &Value) -> Option<Request> {
+    let ids = sheets_of(own);
+    (!ids.is_empty()).then(|| Request {
+        method: Method::Get,
+        url: format!(
+            "{}/rest/v1/personagem_dano?personagem_id=in.({})&select=personagem_id,nao_letal,letal,agravado",
+            ep.url(),
+            ids.join(",")
+        ),
+        headers: ep.headers(token, None),
+        body: None,
+        bytes: None,
+    })
+}
+
+/// Grava o dano na ficha `sheet`, no lugar do que ela tinha: um personagem por pedido, que a recusa de um não derruba os
+/// outros. Repetir dá o mesmo.
+#[must_use]
+pub fn harm_request(
+    ep: &Endpoint,
+    token: &str,
+    sheet: &str,
+    [nonlethal, lethal, aggravated]: [i32; 3],
+) -> Request {
+    let mut headers = ep.headers(token, JSON);
+    let prefer = "resolution=merge-duplicates,return=minimal";
+    headers.push(("Prefer".to_owned(), prefer.to_owned()));
+    Request {
+        method: Method::Post,
+        url: format!(
+            "{}/rest/v1/personagem_dano?on_conflict=personagem_id",
+            ep.url()
+        ),
+        headers,
+        body: Some(
+            json!({ "personagem_id": sheet, "nao_letal": nonlethal, "letal": lethal, "agravado": aggravated })
+                .to_string(),
+        ),
+        bytes: None,
+    }
+}
+
+/// O que a tabela do dano respondeu, ao ler e ao gravar.
+#[must_use]
+pub fn read_harm(r: &Response) -> Answer {
+    let body = serde_json::from_str::<Value>(&r.body).unwrap_or(Value::Null);
+    match (r.status, body["code"].as_str().unwrap_or_default()) {
+        (200..=204, _) => Answer::Body(r.body.clone()),
+        (404, "PGRST205") => Answer::fail(
+            "o servidor ainda não guarda o dano nas fichas",
+            false,
+            false,
+        ),
+        (403, _) => Answer::fail("a ficha foi apagada, ou saiu desta mesa", false, false),
+        (502..=504, _) => Answer::fail(&read_error(r), true, false),
+        _ => Answer::fail(&read_error(r), false, false),
+    }
+}
+
 /// Os nomes das contas. Só entram os identificadores com a forma de um.
 #[must_use]
 pub fn accounts_request(ep: &Endpoint, token: &str, ids: &[&str]) -> Request {
@@ -540,6 +618,20 @@ pub fn read_map(r: &Response) -> Result<String, String> {
         .and_then(Value::as_str)
         .map(str::to_owned)
         .ok_or_else(|| "o mapa do combate não está visível para você".to_owned())
+}
+
+/// As peças de `own` que vieram de ficha, com o dano que ela tem em `harms`. A ficha sem linha está inteira.
+#[must_use]
+pub fn harms_list(own: &Value, harms: &Value) -> Option<Value> {
+    let harms = harms.as_array()?;
+    let row = |p: &Value| {
+        let sheet = sheet(p)?;
+        let has = harms.iter().find(|h| h["personagem_id"] == sheet);
+        let marks =
+            ["nao_letal", "letal", "agravado"].map(|k| has.map_or(json!(0), |h| h[k].clone()));
+        Some(json!({ "peca": p["peca"], "ficha": sheet, "marcas": marks }))
+    };
+    Some(own.as_array()?.iter().filter_map(row).collect())
 }
 
 #[cfg(test)]

@@ -56,6 +56,7 @@ use crate::unread::{APART, MAYBE_IN, OLD_PAGE, Unread};
 use crate::way;
 
 mod act;
+mod carry;
 mod end;
 mod free;
 mod gauge;
@@ -248,6 +249,8 @@ struct Mesa {
     form: Option<FormBox>,
     /// O pedido de encerrar ou reabrir está no ar.
     ending: bool,
+    /// O dano que passa para a ficha ([`carry`]).
+    carry: carry::Carry,
     /// O modo livre está ligado ([`free`]).
     free: bool,
     /// A leitura das peças postas pelo painel ([`own`]).
@@ -454,6 +457,7 @@ fn open(
             with(|a| a.form_act(sends));
         }),
         ending: false,
+        carry: carry::Carry::default(),
         free: false,
         own: own::Reading::default(),
         asks: petition::Asks::new(doc),
@@ -620,6 +624,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     petition::wire(doc);
     act::wire(doc);
     end::wire(doc);
+    carry::wire(doc);
     click(doc, ids::PLAYER_LINK, |a| a.copy_player_link());
     click(doc, ids::TICK, |a| {
         a.send(close_tick_intent(), None);
@@ -721,6 +726,9 @@ impl Mesa {
             end::relabel(&doc, closed, None);
         }
         self.say(if closed { CLOSED } else { REOPENED }.to_owned());
+        if !closed {
+            self.shut_carry();
+        }
         self.notes.reopened();
         self.refresh_panels();
         self.refresh_petitions();
@@ -1290,6 +1298,7 @@ impl Mesa {
                 let _ = el.toggle_attribute_with_force("hidden", none);
             }
         }
+        self.refresh_carry();
         self.orders.show(crate::orders::shown(
             self.table.board(),
             self.table.map(),

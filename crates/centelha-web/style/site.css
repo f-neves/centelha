@@ -3998,6 +3998,14 @@ details.mesa-linha > div { padding-left: 1.2em; }
 .mesa-condicoes li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
 .mesa-vida-fala { margin: 0; font-weight: 600; }
 .mesa-vida-fala:empty { display: none; }
+/* o dano que passa para a ficha, com o combate encerrado */
+.mesa-passar { display: grid; gap: .5rem; max-height: 45vh; margin: 0 0 .9rem; padding: 0; overflow-y: auto; list-style: none; }
+.mesa-passar:empty { display: none; }
+.mesa-passar label { display: flex; align-items: baseline; gap: .5rem; min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
+.mesa-passar-fala { min-height: 1.45em; font-weight: 600; }
+/* o título e a fala recebem o foco para nenhum botão o ter: não são o que se aperta */
+#mesa-passar-caixa [tabindex="-1"]:focus-visible { outline: none; }
+.ui-dlg .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
 .mesa-por-linha { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
 /* A mesa está respondendo (tarefa 146), a ajuda e a legenda das cores do desenho (as do shader dos muros). */
 .grid-palco[data-esperando] .grid-tela { cursor: progress; }

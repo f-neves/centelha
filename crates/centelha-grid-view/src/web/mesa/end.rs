@@ -71,6 +71,9 @@ impl Mesa {
             self.refresh_panels();
         } else {
             self.set_closed(end);
+            if end {
+                self.offer_carry();
+            }
         }
     }
 }

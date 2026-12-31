@@ -20,6 +20,7 @@ use std::task::{Context, Poll, Waker};
 use centelha_grid::Point;
 use centelha_grid::board::Owner;
 use centelha_grid::clock::Mode;
+use centelha_grid_view::mesa::carry::Row;
 use centelha_grid_view::mesa::place::{
     MEDIUM_CM, Origin, Placing, SMALL_CM, read_placed, read_sheets,
 };
@@ -37,7 +38,7 @@ use centelha_mesa_rede::channel::{Input, Link, Output, State};
 use centelha_mesa_rede::endpoint::Endpoint;
 use centelha_mesa_rede::session::{Answer, NO_CONNECTION, RETRY_WAIT_MS, SESSION_OVER};
 use centelha_supabase::{
-    Config, Error, MemoryStorage, RENEW_MS, Request, Response, SessionStorage, Transport,
+    Config, Error, MemoryStorage, Method, RENEW_MS, Request, Response, SessionStorage, Transport,
     storage_key,
 };
 use serde_json::{Value, json};
@@ -161,6 +162,9 @@ struct Inner {
     looks: Vec<Value>,
     /// As fichas da mesa, como a tabela as devolve.
     sheets: Value,
+    /// O que a tabela do dano responde: ao ler, e a cada gravação, em ordem (sem nenhuma, a que vale).
+    harms: (u16, String),
+    harm_writes: VecDeque<(u16, &'static str)>,
     /// A leitura dos nomes das contas falha.
     no_accounts: bool,
     /// O combate está encerrado (nada: o banco ainda não diz).
@@ -208,6 +212,8 @@ impl FakeDatabase {
                 {"id": "f2", "nome": "Rui", "dono_id": BETO, "status": "rascunho", "vaga": null, "raca": null},
                 {"id": "f3", "nome": "", "dono_id": null, "status": "rascunho", "vaga": "Curandeiro", "raca": "humano"},
             ]),
+            harms: (200, "[]".to_owned()),
+            harm_writes: VecDeque::new(),
             no_accounts: false,
             closed: None,
             auth: Auth::Renews,
@@ -355,6 +361,18 @@ impl FakeDatabase {
                 return Err(Error::transport("Failed to fetch"));
             }
             return ok(body);
+        }
+        if req.url.contains("/rest/v1/personagem_dano?") {
+            if req.method == Method::Post {
+                let next = self.0.borrow_mut().harm_writes.pop_front();
+                return match next {
+                    Some((0, _)) => Err(Error::transport("Failed to fetch")),
+                    Some((s, b)) => status(s, b),
+                    None => status(201, ""),
+                };
+            }
+            let s = self.0.borrow();
+            return status(s.harms.0, &s.harms.1);
         }
         if self.0.borrow().reads_down {
             return Err(Error::transport("Failed to fetch"));
@@ -1729,4 +1747,148 @@ fn the_verdict_carries_the_offer_the_screen_showed() {
         read(400, "regua_invalida"),
         Answer::fail("o preço não vale", false, false)
     );
+}
+
+// ------------------------------------------------------------ o dano que passa para a ficha (ADR 0021, item 8)
+
+const SHEET: &str = "00000000-0000-4000-8000-000000000101";
+const SHEET_2: &str = "00000000-0000-4000-8000-000000000103";
+
+/// Põe pelo painel as peças `n` de cada ficha, e uma do bestiário.
+fn with_sheet_pieces(sheets: &[(u32, &str)]) -> FakeDatabase {
+    let b = with_four_events();
+    let r = Rc::new(remote(&b));
+    let t = RealTransport::new(Rc::clone(&r), Rc::new(|| {}));
+    let place = |piece: u32, origin: Value| {
+        let request = json!({
+            "peca": piece, "nome": "x", "pos": [100 * (piece - 4), 900], "direcao": [1, 0], "lado": 0, "dono": "mestre",
+            "escondida": false, "origem": origin,
+        });
+        let body = block_on(t.place(request.to_string(), uuid(700 + piece))).unwrap();
+        assert!(body.contains("eventos"), "{body}");
+    };
+    for &(piece, id) in sheets {
+        place(piece, json!({ "tipo": "ficha", "id": id }));
+    }
+    place(5, json!({ "tipo": "criatura", "id": "lobo" }));
+    b
+}
+
+fn harm_calls(b: &FakeDatabase) -> Vec<Request> {
+    let mut all = b.0.borrow().requests.clone();
+    all.retain(|r| r.url.contains("personagem_dano"));
+    all
+}
+
+/// Uma leitura traz as fichas de todas as peças, cada ficha uma vez; a que não vem está inteira, e a criatura fica de fora.
+#[test]
+fn the_harm_of_the_sheets_comes_in_one_reading() {
+    let b = with_sheet_pieces(&[(6, SHEET), (7, SHEET_2), (8, SHEET)]);
+    let t = RealTransport::new(Rc::new(remote(&b)), Rc::new(|| {}));
+    let row = json!([{ "personagem_id": SHEET, "nao_letal": 1, "letal": 2, "agravado": 3 }]);
+    b.0.borrow_mut().harms = (200, pg_json(&row));
+    let got: Value = serde_json::from_str(&block_on(t.aside(Aside::Harms)).unwrap()).unwrap();
+    assert_eq!(
+        got,
+        json!([
+            { "peca": 6, "ficha": SHEET, "marcas": [1, 2, 3] },
+            { "peca": 7, "ficha": SHEET_2, "marcas": [0, 0, 0] },
+            { "peca": 8, "ficha": SHEET, "marcas": [1, 2, 3] },
+        ])
+    );
+    let calls = harm_calls(&b);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].method, Method::Get);
+    assert_eq!(
+        calls[0].url,
+        format!(
+            "{URL}/rest/v1/personagem_dano?personagem_id=in.({SHEET},{SHEET_2})&select=personagem_id,nao_letal,letal,agravado"
+        )
+    );
+    // sem peça de ficha, a tabela nem se lê
+    let b = with_sheet_pieces(&[]);
+    let t = RealTransport::new(Rc::new(remote(&b)), Rc::new(|| {}));
+    assert_eq!(block_on(t.aside(Aside::Harms)).unwrap(), "[]");
+    assert!(harm_calls(&b).is_empty());
+}
+
+const NO_TABLE: &str = r#"{"code":"PGRST205","message":"Could not find the table"}"#;
+const DENIED: &str = r#"{"code":"42501","message":"new row violates row-level security policy"}"#;
+
+/// Antes da migração, e quando o banco recusa ou não responde como se espera, a frase diz o que houve.
+#[test]
+fn the_harm_that_does_not_read_says_why() {
+    let b = with_sheet_pieces(&[(6, SHEET)]);
+    let t = RealTransport::new(Rc::new(remote(&b)), Rc::new(|| {}));
+    for (code, body, want) in [
+        (
+            404,
+            NO_TABLE,
+            "o servidor ainda não guarda o dano nas fichas",
+        ),
+        (401, DENIED, SESSION_OVER),
+        (500, "{}", "o servidor respondeu com o erro 500"),
+        (200, "{}", "a resposta do banco não abre"),
+    ] {
+        b.0.borrow_mut().harms = (code, body.to_owned());
+        assert_eq!(block_on(t.aside(Aside::Harms)).unwrap_err(), want, "{code}");
+    }
+}
+
+/// Um pedido por personagem, sempre com as três marcas, que troca o que havia. A rede que cai repete; a recusa, não.
+#[test]
+fn the_harm_is_written_whole_one_sheet_at_a_time() {
+    let b = with_four_events();
+    let t = RealTransport::new(Rc::new(remote(&b)), Rc::new(|| panic!("não é do combate")));
+    let row = Row {
+        piece: 6,
+        sheet: SHEET.to_owned(),
+        has: [9, 9, 9],
+        now: [20, 15, 0],
+    };
+    let pass = || block_on(t.aside(Aside::PassHarm(row.clone())));
+    pass().unwrap();
+    let call = harm_calls(&b).pop().unwrap();
+    assert_eq!(call.method, Method::Post);
+    assert_eq!(
+        call.url,
+        format!("{URL}/rest/v1/personagem_dano?on_conflict=personagem_id")
+    );
+    assert_eq!(
+        call.header("prefer"),
+        Some("resolution=merge-duplicates,return=minimal")
+    );
+    let body: Value = serde_json::from_str(call.body.as_deref().unwrap()).unwrap();
+    assert_eq!(
+        body,
+        json!({ "personagem_id": SHEET, "nao_letal": 20, "letal": 15, "agravado": 0 })
+    );
+    let mut sent = 1;
+    for (answers, calls, want) in [
+        (
+            vec![(403, DENIED)],
+            1,
+            Err("a ficha foi apagada, ou saiu desta mesa"),
+        ),
+        (
+            vec![(404, NO_TABLE)],
+            1,
+            Err("o servidor ainda não guarda o dano nas fichas"),
+        ),
+        (vec![(401, DENIED)], 1, Err(SESSION_OVER)),
+        (
+            vec![(400, "{}")],
+            1,
+            Err("o servidor respondeu com o erro 400"),
+        ),
+        (vec![(0, "")], 2, Ok(())),
+        (vec![(503, "{}")], 2, Ok(())),
+        (vec![(0, ""), (0, "")], 2, Err(NO_CONNECTION)),
+    ] {
+        b.0.borrow_mut().harm_writes = answers.into();
+        let got = pass().map(|_| ());
+        assert_eq!(got, want.map_err(str::to_owned));
+        sent += calls;
+        assert_eq!(harm_calls(&b).len(), sent, "{want:?}");
+    }
 }

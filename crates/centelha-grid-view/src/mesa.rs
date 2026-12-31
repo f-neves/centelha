@@ -35,6 +35,7 @@ use crate::scene::{self, Art, Scene};
 use crate::unread::Unread;
 
 mod act;
+pub mod carry;
 #[cfg(any(test, feature = "prova"))]
 mod fake;
 mod links;
@@ -681,6 +682,10 @@ pub enum Aside {
         verdict: crate::petition::Verdict,
         text: Option<String>,
     },
+    /// As fichas das peças do combate, com o dano que cada uma tem ([`carry::Desk::read`]).
+    Harms,
+    /// Grava na ficha da linha o dano do combate, no lugar do que ela tinha.
+    PassHarm(carry::Row),
     /// Encerra o combate (`true`), ou o reabre. Só quem o abriu, e é sempre quem está nesta tela.
     End(bool),
 }

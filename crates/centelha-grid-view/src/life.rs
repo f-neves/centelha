@@ -57,19 +57,22 @@ pub fn left(hp: Wounds) -> String {
     format!("{} de {}", signed(hp.hp()), hp.max())
 }
 
+/// O não letal, o letal e o agravado da peça.
+pub fn harm(hp: Wounds) -> [i32; 3] {
+    [Harm::Nonlethal, Harm::Lethal, Harm::Aggravated].map(|h| hp.mark(h))
+}
+
+/// "10 não letal" e "2 letal": o nome de cada marca que há em [`harm`].
+pub fn marks_of(harm: [i32; 3]) -> Vec<String> {
+    let each = harm.iter().zip(["não letal", "letal", "agravado"]);
+    each.filter(|m| *m.0 > 0)
+        .map(|(n, name)| format!("{n} {name}"))
+        .collect()
+}
+
 /// "10 não letal, 2 letal": as marcas de dano que há. Vazio, sem nenhuma.
 pub fn marks(hp: Wounds) -> String {
-    let each = [
-        (Harm::Nonlethal, "não letal"),
-        (Harm::Lethal, "letal"),
-        (Harm::Aggravated, "agravado"),
-    ];
-    let told = each.iter().map(|&(h, name)| (hp.mark(h), name));
-    let told: Vec<String> = told
-        .filter(|m| m.0 > 0)
-        .map(|(n, name)| format!("{n} {name}"))
-        .collect();
-    told.join(", ")
+    marks_of(harm(hp)).join(", ")
 }
 
 /// O estado de quem se vê. Quem algo mantém de pé em 0 não está desacordado; sem a Vida, só se sabe que a peça desmaiou.
