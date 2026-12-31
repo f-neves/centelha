@@ -43,7 +43,7 @@ O Mestre diz de onde a peça vem, onde fica e de quem é (`por_peca.ts`); os nú
 
 - **A origem:** `{"tipo":"ficha","id":<uuid>}`, `{"tipo":"criatura","id":"lobo"}` ou `{"tipo":"improvisada","raciocinio","prontidao","destreza"}`, com `vida` (a máxima, de 1 a 10.000) se o Mestre a digitar. O `alcance`, em centímetros, só vai na criatura cuja fonte não o diz (`falta_alcance`).
 - **A ficha** é lida do banco, e só se for da mesa do combate, na leitura e na gravação. A de outra mesa e a que não existe são a mesma recusa. O jogador escreve a própria ficha: o que ela pode dar é o módulo que limita (CONTRACTS, `centelha-fichas-wasm`).
-- **A Vida:** com a `MESA_VIDA`, a ficha, a criatura e o enxame entram com a que o módulo dá, inteira, no mesmo evento `colocada`; sem nenhuma, entram sem. A `metade` fica em `numeros.vida`, só para o Mestre; a da improvisada sobe. Com a chave desligada, a improvisada com `vida` recebe `vida_desligada`, e as outras entram sem ela.
+- **A Vida:** com a `MESA_VIDA`, a ficha, a criatura e o enxame entram com a que o módulo dá, no mesmo evento `colocada`; sem nenhuma, entram sem. A ficha entra com o dano que ela já tem em `personagem_dano` (`personagem-dano.sql`), e desmaiada se ele a deixa em 0; sem linha, inteira. Se o dano não se lê, também por falta da migração, a peça não entra: `dano_ilegivel`. A `metade` fica em `numeros.vida`, só para o Mestre; a da improvisada sobe. Com a chave desligada, a improvisada com `vida` recebe `vida_desligada`, e as outras entram sem ela.
 - **O que volta:** os eventos, como em toda intenção, e `peca`, com a origem e os números. Vem `null` só na repetição de um pedido cuja peça já saiu da lista. `rpc/grid_pecas_do_mestre` devolve a lista inteira, só ao Mestre.
 - **Nada disto chega a um jogador:** a origem e os números não entram no evento nem no lote. O log leva só o código do erro.
 - **O módulo das fichas só abre aqui**, na primeira peça que tem o que calcular, uma vez por isolado.
@@ -100,7 +100,7 @@ O `chao.test.ts` prova o `MESA_CHAO`: em cada caminho que grava o mapa dos jogad
 
 O `objetos.test.ts` prova o `MESA_OBJETOS`: o que a função responde e não grava com ela desligada (na função montada, com o `MESA_CHAO` desligado e ligado), o `cenario-objetos` inteiro no banco, e que o objeto que o grupo não vê não muda nada do que o jogador recebe.
 
-O `vida.test.ts` prova o `MESA_VIDA`: a chave desligada, desligada no meio do combate, o `cenario-vida` no banco, a peça que entra com a Vida, e que o que o grupo não vê dela não muda a vista, o `aseq`, o canal, a resposta ao jogador nem o log.
+O `vida.test.ts` prova o `MESA_VIDA`: a chave desligada, desligada no meio do combate, o `cenario-vida` no banco, a peça que entra com a Vida, e que o que o grupo não vê dela não muda a vista, o `aseq`, o canal, a resposta ao jogador nem o log. O `dano.test.ts` prova o dano da ficha: quem o lê e grava pelo PostgREST, a peça que entra com ele, e a recusa quando ele não se lê.
 
 O `jogada.test.ts` passa as fixtures `jogador/` do motor pela ação do jogador, e compara dois mundos de ponta a ponta: com peças do Mestre a mais, escondidas ou atrás de muro, a mesma sequência de pedidos tem de dar o mesmo código, os mesmos cabeçalhos, o mesmo corpo, o mesmo canal e a mesma leitura. Fora do alcance: o tempo de resposta, que não se promete igual.
 
