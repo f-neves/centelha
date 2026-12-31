@@ -215,6 +215,10 @@ impl Table {
                 };
                 format!("{} {does}.", self.who(*piece))
             }
+            EventKind::FoesShown { on: true } => "O grupo vê agora a Vida dos inimigos.".to_owned(),
+            EventKind::FoesShown { on: false } => {
+                "O grupo não vê mais a Vida dos inimigos.".to_owned()
+            }
             EventKind::ConditionSet { piece, id, shown } => {
                 let does = match shown {
                     Some(true) => "tem agora a condição",
@@ -901,6 +905,14 @@ mod tests {
             (
                 Intent::AdjustHp { piece: 3, hp: None },
                 "Lobo: sem Vida anotada.",
+            ),
+            (
+                Intent::ShowFoes { on: true },
+                "O grupo vê agora a Vida dos inimigos.",
+            ),
+            (
+                Intent::ShowFoes { on: false },
+                "O grupo não vê mais a Vida dos inimigos.",
             ),
         ] {
             go(&mut t, &it);

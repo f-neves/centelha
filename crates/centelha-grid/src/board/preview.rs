@@ -39,7 +39,7 @@ use super::intent::validate_with;
 use super::objects::Objects;
 use super::view::{Audience, Seen, View, seen_now, sees_floor};
 use super::window::{Landing, landing_point};
-use super::{Board, EventKind, Intent, Owner, Piece, Refusal, Role, Stretch};
+use super::{Board, EventKind, Intent, Owner, Piece, Refusal, Role, Stretch, Vitals};
 use crate::clock::{ById, Clock, Pace, PieceClock};
 use crate::door::DoorRefusal;
 use crate::geometry::Point;
@@ -78,6 +78,16 @@ pub fn board_of(view: &View, players: &Map) -> Board {
                 swarm: q.swarm.then(|| own.and_then(|o| o.passes).unwrap_or(1)),
             },
         );
+        // a prévia só pergunta se a peça de quem pede está desmaiada, e a dela traz sempre a Vida
+        if let Some(hp) = q.vitals.hp {
+            let stays_up = hp.is_out() && !q.vitals.faint;
+            let v = Vitals {
+                hp: Some(hp),
+                stays_up,
+                ..Vitals::default()
+            };
+            b.vitals.insert(q.piece, v);
+        }
         if let Some(o) = own {
             if let Some(t) = &o.time {
                 times.insert(q.piece, t.clone());

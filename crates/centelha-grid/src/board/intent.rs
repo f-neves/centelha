@@ -431,6 +431,11 @@ pub enum Intent {
         /// Não desmaia.
         on: bool,
     },
+    /// O Mestre mostra ao grupo a Vida de todas as peças dele, ou deixa de mostrar (`mostrar_vida`). Versão 2.
+    ShowFoes {
+        /// Mostra.
+        on: bool,
+    },
 }
 
 impl Intent {
@@ -453,6 +458,7 @@ impl Intent {
             | Self::PlaceWithHp { hidden: true, .. }
             | Self::Hp { .. }
             | Self::AdjustHp { .. }
+            | Self::ShowFoes { .. }
             | Self::StaysUp { .. }
             | Self::Condition { .. } => 2,
             _ => EVENT_VERSION,
@@ -710,6 +716,11 @@ pub enum EventKind {
         /// Ligado em quem estava desmaiada: onde ela ficou de pé. `None` se não havia lugar, ou se não era o caso.
         up: Option<Point>,
     },
+    /// `vida_dos_inimigos`: o grupo passa a ver a Vida das peças do Mestre, ou deixa de ver. Não é de peça nenhuma. Versão 2.
+    FoesShown {
+        /// O grupo a vê.
+        on: bool,
+    },
     /// `condicao`: uma condição marcada, à vista do grupo ou não, ou tirada (`None`). É só do Mestre. Versão 2.
     ConditionSet {
         /// A peça.
@@ -759,6 +770,7 @@ impl EventKind {
             | Self::Downed { .. }
             | Self::Stood { .. }
             | Self::HpSet { .. }
+            | Self::FoesShown { .. }
             | Self::StaysUpSet { .. }
             | Self::ConditionSet { .. }
             | Self::BumpsOmitted { .. } => 2,
@@ -888,6 +900,8 @@ pub enum Refusal {
     SameStaysUp,
     /// A peça está desmaiada, e não age.
     Fainted,
+    /// A Vida dos inimigos já está à vista, ou já não está.
+    SameFoesShown,
     /// Há uma peça no vão da porta que se quer fechar, e o grupo a vê.
     InGap,
     /// Com o chão na vista: a peça já está encostada no chão que a barra, e não sai do lugar. Não diz o que é.
@@ -961,6 +975,7 @@ impl fmt::Display for Refusal {
                 Self::NoCondition => "a peça não tem essa condição",
                 Self::SameStaysUp => "a peça já está assim",
                 Self::Fainted => "a peça está desmaiada",
+                Self::SameFoesShown => "a Vida dos inimigos já está assim",
                 Self::InGap => "há alguém no vão da porta",
                 Self::NoWay => "a peça não passa dali",
                 _ => "o combate chegou ao fim da numeração",
@@ -2663,6 +2678,7 @@ pub fn asks_floor(intent: &Intent) -> bool {
         | Intent::PlaceWithHp { .. }
         | Intent::Hp { .. }
         | Intent::AdjustHp { .. }
+        | Intent::ShowFoes { .. }
         | Intent::StaysUp { .. }
         | Intent::Condition { .. }
         | Intent::Complete { .. } => false,
@@ -2740,6 +2756,10 @@ pub(crate) fn validate_with(
         Intent::StaysUp { piece, on } => {
             master(role)?;
             vec![vitals::stay_up(board, map, role, (*piece, *on))?]
+        }
+        Intent::ShowFoes { on } => {
+            master(role)?;
+            vec![vitals::show_foes(board, *on)?]
         }
         Intent::Hide { piece, mark } => {
             master(role)?;
@@ -3200,6 +3220,11 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
             fell,
             up,
         } => vitals::apply_stays_up(board, *piece, *on, (*fell, *up)),
+        EventKind::FoesShown { on } => {
+            let fits = board.foes_shown != *on;
+            board.foes_shown = *on;
+            fits
+        }
         EventKind::ConditionSet { piece, id, shown } => {
             vitals::apply_condition(board, *piece, id, *shown)
         }
@@ -4782,6 +4807,7 @@ pub(super) fn may_hide(kind: &EventKind) -> bool {
         | EventKind::Restored { .. }
         | EventKind::Shown { .. }
         | EventKind::Allied { .. }
+        | EventKind::FoesShown { .. }
         | EventKind::ConditionSet { .. }
         | EventKind::Bumped { .. }
         | EventKind::BumpsOmitted { .. } => false,

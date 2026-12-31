@@ -154,6 +154,109 @@ fn zero_drops_her_and_one_undo_brings_all_back() {
     assert_eq!(state(&w, 3).body, after.body);
 }
 
+/// O golpe desfeito só na peça, com Ticks no meio: o que mexeu só na Vida ou nas condições deixa o relógio e a ordem como estão, na
+/// ida e na volta; o que a fez desmaiar volta inteiro, com o tempo que faltava.
+#[test]
+fn only_what_changed_goes_back() {
+    let one = |w: &mut World, m: &Map, back: bool| {
+        let f = if back { undo_piece } else { redo_piece };
+        let got = f(&w.base, m, GM, &w.log, 3);
+        let (events, board) = got.unwrap_or_else(|e| bad(&format!("{e}")));
+        let mut b = w.board.clone();
+        for e in &events {
+            assert_eq!(apply(&mut b, m, e), Ok(()));
+        }
+        assert_eq!(b, board);
+        w.log.extend(events);
+        w.board = board;
+    };
+    let cond = Intent::Condition {
+        piece: 3,
+        id: "cego".into(),
+        shown: Some(false),
+    };
+    for it in [hurt(3, 5), cond, stay(3, true), hurt(3, 20)] {
+        let faints = it == hurt(3, 20);
+        let (m, mut w) = fight();
+        // a ordem de ficar onde está não muda com o Tick
+        let action = strike();
+        go(&mut w, &m, &Intent::Declare { piece: 3, action });
+        let before = state(&w, 3);
+        go(&mut w, &m, &it);
+        let hit = state(&w, 3);
+        go(&mut w, &m, &Intent::CloseTick);
+        let now = state(&w, 3);
+        assert_eq!(now, hit, "o Tick não mexe nela");
+        one(&mut w, &m, true);
+        let undone = state(&w, 3);
+        assert_eq!(undone.vitals, before.vitals);
+        if faints {
+            assert_eq!((undone.body, &undone.order), (before.body, &before.order));
+            assert!(w.board.clock().action(3).is_some());
+            assert_ne!(undone.time, before.time);
+        } else {
+            let vitals = before.vitals.clone();
+            assert_eq!(
+                undone,
+                PieceState {
+                    vitals,
+                    ..now.clone()
+                }
+            );
+        }
+        go(&mut w, &m, &Intent::CloseTick);
+        let later = state(&w, 3);
+        one(&mut w, &m, false);
+        if faints {
+            assert_eq!(lies(&w, 3), (true, true));
+            assert_eq!(w.board.clock().action(3), None);
+        } else {
+            let vitals = hit.vitals.clone();
+            assert_eq!(state(&w, 3), PieceState { vitals, ..later });
+        }
+    }
+}
+
+/// Dois desfazeres seguidos, e a volta: o primeiro devolve o lugar com o tempo que faltava, e o segundo, que é só da marca, compara com
+/// a mudança dela, e não com o tempo de agora, que já é outro.
+#[test]
+fn a_second_undo_keeps_the_clock_too() {
+    let (m, mut w) = fight();
+    let hidden = Intent::Condition {
+        piece: 1,
+        id: "cego".into(),
+        shown: Some(false),
+    };
+    let vitals = state(&w, 1).vitals;
+    go(&mut w, &m, &hidden);
+    let marked = state(&w, 1).vitals;
+    go(&mut w, &m, &Intent::CloseTick);
+    let to = p(300, 600);
+    go(&mut w, &m, &Intent::Reposition { piece: 1, to });
+    let moved = state(&w, 1);
+    go(&mut w, &m, &Intent::CloseTick);
+    let turn = |w: &mut World, back: bool| {
+        let f = if back { undo_piece } else { redo_piece };
+        let got = f(&w.base, &m, GM, &w.log, 1);
+        let (events, board) = got.unwrap_or_else(|e| bad(&format!("{e}")));
+        w.log.extend(events);
+        w.board = board;
+        state(w, 1)
+    };
+    let back = turn(&mut w, true);
+    assert_ne!(back.time, moved.time);
+    assert_eq!((back.body.pos, &back.vitals), (p(300, 450), &marked));
+    let bare = PieceState {
+        vitals,
+        ..back.clone()
+    };
+    assert_eq!(turn(&mut w, true), bare);
+    go(&mut w, &m, &Intent::CloseTick);
+    assert_eq!(turn(&mut w, false), back);
+    // e o lugar volta inteiro
+    assert_eq!(turn(&mut w, false).body, moved.body);
+}
+
 /// O ajuste derruba como o golpe; no chão, o dano não derruba de novo; a cura acorda, e ela segue caída.
 #[test]
 fn healing_wakes_her_on_the_floor() {
@@ -565,8 +668,10 @@ fn what_the_party_gets() {
     go(&mut w, &m, &hurt(3, 1));
     assert_eq!(w.lots.len(), sent + 1);
     let lot = w.lots.last().cloned().unwrap_or_default();
-    assert!(lot.contains(r#""de_pe":false"#), "{lot}");
-    for word in ["vida", "caiu", "desmai", "letal"] {
+    for word in [r#""de_pe":false"#, r#""desmaiada":true"#] {
+        assert!(lot.contains(word), "{word}: {lot}");
+    }
+    for word in ["vida", "caiu", "nao_desmaia", "letal"] {
         assert!(!lot.contains(word), "{word}: {lot}");
     }
     // já no chão, o dano de novo não manda nada

@@ -597,6 +597,10 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 going: Vec::new(),
             },
         ),
+        (
+            "vida-dos-inimigos".into(),
+            EventKind::FoesShown { on: true },
+        ),
     ]
 }
 
@@ -964,6 +968,7 @@ fn intent_examples() -> Vec<(String, Intent)> {
                 on: false,
             },
         ),
+        ("mostrar-vida".into(), Intent::ShowFoes { on: true }),
     ]
 }
 
@@ -3699,7 +3704,8 @@ fn fallen(map_json: &str) -> BTreeMap<String, String> {
 }
 
 /// Outra partida curta, `cenario-vida/`: a peça 1 entra sem Vida e a 3, inteira; o Mestre as fere, cura e marca, e desfaz o último
-/// gesto. A vista do grupo só muda quando a 3 cai, e quando ela fica de pé.
+/// gesto. A vista do grupo traz a Vida da 1, que é do jogador; a da 3 só depois do `mostrar_vida`, no fim, e antes disso só se ela está
+/// desmaiada, e as condições à vista.
 fn wounded(map_json: &str) -> BTreeMap<String, String> {
     let mut s = Scene::new(map_json);
     let reply = wire::new_combat(map_json, "pgr");
@@ -3747,15 +3753,26 @@ fn wounded(map_json: &str) -> BTreeMap<String, String> {
     };
     s.intent("dar-a-vida", gm, &full, None);
     s.intent("dar-de-novo", gm, &full, Some("vida_igual"));
+    let given = view(&mut s, "vista-com-a-vida");
+    assert_ne!(given, before);
     s.intent("ferir-nao-letal", gm, &blow(3, Harm::Nonlethal, 20), None);
     s.intent("ferir-letal", gm, &blow(3, Harm::Lethal, 5), None);
-    assert_eq!(view(&mut s, "vista-da-ferida"), before);
+    assert_eq!(view(&mut s, "vista-da-ferida"), given);
     let done = s.intent("ferir-letal-de-novo", gm, &ten, None);
     assert_eq!(done["eventos"][0]["caiu"], Value::from(true));
     let left = r#"{"maxima":30,"nao_letal":20,"letal":15,"agravado":0}"#;
     assert_eq!(done["eventos"][0]["vida"], json(left));
     let down = view(&mut s, "vista-da-caida");
-    assert_ne!(down, before);
+    // os números são os do jogador: a peça do Mestre é a que não traz o dono
+    let seen = |view: &str, master: bool| {
+        let pieces = json(view)["vista"]["pecas"].clone();
+        let mut pieces = pieces.as_array().cloned().unwrap_or_default();
+        pieces.retain(|q| q.get("dono").is_none() == master);
+        pieces.pop().unwrap_or_default()
+    };
+    let q = seen(&down, true);
+    let (faint, life) = (&q["desmaiada"], q.get("vida"));
+    assert_eq!((faint, life), (&Value::from(true), None));
     let up = Intent::Stand {
         piece: 3,
         how: Rise::Now,
@@ -3781,13 +3798,26 @@ fn wounded(map_json: &str) -> BTreeMap<String, String> {
         ),
         &reply,
     );
-    assert_eq!(view(&mut s, "vista-de-depois"), down);
+    let after = view(&mut s, "vista-de-depois");
+    assert_eq!(seen(&after, false)["vida"]["agravado"], Value::from(3));
+    let q = seen(&after, true);
+    assert_eq!(q["condicoes"], json(r#"["sangrando"]"#));
+    assert_eq!(q.get("desmaiada"), None);
     s.intent("desmaiar-de-novo", gm, &blow(3, Harm::Lethal, 30), None);
     let on = Intent::StaysUp { piece: 3, on: true };
     let done = s.intent("nao-desmaia", gm, &on, None);
     assert_eq!(done["eventos"][0]["de_pe"], json("[420,200]"));
     s.intent("nao-desmaia-de-novo", gm, &on, Some("nao_desmaia_igual"));
-    assert_eq!(view(&mut s, "vista-de-pe"), before);
+    let q = seen(&view(&mut s, "vista-de-pe"), true);
+    assert_eq!((&q["de_pe"], q.get("vida")), (&Value::from(true), None));
+    let show = |on| Intent::ShowFoes { on };
+    let player = "jogador:7";
+    s.intent("mostrar-jogador", player, &show(true), Some("so_mestre"));
+    s.intent("mostrar", gm, &show(true), None);
+    let same = Some("vida_dos_inimigos_igual");
+    s.intent("mostrar-de-novo", gm, &show(true), same);
+    let q = seen(&view(&mut s, "vista-dos-inimigos"), true);
+    assert!(q["vida"].is_object());
     set_apart(s, "cenario-vida/")
 }
 

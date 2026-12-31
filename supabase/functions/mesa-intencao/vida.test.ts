@@ -17,6 +17,7 @@ const GESTOS = [
   "desmarcar",
   "nao-desmaia",
   "nao-desmaia-desligar",
+  "mostrar-vida",
   "por-com-vida",
 ].map((nome) => lerFixture(`intencoes/${nome}.json`));
 

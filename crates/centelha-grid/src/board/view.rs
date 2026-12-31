@@ -60,6 +60,7 @@ use crate::path::{Wall, check_path};
 use crate::sight::{Eye, Sight, Viewer};
 use crate::tick::Order;
 use crate::timing::TimingPhase;
+use crate::wounds::Wounds;
 
 /// A versão da vista: entra no hash e no JSON (`"v"`).
 pub const VIEW_VERSION: u8 = 1;
@@ -97,6 +98,17 @@ pub struct Own {
     pub passes: Option<i32>,
 }
 
+/// O que o grupo sabe da Vida e das condições de uma peça que vê (ADR 0021, item 6).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SeenVitals {
+    /// A Vida, com as três marcas: sempre na peça de jogador, e na do Mestre só com o botão dos inimigos ligado, também na aliada.
+    pub hp: Option<Wounds>,
+    /// Desmaiada, com o botão ou sem: quem a vê, a vê sem sentidos.
+    pub faint: bool,
+    /// O `id` das condições à vista, em ordem.
+    pub conditions: Vec<String>,
+}
+
 /// Uma peça na vista: os campos do corpo e, nas do grupo, os do dono.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeenPiece {
@@ -120,6 +132,8 @@ pub struct SeenPiece {
     pub ally: bool,
     /// Enxame: o grupo sabe que é um, e não o raio do indivíduo.
     pub swarm: bool,
+    /// A Vida e as condições.
+    pub vitals: SeenVitals,
     /// Os campos do dono: nas peças de jogador e nos aliados com `mostra_intencoes`.
     pub own: Option<Own>,
 }
@@ -221,12 +235,26 @@ fn own(board: &Board, id: u32, p: &Piece) -> Own {
     }
 }
 
+/// O que o grupo sabe da Vida e das condições da peça.
+fn seen_vitals(board: &Board, id: u32, p: &Piece) -> SeenVitals {
+    let Some(v) = board.vitals().get(id) else {
+        return SeenVitals::default();
+    };
+    let party = matches!(p.owner, Owner::Player(_));
+    let shown = v.conditions.iter().filter(|c| c.shown);
+    SeenVitals {
+        hp: v.hp.filter(|_| party || board.shows_foes()),
+        faint: v.is_faint(),
+        conditions: shown.map(|c| c.id.clone()).collect(),
+    }
+}
+
 /// A altura que a vista diz da peça sem os campos do dono.
 const PLAIN_HEIGHT_CM: i32 = 170;
 
 /// O corpo da peça na vista. Sem os campos do dono (a do Mestre e o aliado que não mostra as intenções), a altura e o
 /// apoio são sempre os mesmos: os certos, com o bestiário público, diriam ao grupo qual é a criatura.
-fn body(id: u32, p: &Piece, ally: bool, own: Option<Own>) -> SeenPiece {
+fn body(board: &Board, (id, p): (u32, &Piece), ally: bool, own: Option<Own>) -> SeenPiece {
     let (height, support) = match own {
         Some(_) => (p.height, p.support),
         None => (PLAIN_HEIGHT_CM, Support::Biped),
@@ -242,6 +270,7 @@ fn body(id: u32, p: &Piece, ally: bool, own: Option<Own>) -> SeenPiece {
         support,
         ally,
         swarm: p.swarm.is_some(),
+        vitals: seen_vitals(board, id, p),
         own,
     }
 }
@@ -292,11 +321,12 @@ fn sighted_with(
             continue;
         }
         if matches!(p.owner, Owner::Player(_)) {
-            pieces.push(body(id, p, false, Some(own(board, id, p))));
+            pieces.push(body(board, (id, p), false, Some(own(board, id, p))));
         } else if board.hidden().contains(id) {
             // a escondida nunca vai, nem a aliada
         } else if let Some(&shows_intents) = board.allies().get(id) {
-            pieces.push(body(id, p, true, shows_intents.then(|| own(board, id, p))));
+            let own = shows_intents.then(|| own(board, id, p));
+            pieces.push(body(board, (id, p), true, own));
         } else {
             let v = viewer(ground, p);
             let mut own_eye: Option<Eye> = None;
@@ -309,7 +339,7 @@ fn sighted_with(
                 !hidden && sight.sees_with_height(Some(ground), w, v)
             });
             if seen {
-                pieces.push(body(id, p, false, None));
+                pieces.push(body(board, (id, p), false, None));
             }
         }
     }
@@ -773,15 +803,44 @@ fn point(c: &mut Canonical, p: Point) {
     c.i32(p.x()).i32(p.y());
 }
 
+impl SeenVitals {
+    /// Os sinais somados ao `u8` de pé da peça: 4 com a Vida, 8 desmaiada, 16 com condição.
+    fn bits(&self) -> u8 {
+        4 * u8::from(self.hp.is_some())
+            + 8 * u8::from(self.faint)
+            + 16 * u8::from(!self.conditions.is_empty())
+    }
+
+    /// O que os sinais dizem que há; sem nenhum, nada.
+    fn write(&self, c: &mut Canonical) {
+        if let Some(hp) = self.hp {
+            for n in super::vitals::numbers(hp) {
+                c.i32(n);
+            }
+        }
+        if !self.conditions.is_empty() {
+            c.u32(len32(self.conditions.len()));
+            for id in &self.conditions {
+                c.u32(len32(id.len()));
+                for b in id.bytes() {
+                    c.u8(b);
+                }
+            }
+        }
+    }
+}
+
 impl View {
     /// Os bytes canônicos da vista, que o hash lê: a versão (`u8`), a audiência (`u8`, 0 jogadores), o Tick
     /// (`u32`), o modo (`u8`, 0 P/G/R, 1 simplificado) e as três listas, cada uma com a contagem (`u32`) na frente.
     /// - A peça: o número (`u32`), x e y, a direção (dx, dy), o raio e a altura (`i32`), o lado (`u32`), de pé (`u8`, e
-    ///   mais 2 no enxame) e o apoio (`u8`, 0 bípede, 1 quadrúpede, 2 outro) e se tem os campos do dono (`u8`). Com eles, segue o dono
+    ///   mais 2 no enxame, 4 com a Vida, 8 desmaiada e 16 com condição à vista) e o apoio (`u8`, 0 bípede, 1 quadrúpede, 2 outro) e se tem os campos do dono (`u8`). Com eles, segue o dono
     ///   (`u8` 0 o Mestre, ou 1 e o membro em `u32`), no enxame o raio do indivíduo (`i32`), o alcance e os três passos (`i32`) e a fase (`u8`: 0 fora do relógio, 1 Preparo, 2 Golpe, com o
     ///   índice do golpe em `u32` logo depois, 3 Recuperação, 4 livre, 5 dívida, 6 Recuperação da queda, 7 fora da
     ///   luta), o tempo (`u8` 0 fora do relógio, ou 1 e os bytes do [`PieceClock::write`]) e a ordem (`u8` 0 sem
     ///   ordem, ou 1 e os bytes da ordem no hash do estado).
+    /// - No fim da peça, com a Vida, a máxima, o não letal, o letal e o agravado (`i32`); com condição, a contagem (`u32`) e, de cada
+    ///   uma, o tamanho do `id` (`u32`) e os bytes dele.
     /// - A porta: o muro (`u32`), as pontas (x e y de cada uma, `i32`) e o estado (`u8`, 0 aberta, 1 fechada, 2 e 3 as
     ///   danificadas, 4 quebrada; mais 8 na que o grupo tem por trancada, e mais 16 com a chave à vista).
     /// - A marca: a peça (`u32`), x e y (`i32`) e o Tick (`u32`).
@@ -808,7 +867,7 @@ impl View {
                 .i32(q.radius)
                 .i32(q.height)
                 .u32(q.side)
-                .u8(u8::from(q.standing) + 2 * u8::from(q.swarm))
+                .u8(u8::from(q.standing) + 2 * u8::from(q.swarm) + q.vitals.bits())
                 .u8(match q.support {
                     Support::Biped => 0,
                     Support::Quadruped => 1,
@@ -857,6 +916,7 @@ impl View {
                     }
                 }
             }
+            q.vitals.write(c);
         }
         c.u32(len32(self.doors.len()));
         for d in &self.doors {

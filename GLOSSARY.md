@@ -1251,3 +1251,5 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 | desmaiada (`desmaiada`) | `is_faint`, `Refusal::Fainted` | não desmaia (`nao_desmaia`) | `StaysUp`, `StaysUpSet` |
 | ela desmaiou de pé, e caiu (`caiu`) | `fell` | onde ela ficou de pé ao acordar (`de_pe`) | `up` |
 | pôr a peça com a Vida | `PlaceWithHp` | à vista do grupo (`a_vista`) | `shown` |
+| mostrar a Vida dos inimigos (`mostrar_vida`) | `ShowFoes`, `shows_foes` | o evento `vida_dos_inimigos` | `FoesShown` |
+| a Vida e as condições que o grupo vê | `SeenVitals` (`board/view.rs`) | | |

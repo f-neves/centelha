@@ -68,8 +68,8 @@ pub use crate::tick::{PATH_POINTS_MAX as TICK_PATH_POINTS_MAX, TICK_END};
 /// A marca do começo do instantâneo.
 const MAGIC: &[u8; 3] = b"CGB";
 
-/// A última versão do formato, a de quem tem Vida, condição ou o "não desmaia" anotado em alguma peça: traz todas as partes,
-/// também as vazias. A leitura aceita todas, desde a 1.
+/// A última versão do formato, a de quem tem Vida, condição ou o "não desmaia" anotado em alguma peça, ou a Vida dos
+/// inimigos à vista: traz todas as partes, também as vazias. A leitura aceita todas, desde a 1.
 pub const VERSION: u8 = 7;
 
 /// A versão de quem tem alguém se levantando ([`crate::clock::ActionKind::Stand`]), sem Vida nem condição: as partes da 5, também as
@@ -489,6 +489,8 @@ pub struct Board {
     objects: Objects,
     /// A Vida e as condições, fora do corpo que o Tick lê. Só de quem tem alguma.
     vitals: ById<Vitals>,
+    /// O grupo vê a Vida das peças do Mestre.
+    foes_shown: bool,
 }
 
 /// Por que o instantâneo foi recusado. Qualquer recusa leva ao mesmo caminho: o estado se refaz pelos eventos.
@@ -609,6 +611,7 @@ impl Board {
             struck: ById::new(),
             objects: Objects::default(),
             vitals: ById::new(),
+            foes_shown: false,
         }
     }
 
@@ -633,6 +636,7 @@ impl Board {
             struck: ById::new(),
             objects: Objects::default(),
             vitals: ById::new(),
+            foes_shown: false,
         };
         b.check()?;
         Ok(b)
@@ -703,6 +707,16 @@ impl Board {
         &self.vitals
     }
 
+    /// O grupo vê a Vida das peças do Mestre, também a das aliadas (ADR 0021, item 6). Nasce desligado, e vale para todas.
+    pub fn shows_foes(&self) -> bool {
+        self.foes_shown
+    }
+
+    /// Só a versão 7 do instantâneo guarda.
+    fn has_vitals(&self) -> bool {
+        self.foes_shown || !self.vitals.is_empty()
+    }
+
     /// As peças do relógio estão no tabuleiro, cada ordem pendente é de uma peça do relógio e vale
     /// ([`intent::order_fits`]), cada escondida e cada aliado é uma peça do Mestre no tabuleiro, e a Vida e as condições valem.
     fn check(&self) -> Result<(), BoardError> {
@@ -768,8 +782,8 @@ impl Board {
     /// contagem em `u32` e, por aliado em ordem de número, a peça em `u32` e as intenções em `u8`; sem nenhum, nada
     /// segue. Com porta fora de como o mapa a fez, o marcador 4 em `u8` e a lista delas (`Doors::write_changed`). Com golpe dado
     /// em porta neste Tick, o marcador 5 em `u8`, a contagem em `u32` e, por peça em ordem de número, ela e os golpes em
-    /// `u32`. Com objeto mexido, o marcador 6 em `u8`, o tamanho em `u32` e os bytes deles no instantâneo. Com Vida ou condição, o
-    /// marcador 7, do mesmo jeito. Só para o Mestre, a função e os testes (ADR
+    /// `u32`. Com objeto mexido, o marcador 6 em `u8`, o tamanho em `u32` e os bytes deles no instantâneo. Com Vida, condição ou
+    /// a Vida dos inimigos à vista, o marcador 7, do mesmo jeito. Só para o Mestre, a função e os testes (ADR
     /// 0017, item 7).
     pub fn write(&self, c: &mut Canonical) {
         c.u64(self.map).u64(self.seq);
@@ -814,7 +828,7 @@ impl Board {
             c.u8(6);
             self.objects.write(c);
         }
-        if !self.vitals.is_empty() {
+        if self.has_vitals() {
             c.u8(7);
             vitals::write(self, c);
         }
@@ -837,7 +851,7 @@ impl Board {
         let mut w = Writer(Vec::new());
         w.0.extend_from_slice(MAGIC);
         let rising = self.clock.has_risers();
-        let alive = !self.vitals.is_empty();
+        let alive = self.has_vitals();
         let furniture = alive || rising || !self.objects.is_empty();
         let changed = furniture || self.is_plain_no_more();
         w.0.push(match () {
@@ -969,17 +983,17 @@ impl Board {
                 return Err(BoardError::Invalid);
             }
         }
-        let vitals: ById<Vitals> = if version == VERSION {
-            vitals::decode(&mut r)?.into_iter().collect()
+        let (vitals, foes_shown) = if version == VERSION {
+            vitals::decode(&mut r)?
         } else {
-            ById::new()
+            (ById::new(), false)
         };
         if r.at != bytes.len() {
             return Err(BoardError::Trailing);
         }
         // quem se levanta só vai da versão 6 em diante. A 6 só existe para isso, e a 7, para a Vida e as condições
         let fits = match version {
-            VERSION => !vitals.is_empty(),
+            VERSION => foes_shown || !vitals.is_empty(),
             RISING_VERSION => clock.has_risers(),
             _ => !clock.has_risers(),
         };
@@ -998,6 +1012,7 @@ impl Board {
             struck,
             objects,
             vitals,
+            foes_shown,
         };
         b.check()?;
         Ok(b)

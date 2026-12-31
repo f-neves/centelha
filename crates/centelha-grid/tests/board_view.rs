@@ -5773,6 +5773,7 @@ fn no_refusal_carries_a_piece_number() {
             | Refusal::NoCondition
             | Refusal::SameStaysUp
             | Refusal::Fainted
+            | Refusal::SameFoesShown
             | Refusal::InGap
             | Refusal::Object(_)
             | Refusal::NoWay => "nada",
