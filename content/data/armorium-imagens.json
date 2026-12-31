@@ -177,6 +177,9 @@
       "cottage",
       "nordico"
     ],
+    "cimitarra": [
+      "comum"
+    ],
     "clava": [
       "comum",
       "gotico",
@@ -199,6 +202,9 @@
       "art-deco",
       "art-nouveau",
       "nordico"
+    ],
+    "espada-gancho": [
+      "comum"
     ],
     "espada-longa": [
       "comum",
@@ -261,6 +267,18 @@
       "cottage",
       "nordico"
     ],
+    "jitte": [
+      "comum"
+    ],
+    "kama": [
+      "comum"
+    ],
+    "katana": [
+      "comum"
+    ],
+    "katar": [
+      "comum"
+    ],
     "kite": [
       "comum",
       "gotico",
@@ -268,6 +286,12 @@
       "art-nouveau",
       "cottage",
       "nordico"
+    ],
+    "kukri": [
+      "comum"
+    ],
+    "kusarigama": [
+      "comum"
     ],
     "lamelar": [
       "comum",
@@ -281,6 +305,9 @@
       "comum"
     ],
     "lanca-longa": [
+      "comum"
+    ],
+    "leque-de-guerra": [
       "comum"
     ],
     "maca": [
@@ -336,6 +363,9 @@
       "cottage",
       "nordico"
     ],
+    "mangual": [
+      "comum"
+    ],
     "martelo": [
       "comum",
       "gotico",
@@ -358,6 +388,12 @@
       "art-nouveau",
       "cottage",
       "nordico"
+    ],
+    "nagamaki": [
+      "comum"
+    ],
+    "nunchaku": [
+      "comum"
     ],
     "paves": [
       "comum",
@@ -439,6 +475,9 @@
       "cottage",
       "nordico"
     ],
+    "rapieira": [
+      "comum"
+    ],
     "rede": [
       "comum",
       "gotico",
@@ -463,6 +502,9 @@
       "cottage",
       "nordico"
     ],
+    "sai": [
+      "comum"
+    ],
     "scutum": [
       "comum",
       "gotico",
@@ -481,6 +523,12 @@
       "art-nouveau",
       "cottage",
       "nordico"
+    ],
+    "tetsubo": [
+      "comum"
+    ],
+    "tonfa": [
+      "comum"
     ],
     "tridente": [
       "comum",

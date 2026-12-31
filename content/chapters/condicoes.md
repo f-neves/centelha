@@ -24,7 +24,8 @@ Condições diferentes, de origens diferentes, somam todas. Quem está com medo,
 - **Surpreso**: Defesas 0, na tabela *Quando a Defesa zera, e quando o alvo não vê*, em [Combate Físico](/regras/combate).
 - **Inconsciente**: na mesma tabela. Como o Dormindo, zera só as **Defesas Físicas** (Esquiva e Bloqueio). A Defesa Mental continua.
 - **Dormindo**: na mesma tabela. Dormindo zera as **Defesas Físicas** (Esquiva e Bloqueio). A mente continua se defendendo. Um poder de mente contra quem dorme ainda enfrenta a **Defesa Mental**.
-- **Incapacitado**: a faixa de Vida em 0 ou menos, em [Vida, Ferimentos & Cura](/regras/vida-ferimentos-cura). Chegar a ela normalmente deixa Inconsciente (*Queda e Morte*).
+- **Desacordado**: em 0 de Vida ou menos, quando parte do dano é não letal, em [Vida, Ferimentos & Cura](/regras/vida-ferimentos-cura#acordar). Fica Inconsciente e, de volta a 0, testa uma vez por dia para acordar.
+- **Incapacitado**: em 0 de Vida ou menos, quando o letal e o agravado sozinhos já chegam ao PV máximo, em [Vida, Ferimentos & Cura](/regras/vida-ferimentos-cura). Chegar a ela normalmente deixa Inconsciente (*Queda e Morte*).
 - **Cego**: as Defesas da mesma tabela. O que ele soma está abaixo, em *Os sentidos*.
 - **Flanqueado** não é condição. Atacar pelo flanco ou pelas costas dá um modificador de −2 na Defesa do alvo. Vale em todo ataque com jogada, quando o Mestre aprova a posição (*Vantagem tática*).
 - **Voando**: o estado de quem voa (asa, Arte, Efeito ou Técnica). A regra está em [Voar](/regras/acoes-corpo-e-movimento#voar), em Corpo e Movimento. Na faixa Rente, quem está no chão alcança o voador como no corpo a corpo. Nas outras faixas, Voar diz quais ataques o alcançam. Perder o voo é cair pela tabela de *Cair*.

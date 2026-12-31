@@ -16,7 +16,7 @@ Antes dos detalhes, o esqueleto de uma briga, do começo ao fim:
 3. **Para acertar, role seu pool de ataque** e compare com a **Defesa** do alvo: um número fixo. Se o total **superar** a Defesa, você acerta (empate erra).
 4. **Quanto melhor o acerto, mais forte o golpe.** A cada **6 pontos acima da Defesa**, você ganha uma **Margem**, que acrescenta **+1d6** ao dano.
 5. **O dano, menos a Absorção** (a absorção do alvo), vira ferimento.
-6. **Quem chega a 0 de Vida fica Incapacitado, e normalmente desmaia (Inconsciente).** Ferimentos, morte e sangramento são assunto do capítulo [Vida, Ferimentos & Cura](/regras/vida-ferimentos-cura) (Cap. IV).
+6. **Quem chega a 0 de Vida cai e desmaia.** Fica Desacordado se parte do dano for não letal (o de Impacto), ou Incapacitado se o letal sozinho encheu a Vida. Ferimentos, morte e sangramento são assunto do capítulo [Vida, Ferimentos & Cura](/regras/vida-ferimentos-cura) (Cap. IV).
 
 <div class="callout exemplo"><span class="lbl">Exemplo</span>Sora ataca um bandido de <strong>Defesa 20</strong>. Seu pool de ataque dá <strong>5d6+9</strong> (Destreza 6 + Armas 5, mais o acerto da espada e a Centelha); ela rola 17 nos dados e soma <strong>26</strong>. 26 supera 20 → acerta, com diferença de 6, exatamente <strong>uma Margem</strong>, então o dano ganha <strong>+1d6</strong>. Ela rola o dano da espada (1d6) + a Margem (1d6) + a Força + a Centelha, desconta a Absorção do bandido, e o que sobra abre ferimento.</div>
 
@@ -101,7 +101,7 @@ Toda arma tem **ao menos 1 Tick de Preparo**, e a conta é **Preparo = Velocidad
 | Arte, maior grau 4 | 6 | 4 | 1 | 1 |
 | Arte, maior grau 5 ou 6 | 7 | 5 | 1 | 1 |
 
-A **Haste** se divide em duas: a **média** (Lança, Bordão, Cajado, Tridente, Arpão) e a **de Guerra** (Foice Grande, Lança Longa, Alabarda, Glaive, Guisarme, Poleaxe), maior e mais lenta. No corpo a corpo o Golpe cai no Tick logo depois do Preparo, e sobram três Ticks de Recuperação. Nas armas de **tiro** (os arcos, as bestas, a Funda e o Arremesso) o Golpe cai no Tick **imediatamente antes da Recuperação**, que **toda arma de tiro tem**: quase toda a Velocidade é Preparo, e é por isso que a Besta Grande (Velocidade 15) passa **doze Ticks** armando, com a guarda aberta, um Tick de Golpe e dois de Recuperação. Na versão simplificada (ver *Dois sistemas de tempo*), o tiro já foi rolado na declaração, e esses Ticks marcam quanto tempo a guarda fica aberta. Até o Arremesso leve tem um Tick de Recuperação depois do Golpe, o de voltar à postura.
+A **Haste** se divide em duas: a **média** (Lança, Bordão, Cajado, Tridente, Arpão) e a **de Guerra** (Foice Grande, Lança Longa, Alabarda, Glaive, Guisarme, Nagamaki, Poleaxe), maior e mais lenta. No corpo a corpo o Golpe cai no Tick logo depois do Preparo, e sobram três Ticks de Recuperação. Nas armas de **tiro** (os arcos, as bestas, a Funda e o Arremesso) o Golpe cai no Tick **imediatamente antes da Recuperação**, que **toda arma de tiro tem**: quase toda a Velocidade é Preparo, e é por isso que a Besta Grande (Velocidade 15) passa **doze Ticks** armando, com a guarda aberta, um Tick de Golpe e dois de Recuperação. Na versão simplificada (ver *Dois sistemas de tempo*), o tiro já foi rolado na declaração, e esses Ticks marcam quanto tempo a guarda fica aberta. Até o Arremesso leve tem um Tick de Recuperação depois do Golpe, o de voltar à postura.
 
 **A mesma arma, na mão ou arremessada.** A Velocidade não muda, mas a linha da tabela, sim. A **Adaga** arremessada usa a do Arremesso médio (3/1/1). A **Lança**, o **Tridente** e o **Arpão** arremessados usam a do Arremesso pesado (3/1/2). A **Azagaia** é arma de arremesso, e na mão, sem arremessar, usa a da Lança (2/1/3). Arremessada, qualquer uma delas segue a regra geral do arremesso: sem Rajada e sem Investida (ver *Rajada* e *Investida*, mais adiante).
 
@@ -354,7 +354,7 @@ Estas sete faixas valem só para as Manobras e o Bloqueio. A Vida também usa a 
 
 O **Dado da Arma** vem da classe (leve 1d6−2, média 1d6, pesada 2d6, haste média 1d6, haste de Guerra 1d6+2, arremesso 1d6−4 a 1d6, distância 1d6−2 a 1d6+8). Armas de uma mão somam a **Força**. Armas de duas mãos somam o **dobro da Força**, incluindo a Lança. **A exceção é a Lança Longa.** Ela fere por alcance e precisão, não por peso, e soma apenas a **Força simples**. Cada Margem (6 pontos acima da Defesa) acrescenta +1d6. A **Centelha do atacante** soma inteira, sem teto de Habilidade: é a mesma fagulha que abre Proeza que faz o golpe doer mais fundo, em toda arma, em toda Arte e a cada pulso de dano contínuo.
 
-**Derrubar sem matar** (não é a Manobra). Declare antes do golpe que quer só derrubar. Com o punho, uma arma contundente, o cabo da arma ou um choque, o golpe não leva a Vida abaixo de 0: quem cai fica Incapacitado e Inconsciente, sem risco de morrer. Uma arma de corte usada de lado também serve, com −1d6 no acerto, e fere de Impacto.
+**Derrubar sem matar** (não é a Manobra). Declare antes do golpe que quer só derrubar. Com o punho, uma arma contundente, o cabo da arma ou um choque, o dano é não letal e para em 0: quem cai fica Desacordado, sem risco de morrer. Uma arma de corte usada de lado também serve, com −1d6 no acerto, e fere de Impacto.
 
 **Mutilar ou matar de um golpe.** O livro não tem regra para o golpe que arranca um membro ou mata de uma vez: quando uma arma, uma Proeza ou uma ficha descreve esse efeito, o Mestre decide o que acontece.
 
@@ -366,7 +366,7 @@ Todo golpe tem um **modo**. A maioria das armas pode usar mais de um. Você esco
 - **Perfurante**, ponta ou projétil que fura: estocada, adaga de rondel, bico de picareta, flecha, virote, faca ou plumbata lançada. (Não há distinção entre projétil e estocada: ambos são Perfurante.)
 - **Impacto**: maça, martelo, malho; também socos e quedas.
 
-O modo escolhe a **Absorção**, e para ali: o dano que passa é um só, e qualquer um dos três mata (ver [Vida & Ferimentos](/regras/vida-ferimentos-cura)).
+O modo escolhe a **Absorção** e a marca do dano que passa: Cortante e Perfurante são **letais**, e o Impacto é **não letal**, salvo a queda alta, o esmagamento e o golpe de uma criatura gigante. Tudo desconta da mesma Vida (ver [Os três tipos de dano](/regras/vida-ferimentos-cura#os-três-tipos-de-dano)).
 
 **Som.** O dano de som é vibração: é dano físico, de Impacto, e usa a Absorção de Impacto. Resistência ou imunidade ao som não protege do efeito mental de uma música.
 

@@ -3312,9 +3312,187 @@
         "after": []
       },
       {
+        "at": 47,
+        "questions": [
+          "Armas novas (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Prende\u0001: um acerto deixa o alvo \u0001Preso\u0001 até escapar. Preso, ele não se desloca, mas age (ver Manobras em \u0001Combate\u0001). Para escapar, a jogada é Força + Atletismo contra o total do lançamento. Cada tentativa gasta a ação. A Rede não causa dano. A Boleadeira causa o dano pequeno da tabela.",
+            "l": [
+              [
+                "Combate",
+                "regras/combate"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Prende\u0001: um acerto deixa o alvo \u0001Preso\u0001 até escapar. Preso, ele não se desloca, mas age (ver Manobras em \u0001Combate\u0001). Para escapar, a jogada é Força + Atletismo contra o total do lançamento. Cada tentativa gasta a ação. A Rede não causa dano. A Boleadeira causa o dano pequeno da tabela.",
+            "l": [
+              [
+                "Combate",
+                "regras/combate"
+              ]
+            ]
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Corrente\u0001: a corrente passa por cima do escudo. O Bloqueio com escudo conta 1 a menos do bônus do escudo contra ela, até o mínimo de 0."
+          }
+        ]
+      },
+      {
+        "at": 55,
+        "questions": [
+          "Armas novas (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Adaga\u0001 | \u0001Leve\u0001 | \u0001★P(N0) · C\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u0001Ágil, arremessável. Rápida e precisa; só fura pele (mira na fresta)\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Adaga\u0001 | \u0001Leve\u0001 | \u0001★P(N0) · C\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u0001Ágil, arremessável. Rápida e precisa; só fura pele (mira na fresta)\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Kama\u0001 | \u0001Leve\u0001 | \u0001★C · P(N0)\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u00010\u0001 | \u00011\u0001 | \u0001Ágil. Foice curta que corta; apara pouco\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Sai\u0001 | \u0001Leve\u0001 | \u0001★P(N0) · I\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+2\u0001 | \u00011\u0001 | \u0001Ágil. Ganchos que prendem a lâmina do outro: apara muito\u0001"
+          }
+        ]
+      },
+      {
+        "at": 56,
+        "questions": [
+          "Armas novas (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Espada Curta\u0001 | \u0001Leve\u0001 | \u0001★C · P(N1)\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u0001Veloz e defensiva\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Espada Curta\u0001 | \u0001Leve\u0001 | \u0001★C · P(N1)\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u0001Veloz e defensiva\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Cimitarra\u0001 | \u0001Leve\u0001 | \u0001★C\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u0001Lâmina curva: só corta\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Kukri\u0001 | \u0001Leve\u0001 | \u0001★C · P(N0)\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u00010\u0001 | \u00011\u0001 | \u0001Faca pesada que golpeia como machado pequeno\u0001"
+          }
+        ]
+      },
+      {
+        "at": 57,
+        "questions": [
+          "Armas novas (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Florete\u0001 | \u0001Leve\u0001 | \u0001★P(N1)\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u0001Ágil. Lâmina fina de estocada\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Florete\u0001 | \u0001Leve\u0001 | \u0001★P(N1)\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u0001Ágil. Lâmina fina de estocada\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Rapieira\u0001 | \u0001Leve\u0001 | \u0001★P(N1)\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u0001Ágil. Lâmina longa de estocada\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Katar\u0001 | \u0001Leve\u0001 | \u0001★P(N1)\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u00010\u0001 | \u00011\u0001 | \u0001Ágil. A estocada com o peso do soco: usa Força\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Jitte\u0001 | \u0001Leve\u0001 | \u0001★I\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+2\u0001 | \u00011\u0001 | \u0001Vara de ferro com gancho: apara muito e não corta\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Tonfa\u0001 | \u0001Leve\u0001 | \u0001★I\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+2\u0001 | \u00011\u0001 | \u0001Bastão de punho lateral, junto do antebraço: apara muito\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Leque de Guerra\u0001 | \u0001Leve\u0001 | \u0001★I · C\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+2\u0001 | \u00011\u0001 | \u0001Fechado, bate e apara; aberto, corta\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Nunchaku\u0001 | \u0001Leve\u0001 | \u0001★I\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u00010\u0001 | \u00011\u0001 | \u0001Corrente. Rápido, passa por cima do escudo; apara pouco\u0001"
+          }
+        ]
+      },
+      {
+        "at": 58,
+        "questions": [
+          "Armas novas (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Espada Longa\u0001 | \u0001Média\u0001 | \u0001★C · P(N1)\u0001 | \u00016\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u0001Arma de duas mãos (a versão grande da espada). A coluna Mãos ainda mostra o catálogo, que a trata como versátil\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Espada Longa\u0001 | \u0001Média\u0001 | \u0001★C · P(N1)\u0001 | \u00016\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u0001Arma de duas mãos (a versão grande da espada). A coluna Mãos ainda mostra o catálogo, que a trata como versátil\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Katana\u0001 | \u0001Média\u0001 | \u0001★C · P(N1)\u0001 | \u00016\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u0001Rende como a Espada Longa, e a coluna Mãos segue a dela\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Espada-Gancho\u0001 | \u0001Média\u0001 | \u0001★C · P(N0)\u0001 | \u00016\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+2\u0001 | \u00011\u0001 | \u0001O gancho prende a arma do outro: apara muito; a ponta só fura pele\u0001"
+          }
+        ]
+      },
+      {
         "at": 61,
         "questions": [
-          192
+          192,
+          "Armas novas (31/12/2026)"
         ],
         "before": [
           {
@@ -3333,6 +3511,11 @@
             "k": "tr",
             "c": "",
             "t": "\u0001Clava\u0001 | \u0001Média\u0001 | \u0001★I\u0001 | \u00016\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u0001Pau duro, grosso na ponta: o impacto da Maça sem o equilíbrio do metal; barata\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Mangual\u0001 | \u0001Média\u0001 | \u0001★I · P(N1)\u0001 | \u00016\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u00010\u0001 | \u00011\u0001 | \u0001Corrente. Bola com espigões que passa por cima do escudo; apara pouco\u0001"
           }
         ]
       },
@@ -3364,7 +3547,8 @@
       {
         "at": 67,
         "questions": [
-          192
+          192,
+          "Armas novas (31/12/2026)"
         ],
         "before": [
           {
@@ -3392,6 +3576,16 @@
           {
             "k": "tr",
             "c": "",
+            "t": "\u0001Nagamaki\u0001 | \u0001Haste de Guerra\u0001 | \u0001★C · P(N1)\u0001 | \u00017\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u0001Alcance, pesada (lenta). Lâmina comprida em cabo comprido; a ponta fura as frestas\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Kusarigama\u0001 | \u0001Haste de Guerra\u0001 | \u0001★C · I\u0001 | \u00017\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u00010\u0001 | \u00012\u0001 | \u0001Alcance, corrente. Foice com peso na corrente: corta ou bate de longe\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
             "t": "\u0001Poleaxe\u0001 | \u0001Haste de Guerra\u0001 | \u0001★I · P(N2) · C\u0001 | \u00017\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u0001Alcance, pesada (lenta). Martelo, bico e gume numa haste: feita contra placa\u0001"
           }
         ]
@@ -3399,7 +3593,8 @@
       {
         "at": 69,
         "questions": [
-          192
+          192,
+          "Armas novas (31/12/2026)"
         ],
         "before": [
           {
@@ -3413,6 +3608,11 @@
             "k": "tr",
             "c": "",
             "t": "\u0001Martelo de Guerra\u0001 | \u0001Pesada\u0001 | \u0001★I · P(N2)\u0001 | \u00017\u0001 | \u00012d6\u0001 | \u0001+0\u0001 | \u0001−2\u0001 | \u00012\u0001 | \u0001Esmaga placas; o bico fura quando precisa. Pouca defesa\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Tetsubo\u0001 | \u0001Pesada\u0001 | \u0001★I\u0001 | \u00017\u0001 | \u00012d6\u0001 | \u0001+0\u0001 | \u0001−2\u0001 | \u00012\u0001 | \u0001Clava comprida com cravos de ferro: só esmaga. Pouca defesa\u0001"
           },
           {
             "k": "tr",
@@ -4196,6 +4396,38 @@
     ],
     "regras/combate": [
       {
+        "at": 10,
+        "questions": [
+          "Tipos de dano (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Quem chega a 0 de Vida fica Incapacitado, e normalmente desmaia (Inconsciente).\u0001 Ferimentos, morte e sangramento são assunto do capítulo \u0001Vida, Ferimentos & Cura\u0001 (Cap. IV).",
+            "l": [
+              [
+                "Vida, Ferimentos & Cura",
+                "regras/vida-ferimentos-cura"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Quem chega a 0 de Vida cai e desmaia.\u0001 Fica Desacordado se parte do dano for não letal (o de Impacto), ou Incapacitado se o letal sozinho encheu a Vida. Ferimentos, morte e sangramento são assunto do capítulo \u0001Vida, Ferimentos & Cura\u0001 (Cap. IV).",
+            "l": [
+              [
+                "Vida, Ferimentos & Cura",
+                "regras/vida-ferimentos-cura"
+              ]
+            ]
+          }
+        ]
+      },
+      {
         "at": 12,
         "questions": [
           185
@@ -4346,7 +4578,8 @@
       {
         "at": 64,
         "questions": [
-          "P/G/R do arremesso e do Aríete (23 e 24/12/2026)"
+          "P/G/R do arremesso e do Aríete (23 e 24/12/2026)",
+          "Armas novas (31/12/2026)"
         ],
         "before": [
           {
@@ -4359,7 +4592,7 @@
           {
             "k": "p",
             "c": "",
-            "t": "A \u0001Haste\u0001 se divide em duas: a \u0001média\u0001 (Lança, Bordão, Cajado, Tridente, Arpão) e a \u0001de Guerra\u0001 (Foice Grande, Lança Longa, Alabarda, Glaive, Guisarme, Poleaxe), maior e mais lenta. No corpo a corpo o Golpe cai no Tick logo depois do Preparo, e sobram três Ticks de Recuperação. Nas armas de \u0001tiro\u0001 (os arcos, as bestas, a Funda e o Arremesso) o Golpe cai no Tick \u0001imediatamente antes da Recuperação\u0001, que \u0001toda arma de tiro tem\u0001: quase toda a Velocidade é Preparo, e é por isso que a Besta Grande (Velocidade 15) passa \u0001doze Ticks\u0001 armando, com a guarda aberta, um Tick de Golpe e dois de Recuperação. Na versão simplificada (ver \u0001Dois sistemas de tempo\u0001), o tiro já foi rolado na declaração, e esses Ticks marcam quanto tempo a guarda fica aberta. Até o Arremesso leve tem um Tick de Recuperação depois do Golpe, o de voltar à postura."
+            "t": "A \u0001Haste\u0001 se divide em duas: a \u0001média\u0001 (Lança, Bordão, Cajado, Tridente, Arpão) e a \u0001de Guerra\u0001 (Foice Grande, Lança Longa, Alabarda, Glaive, Guisarme, Nagamaki, Poleaxe), maior e mais lenta. No corpo a corpo o Golpe cai no Tick logo depois do Preparo, e sobram três Ticks de Recuperação. Nas armas de \u0001tiro\u0001 (os arcos, as bestas, a Funda e o Arremesso) o Golpe cai no Tick \u0001imediatamente antes da Recuperação\u0001, que \u0001toda arma de tiro tem\u0001: quase toda a Velocidade é Preparo, e é por isso que a Besta Grande (Velocidade 15) passa \u0001doze Ticks\u0001 armando, com a guarda aberta, um Tick de Golpe e dois de Recuperação. Na versão simplificada (ver \u0001Dois sistemas de tempo\u0001), o tiro já foi rolado na declaração, e esses Ticks marcam quanto tempo a guarda fica aberta. Até o Arremesso leve tem um Tick de Recuperação depois do Golpe, o de voltar à postura."
           },
           {
             "k": "p",
@@ -4527,6 +4760,58 @@
             "k": "p",
             "c": "",
             "t": "Cada golpe dado na Rajada conta como um ataque feito pela Guarda sob pressão: uma Rajada de 3 golpes baixa a sua Esquiva e o Bloqueio em \u0001−6\u0001 até a sua próxima ação, e a de 2 golpes (as duas Hastes e a Pesada), em \u0001−4\u0001 (−2 por golpe, a mesma conta da empunhadura dupla)."
+          }
+        ]
+      },
+      {
+        "at": 207,
+        "questions": [
+          "Tipos de dano (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Derrubar sem matar\u0001 (não é a Manobra). Declare antes do golpe que quer só derrubar. Com o punho, uma arma contundente, o cabo da arma ou um choque, o golpe não leva a Vida abaixo de 0: quem cai fica Incapacitado e Inconsciente, sem risco de morrer. Uma arma de corte usada de lado também serve, com −1d6 no acerto, e fere de Impacto."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Derrubar sem matar\u0001 (não é a Manobra). Declare antes do golpe que quer só derrubar. Com o punho, uma arma contundente, o cabo da arma ou um choque, o dano é não letal e para em 0: quem cai fica Desacordado, sem risco de morrer. Uma arma de corte usada de lado também serve, com −1d6 no acerto, e fere de Impacto."
+          }
+        ]
+      },
+      {
+        "at": 214,
+        "questions": [
+          "Tipos de dano (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "O modo escolhe a \u0001Absorção\u0001, e para ali: o dano que passa é um só, e qualquer um dos três mata (ver \u0001Vida & Ferimentos\u0001).",
+            "l": [
+              [
+                "Vida & Ferimentos",
+                "regras/vida-ferimentos-cura"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "O modo escolhe a \u0001Absorção\u0001 e a marca do dano que passa: Cortante e Perfurante são \u0001letais\u0001, e o Impacto é \u0001não letal\u0001, salvo a queda alta, o esmagamento e o golpe de uma criatura gigante. Tudo desconta da mesma Vida (ver \u0001Os três tipos de dano\u0001).",
+            "l": [
+              [
+                "Os três tipos de dano",
+                "regras/vida-ferimentos-cura#os-tr%C3%AAs-tipos-de-dano"
+              ]
+            ]
           }
         ]
       },
@@ -5173,9 +5458,80 @@
         ]
       },
       {
+        "at": 63,
+        "questions": [
+          "Armas novas (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Sabre\u0001 | \u0001170 pc\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Sabre\u0001 | \u0001170 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Cimitarra\u0001 | \u0001170 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Rapieira\u0001 | \u0001180 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Kukri\u0001 | \u000180 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Kama\u0001 | \u000140 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Katar\u0001 | \u0001120 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Sai\u0001 | \u0001100 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Jitte\u0001 | \u000180 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Tonfa\u0001 | \u000160 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Leque de Guerra\u0001 | \u0001150 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Nunchaku\u0001 | \u000140 pc\u0001"
+          }
+        ]
+      },
+      {
         "at": 64,
         "questions": [
-          192
+          192,
+          "Armas novas (31/12/2026)"
         ],
         "before": [
           {
@@ -5194,6 +5550,41 @@
             "k": "tr",
             "c": "",
             "t": "\u0001Espada Longa\u0001 | \u0001250 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Katana\u0001 | \u0001300 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Espada-Gancho\u0001 | \u0001260 pc\u0001"
+          }
+        ]
+      },
+      {
+        "at": 67,
+        "questions": [
+          "Armas novas (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Maça Estrela\u0001 | \u0001320 pc\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Maça Estrela\u0001 | \u0001320 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Mangual\u0001 | \u0001280 pc\u0001"
           }
         ]
       },
@@ -5219,6 +5610,31 @@
             "k": "tr",
             "c": "",
             "t": "\u0001Machado Pesado\u0001 | \u0001530 pc\u0001"
+          }
+        ]
+      },
+      {
+        "at": 72,
+        "questions": [
+          "Armas novas (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Martelo de Guerra\u0001 | \u0001600 pc\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Martelo de Guerra\u0001 | \u0001600 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Tetsubo\u0001 | \u0001450 pc\u0001"
           }
         ]
       },
@@ -5275,7 +5691,8 @@
       {
         "at": 78,
         "questions": [
-          192
+          192,
+          "Armas novas (31/12/2026)"
         ],
         "before": [
           {
@@ -5294,6 +5711,16 @@
             "k": "tr",
             "c": "",
             "t": "\u0001Guisarme\u0001 | \u0001250 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Nagamaki\u0001 | \u0001300 pc\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Kusarigama\u0001 | \u0001120 pc\u0001"
           }
         ]
       },
@@ -5846,7 +6273,8 @@
       {
         "at": 4,
         "questions": [
-          170
+          170,
+          "Tipos de dano (31/12/2026)"
         ],
         "before": [
           {
@@ -5863,13 +6291,29 @@
                 "regras/poderes-das-criaturas#regenera%C3%A7%C3%A3o"
               ]
             ]
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "O tipo do golpe importa, e importa \u0001antes\u0001. É ele que escolhe a Absorção com que a sua armadura resiste. A Placa Completa absorve 8 de Corte e 4 de Impacto, então o malho contra placa continua sendo a via que era. \u0001O tipo pesa no golpe, não na cicatriz\u0001, fora a Fraqueza, acima."
           }
         ],
         "after": [
           {
             "k": "p",
             "c": "",
-            "t": "Há um número só. \u0001Dano é dano, cura é cura\u0001. Corte, perfuração, impacto, queimadura, queda ou veneno somam todos no mesmo lugar. Qualquer cura cura, seja ela descanso, Cura ou magia. A exceção é o dano \u0001agravado\u0001, que vem de um golpe que acerta a Fraqueza de uma criatura ou do Efeito Marca do Fim, que torna agravado todo dano que o alvo sofre enquanto estiver marcado. Esse dano não fecha com descanso nem com a Habilidade Cura, só com tratamento específico ou com a Arte de Cura (ver \u0001Fraqueza e resistência\u0001). Se o mesmo tipo for a fraqueza da regeneração da criatura, vale a \u0001Regeneração\u0001, e o dano não é agravado.",
+            "t": "A Vida é uma só, e todo dano desconta dela, com as mesmas penalidades. O que muda é a \u0001marca\u0001 que cada dano deixa: \u0001não letal\u0001, \u0001letal\u0001 ou \u0001agravado\u0001. A marca decide o quanto você aguenta abaixo de zero e quanto tempo a ferida leva para fechar (ver \u0001Os três tipos de dano\u0001).",
+            "l": [
+              [
+                "Os três tipos de dano",
+                "regras/vida-ferimentos-cura#os-tr%C3%AAs-tipos-de-dano"
+              ]
+            ]
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "O descanso, a Habilidade Cura e a magia fecham o não letal e o letal, e o \u0001não letal fecha primeiro\u0001. O dano \u0001agravado\u0001 vem de um golpe que acerta a Fraqueza de uma criatura ou do Efeito Marca do Fim, que torna agravado todo dano que o alvo sofre enquanto estiver marcado. Esse dano não fecha com descanso nem com a Habilidade Cura, só com tratamento específico ou com a Arte de Cura (ver \u0001Fraqueza e resistência\u0001). Se o mesmo tipo for a fraqueza da regeneração da criatura, vale a \u0001Regeneração\u0001, e o dano não é agravado.",
             "l": [
               [
                 "Fraqueza e resistência",
@@ -5880,13 +6324,270 @@
                 "regras/poderes-das-criaturas#regenera%C3%A7%C3%A3o"
               ]
             ]
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "O tipo do golpe importa, e importa \u0001antes\u0001. É ele que escolhe a Absorção com que a sua armadura resiste. A Placa Completa absorve 8 de Corte e 4 de Impacto, então o malho contra placa continua sendo a via que era. Depois da Absorção, o tipo só decide a marca."
+          },
+          {
+            "k": "h2",
+            "c": "",
+            "t": "Os três tipos de dano"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Marca\u0001 | \u0001De onde vem\u0001 | \u0001Como fecha\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Não letal\u0001\u0001 | \u0001Impacto: soco, bastão, maça, martelo\u0001 | \u0001primeiro, e com o dobro da velocidade\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Letal\u0001\u0001 | \u0001Cortante, Perfurante, fogo, frio, raio, ácido e veneno\u0001 | \u0001depois do não letal\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Agravado\u0001\u0001 | \u0001a Fraqueza da criatura e o Efeito Marca do Fim\u0001 | \u0001só com tratamento específico ou com a Arte de Cura\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001O mais grave empurra o mais leve.\u0001 O agravado ocupa a Vida primeiro, depois o letal, e por último o não letal. Um dano novo entra no lugar dele e empurra para baixo o que for mais leve. Nada se transforma: quem levou 20 pontos não letais continua com 20 pontos não letais para curar."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001A cura vem de baixo para cima:\u0001 fecha primeiro o não letal, depois o letal. O agravado se cura à parte, e pode ser curado antes dos outros por um poder que o alcance."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001O Impacto que fere de verdade.\u0001 A queda alta, o esmagamento e o golpe de uma criatura gigante são de Impacto, usam a Absorção de Impacto e causam dano \u0001letal\u0001."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Terra, gelo e água\u0001 podem ser letais ou não letais, conforme o efeito."
+          },
+          {
+            "k": "div",
+            "c": "callout.exemplo",
+            "t": "\u0001Exemplo\u0001Um guarda de \u0001PV 30\u0001 tem 20 pontos não letais e 5 letais: restam 5 PV. Uma espada causa mais 10 letais. Agora são 15 letais, que empurram os 20 não letais para baixo, e a Vida dele é \u0001−5\u0001. Os 5 pontos abaixo de zero são não letais: ele está \u0001Desacordado\u0001."
+          }
+        ]
+      },
+      {
+        "at": 27,
+        "questions": [
+          "Tipos de dano (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "div",
+            "c": "callout.exemplo",
+            "t": "\u0001Exemplo\u0001Bram, um dos personagens dos exemplos deste livro, tem \u0001PV 34\u0001. Numa briga feia, leva \u000128\u0001 de dano somado (malho, lâmina e uma queda). Restam \u00016 PV\u0001 (17% → \u0001Grave\u0001). Está mal, mas ainda de pé, e o chão dele é longe. Cai em \u00010\u0001 e só morre em \u0001−17\u0001, que é metade do seu PV máximo abaixo do zero."
+          }
+        ],
+        "after": [
+          {
+            "k": "div",
+            "c": "callout.exemplo",
+            "t": "\u0001Exemplo\u0001Bram, um dos personagens dos exemplos deste livro, tem \u0001PV 34\u0001. Numa briga feia, leva \u000128\u0001 de dano somado (malho, lâmina e uma queda). Restam \u00016 PV\u0001 (17% → \u0001Grave\u0001). Está mal, mas ainda de pé, e o chão dele é longe. Cai em \u00010\u0001 e só morre em \u0001−17\u0001, que é metade do seu PV máximo abaixo do zero, ou mais longe ainda, porque parte do dano é não letal."
+          }
+        ]
+      },
+      {
+        "at": 36,
+        "questions": [
+          "Tipos de dano (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001≤ 0%\u0001 | \u0001Incapacitado\u0001 | \u0001normalmente Inconsciente, fora da briga\u0001 | \u0001—\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001≤ 0%\u0001 | \u0001Desacordado ou Incapacitado\u0001 | \u0001normalmente Inconsciente, fora da briga\u0001 | \u0001—\u0001"
+          }
+        ]
+      },
+      {
+        "at": 45,
+        "questions": [
+          "Tipos de dano (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Chegar a \u00010 PV ou menos\u0001 deixa você \u0001Incapacitado\u0001, fora da briga e ainda vivo. Chegar a Incapacitado normalmente deixa \u0001Inconsciente\u0001. Esse desmaio não tem teste. Nem a Resistência o evita. As exceções são as Proezas que mantêm de pé ou deixam agir em 0 PV ou menos (Não Vou Cair, Último Suspiro, Não Sentir Dor) e o Mestre."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "A Vida não para no zero. Ela continua descendo, e é abaixo do zero que mora a morte."
+          },
+          {
+            "k": "p",
+            "c": "formula",
+            "t": "Morre em Vida ≤ −(PV máximo ÷ 2)"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Metade do seu PV máximo, contada abaixo do zero, é a margem que você tem depois de cair. Bram, de \u0001PV 34\u0001, cai em \u00010\u0001 e morre em \u0001−17\u0001. Nesse caso, a divisão é exata."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Quando ela não é exata, a Centelha decide para que lado o meio ponto cai\u0001. Quem não tem Centelha arredonda para baixo. Quem tem arredonda para cima. Um \u0001PV 37\u0001 sem Centelha morre em \u0001−18\u0001. O mesmo \u0001PV 37\u0001 de quem tem Centelha morre em \u0001−19\u0001. É um ponto de diferença, e ele fica com quem tem a fagulha."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Quem chega a \u00010 PV ou menos\u0001 cai e desmaia na hora, fora da briga e ainda vivo. O estado depende do que encheu a Vida:"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Desacordado:\u0001 há dano não letal, e o letal e o agravado, sozinhos, não chegam ao PV máximo."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Incapacitado:\u0001 o letal e o agravado, sozinhos, já chegam ao PV máximo."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Os dois normalmente deixam \u0001Inconsciente\u0001. Esse desmaio não tem teste. Nem a Resistência o evita. As exceções são as Proezas que mantêm de pé ou deixam agir em 0 PV ou menos (Não Vou Cair, Último Suspiro, Não Sentir Dor) e o Mestre."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "A Vida não para no zero. Todo dano continua contando, inclusive o não letal, e é abaixo do zero que mora a morte."
+          },
+          {
+            "k": "p",
+            "c": "formula",
+            "t": "Morre em Vida ≤ −(PV máximo ÷ 2 + dano não letal), até no máximo −PV máximo"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Quem só tem dano letal ou agravado morre na metade do PV máximo abaixo do zero. Cada ponto \u0001não letal\u0001 marcado afasta a morte em 1 ponto, até o PV máximo inteiro. Uma surra também mata, mas demora o dobro."
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Bram, PV 34\u0001 | \u0001Morre em\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001sem dano não letal\u0001 | \u0001−17\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001com 5 pontos não letais\u0001 | \u0001−22\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001com 17 ou mais pontos não letais\u0001 | \u0001−34\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Quando a metade não é exata, a Centelha decide para que lado o meio ponto cai\u0001. Quem não tem Centelha arredonda para baixo. Quem tem arredonda para cima. Um \u0001PV 37\u0001 sem Centelha e sem dano não letal morre em \u0001−18\u0001. O mesmo \u0001PV 37\u0001 de quem tem Centelha morre em \u0001−19\u0001. É um ponto de diferença, e ele fica com quem tem a fagulha."
+          }
+        ]
+      },
+      {
+        "at": 50,
+        "questions": [
+          "Tipos de dano (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Essa margem é a razão de a cena existir. Um aliado que caiu não está morto. Alguém pode atravessar o campo, estancar o sangue e trazê-lo de volta. Quem está batendo escolhe se continua batendo nele. \u0001Matar deixa de ser acidente de dado e vira decisão de quem tem a arma na mão\u0001, tomada na mesa, no momento."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Essa margem é a razão de a cena existir. Um aliado que caiu não está morto. Alguém pode atravessar o campo, estancar o sangue e trazê-lo de volta. Quem está batendo escolhe se continua batendo nele. \u0001Matar deixa de ser acidente de dado e vira decisão de quem tem a arma na mão\u0001, tomada na mesa, no momento."
+          },
+          {
+            "k": "h2",
+            "c": "",
+            "t": "Acordar"
+          },
+          {
+            "k": "div",
+            "c": "callout.regra",
+            "t": "\u0001Em teste\u0001Os números desta seção e os da Recuperação estão em teste e podem mudar depois de jogados."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "O \u0001Desacordado\u0001 não acorda em pouco tempo. Se a Vida dele está abaixo de zero, ele recupera por dia o \u0001dobro do Vigor\u0001 em PV não letais, até chegar a \u00010\u0001. Só então começa a tentar acordar."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Em 0 PV, uma vez por dia, ele testa \u0001Vigor + Resistência\u0001. A Dificuldade começa em \u000112\u0001 e cai \u00012 por dia\u0001. Quando o total supera a Dificuldade, ele acorda com \u00011 PV\u0001, em Crítico."
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Dia em 0 PV\u0001 | \u00011º\u0001 | \u00012º\u0001 | \u00013º\u0001 | \u00014º\u0001 | \u00015º\u0001 | \u00016º\u0001 | \u00017º\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Dificuldade\u0001 | \u000112\u0001 | \u000110\u0001 | \u00018\u0001 | \u00016\u0001 | \u00014\u0001 | \u00012\u0001 | \u0001acorda\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Uma pessoa comum leva perto de cinco dias, e um aventureiro resistente, perto de três. Quem cuida dele pode fazer o teste do dia no lugar dele, com \u0001Raciocínio + Cura\u0001 e a mesma Dificuldade. Qualquer cura de PV que o leve a 1 PV ou mais o acorda na hora."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "O Desacordado não usa Tratar. Se o letal e o agravado chegarem ao PV máximo, ele passa a Incapacitado, e valem as regras de \u0001Tratar\u0001.",
+            "l": [
+              [
+                "Tratar",
+                "regras/vida-ferimentos-cura#tratar"
+              ]
+            ]
           }
         ]
       },
       {
         "at": 62,
         "questions": [
-          182
+          182,
+          "Tipos de dano (31/12/2026)"
         ],
         "before": [
           {
@@ -5899,7 +6600,13 @@
           {
             "k": "p",
             "c": "",
-            "t": "Quem está em 0 PV ou menos não se recupera sozinho. Enquanto o PV for negativo, quem cuida faz um teste de \u0001Tratar\u0001 por dia, com \u0001Raciocínio + Cura\u0001. Chame de \u0001X\u0001 o PV negativo atual (a −16, X é 16). Como em todo teste, o total precisa \u0001superar\u0001 a Dificuldade. Há duas Dificuldades, \u0001metade de X\u0001 e \u0001um quarto de X\u0001, as duas arredondadas para cima. A X = 16, as Dificuldades são 8 e 4. A X = 15, são 8 e 4. A X = 17, são 9 e 5."
+            "t": "Quem está \u0001Incapacitado\u0001 não se recupera sozinho (o Desacordado segue \u0001Acordar\u0001). Enquanto o PV for negativo, quem cuida faz um teste de \u0001Tratar\u0001 por dia, com \u0001Raciocínio + Cura\u0001. Chame de \u0001X\u0001 o PV negativo atual (a −16, X é 16). Como em todo teste, o total precisa \u0001superar\u0001 a Dificuldade. Há duas Dificuldades, \u0001metade de X\u0001 e \u0001um quarto de X\u0001, as duas arredondadas para cima. A X = 16, as Dificuldades são 8 e 4. A X = 15, são 8 e 4. A X = 17, são 9 e 5.",
+            "l": [
+              [
+                "Acordar",
+                "regras/vida-ferimentos-cura#acordar"
+              ]
+            ]
           }
         ]
       },
@@ -5964,22 +6671,134 @@
         ]
       },
       {
-        "at": 92,
+        "at": 86,
         "questions": [
-          182
+          182,
+          "Tipos de dano (31/12/2026)"
         ],
         "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A cada intervalo, você recupera o equivalente ao seu Vigor em PV. Quanto pior o estado, mais devagar você recupera. O estado segue a mesma porcentagem dos Limiares, arredondada para baixo."
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Estado\u0001 | \u0001Recupera o Vigor em PV…\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Saudável (61–100%)\u0001 | \u0001por dia\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Machucado (31–60%)\u0001 | \u0001a cada 3 dias\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Grave (11–30%)\u0001 | \u0001a cada 5 dias\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Crítico (1–10%)\u0001 | \u0001por semana\u0001"
+          },
           {
             "k": "tr",
             "c": "",
             "t": "\u0001Incapacitado (0 PV ou menos)\u0001 | \u0001por dia, pelo teste de Tratar, até 1 PV\u0001"
+          },
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Cura é cura: a tabela vale para qualquer dano, venha ele de malho, de lâmina ou de queda, salvo o dano agravado descrito na abertura. Quem trata acelera a recuperação. \u0001Cada nível de Cura\u0001 de quem cuida \u0001encurta o intervalo\u0001 da tabela em \u000110%\u0001. Com Cura 3, o \"a cada 5 dias\" vira 3,5 dias. Com Cura 5, cai à metade."
           }
         ],
         "after": [
           {
+            "k": "p",
+            "c": "",
+            "t": "A cada intervalo, você recupera o seu \u0001Vigor\u0001 em PV de dano \u0001letal\u0001, ou o \u0001dobro do Vigor\u0001 se o dano for \u0001não letal\u0001. O não letal fecha primeiro. Quanto pior o estado, mais devagar você recupera. O estado segue a mesma porcentagem dos Limiares, arredondada para baixo."
+          },
+          {
             "k": "tr",
             "c": "",
-            "t": "\u0001Incapacitado (0 PV ou menos)\u0001 | \u0001por dia, com Tratar, até 1 PV\u0001"
+            "t": "\u0001Estado\u0001 | \u0001Letal\u0001 | \u0001Não letal\u0001 | \u0001Intervalo\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Saudável (61–100%)\u0001 | \u0001Vigor\u0001 | \u0001Vigor × 2\u0001 | \u0001por dia\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Machucado (31–60%)\u0001 | \u0001Vigor\u0001 | \u0001Vigor × 2\u0001 | \u0001a cada 3 dias\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Grave (11–30%)\u0001 | \u0001Vigor\u0001 | \u0001Vigor × 2\u0001 | \u0001a cada 5 dias\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Crítico (1–10%)\u0001 | \u0001Vigor\u0001 | \u0001Vigor × 2\u0001 | \u0001por semana\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Incapacitado (0 PV ou menos)\u0001 | \u0001Vigor, até 1 PV\u0001 | \u0001·\u0001 | \u0001por dia, com Tratar\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Desacordado (0 PV ou menos)\u0001 | \u0001·\u0001 | \u0001Vigor × 2, até 0 PV\u0001 | \u0001por dia; em 0, teste para \u0001Acordar\u0001\u0001",
+            "l": [
+              [
+                "Acordar",
+                "regras/vida-ferimentos-cura#acordar"
+              ]
+            ]
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Descanso completo.\u0001 Um dia inteiro de descanso, sem viagem, luta nem trabalho pesado, conta como \u0001dois dias\u0001 nesta tabela. Não conta para o teste de Acordar nem para o Tratar."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Os dias para ir de 1 PV até a Vida cheia, sem ninguém tratando, para quem tem PV 25 + (Vigor × 3):"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Vigor\u0001 | \u0001Não letal, vida normal\u0001 | \u0001Não letal, em descanso\u0001 | \u0001Letal, vida normal\u0001 | \u0001Letal, em descanso\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00012\u0001 | \u000126\u0001 | \u000113\u0001 | \u000147\u0001 | \u000123 e meio\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00014\u0001 | \u000117\u0001 | \u00018 e meio\u0001 | \u000129\u0001 | \u000114 e meio\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00016\u0001 | \u000116\u0001 | \u00018\u0001 | \u000125\u0001 | \u000112 e meio\u0001"
+          },
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "O dano agravado não fecha por esta tabela. Quem trata acelera a recuperação. \u0001Cada nível de Cura\u0001 de quem cuida \u0001encurta o intervalo\u0001 da tabela em \u000110%\u0001. Com Cura 3, o \"a cada 5 dias\" vira 3,5 dias. Com Cura 5, cai à metade."
           }
         ]
       },
@@ -6334,7 +7153,8 @@
       {
         "at": 14,
         "questions": [
-          192
+          192,
+          "Armas novas (31/12/2026)"
         ],
         "before": [
           {
@@ -6353,13 +7173,139 @@
             "k": "label",
             "c": "chk",
             "t": "\u0001cerco\u0001"
+          },
+          {
+            "k": "label",
+            "c": "chk",
+            "t": "\u0001corrente\u0001"
+          }
+        ]
+      },
+      {
+        "at": 28,
+        "questions": [
+          "Armas novas (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Chicote\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+0\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Cortante\u0001 | \u0001Armas\u0001 | \u0001alcance\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Chicote\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+0\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Cortante\u0001 | \u0001Armas\u0001 | \u0001alcance\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Cimitarra\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Cortante\u0001 | \u0001Armas\u0001 | \u0001 \u0001"
+          }
+        ]
+      },
+      {
+        "at": 30,
+        "questions": [
+          "Armas novas (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Florete\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001ágil\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Florete\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001ágil\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Jitte\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+2\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Impacto\u0001 | \u0001Armas\u0001 | \u0001 \u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Kama\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+0\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Cortante · Perfurante (N0)\u0001 | \u0001Armas\u0001 | \u0001ágil\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Katar\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+0\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001ágil\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Kukri\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+0\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Cortante · Perfurante (N0)\u0001 | \u0001Armas\u0001 | \u0001 \u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Leque de Guerra\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+2\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Impacto · Cortante\u0001 | \u0001Armas\u0001 | \u0001 \u0001"
+          }
+        ]
+      },
+      {
+        "at": 31,
+        "questions": [
+          "Armas novas (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Machadinha\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+0\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001Impacto · ★Cortante\u0001 | \u0001Armas\u0001 | \u0001\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Machadinha\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+0\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001Impacto · ★Cortante\u0001 | \u0001Armas\u0001 | \u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Nunchaku\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+0\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Impacto\u0001 | \u0001Armas\u0001 | \u0001corrente\u0001"
+          }
+        ]
+      },
+      {
+        "at": 32,
+        "questions": [
+          "Armas novas (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Punhos\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Impacto\u0001 | \u0001Briga\u0001 | \u0001\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Punhos\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Impacto\u0001 | \u0001Briga\u0001 | \u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Rapieira\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001ágil\u0001"
           }
         ]
       },
       {
         "at": 33,
         "questions": [
-          192
+          192,
+          "Armas novas (31/12/2026)"
         ],
         "before": [
           {
@@ -6377,7 +7323,72 @@
           {
             "k": "tr",
             "c": "astro-hvcaqdkx",
+            "t": "\u0001Sai\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+2\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001Impacto · ★Perfurante (N0)\u0001 | \u0001Armas\u0001 | \u0001ágil\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Tonfa\u0001 | \u0001Leve\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u0001+2\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Impacto\u0001 | \u0001Armas\u0001 | \u0001 \u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
             "t": "\u0001Clava\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001★Impacto\u0001 | \u0001Armas\u0001 | \u0001 \u0001"
+          }
+        ]
+      },
+      {
+        "at": 35,
+        "questions": [
+          "Armas novas (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Espada Serrilhada\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001★Cortante · Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001sangramento\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Espada Serrilhada\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001★Cortante · Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001sangramento\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Espada-Gancho\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+0\u0001 | \u0001+2\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001★Cortante · Perfurante (N0)\u0001 | \u0001Armas\u0001 | \u0001 \u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Katana\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+1\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001★Cortante · Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001versátil\u0001"
+          }
+        ]
+      },
+      {
+        "at": 38,
+        "questions": [
+          "Armas novas (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Machado\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+0\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001Impacto · ★Cortante\u0001 | \u0001Armas\u0001 | \u0001\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Machado\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+0\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001Impacto · ★Cortante\u0001 | \u0001Armas\u0001 | \u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Mangual\u0001 | \u0001Média\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+0\u0001 | \u00011\u0001 | \u00016\u0001 | \u0001★Impacto · Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001corrente\u0001"
           }
         ]
       },
@@ -6403,6 +7414,31 @@
             "k": "tr",
             "c": "astro-hvcaqdkx",
             "t": "\u0001Aríete\u0001 | \u0001Pesada\u0001 | \u00011d6+12\u0001 | \u0001−6\u0001 | \u0001−6\u0001 | \u00012\u0001 | \u00019\u0001 | \u0001★Impacto\u0001 | \u0001Armas\u0001 | \u0001pesada, cerco\u0001"
+          }
+        ]
+      },
+      {
+        "at": 43,
+        "questions": [
+          "Armas novas (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Montante\u0001 | \u0001Pesada\u0001 | \u00012d6\u0001 | \u0001+0\u0001 | \u0001−2\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001Impacto · ★Cortante · Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Montante\u0001 | \u0001Pesada\u0001 | \u00012d6\u0001 | \u0001+0\u0001 | \u0001−2\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001Impacto · ★Cortante · Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Tetsubo\u0001 | \u0001Pesada\u0001 | \u00012d6\u0001 | \u0001+0\u0001 | \u0001−2\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Impacto\u0001 | \u0001Armas\u0001 | \u0001 \u0001"
           }
         ]
       },
@@ -6459,7 +7495,8 @@
       {
         "at": 48,
         "questions": [
-          192
+          192,
+          "Armas novas (31/12/2026)"
         ],
         "before": [
           {
@@ -6478,13 +7515,19 @@
             "k": "tr",
             "c": "astro-hvcaqdkx",
             "t": "\u0001Guisarme\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Cortante · Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Kusarigama\u0001 | \u0001Haste\u0001 | \u00011d6\u0001 | \u0001+1\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001Impacto · ★Cortante\u0001 | \u0001Armas\u0001 | \u0001alcance, corrente\u0001"
           }
         ]
       },
       {
         "at": 50,
         "questions": [
-          192
+          192,
+          "Armas novas (31/12/2026)"
         ],
         "before": [
           {
@@ -6498,6 +7541,11 @@
             "k": "tr",
             "c": "astro-hvcaqdkx",
             "t": "\u0001Lança Longa\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Nagamaki\u0001 | \u0001Haste\u0001 | \u00011d6+2\u0001 | \u0001+0\u0001 | \u0001+0\u0001 | \u00012\u0001 | \u00017\u0001 | \u0001★Cortante · Perfurante (N1)\u0001 | \u0001Armas\u0001 | \u0001alcance, pesada\u0001"
           },
           {
             "k": "tr",
@@ -7166,6 +8214,51 @@
               [
                 "\u0001Derrubar Torres\u0001 \u0001Quebra-Muralhas\u0001 \u0001N6\u0001 \u00016 Energia · +2 Vontade\u0001 \u0001+15\u0001 \u0001Um golpe de Romper com +15 (trilha de Bônus, nível 6) contra muralha ou torre. Substitui as Técnicas Pancada Destrutiva, Abrir Brecha e Esmaga-Pedra: só um bônus de Romper entra por golpe; o Demolidor soma por cima.\u0001",
                 "caminhos/quebra-muralhas#quebra-muralhas"
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "regras/condicoes": [
+      {
+        "at": 13,
+        "questions": [
+          "Tipos de dano (31/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Incapacitado\u0001: a faixa de Vida em 0 ou menos, em \u0001Vida, Ferimentos & Cura\u0001. Chegar a ela normalmente deixa Inconsciente (\u0001Queda e Morte\u0001).",
+            "l": [
+              [
+                "Vida, Ferimentos & Cura",
+                "regras/vida-ferimentos-cura"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Desacordado\u0001: em 0 de Vida ou menos, quando parte do dano é não letal, em \u0001Vida, Ferimentos & Cura\u0001. Fica Inconsciente e, de volta a 0, testa uma vez por dia para acordar.",
+            "l": [
+              [
+                "Vida, Ferimentos & Cura",
+                "regras/vida-ferimentos-cura#acordar"
+              ]
+            ]
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Incapacitado\u0001: em 0 de Vida ou menos, quando o letal e o agravado sozinhos já chegam ao PV máximo, em \u0001Vida, Ferimentos & Cura\u0001. Chegar a ela normalmente deixa Inconsciente (\u0001Queda e Morte\u0001).",
+            "l": [
+              [
+                "Vida, Ferimentos & Cura",
+                "regras/vida-ferimentos-cura"
               ]
             ]
           }
@@ -7879,6 +8972,512 @@
           {
             "value": "a:ariete",
             "rotulo": "Aríete: 9/−6/1d6+12/−6"
+          }
+        ],
+        "paths": [
+          "/cases/10834/out/armas"
+        ]
+      },
+      {
+        "question": "Armas novas (31/12/2026)",
+        "before": [
+          {
+            "value": "a:adaga",
+            "rotulo": "Adaga: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:espada-curta",
+            "rotulo": "Espada Curta: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:florete",
+            "rotulo": "Florete: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:espada-longa",
+            "rotulo": "Espada Longa: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:machado",
+            "rotulo": "Machado: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:espada-serrilhada",
+            "rotulo": "Espada Serrilhada: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:maca",
+            "rotulo": "Maça: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:picareta-de-guerra",
+            "rotulo": "Picareta de Guerra: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:lanca",
+            "rotulo": "Lança: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:tridente",
+            "rotulo": "Tridente: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:bordao",
+            "rotulo": "Bordão: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:forcado",
+            "rotulo": "Forcado: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:alabarda",
+            "rotulo": "Alabarda: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:glaive",
+            "rotulo": "Glaive: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:montante",
+            "rotulo": "Montante: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:martelo-de-guerra",
+            "rotulo": "Martelo de Guerra: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:arco-curto",
+            "rotulo": "Arco Curto: 6/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:arco-longo",
+            "rotulo": "Arco Longo: 7/+0/1d6/+0"
+          },
+          {
+            "value": "a:arco-composto",
+            "rotulo": "Arco Composto: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:besta-pequena",
+            "rotulo": "Besta Pequena: 9/+1/1d6+2/+0"
+          },
+          {
+            "value": "a:besta-media",
+            "rotulo": "Besta Média: 12/+1/1d6+4/+0"
+          },
+          {
+            "value": "a:besta-grande",
+            "rotulo": "Besta Grande: 15/+1/1d6+8/+0"
+          },
+          {
+            "value": "a:adaga-de-arremesso",
+            "rotulo": "Adaga de Arremesso: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:machado-de-arremesso",
+            "rotulo": "Machado de Arremesso: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:azagaia",
+            "rotulo": "Azagaia: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:funda",
+            "rotulo": "Funda: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:plumbata",
+            "rotulo": "Plumbata: 5/+0/1d6−2/+0"
+          },
+          {
+            "value": "a:bumerangue",
+            "rotulo": "Bumerangue de retorno: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:rede",
+            "rotulo": "Rede: 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:pilum",
+            "rotulo": "Pilum: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:shuriken",
+            "rotulo": "Shuriken: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:mini-faca",
+            "rotulo": "Mini-faca: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:kunai",
+            "rotulo": "Kunai: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:bumerangue-de-caca",
+            "rotulo": "Bumerangue de caça: 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:bumerangue-de-caca-cortante",
+            "rotulo": "Bumerangue de caça (Cortante): 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:bumerangue-de-retorno-cortante",
+            "rotulo": "Bumerangue de retorno (Cortante): 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:boleadeira",
+            "rotulo": "Boleadeira: 6/+0/1d6−4/+0"
+          },
+          {
+            "value": "a:machadinha",
+            "rotulo": "Machadinha: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:machado-pesado",
+            "rotulo": "Machado Pesado: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:martelo",
+            "rotulo": "Martelo: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:bastao",
+            "rotulo": "Bastão: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:lanca-longa",
+            "rotulo": "Lança Longa: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:sabre",
+            "rotulo": "Sabre: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:maca-estrela",
+            "rotulo": "Maça Estrela: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:corrente-farpada",
+            "rotulo": "Corrente Farpada: 7/+0/1d6/+0"
+          },
+          {
+            "value": "a:chicote",
+            "rotulo": "Chicote: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:desarmado",
+            "rotulo": "Punhos: 5/+1/1d6−2/+1"
+          },
+          {
+            "value": "a:clava",
+            "rotulo": "Clava: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:arpao",
+            "rotulo": "Arpão: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:foice-grande",
+            "rotulo": "Foice Grande: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:guisarme",
+            "rotulo": "Guisarme: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:poleaxe",
+            "rotulo": "Poleaxe: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:arco-curto-reforcado",
+            "rotulo": "Arco Curto Reforçado: 6/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:ariete",
+            "rotulo": "Aríete: 9/−6/1d6+12/−6"
+          }
+        ],
+        "after": [
+          {
+            "value": "a:adaga",
+            "rotulo": "Adaga: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:espada-curta",
+            "rotulo": "Espada Curta: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:florete",
+            "rotulo": "Florete: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:espada-longa",
+            "rotulo": "Espada Longa: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:machado",
+            "rotulo": "Machado: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:espada-serrilhada",
+            "rotulo": "Espada Serrilhada: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:maca",
+            "rotulo": "Maça: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:picareta-de-guerra",
+            "rotulo": "Picareta de Guerra: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:lanca",
+            "rotulo": "Lança: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:tridente",
+            "rotulo": "Tridente: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:bordao",
+            "rotulo": "Bordão: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:forcado",
+            "rotulo": "Forcado: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:alabarda",
+            "rotulo": "Alabarda: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:glaive",
+            "rotulo": "Glaive: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:montante",
+            "rotulo": "Montante: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:martelo-de-guerra",
+            "rotulo": "Martelo de Guerra: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:arco-curto",
+            "rotulo": "Arco Curto: 6/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:arco-longo",
+            "rotulo": "Arco Longo: 7/+0/1d6/+0"
+          },
+          {
+            "value": "a:arco-composto",
+            "rotulo": "Arco Composto: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:besta-pequena",
+            "rotulo": "Besta Pequena: 9/+1/1d6+2/+0"
+          },
+          {
+            "value": "a:besta-media",
+            "rotulo": "Besta Média: 12/+1/1d6+4/+0"
+          },
+          {
+            "value": "a:besta-grande",
+            "rotulo": "Besta Grande: 15/+1/1d6+8/+0"
+          },
+          {
+            "value": "a:adaga-de-arremesso",
+            "rotulo": "Adaga de Arremesso: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:machado-de-arremesso",
+            "rotulo": "Machado de Arremesso: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:azagaia",
+            "rotulo": "Azagaia: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:funda",
+            "rotulo": "Funda: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:plumbata",
+            "rotulo": "Plumbata: 5/+0/1d6−2/+0"
+          },
+          {
+            "value": "a:bumerangue",
+            "rotulo": "Bumerangue de retorno: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:rede",
+            "rotulo": "Rede: 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:pilum",
+            "rotulo": "Pilum: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:shuriken",
+            "rotulo": "Shuriken: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:mini-faca",
+            "rotulo": "Mini-faca: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:kunai",
+            "rotulo": "Kunai: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:bumerangue-de-caca",
+            "rotulo": "Bumerangue de caça: 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:bumerangue-de-caca-cortante",
+            "rotulo": "Bumerangue de caça (Cortante): 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:bumerangue-de-retorno-cortante",
+            "rotulo": "Bumerangue de retorno (Cortante): 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:boleadeira",
+            "rotulo": "Boleadeira: 6/+0/1d6−4/+0"
+          },
+          {
+            "value": "a:machadinha",
+            "rotulo": "Machadinha: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:machado-pesado",
+            "rotulo": "Machado Pesado: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:martelo",
+            "rotulo": "Martelo: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:bastao",
+            "rotulo": "Bastão: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:lanca-longa",
+            "rotulo": "Lança Longa: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:sabre",
+            "rotulo": "Sabre: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:maca-estrela",
+            "rotulo": "Maça Estrela: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:corrente-farpada",
+            "rotulo": "Corrente Farpada: 7/+0/1d6/+0"
+          },
+          {
+            "value": "a:chicote",
+            "rotulo": "Chicote: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:desarmado",
+            "rotulo": "Punhos: 5/+1/1d6−2/+1"
+          },
+          {
+            "value": "a:clava",
+            "rotulo": "Clava: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:arpao",
+            "rotulo": "Arpão: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:foice-grande",
+            "rotulo": "Foice Grande: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:guisarme",
+            "rotulo": "Guisarme: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:poleaxe",
+            "rotulo": "Poleaxe: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:arco-curto-reforcado",
+            "rotulo": "Arco Curto Reforçado: 6/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:ariete",
+            "rotulo": "Aríete: 9/−6/1d6+12/−6"
+          },
+          {
+            "value": "a:cimitarra",
+            "rotulo": "Cimitarra: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:rapieira",
+            "rotulo": "Rapieira: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:kukri",
+            "rotulo": "Kukri: 5/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:kama",
+            "rotulo": "Kama: 5/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:katar",
+            "rotulo": "Katar: 5/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:sai",
+            "rotulo": "Sai: 5/+1/1d6−2/+2"
+          },
+          {
+            "value": "a:jitte",
+            "rotulo": "Jitte: 5/+1/1d6−2/+2"
+          },
+          {
+            "value": "a:leque-de-guerra",
+            "rotulo": "Leque de Guerra: 5/+1/1d6−2/+2"
+          },
+          {
+            "value": "a:nunchaku",
+            "rotulo": "Nunchaku: 5/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:katana",
+            "rotulo": "Katana: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:mangual",
+            "rotulo": "Mangual: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:nagamaki",
+            "rotulo": "Nagamaki: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:tetsubo",
+            "rotulo": "Tetsubo: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:tonfa",
+            "rotulo": "Tonfa: 5/+1/1d6−2/+2"
+          },
+          {
+            "value": "a:espada-gancho",
+            "rotulo": "Espada-Gancho: 6/+0/1d6/+2"
+          },
+          {
+            "value": "a:kusarigama",
+            "rotulo": "Kusarigama: 7/+1/1d6/+0"
           }
         ],
         "paths": [
