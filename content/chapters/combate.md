@@ -16,7 +16,7 @@ Antes dos detalhes, o esqueleto de uma briga, do começo ao fim:
 3. **Para acertar, role seu pool de ataque** e compare com a **Defesa** do alvo: um número fixo. Se o total **superar** a Defesa, você acerta (empate erra).
 4. **Quanto melhor o acerto, mais forte o golpe.** A cada **6 pontos acima da Defesa**, você ganha uma **Margem**, que acrescenta **+1d6** ao dano.
 5. **O dano, menos a Absorção** (a absorção do alvo), vira ferimento.
-6. **Quem chega a 0 de Vida cai e desmaia.** Se houver dano não letal (o de Impacto), fica Desacordado, sem risco de morrer. Se tudo for letal, fica Incapacitado. Ferimentos, morte e sangramento são assunto do capítulo [Vida, Ferimentos & Cura](/regras/vida-ferimentos-cura) (Cap. IV).
+6. **Quem chega a 0 de Vida cai e desmaia.** Fica Desacordado se parte do dano for não letal (o de Impacto), ou Incapacitado se o letal sozinho encheu a Vida. Ferimentos, morte e sangramento são assunto do capítulo [Vida, Ferimentos & Cura](/regras/vida-ferimentos-cura) (Cap. IV).
 
 <div class="callout exemplo"><span class="lbl">Exemplo</span>Sora ataca um bandido de <strong>Defesa 20</strong>. Seu pool de ataque dá <strong>5d6+9</strong> (Destreza 6 + Armas 5, mais o acerto da espada e a Centelha); ela rola 17 nos dados e soma <strong>26</strong>. 26 supera 20 → acerta, com diferença de 6, exatamente <strong>uma Margem</strong>, então o dano ganha <strong>+1d6</strong>. Ela rola o dano da espada (1d6) + a Margem (1d6) + a Força + a Centelha, desconta a Absorção do bandido, e o que sobra abre ferimento.</div>
 
