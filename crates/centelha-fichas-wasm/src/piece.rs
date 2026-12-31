@@ -11,9 +11,10 @@ use centelha_engine::collate::fold;
 use centelha_engine::js;
 use centelha_engine::reach::{NoReach, ReachBlow, ReachBody, ReachRules};
 use centelha_engine::sheet::{
-    ABOVE_SPARK, Catalog, MAX_SPARK_LEVEL, SheetTables, TraitKind, active_hand_set, derived_terms,
-    for_reading, for_saving, is_fast_projectile, lit_sheet, other_use, player_mass,
-    sheet_flurry_cap, sheet_numbers, sheet_time_class, strength_numbers, trait_value,
+    ABOVE_SPARK, Catalog, HandSet, MAX_SPARK_LEVEL, SheetTables, TraitKind, active_hand_set,
+    attack_damage_text, attack_text, derived_terms, for_reading, for_saving, is_fast_projectile,
+    lit_sheet, other_use, player_mass, sheet_flurry_cap, sheet_numbers, sheet_time_class,
+    strength_numbers, trait_value,
 };
 use centelha_engine::ticks::{BookLine, TickError, weapon_line};
 use centelha_engine::timeline::TimeClass;
@@ -36,6 +37,8 @@ const MAX_MASS: f64 = 300.0;
 const TRAIT_CAP: u32 = 6;
 /// O maior nome de ataque, em letras.
 const MAX_NAME: usize = 80;
+/// O maior número de dados, ou de fixo, de uma rolagem: acima disso a arma da ficha está estragada.
+const MAX_ROLL: f64 = 1_000.0;
 /// O que o nome do ataque ganha no outro uso da arma.
 const THROWN: &str = " (no arremesso)";
 const IN_HAND: &str = " (na mão)";
@@ -143,6 +146,16 @@ pub enum WithoutReach {
     Unknown,
 }
 
+/// Uma rolagem por escrito, como a ficha resumida ou o cartão do bestiário a mostra.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Roll {
+    /// Nenhuma tela diz: o campo não sai, como na peça posta antes de ele existir.
+    Unknown,
+    /// O ataque não tem esta rolagem: sai `null`.
+    Without,
+    Text(String),
+}
+
 /// Um ataque da peça.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PieceAttack {
@@ -157,6 +170,11 @@ pub struct PieceAttack {
     pub flurry_cap: u32,
     /// O tiro que só se defende com a Esquiva ou com o escudo hábil. O arremesso não é.
     pub fast_projectile: bool,
+    /// A jogada de ataque. Na criatura que veste armadura, sem ela.
+    pub roll: Roll,
+    /// A jogada com a armadura vestida, só na criatura que veste uma.
+    pub roll_in_armor: Roll,
+    pub damage: Roll,
 }
 
 /// A Vida da peça.
@@ -268,7 +286,7 @@ impl Tables {
             height: Some(f64::from(height) / 100.0),
             length: None,
         };
-        let attacks = self.attacks(sheet, &body)?;
+        let attacks = self.attacks(sheet, &body, has_stamina)?;
         Ok(PieceNumbers {
             wits,
             alertness,
@@ -346,13 +364,23 @@ impl Tables {
     }
 
     /// Os ataques da ficha: o da arma em uso e, logo depois, o do outro uso dela (a de mão arremessada, a azagaia na
-    /// mão), quando a tabela do livro tem a linha dele, como a ficha mostra.
-    fn attacks(&self, sheet: &Value, body: &ReachBody<'_>) -> Result<Vec<PieceAttack>, PieceError> {
+    /// mão), quando a tabela do livro tem a linha dele, como a ficha mostra. A jogada e o dano só saem no primeiro (a
+    /// ficha não faz a conta do outro uso) e só na ficha preenchida (`filled`): na improvisada, a Força e a Habilidade
+    /// seriam um zero que ninguém disse.
+    fn attacks(
+        &self,
+        sheet: &Value,
+        body: &ReachBody<'_>,
+        filled: bool,
+    ) -> Result<Vec<PieceAttack>, PieceError> {
         let hands = sheet_numbers(&self.sheet, sheet).hands;
         let weapon = &hands.attack_weapon;
         let mut first = self.attack(weapon, body)?;
         first.unlike_the_book =
             self.unlike_the_book(sheet, hands.main_hand.weapon.as_ref(), &first.name);
+        if filled {
+            (first.roll, first.damage) = rolls(&hands);
+        }
         let mut attacks = vec![first];
         if let Some((item, _)) = other_use(self.sheet.rules(), weapon) {
             // o aviso da arma editada fica só no primeiro: a arma é a mesma
@@ -407,6 +435,9 @@ impl Tables {
             name,
             flurry_cap: self.flurry_cap(weapon)?,
             fast_projectile: ranged && is_fast_projectile(weapon),
+            roll: Roll::Unknown,
+            roll_in_armor: Roll::Unknown,
+            damage: Roll::Unknown,
         })
     }
 
@@ -465,6 +496,37 @@ fn height(catalog: &Catalog, sheet: &Value) -> Option<f64> {
         .get("altura")?
         .as_f64()
         .filter(|h| HEIGHT.contains(h))
+}
+
+/// A jogada e o dano da arma em uso, nos textos da ficha resumida. A arma é de quem escreveu a ficha: o que não é
+/// número fica de fora, e nenhum texto dela passa.
+fn rolls(hands: &HandSet) -> (Roll, Roll) {
+    let fits = |v: f64| v.abs() <= MAX_ROLL;
+    let roll = if fits(hands.dice) && fits(hands.flat) {
+        Roll::Text(attack_text(hands))
+    } else {
+        Roll::Unknown
+    };
+    let weapon = &hands.attack_weapon;
+    let die_fits = match weapon.get("dado") {
+        Some(Value::Number(n)) => n
+            .as_f64()
+            .is_some_and(|d| d.fract() == 0.0 && (0.0..=MAX_ROLL).contains(&d)),
+        // a ficha antiga pode ter o número em texto
+        Some(Value::String(d)) => {
+            (1..=3).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit())
+        }
+        _ => false,
+    };
+    let text = attack_damage_text(hands);
+    let damage = if text.is_empty() {
+        Roll::Without
+    } else if die_fits && hands.versions.iter().all(|v| fits(v.bonus)) {
+        Roll::Text(text)
+    } else {
+        Roll::Unknown
+    };
+    (roll, damage)
 }
 
 /// O nome da arma é de quem escreveu a ficha: sai cortado, aparado, com um espaço só entre as palavras, sem caractere de
@@ -578,7 +640,7 @@ pub(crate) fn answer(numbers: &Result<PieceNumbers, PieceError>) -> String {
 
 fn to_json(n: &PieceNumbers) -> Value {
     let attacks = n.attacks.iter().map(|a| {
-        json!({
+        let mut out = json!({
             "nome": a.name,
             "regua": a.line.map(|l| [l.windup, l.blow, l.recovery]),
             "distancia": a.reach == Err(WithoutReach::Ranged),
@@ -587,7 +649,19 @@ fn to_json(n: &PieceNumbers) -> Value {
             "teto": a.flurry_cap,
             "projetil_rapido": a.fast_projectile,
             "no_espaco": n.swarm && a.reach != Err(WithoutReach::Ranged),
-        })
+        });
+        for (key, roll) in [
+            ("jogada", &a.roll),
+            ("jogada_vestida", &a.roll_in_armor),
+            ("dano", &a.damage),
+        ] {
+            match roll {
+                Roll::Unknown => {}
+                Roll::Without => out[key] = Value::Null,
+                Roll::Text(text) => out[key] = json!(text),
+            }
+        }
+        out
     });
     json!({
         "v": 1,

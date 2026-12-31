@@ -12,7 +12,7 @@ use centelha_engine::ticks::{BookLine, creature_line, flurry_cap_ticks};
 use serde_json::{Map, Value, json};
 
 use crate::piece::{
-    Paces, PieceAttack, PieceError, PieceNumbers, Tables, WithoutReach, answer, centimeters,
+    Paces, PieceAttack, PieceError, PieceNumbers, Roll, Tables, WithoutReach, answer, centimeters,
     centimeters_up, kilos, tables, whole,
 };
 
@@ -142,7 +142,16 @@ impl Tables {
             None if line.is_some_and(|l| l.ranged) => Err(WithoutReach::Ranged),
             None => Err(WithoutReach::Unknown),
         };
+        let roll = |k: &str| match a.get(k) {
+            None => Roll::Unknown,
+            Some(v) => v
+                .as_str()
+                .map_or(Roll::Without, |t| Roll::Text(t.to_owned())),
+        };
         Ok(PieceAttack {
+            roll: roll("jogada"),
+            roll_in_armor: roll("jogada_vestida"),
+            damage: roll("dano"),
             name: text("nome").unwrap_or_default().to_owned(),
             line,
             reach,
