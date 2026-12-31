@@ -87,6 +87,7 @@ No quadro da peça escolhida: a Vida em números com as três marcas, o estado c
 **Chegar a 0 ou menos, no mesmo evento do dano:**
 - a peça cai onde está, como no Cair (ADR 0020), e está **desmaiada**;
 - a ação e a ordem de movimento dela acabam, e os Ticks se gastaram. O Cair comum não faz isso, porque quem está só Caído age;
+- ela deixa de dar vista ao grupo (31/12/2026): não vê peça, porta, objeto nem chão, não conta a chave da porta que alcança, e a secreta que se abre só na frente dela não se revela. Vale também para o aliado, o enxame e quem já estava no chão. O dono segue vendo a própria peça no lugar, com a Vida, e o chão embaixo dela, mais o que os companheiros veem. Com todos no chão, sobram as próprias peças, as marcas e o que já se explorou. Ao acordar, a vista volta no mesmo lote;
 - enquanto está desmaiada, não declara, não anda, não abre porta e não se levanta: a recusa é `desmaiada`, também para o Mestre, que pode acordá-la, virá-la e mudá-la de lugar.
 
 O evento é um só, `vida {peca, gesto, valor, vida, caiu}` (o `caiu` só vem quando a peça cai): **um Desfazer devolve tudo**, a Vida, a peça de pé, a ação e a ordem. Vale também para o ajuste que leva a 0.
@@ -137,6 +138,7 @@ Com o botão desligado, **ferir, curar e ajustar um inimigo não muda nada do qu
 |---|---|
 | O conteúdo e o tamanho | dois mundos por sorteio, com a vista, o lote e o `hash_visao` iguais byte a byte: Vidas e marcas de dano quaisquer nos inimigos, ou nenhuma Vida anotada, desde que a peça esteja desmaiada nos dois mundos ou em nenhum |
 | A hora | na função: ferir um inimigo sem chegar a zero, ferir o que já desmaiou, ferir quem está fora da vista e pôr marca oculta deixam a vista, o `aseq` e o canal parados |
+| O que se passa no escuro | dois mundos com o grupo inteiro desmaiado: o que os inimigos fazem e as portas que mexem não mudam a vista, os lotes nem as respostas, também no Tick, no desfazer e no refazer (`tests/blind.rs`) |
 | A queda fora da vista | dois mundos: a peça que desmaia longe do grupo não muda nada; quando é vista, aparece no chão |
 | As respostas ao jogador | a única recusa nova é `desmaiada`, da peça do próprio jogador. Dois mundos: com Vidas de inimigos e marcas ocultas quaisquer, cada pedido dele tem a mesma resposta |
 | A prévia do jogador | lê só o `desmaiada` da vista; a recusa é a mesma do servidor |

@@ -1,4 +1,18 @@
 {
+  "preferences": [
+    {
+      "question": "Sobras de cor (tarefa 169, 31/12/2026)",
+      "token": "accent",
+      "before": "barra de cap\u00edtulo, bot\u00e3o aceso, item ativo do menu",
+      "after": "barra de cap\u00edtulo, cabe\u00e7alho de tabela, bot\u00e3o aceso, item ativo do menu"
+    },
+    {
+      "question": "Sobras de cor (tarefa 169, 31/12/2026)",
+      "token": "accent-strong",
+      "before": "fundo do cabe\u00e7alho de tabela, t\u00edtulos de se\u00e7\u00e3o",
+      "after": "t\u00edtulos de se\u00e7\u00e3o, palavras em negrito"
+    }
+  ],
   "pages": {
     "artes/regras": [
       {
@@ -6343,12 +6357,12 @@
           {
             "k": "tr",
             "c": "",
-            "t": "\u0001\u0001Não letal\u0001\u0001 | \u0001Impacto: soco, bastão, maça, martelo\u0001 | \u0001primeiro, e com o dobro da velocidade\u0001"
+            "t": "\u0001\u0001Não letal\u0001\u0001 | \u0001Impacto (soco, bastão, maça, martelo) e som\u0001 | \u0001primeiro, e com o dobro da velocidade\u0001"
           },
           {
             "k": "tr",
             "c": "",
-            "t": "\u0001\u0001Letal\u0001\u0001 | \u0001Cortante, Perfurante, fogo, frio, raio, ácido e veneno\u0001 | \u0001depois do não letal\u0001"
+            "t": "\u0001\u0001Letal\u0001\u0001 | \u0001Cortante, Perfurante, fogo, frio, raio, ácido, veneno, luz e sombra\u0001 | \u0001depois do não letal\u0001"
           },
           {
             "k": "tr",
@@ -6373,7 +6387,7 @@
           {
             "k": "p",
             "c": "",
-            "t": "\u0001Terra, gelo e água\u0001 podem ser letais ou não letais, conforme o efeito."
+            "t": "\u0001Terra, gelo e água\u0001 seguem a forma do golpe. O que perfura ou corta é \u0001letal\u0001: o projétil, a lasca e a lâmina de pedra ou de gelo. O que só bate é \u0001não letal\u0001: a marreta de pedra e o jato de água. A aura de gelo, o Sopro do Norte e o Maremoto são sempre letais. A Arma Elemental segue o golpe da arma, e os muros de terra e de gelo só bloqueiam."
           },
           {
             "k": "div",

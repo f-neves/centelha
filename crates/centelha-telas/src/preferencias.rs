@@ -447,7 +447,7 @@ pub const GROUPS: [Group; 4] = [
             c(
                 "accent",
                 "Preenchimento",
-                "barra de capítulo, botão aceso, item ativo do menu",
+                "barra de capítulo, cabeçalho de tabela, botão aceso, item ativo do menu",
             ),
             c(
                 "on-accent",
@@ -457,7 +457,7 @@ pub const GROUPS: [Group; 4] = [
             c(
                 "accent-strong",
                 "Destaque forte",
-                "fundo do cabeçalho de tabela, títulos de seção",
+                "títulos de seção, palavras em negrito",
             ),
             c(
                 "on-accent-strong",

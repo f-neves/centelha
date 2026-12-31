@@ -960,7 +960,13 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   }
   if (before.trim().length < 50) problems.push('texto quase vazio antes da hidratação');
 
-  // 4. O seletor de tema.
+  // 4. O seletor de tema, e a barra do navegador com a cor da barra do topo daquele tema.
+  const BAR = "[document.querySelector('meta[name=theme-color]')?.content ?? null, getComputedStyle(document.documentElement).getPropertyValue('--bg-soft').trim()]";
+  const checkBar = async (when) => {
+    const [bar, soft] = await page.eval(BAR);
+    if (!soft || bar !== soft) problems.push(`a cor da barra do navegador ${when}: ${bar}, e a do topo é ${soft}`);
+  };
+  if ((await page.eval('document.visibilityState')) === 'visible') await checkBar('ao abrir');
   const current = await page.eval('document.documentElement.dataset.theme');
   const target = THEMES[(THEMES.indexOf(current) + 1) % THEMES.length];
   const rect = await page.eval(`(() => {
@@ -984,6 +990,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
     if (state.theme !== target || state.stored !== target || state.pressed !== target) {
       problems.push(`o clique no tema ${target} não trocou: ${JSON.stringify(state)}`);
     }
+    await checkBar(`no tema ${target}`);
     const afterClick = await page.eval(BODY_TEXT);
     if (afterClick !== before) problems.push(`o texto mudou ao trocar o tema:\n${firstDiff(before, afterClick)}`);
     const contentAfterClick = await page.eval(CONTENT);

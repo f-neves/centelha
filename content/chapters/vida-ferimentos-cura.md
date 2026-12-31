@@ -19,8 +19,8 @@ O tipo do golpe importa, e importa **antes**. É ele que escolhe a Absorção co
 
 | Marca | De onde vem | Como fecha |
 |---|---|---|
-| **Não letal** | Impacto: soco, bastão, maça, martelo | primeiro, e com o dobro da velocidade |
-| **Letal** | Cortante, Perfurante, fogo, frio, raio, ácido e veneno | depois do não letal |
+| **Não letal** | Impacto (soco, bastão, maça, martelo) e som | primeiro, e com o dobro da velocidade |
+| **Letal** | Cortante, Perfurante, fogo, frio, raio, ácido, veneno, luz e sombra | depois do não letal |
 | **Agravado** | a Fraqueza da criatura e o Efeito Marca do Fim | só com tratamento específico ou com a Arte de Cura |
 
 **O mais grave empurra o mais leve.** O agravado ocupa a Vida primeiro, depois o letal, e por último o não letal. Um dano novo entra no lugar dele e empurra para baixo o que for mais leve. Nada se transforma: quem levou 20 pontos não letais continua com 20 pontos não letais para curar.
@@ -29,7 +29,7 @@ O tipo do golpe importa, e importa **antes**. É ele que escolhe a Absorção co
 
 **O Impacto que fere de verdade.** A queda alta, o esmagamento e o golpe de uma criatura gigante são de Impacto, usam a Absorção de Impacto e causam dano **letal**.
 
-**Terra, gelo e água** podem ser letais ou não letais, conforme o efeito.
+**Terra, gelo e água** seguem a forma do golpe. O que perfura ou corta é **letal**: o projétil, a lasca e a lâmina de pedra ou de gelo. O que só bate é **não letal**: a marreta de pedra e o jato de água. A aura de gelo, o Sopro do Norte e o Maremoto são sempre letais. A Arma Elemental segue o golpe da arma, e os muros de terra e de gelo só bloqueiam.
 
 <div class="callout exemplo"><span class="lbl">Exemplo</span>Um guarda de <strong>PV 30</strong> tem 20 pontos não letais e 5 letais: restam 5 PV. Uma espada causa mais 10 letais. Agora são 15 letais, que empurram os 20 não letais para baixo, e a Vida dele é <strong>−5</strong>. Os 5 pontos abaixo de zero são não letais: ele está <strong>Desacordado</strong>.</div>
 
