@@ -59,6 +59,9 @@ pub enum Does {
     /// Espera o clique no chão, para mover ou tombar o objeto.
     #[cfg(feature = "mestre")]
     Carry(crate::things::Carry),
+    /// Abre o cartão da peça, só na tela.
+    #[cfg(feature = "mestre")]
+    See(u32),
     /// Só fecha a caixa.
     Stay,
     /// Abre a caixa de escrever ao Mestre o que a peça quer tentar no ponto, em centímetros.

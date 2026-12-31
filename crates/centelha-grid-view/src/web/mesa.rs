@@ -56,6 +56,7 @@ use crate::unread::{APART, MAYBE_IN, OLD_PAGE, Unread};
 use crate::way;
 
 mod act;
+mod card;
 mod carry;
 mod end;
 mod free;
@@ -249,6 +250,8 @@ struct Mesa {
     form: Option<FormBox>,
     /// O pedido de encerrar ou reabrir está no ar.
     ending: bool,
+    /// O cartão da peça ([`card`]).
+    card: card::Reading,
     /// O dano que passa para a ficha ([`carry`]).
     carry: carry::Carry,
     /// O modo livre está ligado ([`free`]).
@@ -457,6 +460,7 @@ fn open(
             with(|a| a.form_act(sends));
         }),
         ending: false,
+        card: card::Reading::default(),
         carry: carry::Carry::default(),
         free: false,
         own: own::Reading::default(),
@@ -624,6 +628,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     petition::wire(doc);
     act::wire(doc);
     end::wire(doc);
+    card::wire(doc);
     carry::wire(doc);
     click(doc, ids::PLAYER_LINK, |a| a.copy_player_link());
     click(doc, ids::TICK, |a| {

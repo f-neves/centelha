@@ -187,6 +187,9 @@ impl Table {
         if me != Some(id) {
             lines.push(Line::here("Escolher", Does::Choose(id)));
         }
+        if let Some(card) = self.card(id) {
+            lines.push(Line::here(card.verb(), Does::See(id)).by_master());
+        }
         for (text, how) in [("Seguir", Aim::Follow), ("Ir ao encontro", Aim::Approach)] {
             let order = me.and_then(|me| aim(board, me, id, how));
             lines.extend(order.map(|i| self.menu_line(text, i, None)));
@@ -984,5 +987,41 @@ mod tests {
         let put = said(menu(&t, Some(1), floor(on, None, None)));
         assert_eq!(put.len(), 3);
         assert!(put[2].starts_with("*Pôr aqui, sem andar x "), "{put:?}");
+    }
+
+    /// "Ver a ficha" abre a parte do Mestre, em qualquer peça que tenha cartão, e fica no modo livre: não gasta Tick.
+    #[test]
+    fn the_piece_with_a_card_offers_it() {
+        let mut t = at(30);
+        let see = |t: &Table, me, id| {
+            let lines = t.piece_menu(me, id).unwrap().lines;
+            let at = lines.iter().position(|l| l.does == Does::See(id))?;
+            assert!(lines[at].master && lines[at].refused.is_none() && lines[at].price.is_none());
+            assert!(
+                lines[..at].iter().all(|l| !l.master),
+                "a primeira do Mestre"
+            );
+            Some(lines[at].text.clone())
+        };
+        assert_eq!(see(&t, None, 1), None, "antes da leitura");
+        let row = |id, source: &str, sheet: &str, creature: &str| {
+            format!(
+                r#"{{"peca":{id},"nome":"","origem":"{source}","ficha":{sheet},"criatura":{creature},"numeros":{{}}}}"#
+            )
+        };
+        let sheet = "\"00000000-0000-4000-9000-000000000001\"";
+        let rows = [
+            row(1, "ficha", sheet, "null"),
+            row(3, "criatura", "null", "\"lobo\""),
+            row(4, "improvisada", "null", "null"),
+        ];
+        t.read_own(super::super::read_own(&format!("[{}]", rows.join(","))).unwrap());
+        for me in [None, Some(1), Some(3)] {
+            assert_eq!(see(&t, me, 1).as_deref(), Some("Ver a ficha"));
+            assert_eq!(see(&t, me, 3).as_deref(), Some("Ver o cartão do bestiário"));
+            assert_eq!(see(&t, me, 4), None);
+        }
+        let free = t.piece_menu(None, 1).unwrap().at_once().unwrap();
+        assert!(free.lines.iter().any(|l| l.does == Does::See(1)));
     }
 }

@@ -35,6 +35,7 @@ use crate::scene::{self, Art, Scene};
 use crate::unread::Unread;
 
 mod act;
+pub mod card;
 pub mod carry;
 #[cfg(any(test, feature = "prova"))]
 mod fake;
@@ -671,6 +672,8 @@ pub enum Aside {
     Players,
     /// As fichas da mesa ([`place::read_sheets`]).
     Sheets,
+    /// A ficha de um personagem, pelo id dele ([`card::read_sheet`]).
+    Sheet(String),
     /// As peças postas pelo painel, com o nome que só o Mestre vê e os números ([`read_own`]).
     Own,
     /// Os pedidos de "Outra coisa…" ([`crate::petition::read_list`]).

@@ -3998,6 +3998,17 @@ details.mesa-linha > div { padding-left: 1.2em; }
 .mesa-condicoes li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
 .mesa-vida-fala { margin: 0; font-weight: 600; }
 .mesa-vida-fala:empty { display: none; }
+/* o cartão da peça: a caixa cresce com ele, e só o cartão rola */
+.mesa-cartao { width: min(40rem, 94vw); max-height: 92vh; overflow: hidden; }
+.mesa-cartao .ui-dlg-corpo { padding-bottom: 1rem; }
+.mesa-cartao .ui-dlg-msg { font-size: var(--fs-aux); }
+.mesa-cartao-fala { margin: 0; }
+.mesa-cartao-fala:empty { display: none; }
+/* o estilo do cartão da criatura é o do modal da mesa, aqui no fluxo da caixa */
+.mesa-cartao .card-modal { position: static; display: block; padding: 0; max-height: 66vh; overflow: auto; border-radius: var(--r-lg); }
+.mesa-cartao .card-modal:empty { display: none; }
+/* a arte baixa: no combate, os números vêm primeiro */
+.mesa-cartao .card-modal .arte { aspect-ratio: auto; height: 11rem; }
 /* o dano que passa para a ficha, com o combate encerrado */
 .mesa-passar { display: grid; gap: .5rem; max-height: 45vh; margin: 0 0 .9rem; padding: 0; overflow-y: auto; list-style: none; }
 .mesa-passar:empty { display: none; }

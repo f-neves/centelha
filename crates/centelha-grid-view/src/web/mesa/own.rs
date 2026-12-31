@@ -129,6 +129,7 @@ impl Mesa {
         );
         fill_list(&doc, ids::OWN_LIST, &lines);
         self.refresh_foes(&doc);
+        self.refresh_card(&doc);
         if told != self.own.drawn {
             if let Some(now) = &told {
                 self.draw_life(&doc, now);

@@ -20,6 +20,7 @@ use std::task::{Context, Poll, Waker};
 use centelha_grid::Point;
 use centelha_grid::board::Owner;
 use centelha_grid::clock::Mode;
+use centelha_grid_view::mesa::card::read_sheet;
 use centelha_grid_view::mesa::carry::Row;
 use centelha_grid_view::mesa::place::{
     MEDIUM_CM, Origin, Placing, SMALL_CM, read_placed, read_sheets,
@@ -398,6 +399,9 @@ impl FakeDatabase {
             ])));
         }
         if let Some((_, query)) = req.url.split_once("/rest/v1/personagens?") {
+            if query.starts_with("select=nome,ficha&") {
+                return ok(pg_json(&s.sheets));
+            }
             assert_eq!(
                 query,
                 format!(
@@ -1891,4 +1895,31 @@ fn the_harm_is_written_whole_one_sheet_at_a_time() {
         sent += calls;
         assert_eq!(harm_calls(&b).len(), sent, "{want:?}");
     }
+}
+
+/// A ficha que o Mestre abre pela peça: um pedido só, pelo id dela, e a resposta segue como veio.
+#[test]
+fn the_sheet_of_a_piece_is_read_by_its_id() {
+    let b = with_four_events();
+    let t = RealTransport::new(Rc::new(remote(&b)), Rc::new(|| panic!("não é do combate")));
+    let sheet = |id: &str| block_on(t.aside(Aside::Sheet(id.to_owned())));
+    b.0.borrow_mut().sheets = serde_json::json!([{ "nome": "Ana", "ficha": { "x": 1 } }]);
+    let (name, raw) = read_sheet(&sheet(SHEET).unwrap()).unwrap();
+    assert_eq!((name.as_str(), raw.contains("\"x\"")), ("Ana", true));
+    let asked = |b: &FakeDatabase| -> Vec<String> {
+        let s = b.0.borrow();
+        let of = |r: &&Request| r.url.contains("select=nome,ficha");
+        s.requests
+            .iter()
+            .filter(of)
+            .map(|r| r.url.clone())
+            .collect()
+    };
+    let want = format!("{URL}/rest/v1/personagens?select=nome,ficha&id=eq.{SHEET}");
+    assert_eq!(asked(&b), [want]);
+    // o que não é um id nem sai daqui
+    assert!(sheet("x&select=*").is_err());
+    assert_eq!(asked(&b).len(), 1);
+    b.0.borrow_mut().reads_down = true;
+    assert!(sheet(SHEET).is_err());
 }

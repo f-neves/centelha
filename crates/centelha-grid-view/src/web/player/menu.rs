@@ -187,9 +187,9 @@ impl Player {
                 }
             }
             Does::Stay => {}
-            // esta linha é só do Mestre
+            // estas linhas são só do Mestre
             #[cfg(feature = "mestre")]
-            Does::Carry(_) => {}
+            Does::Carry(_) | Does::See(_) => {}
             Does::Choose(id) => {
                 self.stage.scene.selected = self.stage.index_of(id);
                 self.tell_how();

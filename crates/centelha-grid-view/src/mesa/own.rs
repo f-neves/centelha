@@ -85,6 +85,8 @@ pub struct OwnPiece {
     pub piece: u32,
     pub name: String,
     pub source: Source,
+    /// O id da ficha, quando ela veio de uma.
+    pub sheet: Option<String>,
     /// O id da criatura do bestiário, quando ela veio de uma.
     pub creature: Option<String>,
     pub numbers: Numbers,
@@ -118,6 +120,7 @@ fn read_piece(text: &str) -> Option<OwnPiece> {
             "improvisada" => Source::Improvised,
             _ => return None,
         },
+        sheet: of(&row, "ficha").and_then(json_string),
         creature: of(&row, "criatura").and_then(json_string),
         numbers: read_numbers(&numbers),
     })
@@ -653,6 +656,7 @@ mod tests {
             piece,
             name: name.to_owned(),
             source: Source::Creature,
+            sheet: None,
             creature: None,
             numbers: Numbers::default(),
         };

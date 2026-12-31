@@ -217,6 +217,21 @@ pub fn sheets_request(ep: &Endpoint, token: &str, table: &str) -> Option<Request
     })
 }
 
+/// A ficha inteira de um personagem, com o nome. A que o Mestre não lê vem vazia, igual à que não existe.
+#[must_use]
+pub fn sheet_request(ep: &Endpoint, token: &str, id: &str) -> Option<Request> {
+    is_uuid(id).then(|| Request {
+        method: Method::Get,
+        url: format!(
+            "{}/rest/v1/personagens?select=nome,ficha&id=eq.{id}",
+            ep.url()
+        ),
+        headers: ep.headers(token, None),
+        body: None,
+        bytes: None,
+    })
+}
+
 /// As fichas das peças de `own` (a resposta de [`own_request`]), cada uma uma vez.
 fn sheets_of(own: &Value) -> Vec<&str> {
     let mut ids: Vec<&str> = own

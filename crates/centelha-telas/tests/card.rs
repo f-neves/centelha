@@ -14,7 +14,7 @@
 use std::path::Path;
 
 use centelha_telas::criaturas::Choices;
-use centelha_telas::criaturas::card::{CardTables, CardView, creature_card};
+use centelha_telas::criaturas::card::{CardTables, CardView, card_alone, creature_card};
 use serde_json::{Value, json};
 
 fn cases() -> Vec<Value> {
@@ -67,6 +67,7 @@ fn render(c: &Value, t: &CardTables) -> String {
         base: "/centelha/",
         choices: &choices,
         tables: t,
+        still: false,
     };
     creature_card(&c["m"], &v)
 }
@@ -126,6 +127,7 @@ fn the_text_and_the_links_are_escaped() {
             base: "/centelha/",
             choices: &choices,
             tables: &t,
+            still: false,
         },
     );
     assert!(html.contains("<img src=\"/centelha/bestiario/a&quot;.webp\" alt=\"&lt;Ogro&gt;\" data-troca=\"x&quot;y\" />"), "{html}");
@@ -141,7 +143,45 @@ fn the_text_and_the_links_are_escaped() {
             base: "/centelha/",
             choices: &choices,
             tables: &t,
+            still: false,
         },
     );
     assert!(html.contains("<dt>Defesa</dt><dd>-</dd>"), "{html}");
+}
+
+/// O card de leitura, na caixa do combate: o mesmo da página, sem o que se troca nele.
+#[test]
+fn the_card_alone_has_nothing_to_press() {
+    let m = json!({"id": "x", "nome": "Orc", "imagens": ["a/1.webp", "a/2.webp"], "artes": [{"id": "fogo", "nivel": 1}],
+                   "combate": {"pv": 5, "defesa": 3, "vestida": {"defesa": 5, "esquiva": 4}}})
+    .to_string();
+    let tables = r#"{"artes": {"fogo": "Fogo"}}"#;
+    let card = |image: &str, worn: &str| card_alone(&m, tables, "/centelha/", image, worn).unwrap();
+    let html = card("", "");
+    assert!(
+        html.contains("src=\"/centelha/a/1.webp\"") && html.contains(">Fogo</a> 1"),
+        "{html}"
+    );
+    for gone in ["<button", "data-troca", "arte-selo", "trocar"] {
+        assert!(!html.contains(gone), "{gone}: {html}");
+    }
+    assert!(
+        html.contains("A mesa usa: com o equipamento.</p>"),
+        "{html}"
+    );
+    // a escolha deste aparelho, e a imagem da peça
+    let html = card("/centelha/g/orc_mini.webp", r#"{"x": "sem"}"#);
+    assert!(
+        html.contains("A mesa usa: sem o equipamento.</p>"),
+        "{html}"
+    );
+    assert!(
+        html.contains("src=\"/centelha/g/orc_mini.webp\"") && !html.contains("a/1.webp"),
+        "{html}"
+    );
+    // sem as tabelas abre; sem a criatura, não
+    assert!(card_alone(&m, "", "/", "", "").is_some());
+    for bad in ["", "[]", "null"] {
+        assert_eq!(card_alone(bad, tables, "/", "", ""), None);
+    }
 }

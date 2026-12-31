@@ -16,7 +16,7 @@ use super::request::{
     intention_request, looks_request, map_request, name_request, names_list, note_request,
     notes_request, open_request, own_request, petitions_request, placing_request, players_list,
     players_request, read_answer, read_end, read_harm, read_map, read_opened, read_page,
-    read_placing, read_verdict, sheets_list, sheets_request, verdict_request,
+    read_placing, read_verdict, sheet_request, sheets_list, sheets_request, verdict_request,
 };
 use super::sync::Source;
 
@@ -205,6 +205,10 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
         match what {
             Aside::Notes => ask(notes_request(ep, &token, combat)).await,
             Aside::Own => ask(own_request(ep, &token, combat)).await,
+            Aside::Sheet(id) => {
+                let r = sheet_request(ep, &token, &id).ok_or("a ficha não tem um id válido")?;
+                ask(r).await
+            }
             Aside::Note(piece, text) => write(note_request(ep, &token, combat, piece, &text)).await,
             Aside::Names => {
                 let looks = ask(looks_request(ep, &token, combat)).await?;

@@ -378,6 +378,12 @@ impl Transport for FakeServer {
                 (9, "Caio".to_owned(), 0),
             ]),
             Aside::Sheets => Ok(self.sheets()),
+            Aside::Sheet(id) => {
+                let sheets = self.placings["fichas"].as_array();
+                let row = sheets.into_iter().flatten().find(|f| f["id"] == id);
+                let row = row.map(|f| json!({ "nome": f["nome"], "ficha": {} }));
+                Ok(Value::Array(row.into_iter().collect()).to_string())
+            }
             Aside::Own => {
                 let own = &self.state.borrow().own;
                 Ok(Value::Array(own.iter().map(|(_, row)| row.clone()).collect()).to_string())

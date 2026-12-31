@@ -298,6 +298,17 @@ pub mod ids {
         pub const CARRY_SAID: &str = "mesa-passar-fala";
         pub const CARRY_YES: &str = "mesa-passar-sim";
         pub const CARRY_NO: &str = "mesa-passar-nao";
+        /// O cartão da peça: o botão do quadro, a caixa, o que ela diz, o corpo, o link da página inteira e fechar.
+        pub const CARD_SEE: &str = "mesa-ver-cartao";
+        pub const CARD_BOX: &str = "mesa-cartao-caixa";
+        pub const CARD_TITLE: &str = "mesa-cartao-titulo";
+        pub const CARD_NOTE: &str = "mesa-cartao-nota";
+        pub const CARD_SAID: &str = "mesa-cartao-fala";
+        pub const CARD_BODY: &str = "mesa-cartao-corpo";
+        pub const CARD_PAGE: &str = "mesa-cartao-pagina";
+        pub const CARD_SHUT: &str = "mesa-cartao-fechar";
+        /// O objeto global em que o módulo da página deixa como desenhar cada cartão: `ficha` e `criatura`.
+        pub const CARD_LOADER: &str = "centelhaCartaoDaPeca";
         /// O painel da ação: quem está livre no Tick, a situação da peça escolhida, o formulário da declaração, a prévia e
         /// desistir.
         pub const FREE: &str = "mesa-livres";

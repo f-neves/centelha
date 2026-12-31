@@ -19,7 +19,10 @@ use leptos::serde_json::{self, Value, json};
 use super::creature_art::PIECE_ART_FILE;
 use super::drawer::{Drawer, DrawerButton};
 use super::grid_page::{self, ConditionGroup, GridData};
-use super::{MESA_COMBATE_PKG_NAME, PKG_VERSION_MARK, SiteError, io_error};
+use super::{
+    CRIATURAS_PKG_NAME, FICHA_CARD_PKG_NAME, MESA_COMBATE_PKG_NAME, PKG_VERSION_MARK, SiteError,
+    io_error,
+};
 
 /// O caminho da página.
 pub const PATH: &str = "mesa/combate";
@@ -101,16 +104,28 @@ pub fn write_fixtures(dir: &std::path::Path) -> Result<(), String> {
     Ok(())
 }
 
-/// O módulo da página: carrega o pacote e monta a tela.
+/// O módulo da página: carrega o pacote e monta a tela. Deixa em [`ids::CARD_LOADER`] como desenhar o cartão de uma peça: os dois
+/// pacotes dele só se baixam no primeiro clique, com a versão deste.
 #[must_use]
 pub fn mount_script(base: &str) -> String {
     let url = format!("{base}pkg/{MESA_COMBATE_PKG_NAME}.js?v={PKG_VERSION_MARK}");
     let wasm = format!("{base}pkg/{MESA_COMBATE_PKG_NAME}_bg.wasm?v={PKG_VERSION_MARK}");
     let notice = ids::NOTICE;
+    let cards = ids::CARD_LOADER;
     format!(
         "try {{
   const {{ default: init, mesa_combate_montar }} = await import(\"{url}\");
-  await init({{ module_or_path: \"{wasm}\" }});
+  const wasm = \"{wasm}\";
+  const pacotes = {{}};
+  const pacote = (nome) => (pacotes[nome] ||= import(`{base}pkg/${{nome}}.js${{wasm.slice(wasm.indexOf(\"?\"))}}`).then(async (m) => {{
+    await m.default({{ module_or_path: `{base}pkg/${{nome}}_bg.wasm${{wasm.slice(wasm.indexOf(\"?\"))}}` }});
+    return m;
+  }}).catch((e) => {{ delete pacotes[nome]; throw e; }}));
+  globalThis.{cards} = {{
+    ficha: async (ficha, opcoes) => (await pacote(\"{FICHA_CARD_PKG_NAME}\")).ficha_card_html(\"{base}\", ficha, opcoes),
+    criatura: async (id, imagem) => (await pacote(\"{CRIATURAS_PKG_NAME}\")).criatura_card_html(\"{base}\", id, imagem),
+  }};
+  await init({{ module_or_path: wasm }});
   await mesa_combate_montar(\"{base}\");
 }} catch (e) {{
   const s = document.getElementById(\"{notice}\");
@@ -344,6 +359,7 @@ fn OwnPanel(conditions: Vec<ConditionGroup>) -> impl IntoView {
             <h2 id="mesa-peca-titulo">"A peça escolhida"</h2>
             <p class="muted">"Só você vê este quadro."</p>
             <dl id=ids::OWN_LIST></dl>
+            <button type="button" class="btn" id=ids::CARD_SEE aria-haspopup="dialog" hidden></button>
             // aqui, e não ao lado da caixa: na barra de cima a frase empurraria o tabuleiro com o ponteiro nele
             <p id=ids::ALLY_TELLS role="status" hidden>{ALLY_TELLS}</p>
             <p class="mesa-linha-aviso" id=ids::LIFE_DEATH role="status" hidden>"A Vida chegou ao limite da morte. Se a peça morreu, ponha nela a marca “Morto”."</p>
@@ -439,10 +455,29 @@ fn CarryBox() -> impl IntoView {
     }
 }
 
+/// A caixa com a ficha resumida, ou com o cartão do bestiário, da peça que o Mestre abriu (ADR 0022).
+#[component]
+fn PieceCardBox(base: String) -> impl IntoView {
+    view! {
+        <dialog class="ui-dlg mesa-cartao" id=ids::CARD_BOX aria-labelledby=ids::CARD_TITLE>
+            <div class="ui-dlg-head">
+                <h2 class="ui-dlg-tit" id=ids::CARD_TITLE></h2>
+                <button type="button" class="ui-dlg-x" id=ids::CARD_SHUT aria-label="Fechar">"✕"</button>
+            </div>
+            <div class="ui-dlg-corpo">
+                <p class="ui-dlg-msg"><span id=ids::CARD_NOTE></span>" "<a id=ids::CARD_PAGE data-base=base target="_blank" rel="noopener"></a></p>
+                <p class="mesa-cartao-fala" id=ids::CARD_SAID role="status"></p>
+                <div class="card-modal" id=ids::CARD_BODY tabindex="0" role="group" aria-labelledby=ids::CARD_TITLE></div>
+            </div>
+        </dialog>
+    }
+}
+
 /// `mesa/combate/`.
 #[component]
 pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
     let script = mount_script(&base);
+    let card_base = base.clone();
     let (actions, conditions, data) = (data.actions, data.conditions, data.json);
     view! {
         <div class="grid-jogo mesa-combate">
@@ -520,6 +555,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
             </div>
         </dialog>
         <CarryBox/>
+        <PieceCardBox base=card_base/>
         <Drawer name="Painéis do Mestre" goes=vec![("mesa-acao-titulo", "Ação"), (ids::ASKS_TITLE, "Pedidos"), ("mesa-fita-titulo", "Fita"), ("mesa-iniciativa-titulo", "Iniciativa")]>
             <OwnPanel conditions=conditions/>
             <ActionPanel actions=actions/>
@@ -558,6 +594,15 @@ mod tests {
         assert!(s.contains("pkg/centelha_mesa_combate_bg.wasm?v=versao-do-pacote\""));
         assert!(s.contains("mesa_combate_montar(\"/centelha/\")"));
         assert!(s.contains(PACKAGE_FAILED_TEXT));
+        // o cartão da peça vem dos pacotes dele, só quando alguém o pede, e a versão da página está uma vez em cada endereço
+        assert!(s.contains("globalThis.centelhaCartaoDaPeca = {"));
+        assert!(s.contains(
+            "pacote(\"centelha_ficha_card\")).ficha_card_html(\"/centelha/\", ficha, opcoes)"
+        ));
+        assert!(s.contains(
+            "pacote(\"centelha_criaturas\")).criatura_card_html(\"/centelha/\", id, imagem)"
+        ));
+        assert_eq!(s.matches(PKG_VERSION_MARK).count(), 2);
         assert!(!s.contains("fixture"));
     }
 

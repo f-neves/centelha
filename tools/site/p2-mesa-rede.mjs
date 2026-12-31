@@ -234,6 +234,9 @@ export function installFakeMesa(fakeAuth) {
     endFaults: [],
     /** O dano de cada ficha, as gravações que chegaram, e o que as próximas leituras e gravações respondem no lugar. */
     harms: new Map(),
+    /** As fichas inteiras, por id (`null`: não se lê; `fora`: 503; uma promessa segura a resposta), e as leituras. */
+    cards: new Map(),
+    cardReads: 0,
     harmReads: 0,
     harmCalls: [],
     harmReadFaults: [],
@@ -366,6 +369,16 @@ export function installFakeMesa(fakeAuth) {
     if (m.sheetsDown) return { status: 200, json: { message: 'p2: sem as fichas' } };
     const sheet = (i, nome, dono, vaga) => ({ id: `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`, nome, dono_id: dono, status: 'aprovado', vaga, raca: 'humano' });
     return { status: 200, json: [...m.people.map(([nome], i) => sheet(i, `Ficha de ${nome}`, account(m, i), null)), sheet(99, '', '00000000-0000-4000-8000-0000000000ff', 'Arqueiro')] };
+  }, FIRST);
+
+  // a ficha que o Mestre abre pela peça: `cards` diz o que cada id responde
+  fakeAuth.route('GET', (p, q) => p === '/rest/v1/personagens' && q?.select === 'nome,ficha', async ({ entry, session }) => {
+    const m = session && ownedBy(session);
+    if (!m) return { status: 200, json: [] };
+    m.cardReads += 1;
+    const got = await m.cards.get(entry.query.id?.replace(/^eq\./, ''));
+    if (got === 'fora') return { status: 503, json: { message: 'p2: fora do ar' } };
+    return { status: 200, json: got ? [got] : [] };
   }, FIRST);
 
   // a anotação do Mestre: não é intenção, não entra no histórico nem no canal
@@ -608,6 +621,8 @@ export function installFakeMesa(fakeAuth) {
         get endCalls() { return m.endCalls; },
         /** O dano das fichas: `harms`, por id; `failHarmRead` e `failHarm(id)`: `tabela`, `recusa` ou `network`. */
         get harms() { return m.harms; },
+        get cards() { return m.cards; },
+        get cardReads() { return m.cardReads; },
         get harmReads() { return m.harmReads; },
         get harmCalls() { return m.harmCalls; },
         failHarmRead: (kind) => { m.harmReadFaults.push(kind); },
