@@ -436,6 +436,21 @@ fn Board(base: String) -> impl IntoView {
     }
 }
 
+/// A pergunta antes de encerrar.
+#[component]
+fn EndBox() -> impl IntoView {
+    view! {
+        <dialog class="ui-dlg perigo" id=ids::END_ASK aria-labelledby="mesa-encerrar-titulo">
+            <div class="ui-dlg-head"><h2 class="ui-dlg-tit" id="mesa-encerrar-titulo">"Encerrar o combate"</h2></div>
+            <div class="ui-dlg-corpo"><p class="ui-dlg-msg">"Ninguém mais age neste combate até você reabrir. Nada se apaga."</p></div>
+            <div class="ui-dlg-pe">
+                <button type="button" class="btn" id=ids::END_NO>"Cancelar"</button>
+                <button type="button" class="btn perigo" id=ids::END_YES>"Encerrar"</button>
+            </div>
+        </dialog>
+    }
+}
+
 /// A caixa que passa o dano do combate encerrado para a ficha de quem o Mestre marca.
 #[component]
 fn CarryBox() -> impl IntoView {
@@ -546,14 +561,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
             </div>
             <Board base=base/>
         </div>
-        <dialog class="ui-dlg perigo" id=ids::END_ASK aria-labelledby="mesa-encerrar-titulo">
-            <div class="ui-dlg-head"><h2 class="ui-dlg-tit" id="mesa-encerrar-titulo">"Encerrar o combate"</h2></div>
-            <div class="ui-dlg-corpo"><p class="ui-dlg-msg">"Ninguém mais age neste combate até você reabrir. Nada se apaga."</p></div>
-            <div class="ui-dlg-pe">
-                <button type="button" class="btn" id=ids::END_NO>"Cancelar"</button>
-                <button type="button" class="btn perigo" id=ids::END_YES>"Encerrar"</button>
-            </div>
-        </dialog>
+        <EndBox/>
         <CarryBox/>
         <PieceCardBox base=card_base/>
         <Drawer name="Painéis do Mestre" goes=vec![("mesa-acao-titulo", "Ação"), (ids::ASKS_TITLE, "Pedidos"), ("mesa-fita-titulo", "Fita"), ("mesa-iniciativa-titulo", "Iniciativa")]>
