@@ -420,6 +420,25 @@ fn Board(base: String) -> impl IntoView {
     }
 }
 
+/// A caixa que passa o dano do combate encerrado para a ficha de quem o Mestre marca.
+#[component]
+fn CarryBox() -> impl IntoView {
+    view! {
+        <dialog class="ui-dlg" id=ids::CARRY_ASK aria-labelledby=ids::CARRY_TITLE>
+            <div class="ui-dlg-head"><h2 class="ui-dlg-tit" id=ids::CARRY_TITLE tabindex="-1" autofocus>"Passar o dano para a ficha"</h2></div>
+            <div class="ui-dlg-corpo">
+                <p class="ui-dlg-msg">"Marque quem leva para a ficha o dano deste combate. Ele entra no lugar do que a ficha tem, e as condições não passam. Dá para voltar aqui depois."</p>
+                <ul class="mesa-passar" id=ids::CARRY_LIST></ul>
+                <p class="ui-dlg-msg mesa-passar-fala" id=ids::CARRY_SAID role="status"></p>
+            </div>
+            <div class="ui-dlg-pe">
+                <button type="button" class="btn" id=ids::CARRY_NO>"Fechar"</button>
+                <button type="button" class="btn" id=ids::CARRY_YES>"Passar os marcados"</button>
+            </div>
+        </dialog>
+    }
+}
+
 /// `mesa/combate/`.
 #[component]
 pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
@@ -500,18 +519,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                 <button type="button" class="btn perigo" id=ids::END_YES>"Encerrar"</button>
             </div>
         </dialog>
-        <dialog class="ui-dlg" id=ids::CARRY_ASK aria-labelledby=ids::CARRY_TITLE>
-            <div class="ui-dlg-head"><h2 class="ui-dlg-tit" id=ids::CARRY_TITLE tabindex="-1" autofocus>"Passar o dano para a ficha"</h2></div>
-            <div class="ui-dlg-corpo">
-                <p class="ui-dlg-msg">"Marque quem leva para a ficha o dano deste combate. Ele entra no lugar do que a ficha tem, e as condições não passam. Dá para voltar aqui depois."</p>
-                <ul class="mesa-passar" id=ids::CARRY_LIST></ul>
-                <p class="ui-dlg-msg mesa-passar-fala" id=ids::CARRY_SAID role="status"></p>
-            </div>
-            <div class="ui-dlg-pe">
-                <button type="button" class="btn" id=ids::CARRY_NO>"Fechar"</button>
-                <button type="button" class="btn" id=ids::CARRY_YES>"Passar os marcados"</button>
-            </div>
-        </dialog>
+        <CarryBox/>
         <Drawer name="Painéis do Mestre" goes=vec![("mesa-acao-titulo", "Ação"), (ids::ASKS_TITLE, "Pedidos"), ("mesa-fita-titulo", "Fita"), ("mesa-iniciativa-titulo", "Iniciativa")]>
             <OwnPanel conditions=conditions/>
             <ActionPanel actions=actions/>
