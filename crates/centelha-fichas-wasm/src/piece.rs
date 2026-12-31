@@ -190,7 +190,7 @@ pub struct PieceNumbers {
     pub swarm: bool,
     /// O peso que levanta acima da cabeça, em quilos inteiros (para baixo).
     pub overhead_lift: u32,
-    /// `None` em quem não tem Vida, ou a tem quebrada ou fora do que o combate guarda (1 a [`MAX_LIFE`]).
+    /// `None` em quem não tem Vida, ou a tem quebrada ou fora do que o combate guarda (1 a 10.000).
     pub life: Option<Life>,
     /// O alcance da peça, em centímetros: o do ataque de corpo a corpo que chega mais longe, ou o do corpo sozinho em
     /// quem não tem nenhum (só o arco na mão). `None` sem a medida do corpo, ou se a conta dá zero.
