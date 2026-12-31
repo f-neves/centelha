@@ -2219,8 +2219,7 @@
     "peso": 0.5,
     "descricao": "Foice curta de colheita: corta com a curva da lâmina. A ponta só fura pele (N0), e a guarda é pouca.",
     "tags": [
-      "ágil",
-      "arremessável"
+      "ágil"
     ],
     "arma": {
       "classe": "leve",
@@ -2296,8 +2295,7 @@
     "peso": 0.6,
     "descricao": "Três pontas sem fio, com ganchos que prendem a lâmina do outro. Estoca pele (N0) ou bate com o cabo, e apara muito.",
     "tags": [
-      "ágil",
-      "arremessável"
+      "ágil"
     ],
     "arma": {
       "classe": "leve",
