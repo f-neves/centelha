@@ -250,7 +250,7 @@ Deno.test("a peça entra com a Vida dela, e a metade fica só com o Mestre", lig
   }
 });
 
-Deno.test("o cenário inteiro, no banco: os eventos, o instantâneo e a vista das fixtures", ligada, async () => {
+Deno.test("o cenário inteiro, no banco: os eventos, o instantâneo e a vista das fixtures", dentro, async () => {
   const pasta = "cenario-vida";
   const passos = [...Deno.readDirSync(new URL(`${pasta}/`, FIXTURES))].map((e) => e.name).filter((n) => n.endsWith(".json")).sort();
   const c = await cena(LIGADA);
