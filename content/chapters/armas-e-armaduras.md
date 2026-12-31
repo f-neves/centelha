@@ -38,7 +38,7 @@ Antes do catálogo, o que cada número de uma arma quer dizer, e onde ele entra 
 | Média | 6 | 1d6 | +1 | +1 | 1\* | equilíbrio sem fraquezas (versátil) |
 | Pesada | 7 | 2d6 | +0 | −2 | 2 | dano que vence armadura, mas lenta e te expõe, com guarda baixa |
 | Haste média | 6 | 1d6 | +1 | +2 | 2 | alcance: controla a distância e defende muito (Lança, Bordão, Cajado, Tridente, Forcado, Arpão) |
-| Haste de Guerra | 7 | 1d6+2 | +0 | +0 | 2 | alcance e peso: bate forte de longe, mas é lenta e não guarda (Foice Grande, Lança Longa, Alabarda, Glaive, Guisarme, Poleaxe) |
+| Haste de Guerra | 7 | 1d6+2 | +0 | +0 | 2 | alcance e peso: bate forte de longe, mas é lenta e não guarda (Foice Grande, Lança Longa, Alabarda, Glaive, Guisarme, Nagamaki, Poleaxe) |
 | Arremesso leve | 4 | 1d6−4 | +1 | · | 1 | lançar com a mão o que cabe na palma, às dezenas: mira boa, dano pequeno. Efetiva de 8 a 10 m |
 | Arremesso médio | 5 | 1d6−2 | +0 a +1 | · | 1 | uma mão, projétil recuperável: o meio-termo. Efetiva de 10 a 20 m |
 | Arremesso pesado | 6 | 1d6 | +0 a +1 | · | 1 | golpe forte e curto, mas lento. Efetiva de 4 a 16 m |
@@ -73,6 +73,7 @@ O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o M
 - **Recuperar a munição**: depois do combate, se o grupo controla o campo e procura por alguns minutos, recupera **metade das flechas e dos virotes disparados**, arredondando para baixo. As flechas rústicas rendem um terço. O arremesso Recuperável continua como está.
 - **Projétil rápido**: o que sai de um arco, de uma besta, de uma funda ou de uma zarabatana. Só Esquiva ou escudo hábil defendem (ver [Combate](/regras/combate), Projéteis rápidos).
 - **Prende**: um acerto deixa o alvo **Preso** até escapar. Preso, ele não se desloca, mas age (ver Manobras em [Combate](/regras/combate)). Para escapar, a jogada é Força + Atletismo contra o total do lançamento. Cada tentativa gasta a ação. A Rede não causa dano. A Boleadeira causa o dano pequeno da tabela.
+- **Corrente**: a corrente passa por cima do escudo. O Bloqueio com escudo conta 1 a menos do bônus do escudo contra ela, até o mínimo de 0.
 - **Distância**: a classe do tiro, a dos arcos e das bestas (ver a tabela de armas de Distância, com a Efetiva no lugar da Defesa).
 - **Recarga**: a arma que só se recarrega parada, como a Besta (ver "recarga parada" na tabela das armas de Distância).
 - **Caro**: preço alto, sem efeito de jogo. É só o Arco Composto.
@@ -87,13 +88,24 @@ O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o M
 |---|:---:|---|:---:|:---:|:---:|:---:|:---:|---|
 | Punhos | Leve | ★I | 5 | 1d6−2 | +1 | +1 | 1 | Socos e agarrões (Briga), com as mãos vazias. Ver [Luta desarmada](#luta-desarmada) |
 | Adaga | Leve | ★P(N0) · C | 5 | 1d6−2 | +2 | +1 | 1 | Ágil, arremessável. Rápida e precisa; só fura pele (mira na fresta) |
+| Kama | Leve | ★C · P(N0) | 5 | 1d6−2 | +2 | 0 | 1 | Ágil, arremessável. Foice curta que corta; apara pouco |
+| Sai | Leve | ★P(N0) · I | 5 | 1d6−2 | +1 | +2 | 1 | Ágil, arremessável. Ganchos que prendem a lâmina do outro: apara muito |
 | Espada Curta | Leve | ★C · P(N1) | 5 | 1d6−2 | +2 | +1 | 1 | Veloz e defensiva |
+| Cimitarra | Leve | ★C | 5 | 1d6−2 | +2 | +1 | 1 | Lâmina curva: só corta |
+| Kukri | Leve | ★C · P(N0) | 5 | 1d6−2 | +2 | 0 | 1 | Faca pesada que golpeia como machado pequeno |
 | Florete | Leve | ★P(N1) | 5 | 1d6−2 | +2 | +1 | 1 | Ágil. Lâmina fina de estocada |
+| Rapieira | Leve | ★P(N1) | 5 | 1d6−2 | +2 | +1 | 1 | Ágil. Lâmina longa de estocada |
+| Katar | Leve | ★P(N1) | 5 | 1d6−2 | +2 | 0 | 1 | Ágil. A estocada com o peso do soco: usa Força |
+| Jitte | Leve | ★I | 5 | 1d6−2 | +1 | +2 | 1 | Vara de ferro com gancho: apara muito e não corta |
+| Leque de Guerra | Leve | ★I · C | 5 | 1d6−2 | +1 | +2 | 1 | Fechado, bate e apara; aberto, corta |
+| Nunchaku | Leve | ★I | 5 | 1d6−2 | +2 | 0 | 1 | Corrente. Rápido, passa por cima do escudo; apara pouco |
 | Espada Longa | Média | ★C · P(N1) | 6 | 1d6 | +1 | +1 | 1 | Arma de duas mãos (a versão grande da espada). A coluna Mãos ainda mostra o catálogo, que a trata como versátil |
+| Katana | Média | ★C · P(N1) | 6 | 1d6 | +1 | +1 | 1 | Rende como a Espada Longa, e a coluna Mãos segue a dela |
 | Machado | Média | ★C · I | 6 | 1d6 | +1 | 0 | 1 | Corta ou bate de chapa. Guarda menor que a espada, mas alterna pro Impacto |
 | Espada Serrilhada | Média | ★C · P(N1) | 6 | 1d6 | +0 | +1 | 1 | Sangramento (−Acerto): feridas que continuam drenando |
 | Maça | Média | ★I | 6 | 1d6 | +1 | +1 | 1 | Anti-placa: o Impacto quase não é absorvido |
 | Clava | Média | ★I | 6 | 1d6 | +0 | +1 | 1 | Pau duro, grosso na ponta: o impacto da Maça sem o equilíbrio do metal; barata |
+| Mangual | Média | ★I · P(N1) | 6 | 1d6 | +1 | 0 | 1 | Corrente. Bola com espigões que passa por cima do escudo; apara pouco |
 | Picareta de Guerra | Média | ★P(N2) · I | 6 | 1d6 | +1 | +1 | 1 | O bico vence placa de N2 pelo ponto |
 | Lança | Haste média | ★P(N1) | 6 | 1d6 | +1 | +2 | 2 | Alcance, arremessável. Estocada que controla a distância; resvala na placa |
 | Tridente | Haste média | ★P(N1) | 6 | 1d6 | +1 | +2 | 2 | Alcance, arremessável. Estocada de três pontas |
@@ -103,9 +115,11 @@ O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o M
 | Alabarda | Haste de Guerra | ★C · ★P(N1) · ★I | 7 | 1d6+2 | +0 | +0 | 2 | Alcance, pesada (lenta). Três modos principais num cabo; cobre tudo |
 | Foice Grande | Haste de Guerra | ★C | 7 | 1d6+2 | +0 | +0 | 2 | Alcance, pesada (lenta). Lâmina curva de lavoura: só corta |
 | Guisarme | Haste de Guerra | ★C · P(N1) | 7 | 1d6+2 | +0 | +0 | 2 | Alcance, pesada (lenta). Lâmina com gancho no dorso; a ponta fura as frestas |
+| Nagamaki | Haste de Guerra | ★C · P(N1) | 7 | 1d6+2 | +0 | +0 | 2 | Alcance, pesada (lenta). Lâmina comprida em cabo comprido; a ponta fura as frestas |
 | Poleaxe | Haste de Guerra | ★I · P(N2) · C | 7 | 1d6+2 | +0 | +0 | 2 | Alcance, pesada (lenta). Martelo, bico e gume numa haste: feita contra placa |
 | Montante | Pesada | ★C · P(N1) · I | 7 | 2d6 | +0 | −2 | 2 | Espadão; dano alto, guarda baixa, te expõe entre os golpes |
 | Martelo de Guerra | Pesada | ★I · P(N2) | 7 | 2d6 | +0 | −2 | 2 | Esmaga placas; o bico fura quando precisa. Pouca defesa |
+| Tetsubo | Pesada | ★I | 7 | 2d6 | +0 | −2 | 2 | Clava comprida com cravos de ferro: só esmaga. Pouca defesa |
 | Aríete | Pesada | ★I | 9 | 1d6+12 | −6 | −6 | 2 | Cerco. Tora de cerco para portas e muros, também arma; lenta e sem guarda. Uma pessoa já usa; em grupo, o dano soma o bônus de Força de cada participante |
 
 </div>

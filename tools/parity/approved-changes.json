@@ -7886,6 +7886,500 @@
         ]
       },
       {
+        "question": "Armas novas (31/12/2026)",
+        "before": [
+          {
+            "value": "a:adaga",
+            "rotulo": "Adaga: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:espada-curta",
+            "rotulo": "Espada Curta: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:florete",
+            "rotulo": "Florete: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:espada-longa",
+            "rotulo": "Espada Longa: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:machado",
+            "rotulo": "Machado: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:espada-serrilhada",
+            "rotulo": "Espada Serrilhada: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:maca",
+            "rotulo": "Maça: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:picareta-de-guerra",
+            "rotulo": "Picareta de Guerra: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:lanca",
+            "rotulo": "Lança: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:tridente",
+            "rotulo": "Tridente: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:bordao",
+            "rotulo": "Bordão: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:forcado",
+            "rotulo": "Forcado: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:alabarda",
+            "rotulo": "Alabarda: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:glaive",
+            "rotulo": "Glaive: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:montante",
+            "rotulo": "Montante: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:martelo-de-guerra",
+            "rotulo": "Martelo de Guerra: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:arco-curto",
+            "rotulo": "Arco Curto: 6/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:arco-longo",
+            "rotulo": "Arco Longo: 7/+0/1d6/+0"
+          },
+          {
+            "value": "a:arco-composto",
+            "rotulo": "Arco Composto: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:besta-pequena",
+            "rotulo": "Besta Pequena: 9/+1/1d6+2/+0"
+          },
+          {
+            "value": "a:besta-media",
+            "rotulo": "Besta Média: 12/+1/1d6+4/+0"
+          },
+          {
+            "value": "a:besta-grande",
+            "rotulo": "Besta Grande: 15/+1/1d6+8/+0"
+          },
+          {
+            "value": "a:adaga-de-arremesso",
+            "rotulo": "Adaga de Arremesso: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:machado-de-arremesso",
+            "rotulo": "Machado de Arremesso: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:azagaia",
+            "rotulo": "Azagaia: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:funda",
+            "rotulo": "Funda: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:plumbata",
+            "rotulo": "Plumbata: 5/+0/1d6−2/+0"
+          },
+          {
+            "value": "a:bumerangue",
+            "rotulo": "Bumerangue de retorno: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:rede",
+            "rotulo": "Rede: 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:pilum",
+            "rotulo": "Pilum: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:shuriken",
+            "rotulo": "Shuriken: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:mini-faca",
+            "rotulo": "Mini-faca: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:kunai",
+            "rotulo": "Kunai: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:bumerangue-de-caca",
+            "rotulo": "Bumerangue de caça: 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:bumerangue-de-caca-cortante",
+            "rotulo": "Bumerangue de caça (Cortante): 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:bumerangue-de-retorno-cortante",
+            "rotulo": "Bumerangue de retorno (Cortante): 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:boleadeira",
+            "rotulo": "Boleadeira: 6/+0/1d6−4/+0"
+          },
+          {
+            "value": "a:machadinha",
+            "rotulo": "Machadinha: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:machado-pesado",
+            "rotulo": "Machado Pesado: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:martelo",
+            "rotulo": "Martelo: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:bastao",
+            "rotulo": "Bastão: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:lanca-longa",
+            "rotulo": "Lança Longa: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:sabre",
+            "rotulo": "Sabre: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:maca-estrela",
+            "rotulo": "Maça Estrela: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:corrente-farpada",
+            "rotulo": "Corrente Farpada: 7/+0/1d6/+0"
+          },
+          {
+            "value": "a:chicote",
+            "rotulo": "Chicote: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:desarmado",
+            "rotulo": "Punhos: 5/+1/1d6−2/+1"
+          },
+          {
+            "value": "a:clava",
+            "rotulo": "Clava: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:arpao",
+            "rotulo": "Arpão: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:foice-grande",
+            "rotulo": "Foice Grande: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:guisarme",
+            "rotulo": "Guisarme: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:poleaxe",
+            "rotulo": "Poleaxe: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:arco-curto-reforcado",
+            "rotulo": "Arco Curto Reforçado: 6/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:ariete",
+            "rotulo": "Aríete: 9/−6/1d6+12/−6"
+          }
+        ],
+        "after": [
+          {
+            "value": "a:adaga",
+            "rotulo": "Adaga: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:espada-curta",
+            "rotulo": "Espada Curta: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:florete",
+            "rotulo": "Florete: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:espada-longa",
+            "rotulo": "Espada Longa: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:machado",
+            "rotulo": "Machado: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:espada-serrilhada",
+            "rotulo": "Espada Serrilhada: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:maca",
+            "rotulo": "Maça: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:picareta-de-guerra",
+            "rotulo": "Picareta de Guerra: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:lanca",
+            "rotulo": "Lança: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:tridente",
+            "rotulo": "Tridente: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:bordao",
+            "rotulo": "Bordão: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:forcado",
+            "rotulo": "Forcado: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:alabarda",
+            "rotulo": "Alabarda: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:glaive",
+            "rotulo": "Glaive: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:montante",
+            "rotulo": "Montante: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:martelo-de-guerra",
+            "rotulo": "Martelo de Guerra: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:arco-curto",
+            "rotulo": "Arco Curto: 6/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:arco-longo",
+            "rotulo": "Arco Longo: 7/+0/1d6/+0"
+          },
+          {
+            "value": "a:arco-composto",
+            "rotulo": "Arco Composto: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:besta-pequena",
+            "rotulo": "Besta Pequena: 9/+1/1d6+2/+0"
+          },
+          {
+            "value": "a:besta-media",
+            "rotulo": "Besta Média: 12/+1/1d6+4/+0"
+          },
+          {
+            "value": "a:besta-grande",
+            "rotulo": "Besta Grande: 15/+1/1d6+8/+0"
+          },
+          {
+            "value": "a:adaga-de-arremesso",
+            "rotulo": "Adaga de Arremesso: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:machado-de-arremesso",
+            "rotulo": "Machado de Arremesso: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:azagaia",
+            "rotulo": "Azagaia: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:funda",
+            "rotulo": "Funda: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:plumbata",
+            "rotulo": "Plumbata: 5/+0/1d6−2/+0"
+          },
+          {
+            "value": "a:bumerangue",
+            "rotulo": "Bumerangue de retorno: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:rede",
+            "rotulo": "Rede: 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:pilum",
+            "rotulo": "Pilum: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:shuriken",
+            "rotulo": "Shuriken: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:mini-faca",
+            "rotulo": "Mini-faca: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:kunai",
+            "rotulo": "Kunai: 4/+1/1d6−4/+0"
+          },
+          {
+            "value": "a:bumerangue-de-caca",
+            "rotulo": "Bumerangue de caça: 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:bumerangue-de-caca-cortante",
+            "rotulo": "Bumerangue de caça (Cortante): 6/+0/1d6/+0"
+          },
+          {
+            "value": "a:bumerangue-de-retorno-cortante",
+            "rotulo": "Bumerangue de retorno (Cortante): 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:boleadeira",
+            "rotulo": "Boleadeira: 6/+0/1d6−4/+0"
+          },
+          {
+            "value": "a:machadinha",
+            "rotulo": "Machadinha: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:machado-pesado",
+            "rotulo": "Machado Pesado: 7/+0/2d6/−2"
+          },
+          {
+            "value": "a:martelo",
+            "rotulo": "Martelo: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:bastao",
+            "rotulo": "Bastão: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:lanca-longa",
+            "rotulo": "Lança Longa: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:sabre",
+            "rotulo": "Sabre: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:maca-estrela",
+            "rotulo": "Maça Estrela: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:corrente-farpada",
+            "rotulo": "Corrente Farpada: 7/+0/1d6/+0"
+          },
+          {
+            "value": "a:chicote",
+            "rotulo": "Chicote: 5/+1/1d6−2/+0"
+          },
+          {
+            "value": "a:desarmado",
+            "rotulo": "Punhos: 5/+1/1d6−2/+1"
+          },
+          {
+            "value": "a:clava",
+            "rotulo": "Clava: 6/+0/1d6/+1"
+          },
+          {
+            "value": "a:arpao",
+            "rotulo": "Arpão: 6/+1/1d6/+2"
+          },
+          {
+            "value": "a:foice-grande",
+            "rotulo": "Foice Grande: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:guisarme",
+            "rotulo": "Guisarme: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:poleaxe",
+            "rotulo": "Poleaxe: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:arco-curto-reforcado",
+            "rotulo": "Arco Curto Reforçado: 6/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:ariete",
+            "rotulo": "Aríete: 9/−6/1d6+12/−6"
+          },
+          {
+            "value": "a:cimitarra",
+            "rotulo": "Cimitarra: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:rapieira",
+            "rotulo": "Rapieira: 5/+2/1d6−2/+1"
+          },
+          {
+            "value": "a:kukri",
+            "rotulo": "Kukri: 5/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:kama",
+            "rotulo": "Kama: 5/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:katar",
+            "rotulo": "Katar: 5/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:sai",
+            "rotulo": "Sai: 5/+1/1d6−2/+2"
+          },
+          {
+            "value": "a:jitte",
+            "rotulo": "Jitte: 5/+1/1d6−2/+2"
+          },
+          {
+            "value": "a:leque-de-guerra",
+            "rotulo": "Leque de Guerra: 5/+1/1d6−2/+2"
+          },
+          {
+            "value": "a:nunchaku",
+            "rotulo": "Nunchaku: 5/+2/1d6−2/+0"
+          },
+          {
+            "value": "a:katana",
+            "rotulo": "Katana: 6/+1/1d6/+1"
+          },
+          {
+            "value": "a:mangual",
+            "rotulo": "Mangual: 6/+1/1d6/+0"
+          },
+          {
+            "value": "a:nagamaki",
+            "rotulo": "Nagamaki: 7/+0/1d6+2/+0"
+          },
+          {
+            "value": "a:tetsubo",
+            "rotulo": "Tetsubo: 7/+0/2d6/−2"
+          }
+        ],
+        "paths": [
+          "/cases/10834/out/armas"
+        ]
+      },
+      {
         "question": "Projétil rápido (25/12/2026)",
         "before": [
           "ágil",

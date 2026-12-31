@@ -2101,5 +2101,490 @@
     "armadura": null,
     "escudo": null,
     "municao": null
+  },
+  {
+    "id": "cimitarra",
+    "nome": "Cimitarra",
+    "tipo": "arma",
+    "preco": {
+      "pc": 170
+    },
+    "peso": 0.9,
+    "descricao": "Lâmina curva e larga na ponta, irmã do Sabre: só corta, com leveza e precisão.",
+    "tags": [],
+    "arma": {
+      "classe": "leve",
+      "atrib": "destreza",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": -2,
+      "acerto": 2,
+      "defesaArma": 1,
+      "maos": 1,
+      "ticks": 5,
+      "tipoDano": "corte",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "corte",
+          "principal": true
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "rapieira",
+    "nome": "Rapieira",
+    "tipo": "arma",
+    "preco": {
+      "pc": 180
+    },
+    "peso": 1,
+    "descricao": "Lâmina longa e estreita, de guarda trabalhada: só estoca, e procura as frestas (N1), como o Florete.",
+    "tags": [
+      "ágil"
+    ],
+    "arma": {
+      "classe": "leve",
+      "atrib": "destreza",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": -2,
+      "acerto": 2,
+      "defesaArma": 1,
+      "maos": 1,
+      "ticks": 5,
+      "tipoDano": "perfurante",
+      "pen": 1,
+      "modos": [
+        {
+          "tipo": "perfurante",
+          "perf": 1,
+          "principal": true
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "kukri",
+    "nome": "Kukri",
+    "tipo": "arma",
+    "preco": {
+      "pc": 80
+    },
+    "peso": 0.5,
+    "descricao": "Faca pesada de lâmina curvada para a frente: golpeia como um machado pequeno. A ponta só fura pele (N0).",
+    "tags": [],
+    "arma": {
+      "classe": "leve",
+      "atrib": "forca",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": -2,
+      "acerto": 2,
+      "defesaArma": 0,
+      "maos": 1,
+      "ticks": 5,
+      "tipoDano": "corte",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "corte",
+          "principal": true
+        },
+        {
+          "tipo": "perfurante",
+          "perf": 0,
+          "principal": false
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "kama",
+    "nome": "Kama",
+    "tipo": "arma",
+    "preco": {
+      "pc": 40
+    },
+    "peso": 0.5,
+    "descricao": "Foice curta de colheita: corta com a curva da lâmina. A ponta só fura pele (N0), e a guarda é pouca.",
+    "tags": [
+      "ágil",
+      "arremessável"
+    ],
+    "arma": {
+      "classe": "leve",
+      "atrib": "destreza",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": -2,
+      "acerto": 2,
+      "defesaArma": 0,
+      "maos": 1,
+      "ticks": 5,
+      "tipoDano": "corte",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "corte",
+          "principal": true
+        },
+        {
+          "tipo": "perfurante",
+          "perf": 0,
+          "principal": false
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "katar",
+    "nome": "Katar",
+    "tipo": "arma",
+    "preco": {
+      "pc": 120
+    },
+    "peso": 0.5,
+    "descricao": "Adaga de punho em barra, empurrada com o peso do soco: estoca as frestas (N1) com a Força, mas quase não apara.",
+    "tags": [
+      "ágil"
+    ],
+    "arma": {
+      "classe": "leve",
+      "atrib": "forca",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": -2,
+      "acerto": 2,
+      "defesaArma": 0,
+      "maos": 1,
+      "ticks": 5,
+      "tipoDano": "perfurante",
+      "pen": 1,
+      "modos": [
+        {
+          "tipo": "perfurante",
+          "perf": 1,
+          "principal": true
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "sai",
+    "nome": "Sai",
+    "tipo": "arma",
+    "preco": {
+      "pc": 100
+    },
+    "peso": 0.6,
+    "descricao": "Três pontas sem fio, com ganchos que prendem a lâmina do outro. Estoca pele (N0) ou bate com o cabo, e apara muito.",
+    "tags": [
+      "ágil",
+      "arremessável"
+    ],
+    "arma": {
+      "classe": "leve",
+      "atrib": "destreza",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": -2,
+      "acerto": 1,
+      "defesaArma": 2,
+      "maos": 1,
+      "ticks": 5,
+      "tipoDano": "perfurante",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "perfurante",
+          "perf": 0,
+          "principal": true
+        },
+        {
+          "tipo": "impacto",
+          "principal": false
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "jitte",
+    "nome": "Jitte",
+    "tipo": "arma",
+    "preco": {
+      "pc": 80
+    },
+    "peso": 0.6,
+    "descricao": "Vara de ferro com um gancho junto ao punho, feita para aparar lâminas e render sem cortar.",
+    "tags": [],
+    "arma": {
+      "classe": "leve",
+      "atrib": "destreza",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": -2,
+      "acerto": 1,
+      "defesaArma": 2,
+      "maos": 1,
+      "ticks": 5,
+      "tipoDano": "impacto",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "impacto",
+          "principal": true
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "leque-de-guerra",
+    "nome": "Leque de Guerra",
+    "tipo": "arma",
+    "preco": {
+      "pc": 150
+    },
+    "peso": 0.5,
+    "descricao": "Leque de varetas de ferro: fechado, bate e apara; aberto, corta com a borda.",
+    "tags": [],
+    "arma": {
+      "classe": "leve",
+      "atrib": "destreza",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": -2,
+      "acerto": 1,
+      "defesaArma": 2,
+      "maos": 1,
+      "ticks": 5,
+      "tipoDano": "impacto",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "impacto",
+          "principal": true
+        },
+        {
+          "tipo": "corte",
+          "principal": false
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "nunchaku",
+    "nome": "Nunchaku",
+    "tipo": "arma",
+    "preco": {
+      "pc": 40
+    },
+    "peso": 0.6,
+    "descricao": "Dois bastões curtos ligados por uma corrente, que passa por cima do escudo. Rápido, e apara pouco.",
+    "tags": [
+      "corrente"
+    ],
+    "arma": {
+      "classe": "leve",
+      "atrib": "destreza",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": -2,
+      "acerto": 2,
+      "defesaArma": 0,
+      "maos": 1,
+      "ticks": 5,
+      "tipoDano": "impacto",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "impacto",
+          "principal": true
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "katana",
+    "nome": "Katana",
+    "tipo": "arma",
+    "preco": {
+      "pc": 300
+    },
+    "peso": 1.2,
+    "descricao": "Lâmina longa, de curva leve e um fio só, que rende como a Espada Longa. Corta ou estoca nas frestas (N1).",
+    "tags": [
+      "versátil"
+    ],
+    "arma": {
+      "classe": "media",
+      "atrib": "destreza",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": 0,
+      "acerto": 1,
+      "defesaArma": 1,
+      "maos": 1,
+      "ticks": 6,
+      "tipoDano": "corte",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "corte",
+          "principal": true
+        },
+        {
+          "tipo": "perfurante",
+          "perf": 1,
+          "principal": false
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "mangual",
+    "nome": "Mangual",
+    "tipo": "arma",
+    "preco": {
+      "pc": 280
+    },
+    "peso": 1.5,
+    "descricao": "Bola com espigões presa ao cabo por uma corrente, que passa por cima do escudo. Esmaga ou cutuca as frestas (N1), e apara pouco.",
+    "tags": [
+      "corrente"
+    ],
+    "arma": {
+      "classe": "media",
+      "atrib": "forca",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": 0,
+      "acerto": 1,
+      "defesaArma": 0,
+      "maos": 1,
+      "ticks": 6,
+      "tipoDano": "impacto",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "impacto",
+          "principal": true
+        },
+        {
+          "tipo": "perfurante",
+          "perf": 1,
+          "principal": false
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "nagamaki",
+    "nome": "Nagamaki",
+    "tipo": "arma",
+    "preco": {
+      "pc": 300
+    },
+    "peso": 2.4,
+    "descricao": "Lâmina comprida num cabo quase do mesmo tamanho: corta de longe, e a ponta fura as frestas (N1). Lenta.",
+    "tags": [
+      "alcance",
+      "pesada"
+    ],
+    "arma": {
+      "classe": "haste",
+      "atrib": "forca",
+      "pericia": "armas",
+      "dado": 1,
+      "danoBonus": 2,
+      "acerto": 0,
+      "defesaArma": 0,
+      "maos": 2,
+      "ticks": 7,
+      "tipoDano": "corte",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "corte",
+          "principal": true
+        },
+        {
+          "tipo": "perfurante",
+          "perf": 1,
+          "principal": false
+        }
+      ],
+      "fichaModo": "corte"
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
+  },
+  {
+    "id": "tetsubo",
+    "nome": "Tetsubo",
+    "tipo": "arma",
+    "preco": {
+      "pc": 450
+    },
+    "peso": 3,
+    "descricao": "Clava comprida de duas mãos, reforçada com ferro e cravos: só esmaga. Pesada, e deixa a guarda aberta.",
+    "tags": [],
+    "arma": {
+      "classe": "pesada",
+      "atrib": "forca",
+      "pericia": "armas",
+      "dado": 2,
+      "danoBonus": 0,
+      "acerto": 0,
+      "defesaArma": -2,
+      "maos": 2,
+      "ticks": 7,
+      "tipoDano": "impacto",
+      "pen": 0,
+      "modos": [
+        {
+          "tipo": "impacto",
+          "principal": true
+        }
+      ]
+    },
+    "armadura": null,
+    "escudo": null,
+    "municao": null
   }
 ]
