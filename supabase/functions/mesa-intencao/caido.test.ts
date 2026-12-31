@@ -129,8 +129,71 @@ Deno.test("a chave desligada depois não para o combate em que alguém já caiu,
     assertEquals(versao((await estado(c.combate)).instantaneo), 6);
     await c.faz(FECHAR);
     assertEquals(versao((await estado(c.combate)).instantaneo), 3);
-    await c.faz(cair(1));
-    await c.faz(levantar(1, "agora"));
+    // de pé, sem mais ninguém para levantar, a chave volta a valer
+    assertEquals(await c.tenta(cair(1)), CAIDO_DESLIGADO);
+    assertEquals(await c.tenta(levantar(1, "agora")), CAIDO_DESLIGADO);
+  } finally {
+    await c.parar();
+  }
+});
+
+/** Desliga a chave e conta as leituras do histórico daí em diante. */
+function desligar(c: Cena): { leituras: number } {
+  const conta = { leituras: 0 };
+  const { nucleo } = c.deps, { banco } = nucleo;
+  nucleo.config = { ...nucleo.config, caido: false };
+  nucleo.banco = { ...banco, historico: (...a) => (conta.leituras++, banco.historico(...a)) };
+  return conta;
+}
+
+Deno.test("a peça que ficou caída se levanta com a chave desligada, pelo Mestre e pelo jogador", dentro, async () => {
+  for (const quem of ["mestre", "jogador", "jogador sem a vista"]) {
+    const c = await cena(LIGADA);
+    try {
+      await c.faz(PECA_1);
+      await c.faz(cair(1));
+      if (quem === "jogador sem a vista") await sql(`update public.grid_vista set vista = '{}' where combate_id = '${c.combate}'`);
+      const conta = desligar(c);
+      const i = levantar(1, "acao");
+      const r = quem === "mestre" ? await c.pede(i) : await doJogador(c, i);
+      assertEquals([r.status, r.corpo.recusa], [200, undefined], quem);
+      assertEquals(versao((await estado(c.combate)).instantaneo), 3);
+      assertEquals(conta.leituras, 1, quem);
+      assertEquals((await c.tenta(cair(1))).recusa, "caido_desligado");
+      assertEquals(conta.leituras, 1, "derrubar não lê");
+    } finally {
+      await c.parar();
+    }
+  }
+});
+
+Deno.test("com a chave desligada, só a peça caída de quem pede lê o histórico, e a recusa é a mesma", dentro, async () => {
+  const c = await cena(LIGADA);
+  try {
+    await c.faz(PECA_1);
+    await c.por({ peca: 5, escondida: true });
+    await c.por({ peca: 6, pos: [420, 200] });
+    // as do Mestre caídas, a escondida e a que o grupo vê; a do jogador, de pé
+    await c.faz(cair(5));
+    await c.faz(cair(6));
+    const conta = desligar(c);
+    const { chave } = lerFixture("lotes/00.json");
+    const jwt = await jwtUsuario(U.jogador);
+    const numero = (peca: number) => JSON.parse(motor.numero(chave, "jogadores", peca)).numero;
+    const igual = JSON.stringify(CAIDO_DESLIGADO);
+    // poucas do jogador: o limite de pedidos é de dez seguidos
+    const doJog = [...[1, 5, 6, 99].map((p) => levantar(p, "acao")), levantar(5, "fora_de_hora"), levantar(5, "agora"), cair(1), cair(5)];
+    for (const i of doJog) {
+      const r = await c.pede({ ...i, peca: numero(i.peca) }, undefined, jwt, "jogada");
+      assertEquals([r.status, r.texto], [200, igual], `jogador ${JSON.stringify(i)}`);
+    }
+    for (const peca of [1, 5, 6, 99]) assertEquals((await c.pede(cair(peca))).texto, igual, `cair ${peca}`);
+    for (const peca of [1, 99, "1", null]) {
+      assertEquals((await c.pede({ ...levantar(1, "agora"), peca })).texto, igual, `levantar ${peca}`);
+    }
+    assertEquals(conta.leituras, 0);
+    await c.faz(levantar(5, "agora"));
+    assertEquals(conta.leituras, 1);
   } finally {
     await c.parar();
   }
