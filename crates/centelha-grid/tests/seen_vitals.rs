@@ -342,6 +342,45 @@ fn the_hidden_mark_leaves_no_trace_in_the_clock() {
     }
 }
 
+/// O mesmo com outra mudança desfeita antes, que já devolveu o tempo da peça de outro Tick: nem o segundo desfazer nem o refazer dele
+/// dizem nada. Na peça do jogador, com a marca, e no aliado que mostra as intenções, com a Vida.
+#[test]
+fn the_second_undo_leaves_no_trace_either() {
+    let m = the_map();
+    for (id, it) in [
+        (1, mark(1, "cego", Some(false))),
+        (3, give(3, Some(hp(30, 0, 5, 0)))),
+    ] {
+        let (mut w, _) = worlds(&m);
+        if id == 3 {
+            let shows_intents = true;
+            sends(
+                &mut w,
+                &m,
+                &Intent::Ally {
+                    piece: 3,
+                    shows_intents,
+                },
+            );
+        }
+        assert_eq!(sends(&mut w, &m, &it), 0);
+        sends(&mut w, &m, &Intent::CloseTick);
+        let to = p(300, 600);
+        assert_eq!(sends(&mut w, &m, &Intent::Reposition { piece: id, to }), 1);
+        sends(&mut w, &m, &Intent::CloseTick);
+        let sent = w.lots.len();
+        assert!(one_back(&mut w, &m, id, false).is_ok());
+        assert_eq!(w.lots.len(), sent + 1);
+        for redo in [false, true, false] {
+            let was = (w.lots.clone(), w.view.clone());
+            assert!(one_back(&mut w, &m, id, redo).is_ok());
+            assert_eq!(w.board.vitals().contains(id), redo);
+            assert_eq!((&w.lots, &w.view), (&was.0, &was.1), "{id}, {redo}");
+            sends(&mut w, &m, &Intent::CloseTick);
+        }
+    }
+}
+
 /// Um gesto na Vida ou nas condições da peça `id`, pelos números sorteados.
 fn vital(b: &Board, id: u32, &(kind, _, n, k): &(u8, usize, i32, i32)) -> Intent {
     let has = b.vitals().get(id).is_some_and(|v| v.hp.is_some());
@@ -432,6 +471,53 @@ fn one_back(w: &mut World, m: &Map, id: u32, redo: bool) -> Result<u64, Refusal>
     Ok(seq)
 }
 
+/// O mesmo desfazer (ou refazer) de uma peça nos dois mundos, `times` vezes seguidas, e o grupo recebe o mesmo.
+fn back_in_two(
+    m: &Map,
+    (a, b): (&mut World, &mut World),
+    id: u32,
+    redo: bool,
+    times: i32,
+) -> Result<(), TestCaseError> {
+    // o gesto comum pela ordem entre os comuns, o do começo pelo número, e nada no que é só do segundo mundo
+    let gesture = |w: &World, seq: u64| {
+        let mut all: Vec<&Done> = w.done.iter().chain(&w.undone).collect();
+        all.sort_by_key(|d| d.seqs.clone());
+        match all.iter().find(|d| d.seqs.contains(&seq)) {
+            None => Some((true, seq)),
+            Some(d) if d.extra => None,
+            Some(_) => {
+                let shared = all.iter().filter(|d| !d.extra);
+                let older = shared.take_while(|d| !d.seqs.contains(&seq)).count();
+                Some((false, u64::try_from(older).unwrap_or(0)))
+            }
+        }
+    };
+    for _ in 0..times {
+        let (mut x, mut y) = (a.clone(), b.clone());
+        let one = one_back(&mut x, m, id, redo).map(|seq| gesture(a, seq));
+        let mut two = Err(Refusal::NothingToUndo);
+        // o segundo mundo desfaz antes o que é só dele, e isso não manda nada
+        for _ in 0..64 {
+            let old = y.clone();
+            two = one_back(&mut y, m, id, redo).map(|seq| gesture(b, seq));
+            if two != Ok(None) {
+                break;
+            }
+            prop_assert_eq!(&y.lots, &old.lots);
+            prop_assert_eq!(&y.view, &old.view);
+        }
+        // o gesto que num mundo já não fazia diferença é pulado só nele: aí o Mestre fez outra coisa
+        if one.is_err() || one != two {
+            break;
+        }
+        (*a, *b) = (x, y);
+        prop_assert_eq!(&a.view, &b.view);
+        prop_assert_eq!(&a.lots, &b.lots);
+    }
+    Ok(())
+}
+
 /// O que o jogador ouve do servidor.
 fn told(w: &World, it: &Intent) -> Value {
     let key = number::Key::from_hex(KEY).unwrap_or_else(|| bad("chave"));
@@ -454,7 +540,7 @@ proptest! {
     #[test]
     fn the_foes_hp_in_two_worlds(
         steps in prop::collection::vec(
-            (arb_pick(), (0..16_u8, 0..4_usize, 1..40_i32, 1..60_i32), 0..24_u8, arb_pick()),
+            (arb_pick(), (0..16_u8, 0..4_usize, 1..40_i32, 1..60_i32), 0..30_u8, arb_pick()),
             1..18,
         ),
     ) {
@@ -501,41 +587,24 @@ proptest! {
                         prop_assert_eq!(a.act(&m, GM, &it, false), b.act(&m, GM, &it, false), "{:?}", it);
                     }
                 }
-                _ => {
-                    let redo = *what > 21;
-                    // o gesto comum pela ordem entre os comuns, o do começo pelo número, e nada no que é só do segundo mundo
-                    let gesture = |w: &World, seq: u64| {
-                        let mut all: Vec<&Done> = w.done.iter().chain(&w.undone).collect();
-                        all.sort_by_key(|d| d.seqs.clone());
-                        match all.iter().find(|d| d.seqs.contains(&seq)) {
-                            None => Some((true, seq)),
-                            Some(d) if d.extra => None,
-                            Some(_) => {
-                                let shared = all.iter().filter(|d| !d.extra);
-                                let older = shared.take_while(|d| !d.seqs.contains(&seq)).count();
-                                Some((false, u64::try_from(older).unwrap_or(0)))
-                            }
-                        }
-                    };
-                    let (mut x, mut y) = (a.clone(), b.clone());
-                    let one = one_back(&mut x, &m, id, redo).map(|seq| gesture(&a, seq));
-                    let mut two = Err(Refusal::NothingToUndo);
-                    // o segundo mundo desfaz antes o que é só dele, e isso não manda nada
-                    for _ in 0..64 {
-                        let old = y.clone();
-                        two = one_back(&mut y, &m, id, redo).map(|seq| gesture(&b, seq));
-                        if two != Ok(None) {
-                            break;
-                        }
-                        prop_assert_eq!(&y.lots, &old.lots);
-                        prop_assert_eq!(&y.view, &old.view);
-                    }
-                    // o gesto que num mundo já não fazia diferença é pulado só nele: aí o Mestre fez outra coisa
-                    if one.is_err() || one != two {
-                        continue;
-                    }
-                    (a, b) = (x, y);
+                24..=26 => {
+                    let it = Intent::CloseTick;
+                    prop_assert_eq!(a.act(&m, GM, &it, false), b.act(&m, GM, &it, false));
                 }
+                // a marca só do segundo mundo, uma mudança dos dois com Ticks no meio, e os desfazeres seguidos
+                27.. => {
+                    if b.act(&m, GM, &mark(id, "x3", Some(false)), true) {
+                        a.undone.clear();
+                    }
+                    let to = p(100 + 25 * only.2, 300 + 5 * only.3);
+                    for it in [Intent::CloseTick, Intent::Reposition { piece: id, to }, Intent::CloseTick] {
+                        prop_assert_eq!(a.act(&m, GM, &it, false), b.act(&m, GM, &it, false));
+                    }
+                    back_in_two(&m, (&mut a, &mut b), id, false, 2)?;
+                    back_in_two(&m, (&mut a, &mut b), id, true, 2)?;
+                }
+                // até três vezes seguidas
+                _ => back_in_two(&m, (&mut a, &mut b), id, *what > 21, only.3 % 3 + 1)?,
             }
             prop_assert_eq!(&a.view, &b.view);
             prop_assert_eq!(&a.lots, &b.lots);

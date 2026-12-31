@@ -217,6 +217,46 @@ fn only_what_changed_goes_back() {
     }
 }
 
+/// Dois desfazeres seguidos, e a volta: o primeiro devolve o lugar com o tempo que faltava, e o segundo, que é só da marca, compara com
+/// a mudança dela, e não com o tempo de agora, que já é outro.
+#[test]
+fn a_second_undo_keeps_the_clock_too() {
+    let (m, mut w) = fight();
+    let hidden = Intent::Condition {
+        piece: 1,
+        id: "cego".into(),
+        shown: Some(false),
+    };
+    let vitals = state(&w, 1).vitals;
+    go(&mut w, &m, &hidden);
+    let marked = state(&w, 1).vitals;
+    go(&mut w, &m, &Intent::CloseTick);
+    let to = p(300, 600);
+    go(&mut w, &m, &Intent::Reposition { piece: 1, to });
+    let moved = state(&w, 1);
+    go(&mut w, &m, &Intent::CloseTick);
+    let turn = |w: &mut World, back: bool| {
+        let f = if back { undo_piece } else { redo_piece };
+        let got = f(&w.base, &m, GM, &w.log, 1);
+        let (events, board) = got.unwrap_or_else(|e| bad(&format!("{e}")));
+        w.log.extend(events);
+        w.board = board;
+        state(w, 1)
+    };
+    let back = turn(&mut w, true);
+    assert_ne!(back.time, moved.time);
+    assert_eq!((back.body.pos, &back.vitals), (p(300, 450), &marked));
+    let bare = PieceState {
+        vitals,
+        ..back.clone()
+    };
+    assert_eq!(turn(&mut w, true), bare);
+    go(&mut w, &m, &Intent::CloseTick);
+    assert_eq!(turn(&mut w, false), back);
+    // e o lugar volta inteiro
+    assert_eq!(turn(&mut w, false).body, moved.body);
+}
+
 /// O ajuste derruba como o golpe; no chão, o dano não derruba de novo; a cura acorda, e ela segue caída.
 #[test]
 fn healing_wakes_her_on_the_floor() {

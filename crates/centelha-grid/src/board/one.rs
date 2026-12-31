@@ -53,6 +53,17 @@ impl PieceState {
         })
     }
 
+    /// De um para o outro, que não são iguais, só muda a Vida, o "não desmaia" ou uma condição.
+    fn only_vitals(this: Option<&Self>, other: Option<&Self>) -> bool {
+        this.zip(other).is_some_and(|(a, b)| {
+            let vitals = b.vitals.clone();
+            Self {
+                vitals,
+                ..a.clone()
+            } == *b
+        })
+    }
+
     /// O mesmo que comparar com o [`PieceState::of`], sem copiar.
     fn is(this: Option<&Self>, board: &Board, id: u32) -> bool {
         match (this, board.pieces.get(id)) {
@@ -75,6 +86,9 @@ impl PieceState {
 struct Moment {
     tick: u32,
     state: Option<PieceState>,
+    /// A mudança que veio depois só mexeu na Vida, no "não desmaia" ou nas condições: a volta não mexe no resto.
+    /// Nenhum evento da mesma intenção se junta a uma dessas: elas não tiram ninguém da vista.
+    vitals_only: bool,
 }
 
 /// Uma mudança da peça que ainda se desfaz.
@@ -157,9 +171,11 @@ fn trail(base: &Board, map: &Map, log: &[Event], id: u32) -> Result<Trail, Refus
                 piece, seq, redo, ..
             } if *piece == id => {
                 let now = PieceState::of(&t.board, id);
+                let vitals_only = PieceState::only_vitals(last.as_ref(), now.as_ref());
                 let before = Moment {
                     tick,
                     state: std::mem::replace(&mut last, now),
+                    vitals_only,
                 };
                 if *redo {
                     // o desfeito pode estar no base ou antes
@@ -180,6 +196,7 @@ fn trail(base: &Board, map: &Map, log: &[Event], id: u32) -> Result<Trail, Refus
             }
             _ if !same => {
                 let now = PieceState::of(&t.board, id);
+                let vitals_only = PieceState::only_vitals(last.as_ref(), now.as_ref());
                 let state = std::mem::replace(&mut last, now);
                 t.fresh = true;
                 t.undone.clear();
@@ -193,7 +210,11 @@ fn trail(base: &Board, map: &Map, log: &[Event], id: u32) -> Result<Trail, Refus
                 } else {
                     t.done.push(Step {
                         seq: e.seq,
-                        before: Moment { tick, state },
+                        before: Moment {
+                            tick,
+                            state,
+                            vitals_only,
+                        },
                         mark,
                         open: true,
                     });
@@ -303,19 +324,14 @@ fn back(
 ) -> Result<Option<(Vec<Event>, Board)>, Refusal> {
     let passed = board.clock.tick().checked_sub(then.tick);
     let passed = passed.ok_or(Refusal::BadHistory)?;
-    let now = PieceState::of(board, id);
+    let now = PieceState::of(board, id).filter(|_| then.vitals_only);
     let state = then.state.map(|mut s| {
-        // o que só mexeu na Vida ou nas condições não mexe no relógio: o grupo veria o tempo da peça mudar sem motivo à vista
-        let vitals_only = now.as_ref().is_some_and(|n| {
-            s.vitals != n.vitals
-                && PieceState {
-                    vitals: n.vitals.clone(),
-                    ..s.clone()
-                } == *n
-        });
-        if !vitals_only {
-            s.time = s.time.map(|t| t.later(passed));
+        // o relógio e a ordem ficam os de agora: o grupo veria o tempo da peça mudar sem motivo à vista
+        if let Some(now) = now {
+            let vitals = s.vitals;
+            return PieceState { vitals, ..now };
         }
+        s.time = s.time.map(|t| t.later(passed));
         // o alvo que não existe mais leva a ordem
         let gone = |o: &Order| target(o).is_some_and(|t| !board.pieces.contains(t));
         s.order = s.order.filter(|o| !gone(o));
