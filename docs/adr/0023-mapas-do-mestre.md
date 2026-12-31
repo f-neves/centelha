@@ -77,7 +77,7 @@ Os novos são um ponto de partida. Antes de fixá-los, o PR do editor mede o tem
 
 - Nada do desenho: nem a existência, nem o nome, nem a lista.
 - Do mapa do combate, o que já recebe hoje. Um mapa do Mestre passa pela mesma versão dos jogadores.
-- **Um cuidado do editor:** a porta secreta só se esconde bem entre dois trechos de muro iguais. Quando os vizinhos têm outra espessura, altura ou material, ou a porta fica na ponta, a tela avisa antes de salvar.
+- **Um cuidado do editor:** a porta secreta só se esconde bem entre dois trechos de muro iguais. Quando os vizinhos têm outra espessura ou altura, ou um deles não tapa a visão, ou a porta fica na ponta da parede, a tela avisa antes de salvar.
 - Cada PR que mexer nisso traz a prova dos dois mundos: dois mapas que só diferem no que o grupo não viu dão a mesma resposta.
 
 ## A divisão
