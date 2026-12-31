@@ -144,7 +144,13 @@ impl Row {
     }
 
     /// Mostra `p`. O que o Mestre está digitando fica. Diz se algo mudou.
-    fn show(&mut self, panel: &Panel, p: &Petition, who: &str, closed: bool) -> bool {
+    fn show(
+        &mut self,
+        panel: &Panel,
+        p: &Petition,
+        (who, faint): (&str, bool),
+        closed: bool,
+    ) -> bool {
         put(&self.who, &format!("{who}: "));
         let mut lost = false;
         for (b, when) in &self.buttons {
@@ -158,11 +164,11 @@ impl Row {
         if lost {
             rest_on(&self.state);
         }
+        put(&self.state, &p.with_faint(faint, p.to_master()));
         if self.shown.as_ref() == Some(p) {
             return false;
         }
         put(&self.words, &p.text);
-        put(&self.state, &p.to_master());
         self.shown = Some(p.clone());
         true
     }
@@ -268,7 +274,7 @@ impl Mesa {
             let Some(r) = at.and_then(|i| asks.rows.get_mut(i)) else {
                 continue;
             };
-            stirred |= r.show(panel, p, who, self.closed);
+            stirred |= r.show(panel, p, (who, self.table.is_faint(p.piece)), self.closed);
             let text = format!("Pedido de {who}");
             let same = |e: &HtmlElement| e.get_attribute("data-nome").as_deref() == Some(&text);
             if !r.mark.as_ref().is_some_and(same) {

@@ -2,8 +2,10 @@
 //! gasta Tick.
 
 use centelha_grid::board::view::{Audience, seen};
-use centelha_grid::board::{Intent, Owner, window_ahead};
+use centelha_grid::board::{EventKind, Intent, Owner, Piece, Rise, window_ahead};
+use centelha_grid::clock::ActionKind;
 use centelha_grid::map::DoorState;
+use centelha_grid::timing::TimingPhase;
 use centelha_grid::{Dir, Point};
 
 use super::{
@@ -14,7 +16,7 @@ use crate::board::Route;
 use crate::breach::{Struck, adjust_menu, lock_uses, strike_line};
 use crate::combat::capital;
 use crate::menu::{
-    Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title, strike_title,
+    Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title, rise, strike_title,
 };
 use crate::orders::{Aim, aim, stop_intent};
 use crate::things;
@@ -140,12 +142,53 @@ impl Table {
         Menu::new(title, lines)
     }
 
+    /// As linhas de quem está no chão. A ação de se levantar, ou os mesmos Ticks fora de hora, só na luta: fora dela, tudo é
+    /// na hora. A desmaiada e a que já se levanta só têm a do Mestre.
+    fn rise_lines(&self, id: u32, body: &Piece) -> Vec<Line> {
+        if body.standing {
+            return Vec::new();
+        }
+        let events = |how| self.preview(&Intent::Stand { piece: id, how });
+        let now = events(Rise::Now).unwrap_or_default();
+        let to = now.iter().find_map(|e| match e.kind {
+            EventKind::Stood { to, .. } => to,
+            _ => None,
+        });
+        let clock = self.board().clock();
+        let phase = clock.phase(id);
+        let line = |text: &str, how| {
+            let at = (to, Some(body.pos));
+            let (text, i, price) = rise(text, (id, how), phase.is_some(), at);
+            Line {
+                price,
+                ..self.menu_line(&text, i, None)
+            }
+        };
+        let rising = matches!(phase, Some(TimingPhase::Windup | TimingPhase::Blow(_)))
+            && clock
+                .action(id)
+                .is_some_and(|a| a.kind == ActionKind::Stand);
+        let mut lines = Vec::new();
+        if phase.is_some() && !rising && !self.is_faint(id) {
+            lines.push(if events(Rise::OffBeat).is_ok() {
+                line("Levantar-se fora de hora", Rise::OffBeat)
+            } else {
+                line("Levantar-se", Rise::Action)
+            });
+        }
+        lines.push(line("Levantar-se agora", Rise::Now).by_master());
+        lines
+    }
+
     fn piece_menu(&self, me: Option<u32>, id: u32) -> Option<Menu> {
         let body = self.piece(id)?;
         let board = self.board();
         let mut lines = Vec::new();
         if me != Some(id) {
             lines.push(Line::here("Escolher", Does::Choose(id)));
+        }
+        if let Some(card) = self.card(id) {
+            lines.push(Line::here(card.verb(), Does::See(id)).by_master());
         }
         for (text, how) in [("Seguir", Aim::Follow), ("Ir ao encontro", Aim::Approach)] {
             let order = me.and_then(|me| aim(board, me, id, how));
@@ -160,6 +203,10 @@ impl Table {
         if ordered || acting {
             let done = Intent::Complete { piece: id };
             lines.push(self.by_master("Completar a ação", done));
+        }
+        lines.extend(self.rise_lines(id, body));
+        if body.standing && body.swarm.is_none() {
+            lines.push(self.by_master("Cair", Intent::Down { piece: id }));
         }
         if body.owner == Owner::Master {
             if self.hidden(id) {
@@ -178,6 +225,8 @@ impl Table {
                 self.by_master("Aliar", ally_intent(id, false))
             });
         }
+        // o que gasta Tick fica antes da parte do Mestre
+        lines.sort_by_key(|l| l.master);
         let mut title = capital(&self.who(id));
         if self.hidden(id) {
             title.push_str(" · escondida");
@@ -637,16 +686,15 @@ mod tests {
                 .iter()
                 .all(|l| l.starts_with('*'))
         );
-        // a peça de jogador sem ordem não tem o que se faça na hora
-        assert_eq!(free(Some(3), Under::Piece(1)), [""; 0]);
+        assert_eq!(free(Some(3), Under::Piece(1)), ["A peça 1", "*Cair"]);
     }
 
     #[test]
     fn the_piece_has_what_the_chosen_one_does_and_what_the_master_does() {
         let mut t = at(14);
         let on = |t: &Table, me, id| said(menu(t, me, Under::Piece(id)));
-        assert_eq!(on(&t, None, 1), ["A peça 1", "Escolher"]);
-        assert_eq!(on(&t, Some(1), 1), [""; 0]);
+        assert_eq!(on(&t, None, 1), ["A peça 1", "Escolher", "*Cair"]);
+        assert_eq!(on(&t, Some(1), 1), ["A peça 1", "*Cair"]);
         assert_eq!(on(&t, None, 99), [""; 0]);
         let hides = [
             "*Esconder, com a marca de onde estava",
@@ -659,6 +707,7 @@ mod tests {
                 "Escolher",
                 "Seguir",
                 "Ir ao encontro",
+                "*Cair",
                 hides[0],
                 hides[1],
                 "*Aliar"
@@ -666,14 +715,14 @@ mod tests {
         );
         assert_eq!(
             on(&t, Some(3), 3),
-            ["A peça 3", hides[0], hides[1], "*Aliar"]
+            ["A peça 3", "*Cair", hides[0], hides[1], "*Aliar"]
         );
         // com nome, o título é ele
         let mut named = t.clone();
         named.people_mut().named(3, "Lobo");
         assert_eq!(on(&named, None, 3)[0], "Lobo");
         // fora da luta não há ordem com alvo
-        assert_eq!(on(&at(12), Some(1), 2), ["A peça 2", "Escolher"]);
+        assert_eq!(on(&at(12), Some(1), 2), ["A peça 2", "Escolher", "*Cair"]);
         // seguir dá a ordem, que se para e se completa
         let follow = ask(menu(&t, Some(1), Under::Piece(3)), "Seguir");
         let Intent::Order { piece: 1, order } = &follow else {
@@ -702,17 +751,17 @@ mod tests {
         act(&mut t, &follow);
         assert_eq!(
             on(&t, Some(1), 1),
-            ["A peça 1", "Parar", "*Completar a ação"]
+            ["A peça 1", "Parar", "*Completar a ação", "*Cair"]
         );
         let stop = ask(menu(&t, None, Under::Piece(1)), "Parar");
         act(&mut t, &stop);
-        assert_eq!(on(&t, Some(1), 1), [""; 0]);
+        assert_eq!(on(&t, Some(1), 1), ["A peça 1", "*Cair"]);
         // a ação em curso
         let shut = ask(menu(&t, Some(1), Under::Wall(1)), "Fechar");
         act(&mut t, &shut);
         assert_eq!(
             on(&t, Some(1), 1),
-            ["A peça 1", "Desistir da ação", "*Completar a ação"]
+            ["A peça 1", "Desistir da ação", "*Completar a ação", "*Cair"]
         );
         let done = ask(menu(&t, None, Under::Piece(1)), "Completar a ação");
         assert_eq!(done, Intent::Complete { piece: 1 });
@@ -726,19 +775,162 @@ mod tests {
             assert_eq!(ask(menu(&t, None, Under::Piece(3)), text), i);
         }
         act(&mut t, &ally_intent(3, false));
-        assert_eq!(on(&t, Some(3), 3)[3], "*Desaliar");
+        assert_eq!(on(&t, Some(3), 3)[4], "*Desaliar");
         let mut t = at(14);
         act(&mut t, &hide_intent(3, false));
         assert_eq!(
             on(&t, None, 3),
-            ["A peça 3 · escondida", "Escolher", "*Mostrar", "*Aliar"]
+            [
+                "A peça 3 · escondida",
+                "Escolher",
+                "*Cair",
+                "*Mostrar",
+                "*Aliar"
+            ]
         );
         // fora da vista do grupo, não há marca a deixar
         act(&mut t, &show_intent(3));
         act(&mut t, &door_intent(None, 1, Some(true), false));
         act(&mut t, &door_intent(None, 2, Some(true), false));
         let gone = on(&t, None, 3);
-        assert_eq!(gone, ["A peça 3", "Escolher", hides[1], "*Aliar"]);
+        assert_eq!(gone, ["A peça 3", "Escolher", "*Cair", hides[1], "*Aliar"]);
+    }
+
+    /// Quem está no chão se levanta: pela ação, fora de hora na Recuperação, e na hora pela mão do Mestre. A linha diz se há
+    /// alguém em cima, e a que vale na hora, a que distância ela fica.
+    #[test]
+    fn the_fallen_stands_up() {
+        let mut t = at(14);
+        let on = |t: &Table| said(menu(t, Some(1), Under::Piece(1)));
+        let down = ask(menu(&t, None, Under::Piece(1)), "Cair");
+        assert_eq!(down, Intent::Down { piece: 1 });
+        act(&mut t, &down);
+        assert_eq!((t.posture(1), t.posture(3)), ("caída", ""));
+        assert_eq!(t.acting(1).text, "Peça 1 está livre neste Tick, e caída.");
+        assert_eq!(
+            on(&t),
+            ["A peça 1", "Levantar-se | 3 Ticks", "*Levantar-se agora"]
+        );
+        let m = menu(&t, None, Under::Piece(1));
+        for (text, how) in [
+            ("Levantar-se", Rise::Action),
+            ("Levantar-se agora", Rise::Now),
+        ] {
+            assert_eq!(ask(m.clone(), text), Intent::Stand { piece: 1, how });
+        }
+        // com outra em cima, o lugar é o do motor
+        let mut under = t.clone();
+        let at1 = under.piece(1).unwrap().pos;
+        act(&mut under, &super::super::reposition_intent(3, at1));
+        let now = Intent::Stand {
+            piece: 1,
+            how: Rise::Now,
+        };
+        let to = under.preview(&now).unwrap()[0].kind.clone();
+        let EventKind::Stood { to: Some(to), .. } = to else {
+            panic!("{to:?}")
+        };
+        assert!(to.x() < at1.x() && to.y() == at1.y());
+        let far = f64::from(at1.x() - to.x()) / 100.0;
+        let far = format!("*Levantar-se agora, a {far:.2} m daqui").replace('.', ",");
+        assert_eq!(
+            on(&under),
+            ["A peça 1", "Levantar-se ao lado | 3 Ticks", &far]
+        );
+        // já se levantando, só a mão do Mestre
+        let mut rising = t.clone();
+        act(&mut rising, &ask(m, "Levantar-se"));
+        assert_eq!(
+            on(&rising),
+            [
+                "A peça 1",
+                "Desistir da ação",
+                "*Completar a ação",
+                "*Levantar-se agora"
+            ]
+        );
+        for _ in 0..2 {
+            act(&mut rising, &Intent::CloseTick);
+        }
+        assert_eq!(rising.posture(1), "");
+        assert!(on(&rising).contains(&"*Cair".to_owned()));
+        // no Preparo de outra ação ela espera; na Recuperação, paga fora de hora
+        let action = strike();
+        act(&mut t, &Intent::Declare { piece: 1, action });
+        assert_eq!(
+            on(&t)[2],
+            "Levantar-se | 3 Ticks x Só quem está livre declara, e a peça está em Preparo"
+        );
+        while t.board().clock().phase(1) != Some(TimingPhase::Recovery) {
+            act(&mut t, &Intent::CloseTick);
+        }
+        let m = menu(&t, None, Under::Piece(1));
+        let how = Rise::OffBeat;
+        assert_eq!(
+            ask(m, "Levantar-se fora de hora"),
+            Intent::Stand { piece: 1, how }
+        );
+        assert!(on(&t).contains(&"Levantar-se fora de hora | 3 Ticks".to_owned()));
+        // o enxame não cai
+        let mut t = at(12);
+        let body = Piece {
+            swarm: Some(5),
+            pos: Point::new(300, 300).unwrap(),
+            ..*t.piece(3).unwrap()
+        };
+        act(&mut t, &Intent::Place { piece: 9, body });
+        let m = said(menu(&t, None, Under::Piece(9)));
+        assert!(m.len() > 2 && !m.contains(&"*Cair".to_owned()), "{m:?}");
+        // fora da luta, tudo é na hora
+        let mut t = at(12);
+        act(&mut t, &Intent::Down { piece: 1 });
+        assert_eq!(on(&t), ["A peça 1", "*Levantar-se agora"]);
+    }
+
+    /// A desmaiada não está livre, e nada dela se oferece: nem a declaração, nem levantar-se.
+    #[test]
+    fn the_fainted_is_not_free() {
+        use centelha_grid::board::HpGesture;
+        use centelha_grid::wounds::{Harm, Wounds};
+        let mut t = at(14);
+        let hp = Some(Wounds::new(10, 0, 0, 0).unwrap());
+        act(&mut t, &Intent::AdjustHp { piece: 1, hp });
+        let does = |gesture| Intent::Hp { piece: 1, gesture };
+        assert_eq!(t.free(), [1, 3]);
+        act(&mut t, &does(HpGesture::Hurt(Harm::Lethal, 12)));
+        assert_eq!((t.free(), t.posture(1)), (vec![3], "desmaiada"));
+        let now = t.acting(1);
+        assert_eq!(
+            now.text,
+            "Peça 1 está desmaiada: não age até ter Vida 1 ou mais."
+        );
+        assert!(!now.free);
+        let m = said(menu(&t, Some(1), Under::Piece(1)));
+        assert_eq!(m.len(), 2, "{m:?}");
+        assert_eq!(m[1], "*Levantar-se agora x A peça está desmaiada");
+        // na fita, o Tick em que estaria livre
+        let ids = [1, 3];
+        let mut columns = crate::combat::fita_columns(t.board().clock(), &ids, 2);
+        crate::combat::mark_faint(&mut columns, &ids, &|id| t.is_faint(id));
+        for c in &columns {
+            let look = |i: usize| c.cells[i].map(|c| (c.letter(), c.name(), c.class()));
+            assert_eq!(look(0), Some(("×", "desmaiada", "fita-fora")));
+            assert_eq!(look(1), Some(("", "livre", "fita-livre")));
+        }
+        // o que ela ainda paga continua a ser o que é
+        let mut paying = columns[0].cells[0].unwrap();
+        paying.phase = TimingPhase::Debt;
+        assert_eq!((paying.letter(), paying.name()), ("D", "Dívida"));
+        assert_eq!(crate::life::posture(true, true), "desmaiada");
+        // acordada, segue no chão até se levantar
+        act(&mut t, &does(HpGesture::Heal(5)));
+        assert_eq!((t.free(), t.posture(1)), (vec![1, 3], "caída"));
+        assert!(t.acting(1).free);
+        // fora da luta, o painel diz também como entrar
+        let mut t = at(12);
+        act(&mut t, &Intent::AdjustHp { piece: 1, hp });
+        act(&mut t, &does(HpGesture::Hurt(Harm::Lethal, 12)));
+        assert!(t.acting(1).text.ends_with("dê a Iniciativa dela, abaixo."));
     }
 
     #[test]
@@ -795,5 +987,41 @@ mod tests {
         let put = said(menu(&t, Some(1), floor(on, None, None)));
         assert_eq!(put.len(), 3);
         assert!(put[2].starts_with("*Pôr aqui, sem andar x "), "{put:?}");
+    }
+
+    /// "Ver a ficha" abre a parte do Mestre, em qualquer peça que tenha cartão, e fica no modo livre: não gasta Tick.
+    #[test]
+    fn the_piece_with_a_card_offers_it() {
+        let mut t = at(30);
+        let see = |t: &Table, me, id| {
+            let lines = t.piece_menu(me, id).unwrap().lines;
+            let at = lines.iter().position(|l| l.does == Does::See(id))?;
+            assert!(lines[at].master && lines[at].refused.is_none() && lines[at].price.is_none());
+            assert!(
+                lines[..at].iter().all(|l| !l.master),
+                "a primeira do Mestre"
+            );
+            Some(lines[at].text.clone())
+        };
+        assert_eq!(see(&t, None, 1), None, "antes da leitura");
+        let row = |id, source: &str, sheet: &str, creature: &str| {
+            format!(
+                r#"{{"peca":{id},"nome":"","origem":"{source}","ficha":{sheet},"criatura":{creature},"numeros":{{}}}}"#
+            )
+        };
+        let sheet = "\"00000000-0000-4000-9000-000000000001\"";
+        let rows = [
+            row(1, "ficha", sheet, "null"),
+            row(3, "criatura", "null", "\"lobo\""),
+            row(4, "improvisada", "null", "null"),
+        ];
+        t.read_own(super::super::read_own(&format!("[{}]", rows.join(","))).unwrap());
+        for me in [None, Some(1), Some(3)] {
+            assert_eq!(see(&t, me, 1).as_deref(), Some("Ver a ficha"));
+            assert_eq!(see(&t, me, 3).as_deref(), Some("Ver o cartão do bestiário"));
+            assert_eq!(see(&t, me, 4), None);
+        }
+        let free = t.piece_menu(None, 1).unwrap().at_once().unwrap();
+        assert!(free.lines.iter().any(|l| l.does == Does::See(1)));
     }
 }

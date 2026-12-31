@@ -3991,6 +3991,40 @@ details.mesa-linha > div { padding-left: 1.2em; }
 .mesa-peca dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .9rem; margin: 0 0 .6rem; font-size: .9rem; }
 .mesa-peca dt { font-weight: 600; }
 .mesa-peca dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+/* os gestos da Vida e das condições */
+.mesa-vida { display: grid; gap: .5rem; font-size: .9rem; }
+.mesa-vida details > * + * { margin-top: .5rem; }
+.mesa-peca > p:not(.muted) { margin: .3rem 0 .6rem; font-size: .95rem; }
+.mesa-peca h3 { margin-block: 1rem .4rem; }
+.mesa-vida summary { cursor: pointer; }
+.mesa-vida-linha { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
+.mesa-vida[hidden], .mesa-vida [hidden] { display: none; }
+.mesa-vida input[type=number] { width: 5.5rem; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-sm); padding: .2rem .4rem; }
+.mesa-peca .btn[aria-pressed="true"] { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.mesa-condicoes { display: grid; gap: .3rem; margin: 0 0 .6rem; padding: 0; list-style: none; font-size: .9rem; }
+.mesa-condicoes:empty::before { content: "Nenhuma."; }
+.mesa-condicoes li { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .5rem; }
+.mesa-vida-fala { margin: 0; font-weight: 600; }
+.mesa-vida-fala:empty { display: none; }
+/* o cartão da peça: a caixa cresce com ele, e só o cartão rola */
+.mesa-cartao { width: min(40rem, 94vw); max-height: 92vh; overflow: hidden; }
+.mesa-cartao .ui-dlg-corpo { padding-bottom: 1rem; }
+.mesa-cartao .ui-dlg-msg { font-size: var(--fs-aux); }
+.mesa-cartao-fala { margin: 0; }
+.mesa-cartao-fala:empty { display: none; }
+/* o estilo do cartão da criatura é o do modal da mesa, aqui no fluxo da caixa */
+.mesa-cartao .card-modal { position: static; display: block; padding: 0; max-height: 66vh; overflow: auto; border-radius: var(--r-lg); }
+.mesa-cartao .card-modal:empty { display: none; }
+/* a arte baixa: no combate, os números vêm primeiro */
+.mesa-cartao .card-modal .arte { aspect-ratio: auto; height: 11rem; }
+/* o dano que passa para a ficha, com o combate encerrado */
+.mesa-passar { display: grid; gap: .5rem; max-height: 45vh; margin: 0 0 .9rem; padding: 0; overflow-y: auto; list-style: none; }
+.mesa-passar:empty { display: none; }
+.mesa-passar label { display: flex; align-items: baseline; gap: .5rem; min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
+.mesa-passar-fala { min-height: 1.45em; font-weight: 600; }
+/* o título e a fala recebem o foco para nenhum botão o ter: não são o que se aperta */
+#mesa-passar-caixa [tabindex="-1"]:focus-visible { outline: none; }
+.ui-dlg .btn[aria-disabled="true"] { opacity: .45; cursor: default; }
 .mesa-por-linha { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
 /* A mesa está respondendo (tarefa 146), a ajuda e a legenda das cores do desenho (as do shader dos muros). */
 .grid-palco[data-esperando] .grid-tela { cursor: progress; }

@@ -61,6 +61,29 @@ fn opts(json: &str) -> Opts {
     }
 }
 
+/// O card em HTML, com todo texto escapado, para a página que o mostra na caixa dela (o combate da mesa). Os argumentos são
+/// os do [`ficha_card_abrir`].
+///
+/// # Errors
+/// O texto do problema, sem ponto final, quando os dados não chegam.
+#[wasm_bindgen]
+pub async fn ficha_card_html(
+    base: String,
+    ficha: String,
+    opcoes: String,
+) -> Result<String, JsValue> {
+    let data = data(&base).await?;
+    // o banco guarda a ficha vazia como nada, e ela abre vazia
+    let sheet: Value =
+        serde_json::from_str(&ficha).unwrap_or_else(|_| Value::Object(Default::default()));
+    Ok(card_html(
+        &data.tables,
+        data.names.as_ref(),
+        &sheet,
+        &opts(&opcoes),
+    ))
+}
+
 /// Abre a ficha resumida. `base`: o caminho base do site (com a barra final); `ficha`: a ficha crua em JSON
 /// (`personagens.ficha`); `opcoes`: o nome, a mesa, o retrato assinado e o enquadramento, em JSON.
 ///
@@ -68,10 +91,7 @@ fn opts(json: &str) -> Opts {
 /// O texto do problema, quando os dados não chegam ou a página não tem o modal.
 #[wasm_bindgen]
 pub async fn ficha_card_abrir(base: String, ficha: String, opcoes: String) -> Result<(), JsValue> {
-    let data = data(&base).await?;
-    let sheet: Value =
-        serde_json::from_str(&ficha).unwrap_or_else(|_| Value::Object(Default::default()));
-    let html = card_html(&data.tables, data.names.as_ref(), &sheet, &opts(&opcoes));
+    let html = ficha_card_html(base, ficha, opcoes).await?;
     let document = web_sys::window()
         .and_then(|w| w.document())
         .ok_or_else(|| fail("sem documento"))?;

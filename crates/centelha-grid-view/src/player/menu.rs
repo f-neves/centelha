@@ -2,13 +2,13 @@
 //! muro, e muro não tem menu; o chão com uma peça escondida em cima é chão. Se algo escondido faria a mesa recusar ou
 //! cortar o gesto, a linha fica acesa, e a resposta vem depois, como no clique.
 
-use centelha_grid::board::preview::window_ahead;
-use centelha_grid::board::{Intent, Landing};
+use centelha_grid::board::preview::{place_to_stand, window_ahead};
+use centelha_grid::board::{Intent, Landing, Rise};
 
 use super::{Aim, Seat};
 use crate::breach::{Struck, lock_uses, strike_line};
 use crate::menu::{
-    Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title, strike_title,
+    Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title, rise, strike_title,
 };
 
 impl Seat {
@@ -21,6 +21,27 @@ impl Seat {
             .standing(self.map())
             .find(|s| s.id == id)?;
         Some(crate::things::title(&s, known.remembered))
+    }
+
+    /// "Levantar-se", na peça de quem olha que está no chão. O lugar é o da prévia do motor, que só conta o que o grupo vê, e sem o
+    /// relevo: a altura do chão que ele não viu não pode mudar a linha. Por isso ela diz que é ao lado, e não a quanto.
+    fn rise_line(&self, id: u32) -> Option<Line> {
+        if !self.is_mine(id) || self.piece(id)?.standing {
+            return None;
+        }
+        let seat = Self {
+            map: self.map.without_floor(),
+            ..self.clone()
+        };
+        let from = self.piece(id)?.pos;
+        let to = place_to_stand(&seat.view, &seat.map, id).filter(|&to| to != from);
+        let who = (id, Rise::Action);
+        let (text, i, price) = rise("Levantar-se", who, self.fights(id), (to, None));
+        let told = seat.tell(&i, None);
+        Some(Line {
+            price,
+            ..Line::ask(&text, i, told, None)
+        })
     }
 
     /// O menu do que está sob o ponteiro. `chosen` é a peça escolhida: o lugar dela na cena e o número. Nada, se não há o
@@ -45,6 +66,7 @@ impl Seat {
                 let stop = crate::orders::stop_intent(self.board(), id);
                 let stop = stop.filter(|_| self.is_mine(id));
                 lines.extend(stop.map(|i| ask("Parar", i, None)));
+                lines.extend(self.rise_line(id));
                 Menu::new(self.label(id), lines)
             }
             Under::Wall(wall) => {
@@ -121,6 +143,7 @@ mod tests {
     use centelha_grid::Point;
     use centelha_grid::board::view::{Audience, project};
     use centelha_grid::clock::Mode;
+    use centelha_grid::wounds::Wounds;
     use proptest::prelude::*;
 
     use super::*;
@@ -518,6 +541,95 @@ mod tests {
         assert_eq!(menu(&b, Some(1), Under::Piece(20)), None);
     }
 
+    /// A peça 1 no chão. Com `under`, a 3 fica em cima dela; com `calm`, a 1 está fora da luta.
+    fn fell(t: &mut Table, (under, calm): (bool, bool)) {
+        if calm {
+            let body = *t.piece(1).unwrap();
+            act(t, &Intent::Remove { piece: 1 });
+            act(t, &Intent::Place { piece: 1, body });
+        }
+        act(t, &Intent::Down { piece: 1 });
+        if under {
+            let to = t.piece(1).unwrap().pos;
+            act(t, &Intent::Reposition { piece: 3, to });
+        }
+    }
+
+    /// Quem joga se levanta pela própria peça: o preço na luta, e o lugar, se há alguém à vista em cima. A de outro, não, nem a
+    /// desmaiada.
+    #[test]
+    fn my_fallen_piece_stands_up() {
+        let on = |t: &Table, id| said(menu(&seat(t), Some(1), Under::Piece(id)));
+        assert_eq!(on(&fight(&map()), 1), [""; 0]);
+        for (how, want) in [
+            ((false, false), "Levantar-se | 3 Ticks"),
+            ((true, false), "Levantar-se ao lado | 3 Ticks"),
+            ((false, true), "Levantar-se"),
+        ] {
+            let mut t = fight(&map());
+            fell(&mut t, how);
+            assert_eq!(on(&t, 1)[1..], [want]);
+        }
+        // fora da luta, vale na hora
+        let mut t = fight(&map());
+        fell(&mut t, (true, true));
+        let from = t.piece(1).unwrap().pos;
+        let line = menu(&seat(&t), Some(1), Under::Piece(1)).unwrap();
+        let line = line.lines[0].clone();
+        assert_eq!((&line.price, &line.refused), (&None, &None));
+        let Does::Ask(i) = line.does.clone() else {
+            panic!("{line:?}")
+        };
+        let how = Rise::Action;
+        assert_eq!(i, Intent::Stand { piece: 1, how });
+        act(&mut t, &i);
+        let to = t.piece(1).unwrap().pos;
+        assert!(to.x() < from.x() && to.y() == from.y());
+        assert_eq!(line.text, "Levantar-se ao lado");
+        // cercada de degraus altos demais, a mesa recusa; a linha não sabe do chão, e segue acesa
+        let step = |z: i32| {
+            let pit = format!(
+                r#""regioes":[{{"tipo":"piso","altura":{z},"pontos":[[0,0],[1000,0],[1000,1000],[0,1000]]}},{{"tipo":"piso","altura":0,"pontos":[[{},{}],[{},{}],[{},{}],[{},{}]]}}],"#,
+                from.x() - 27,
+                from.y() - 27,
+                from.x() + 27,
+                from.y() - 27,
+                from.x() + 27,
+                from.y() + 27,
+                from.x() - 27,
+                from.y() + 27,
+            );
+            let m = map();
+            let start = m.find(r#""regioes":["#).unwrap();
+            let end = start + m[start..].find(r#"]}],"#).unwrap() + 4;
+            let mut t = fresh(&format!("{}{pit}{}", &m[..start], &m[end..]));
+            fell(&mut t, (true, true));
+            t
+        };
+        let (flat, deep) = (step(0), step(300));
+        let now = Intent::Stand { piece: 1, how };
+        assert!(flat.preview(&now).is_ok() && deep.preview(&now).is_err());
+        assert_eq!(on(&deep, 1), on(&flat, 1));
+        assert_eq!(on(&deep, 1)[1..], ["Levantar-se ao lado"]);
+        // a de outro, só o que já havia
+        let mut t = fight(&map());
+        act(&mut t, &Intent::Down { piece: 3 });
+        assert!(!on(&t, 3).iter().any(|l| l.contains("Levantar")));
+        // desmaiada, a linha diz por que não, e o relógio não a dá por livre
+        let mut t = fight(&map());
+        let hp = Some(Wounds::new(10, 0, 12, 0).unwrap());
+        act(&mut t, &Intent::AdjustHp { piece: 1, hp });
+        let s = seat(&t);
+        assert_eq!((s.posture(1), s.posture(2)), ("desmaiada", ""));
+        assert!(s.is_faint(1) && !s.is_faint(2) && !s.is_faint(99));
+        assert_eq!(
+            on(&t, 1)[1..],
+            ["Levantar-se | 3 Ticks x A peça está desmaiada"]
+        );
+        let walk = said(menu(&s, Some(1), floor(p(300, 420))));
+        assert!(walk[1].ends_with(" x A peça está desmaiada"), "{walk:?}");
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(128))]
 
@@ -529,10 +641,20 @@ mod tests {
             shut in any::<bool>(),
             made in (any::<bool>(), 0..6_usize, 1..25_u32),
             hidden in prop::collection::vec((30..970_i32, 30..970_i32, any::<bool>()), 0..5),
+            near in prop::collection::vec((-120..120_i32, -120..120_i32), 0..4),
+            down in prop::option::of((any::<bool>(), any::<bool>())),
             target in (30..470_i32, 30..970_i32),
         ) {
             let mut a = fresh(&map());
             let mut b = fresh(&if wall { walled() } else { map() });
+            // no chão, com escondidas em volta: o lugar de se levantar não muda por causa delas
+            let mut hidden = hidden;
+            if let Some(how) = down {
+                fell(&mut a, how);
+                fell(&mut b, how);
+                let at = a.piece(1).unwrap().pos;
+                hidden.extend(near.iter().map(|&(x, y)| (at.x() + x, at.y() + y, false)));
+            }
             if shut {
                 for t in [&mut a, &mut b] {
                     act(t, &door_intent(None, 1, Some(true), false));
@@ -802,6 +924,7 @@ mod tests {
             foe in (560..700_i32, 700..950_i32),
             ahead in any::<bool>(),
             calm in any::<bool>(),
+            down in prop::option::of(any::<bool>()),
         ) {
             // em metade dos casos, a peça alcança a janela de viés, sem ver o chão de lá; a inimiga está no lugar de chegada ou
             // perto dele; e um dos dois chãos é alto demais para subir
@@ -819,6 +942,9 @@ mod tests {
                     let body = centelha_grid::board::Piece { pos: p(at.0, at.1), ..body };
                     act(&mut t, &Intent::Place { piece: 1, body });
                 }
+                if let Some(under) = down {
+                    fell(&mut t, (under, false));
+                }
                 t
             };
             let (a, b) = (world(za), world(zb));
@@ -826,6 +952,7 @@ mod tests {
             prop_assume!(a.view == b.view);
             prop_assume!(blind(&a) && blind(&b));
             prop_assert_eq!(menu(&a, Some(1), Under::Wall(3)), menu(&b, Some(1), Under::Wall(3)));
+            prop_assert_eq!(menu(&a, Some(1), Under::Piece(1)), menu(&b, Some(1), Under::Piece(1)));
         }
     }
 

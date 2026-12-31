@@ -55,7 +55,7 @@ A metade arredonda para cima com Centelha e para baixo sem ela, como hoje.
 
 **A cura comum** fecha primeiro o não letal, depois o letal, e nunca o agravado. **A cura do agravado** é um gesto à parte: fecha só ele, e pode vir antes da outra.
 
-**"Só derrubar"** (Combate, *Derrubar sem matar*): uma caixa do dano não letal. O golpe para em 0, e o que sobra se perde.
+**"Só derrubar"** (Combate, *Derrubar sem matar*): um botão à parte, ao lado dos três danos. É sempre não letal, para em 0, e o que sobra se perde. Era para ser uma caixa do dano não letal, mas ela ficaria marcada de um golpe para o outro, e o seguinte sairia fraco sem ninguém notar.
 
 **Exemplo do autor.** Vida 30, com 20 não letais e 5 letais: restam 5. Mais 10 letais dão 15 letais e 20 não letais, Vida −5: Desacordado, porque 15 não chega a 30. O limite é −30: metade (15) mais 20 dá 35, e a máxima segura em 30.
 

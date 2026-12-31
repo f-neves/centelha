@@ -86,7 +86,8 @@ impl Mesa {
         };
         let who = chosen.map_or_else(String::new, |(i, id)| {
             let name = (hit != Hit::Piece(i)).then(|| self.table.label(id));
-            who_line(name.as_deref(), self.table.board().clock().phase(id))
+            let phase = self.table.board().clock().phase(id);
+            who_line(name.as_deref(), phase, self.table.posture(id))
         });
         let Some(shown) = &mut self.menu else {
             return false;
@@ -142,6 +143,7 @@ impl Mesa {
                 }
             }
             Does::Stay => {}
+            Does::See(id) => self.see_card(id),
             Does::Carry(carry) => {
                 self.arm(Some(Armed::Object(carry)));
                 self.say(carry.ask().to_owned());

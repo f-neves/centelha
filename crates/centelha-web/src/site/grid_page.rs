@@ -36,6 +36,15 @@ pub const ARTS: usize = 60;
 pub struct GridData {
     pub json: String,
     pub actions: Vec<String>,
+    /// Só na página do combate: as condições que o Mestre marca.
+    pub conditions: Vec<ConditionGroup>,
+}
+
+/// Um grupo do catálogo das condições, com o `id`, o nome e o lembrete de cada uma.
+#[derive(Debug, Clone, Default)]
+pub struct ConditionGroup {
+    pub name: String,
+    pub marks: Vec<[String; 3]>,
 }
 
 /// As armas do catálogo, com a linha do livro tirada pelo motor de regras (`weapon_line`, a mesma da ficha) e o teto da
@@ -126,6 +135,7 @@ pub fn data_json(content_dir: &Path, base: &str, cards: &[CardTop]) -> Result<Gr
     Ok(GridData {
         json: script_text(&data),
         actions: list.iter().map(fita::action_label).collect(),
+        conditions: Vec::new(),
     })
 }
 
@@ -198,6 +208,7 @@ pub(super) fn FitaLetters() -> impl IntoView {
             <span><span class="fita-chip fita-corrida">"C"</span>" Corrida"</span>
             <span><span class="fita-chip fita-salto">"S"</span>" Salto"</span>
             <span><span class="fita-chip fita-entrada">"F"</span>" fora da luta"</span>
+            <span><span class="fita-chip fita-fora">"×"</span>" desmaiada"</span>
             <span>"vazia: livre, ou ainda sem Iniciativa"</span>
             <span>"−1, −2: o contrapé do Tick, em dados"</span>
         </p>

@@ -132,6 +132,8 @@ pub struct CardView<'a> {
     pub base: &'a str,
     pub choices: &'a Choices,
     pub tables: &'a CardTables,
+    /// Só de leitura: a imagem e o equipamento não se trocam por ele.
+    pub still: bool,
 }
 
 // ------------------------------------------------------------ o JavaScript que o card imita
@@ -410,7 +412,7 @@ fn art(m: &Value, id: &str, v: &CardView<'_>) -> String {
     let threat = m.get("ameaca");
     if images.first().is_some_and(|f| truthy(Some(f))) {
         let src = url(v.base, &image_of(m, v.choices).unwrap_or_default());
-        let two = images.get(1).is_some_and(|s| truthy(Some(s)));
+        let two = !v.still && images.get(1).is_some_and(|s| truthy(Some(s)));
         let (swap, seal) = if two {
             (
                 format!(" data-troca=\"{}\"", escape(id)),
@@ -513,7 +515,7 @@ fn stat(dt: &str, dd: Option<String>) -> String {
     )
 }
 
-fn stats(m: &Value, cb: &Value, id: &str, wear: Option<bool>) -> String {
+fn stats(m: &Value, cb: &Value, id: &str, wear: Option<bool>, still: bool) -> String {
     let worn = cb.get("vestida").filter(|w| truthy(Some(w)));
     let (no, yes) = (wear == Some(false), wear == Some(true));
     let soak = if truthy(cb.get("absorcao")) {
@@ -566,14 +568,21 @@ fn stats(m: &Value, cb: &Value, id: &str, wear: Option<bool>) -> String {
         "PV"
     };
     let worn_line = worn.map_or_else(String::new, |w| {
+        let used = if yes { "com" } else { "sem" };
+        let choice = if still {
+            format!("A mesa usa: {used} o equipamento.")
+        } else {
+            format!(
+                "<button type=\"button\" class=\"btn-mini\" data-vestida=\"{}\" title=\"A escolha do Mestre fica só neste aparelho (D-206)\">A mesa usa: {used} o equipamento · trocar</button>",
+                escape(id)
+            )
+        };
         format!(
-            "<p class=\"ib-ref besta-vestida\"><b>Com o equipamento:</b> Esquiva {}, Bloqueio {}, contra tiro {}, Penalidade \u{2212}{}. <button type=\"button\" class=\"btn-mini\" data-vestida=\"{}\" title=\"A escolha do Mestre fica só neste aparelho (D-206)\">A mesa usa: {} o equipamento · trocar</button></p>",
+            "<p class=\"ib-ref besta-vestida\"><b>Com o equipamento:</b> Esquiva {}, Bloqueio {}, contra tiro {}, Penalidade \u{2212}{}. {choice}</p>",
             shown(w.get("esquiva")),
             shown(w.get("bloqueio")),
             shown(w.get("contraTiro")),
-            shown(w.get("penalidade")),
-            escape(id),
-            if yes { "com" } else { "sem" }
+            shown(w.get("penalidade"))
         )
     });
     format!(
@@ -845,6 +854,33 @@ fn lore(m: &Value) -> String {
     format!("<h4 class=\"cc-h\">Informações</h4>{blocks}")
 }
 
+/// O card de uma criatura só, para ler fora da página das criaturas (o combate da mesa): `creature` é o texto do arquivo dela
+/// em [`CREATURE_DIR`], `tables` o de [`CARD_TABLES_FILE`] (vazio, se não chegou), `worn` o que este aparelho guarda em
+/// [`super::WORN_KEY`], e `image` o endereço da imagem a mostrar, com a base; vazio, a primeira da criatura.
+#[must_use]
+pub fn card_alone(
+    creature: &str,
+    tables: &str,
+    base: &str,
+    image: &str,
+    worn: &str,
+) -> Option<String> {
+    let mut m = serde_json::from_str::<Value>(creature)
+        .ok()
+        .filter(Value::is_object)?;
+    if !image.is_empty() {
+        let image = image.strip_prefix(base).unwrap_or(image);
+        m["imagens"] = Value::Array(vec![Value::String(image.to_owned())]);
+    }
+    let v = CardView {
+        base,
+        choices: &Choices::stored(worn, "{}"),
+        tables: &CardTables::parse(tables),
+        still: true,
+    };
+    Some(creature_card(&m, &v))
+}
+
 /// `cardCriaturaHTML`: o card inteiro da criatura `m` (a do bestiário magro ou a inteira, já na forma).
 #[must_use]
 pub fn creature_card(m: &Value, v: &CardView<'_>) -> String {
@@ -916,7 +952,7 @@ pub fn creature_card(m: &Value, v: &CardView<'_>) -> String {
         "<article class=\"besta cc-besta\">{}<div class=\"besta-corpo\">\n    <header class=\"besta-head\"><span class=\"besta-nome cinzel\">{}{en}</span></header>\n    {badges}\n    {size}{form}{description}\n    {}{note}{elements}{}{}{}{}{}{}{}{}\n  </div></article>",
         art(m, &id, v),
         esc(name),
-        stats(m, cb, &id, wear),
+        stats(m, cb, &id, wear, v.still),
         attributes(m),
         traits(m),
         attacks(cb, wear),

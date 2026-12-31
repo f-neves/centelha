@@ -112,6 +112,13 @@ impl Stage {
         }
     }
 
+    /// O endereço da imagem da criatura, se a lista já chegou.
+    #[cfg(feature = "mestre")]
+    pub(super) fn creature_picture(&self, id: &str) -> Option<String> {
+        let list = self.pictures.list.as_ref()?;
+        list.of_creature(id).map(str::to_owned)
+    }
+
     /// A lista chegou: quem chama veste as peças.
     pub(super) fn list_came(&mut self, list: Gallery) {
         self.pictures.list = Some(list);

@@ -41,6 +41,8 @@ pub(super) struct FakeState {
     own: Vec<(u64, Value)>,
     /// As linhas que o desfazer do pôr tirou, até o próximo evento comum: o refazer as devolve.
     kept: Vec<(u64, Value)>,
+    /// O dano que passou para cada ficha, em ordem.
+    harms: Vec<(String, [i32; 3])>,
 }
 
 impl FakeServer {
@@ -60,6 +62,7 @@ impl FakeServer {
                 names: Vec::new(),
                 own: Vec::new(),
                 kept: Vec::new(),
+                harms: Vec::new(),
             }),
         })
     }
@@ -375,9 +378,29 @@ impl Transport for FakeServer {
                 (9, "Caio".to_owned(), 0),
             ]),
             Aside::Sheets => Ok(self.sheets()),
+            Aside::Sheet(id) => {
+                let sheets = self.placings["fichas"].as_array();
+                let row = sheets.into_iter().flatten().find(|f| f["id"] == id);
+                let row = row.map(|f| json!({ "nome": f["nome"], "ficha": {} }));
+                Ok(Value::Array(row.into_iter().collect()).to_string())
+            }
             Aside::Own => {
                 let own = &self.state.borrow().own;
                 Ok(Value::Array(own.iter().map(|(_, row)| row.clone()).collect()).to_string())
+            }
+            Aside::Harms => {
+                let s = self.state.borrow();
+                let row = |(_, r): &(u64, Value)| {
+                    let sheet = r["ficha"].as_str()?;
+                    let kept = s.harms.iter().rev().find(|h| h.0 == sheet);
+                    let marks = kept.map_or([0; 3], |h| h.1);
+                    Some(json!({ "peca": r["peca"], "ficha": sheet, "marcas": marks }))
+                };
+                Ok(Value::Array(s.own.iter().filter_map(row).collect()).to_string())
+            }
+            Aside::PassHarm(row) => {
+                self.state.borrow_mut().harms.push((row.sheet, row.now));
+                Ok(String::new())
             }
             Aside::End(_) => Ok(String::new()),
             // os combates de teste não têm quem peça

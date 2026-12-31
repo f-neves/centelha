@@ -999,7 +999,28 @@ async function runPlayerPart(env, rel, ctx, viewer) {
       const got = await page.eval("(() => { const e = document.getElementById('jogador-vida'); return e.hidden ? null : [...e.querySelectorAll('dd')].map((d) => d.textContent); })()");
       if (JSON.stringify(got) !== JSON.stringify(want)) problem(`${step}: a Vida diz ${JSON.stringify(got)}, e não ${JSON.stringify(want)}`);
     }
-    return `${steps.length} vistas lidas`;
+    // no chão (ADR 0020), a própria peça se levanta pelo menu; desmaiada, a linha diz por que não, e Virar some
+    const kit = playerGestures({ problem });
+    const { vista: fallen, hash_visao: fallenHash } = read('cenario-caido/09-vista-caida.json').resposta;
+    const mine = fallen.pecas.find((p) => p.dono).peca;
+    const faint = { ...fallen, pecas: fallen.pecas.map((p) => (p.peca === mine ? { ...p, desmaiada: true, vida: { maxima: 20, nao_letal: 0, letal: 21, agravado: 0 } } : p)) };
+    // o hash da segunda é o que o motor dá a ela (`view_hash_text`): nenhuma fixture traz a peça do jogador desmaiada
+    for (const [n, vista, hash_visao, how, want] of [[8, fallen, fallenHash, 'caída', [['Levantar-se', '3 Ticks', false], ['Outra coisa…', null, false]]], [9, faint, '2a76b594e3c39073', 'desmaiada', [['Levantar-se', 'A peça está desmaiada', true], ['Outra coisa…', 'A peça está desmaiada', true]]]]) {
+      const { c, page } = await table(n, 47, { vista: JSON.stringify(vista), hash_visao, mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores.json')) } });
+      if (!page || !(await kit.choose(page, mine))) return '';
+      const told = await page.eval("document.getElementById('jogador-escolhida').textContent");
+      if (!told.includes(`, ${how}.`)) problem(`a escolhida ${how}: ${told}`);
+      if ((await page.eval("document.getElementById('jogador-virar').hidden")) !== (how === 'desmaiada')) problem(`o botão Virar da ${how}`);
+      const letters = await page.eval("[...document.querySelectorAll('#jogador-fita tbody tr')].map((r) => r.querySelector('td').textContent)");
+      if (letters.includes('×') !== (how === 'desmaiada')) problem(`a fita da ${how}: ${JSON.stringify(letters)}`);
+      await kit.tap(page, await kit.seekPiece(page, mine), 0, 'right');
+      const rows = (await readMenu(page))?.rows.map((l) => [l.text, l.price, l.off]);
+      if (JSON.stringify(rows) !== JSON.stringify(want)) { problem(`o menu da ${how}: ${JSON.stringify(rows)}`); continue; }
+      if (how === 'desmaiada') continue;
+      await kit.pickLine(page, 'Levantar-se');
+      if (!(await wait(() => c.plays.length === 1)) || c.plays[0].body !== JSON.stringify({ v: 2, tipo: 'levantar', peca: mine, como: 'acao' })) problem(`o gesto de se levantar: ${c.plays[0]?.body}`);
+    }
+    return `${steps.length} vistas lidas, e a peça no chão`;
   }
 
   if (viewer === 'objetos') {

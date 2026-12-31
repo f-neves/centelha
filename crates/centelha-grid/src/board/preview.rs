@@ -147,6 +147,13 @@ pub fn stretch(view: &View, players: &Map, piece: u32, order: &Order) -> Option<
     super::stretch(&board_of(view, players), players, piece, order)
 }
 
+/// Onde a peça caída ficaria de pé agora, pelo que a vista diz: o lugar dela, ou o livre mais perto. Nada, se não há lugar.
+pub fn place_to_stand(view: &View, players: &Map, piece: u32) -> Option<Point> {
+    let board = board_of(view, players);
+    let p = board.pieces.get(piece).filter(|p| !p.standing)?;
+    super::prone::place_to_stand(&board, players, piece, p)
+}
+
 /// O [`super::window_ahead`] para quem joga: o chão do outro lado só entra se o grupo vê agora o ponto a que a peça chega. Senão
 /// é [`Landing::Unseen`], seja como for o chão de lá, que o mapa dos jogadores traz inteiro.
 pub fn window_ahead(

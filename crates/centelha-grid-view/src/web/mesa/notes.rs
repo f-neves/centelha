@@ -264,7 +264,10 @@ impl Mesa {
                     self.relabel();
                 }
             }
+            Aside::Harms => self.harms_came(got, turn),
+            Aside::PassHarm(row) => self.harm_passed(&row, got.err()),
             Aside::Sheets => self.sheets_came(got.ok().as_deref()),
+            Aside::Sheet(_) => self.sheet_came(got, turn),
             Aside::Own => self.own_came(got.ok().as_deref(), turn),
             Aside::Petitions => self.petitions_came(got, turn),
             Aside::Verdict { offer, verdict, .. } => self.judged(verdict, offer, got),

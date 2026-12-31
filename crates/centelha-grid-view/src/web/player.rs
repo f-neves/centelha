@@ -26,7 +26,7 @@ use super::orders::{Act, Orders};
 use super::pictures::Came;
 use super::stage::{At, Key, Stage, StageIds, Walk, on_frame};
 use super::{by_id, listen, request_id};
-use crate::combat::{fita_columns, intent_text, json_quoted, refusal_line};
+use crate::combat::{fita_columns, intent_text, json_quoted, mark_faint, refusal_line};
 use crate::ids::player as ids;
 use crate::menu::name_opening;
 use crate::num::fixed;
@@ -484,6 +484,8 @@ impl Player {
             m.outdate();
         }
         self.turning &= scene.selected.is_some();
+        let faint = self.mine().is_some_and(|id| self.seat.is_faint(id));
+        self.turning &= !faint;
         self.stage.route_dirty = true;
         self.stage.replace(scene, ids, walks, walls);
         self.wear();
@@ -915,7 +917,10 @@ impl Player {
             &self.selected_el,
             &chosen.map_or_else(
                 || "Nenhuma peça escolhida.".to_owned(),
-                |id| format!("Escolhida: {}.{way}", self.seat.label(id)),
+                |id| match self.seat.posture(id) {
+                    "" => format!("Escolhida: {}.{way}", self.seat.label(id)),
+                    how => format!("Escolhida: {}, {how}.{way}", self.seat.label(id)),
+                },
             ),
         );
         self.refresh_buttons();
@@ -931,7 +936,8 @@ impl Player {
         if let Some(el) = &self.fita_el {
             let rows = self.seat.timed();
             let names: Vec<String> = rows.iter().map(|&id| self.seat.label(id)).collect();
-            let cols = fita_columns(clock, &rows, FITA_TICKS);
+            let mut cols = fita_columns(clock, &rows, FITA_TICKS);
+            mark_faint(&mut cols, &rows, &|id| self.seat.is_faint(id));
             let now = clock.tick();
             super::fita::redraw(el, names.len(), &cols, now, |at| {
                 crate::fita::html(&names, &cols, now, at)
@@ -949,7 +955,8 @@ impl Player {
                 let _ = e.toggle_attribute_with_force("hidden", hidden);
             }
         };
-        hide(ids::TURN, self.mine().is_none());
+        let acts = self.mine().is_some_and(|id| !self.seat.is_faint(id));
+        hide(ids::TURN, !acts);
         hide(ids::RELEASE, self.stage.scene.selected.is_none());
         if let Some(e) = by_id(&doc, ids::TURN) {
             let _ = e.set_attribute("aria-pressed", if self.turning { "true" } else { "false" });

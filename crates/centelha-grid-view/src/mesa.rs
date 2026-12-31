@@ -35,6 +35,8 @@ use crate::scene::{self, Art, Scene};
 use crate::unread::Unread;
 
 mod act;
+pub mod card;
+pub mod carry;
 #[cfg(any(test, feature = "prova"))]
 mod fake;
 mod links;
@@ -47,6 +49,7 @@ mod repeat;
 mod say;
 mod tell;
 mod undo;
+pub mod wound;
 
 pub use crate::combat::{fita_columns, intent_text, is_uuid, json_quoted, refusal_line};
 
@@ -669,6 +672,8 @@ pub enum Aside {
     Players,
     /// As fichas da mesa ([`place::read_sheets`]).
     Sheets,
+    /// A ficha de um personagem, pelo id dele ([`card::read_sheet`]).
+    Sheet(String),
     /// As peças postas pelo painel, com o nome que só o Mestre vê e os números ([`read_own`]).
     Own,
     /// Os pedidos de "Outra coisa…" ([`crate::petition::read_list`]).
@@ -680,6 +685,10 @@ pub enum Aside {
         verdict: crate::petition::Verdict,
         text: Option<String>,
     },
+    /// As fichas das peças do combate, com o dano que cada uma tem ([`carry::Desk::read`]).
+    Harms,
+    /// Grava na ficha da linha o dano do combate, no lugar do que ela tinha.
+    PassHarm(carry::Row),
     /// Encerra o combate (`true`), ou o reabre. Só quem o abriu, e é sempre quem está nesta tela.
     End(bool),
 }

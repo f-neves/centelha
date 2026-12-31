@@ -1,6 +1,6 @@
 # 0022 · Abrir a ficha pela peça
 
-Data: 31/12/2026. Estado: proposto. É um levantamento, sem código. As perguntas do fim são do autor.
+Data: 31/12/2026. Estado: aceito, em construção. O autor respondeu às perguntas do fim no mesmo dia; os itens 1 e 2 da divisão estão no PR 695.
 
 ## Contexto
 
@@ -12,7 +12,7 @@ No combate, quem precisa da ficha abre outra aba e procura o personagem. O autor
 - **A página `personagem/`**, com a ficha completa, para ler e editar conforme a permissão de cada um.
 - **O painel "Ação" do Mestre**, que já põe primeiro os ataques da peça, com o nome, os Ticks e o teto da Rajada. O quadro da peça mostra o alcance de cada um. Nenhum dos dois traz a jogada nem o dano.
 
-## Decisão proposta
+## Decisão
 
 ### 1. O que cada um abre
 
@@ -50,7 +50,8 @@ O Mestre continua declarando por todos, e a página não rola dado por ninguém.
 
 - **Já vem pronto:** a arma, os Ticks e o teto da Rajada, no painel; o alcance, no quadro.
 - **Falta trazer:** o alcance ao lado de cada ataque no painel, e a jogada e o dano por escrito ("3d6", "1d6 + 3, Perfuração"). A jogada e o dano têm de sair do módulo das fichas, para cada ataque. Entram nos `numeros` da peça, que só o Mestre lê. A peça posta antes disso fica sem eles.
-- **Onde aparecem:** no painel, antes de declarar, e na linha do golpe: "Golpe de Lobo neste Tick: hora de rolar. Mordida: 3d6, dano 1d6 + 3."
+- **Onde aparecem:** só na tela do Mestre: no painel, antes de declarar, e na linha do golpe: "Golpe de Lobo neste Tick: hora de rolar. Mordida: 3d6, dano 1d6 + 3."
+- **A jogada é a da ficha,** com a penalidade ao lado como lembrete, sem somar: "3d6 · Grave: −1d6".
 - **O atalho:** "Atacar com…", no menu da peça do Mestre, abre o painel com a arma já escolhida. Nada se manda antes de declarar.
 
 ## A divisão
@@ -63,9 +64,9 @@ O Mestre continua declarando por todos, e a página não rola dado por ninguém.
 
 O 1 e o 2 não dependem de nada. O 3 e o 4 podem andar juntos.
 
-## Perguntas ao autor
+## As respostas do autor (31/12/2026)
 
-1. **A caixa mostra a ficha resumida, com link para a completa em outra aba?** Recomendação: sim. A completa pesa 461 KB e foi feita para uma página inteira.
-2. **O cartão da criatura mostra tudo ao Mestre, também a história e as informações?** Recomendação: sim, o mesmo cartão da aba Criaturas.
-3. **A jogada aparece já com as penalidades de Ferimento e condições, ou a da ficha com o lembrete ao lado?** Recomendação: a da ficha, com o lembrete: "3d6 · Grave: −1d6". O Mestre aplica o efeito das condições, e a conta pronta esconderia o que entrou nela.
-4. **O dono vê, na tela dele, a jogada e o dano quando chega o golpe da peça dele?** Recomendação: por ora não. A ficha resumida já os traz para a arma em uso, e levá-los à vista do jogador é outra mudança, com a prova de sigilo dela.
+1. **A caixa mostra a ficha resumida, com link para a completa em outra aba.** Sim.
+2. **O cartão da criatura mostra tudo ao Mestre,** também a história e as informações. Sim.
+3. **A jogada é a da ficha, com a penalidade de Ferimento ao lado:** "3d6 · Grave: −1d6". O Mestre aplica o efeito, e a conta pronta esconderia o que entrou nela.
+4. **O dono não vê a jogada nem o dano na hora do golpe.** A ficha resumida já os traz para a arma em uso.

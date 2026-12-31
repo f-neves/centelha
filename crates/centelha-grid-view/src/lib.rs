@@ -210,6 +210,34 @@ pub mod ids {
         pub const OWN_PANEL: &str = "mesa-peca";
         pub const OWN_LIST: &str = "mesa-peca-linhas";
         pub const OWN_FAILED: &str = "mesa-peca-falhou";
+        /// Os gestos da Vida, no quadro: o aviso do limite da morte, o bloco dos gestos, a linha do dano e da cura com o número
+        /// dela, o que a mesa respondeu, o "não desmaia", o ajuste, com os quatro campos, e o tirar a Vida.
+        pub const LIFE_DEATH: &str = "mesa-vida-morte";
+        pub const LIFE_GESTURES: &str = "mesa-vida-gestos";
+        pub const LIFE_ROW: &str = "mesa-vida-linha";
+        pub const LIFE_AMOUNT: &str = "mesa-vida-quanto";
+        pub const LIFE_SAID: &str = "mesa-vida-fala";
+        pub const LIFE_STAYS_UP: &str = "mesa-vida-nao-desmaia";
+        pub const LIFE_ADJUST: &str = "mesa-vida-ajustar";
+        pub const LIFE_ADJUST_TITLE: &str = "mesa-vida-ajustar-titulo";
+        pub const LIFE_FIELDS: [&str; 4] = [
+            "mesa-vida-maxima",
+            "mesa-vida-nao-letal",
+            "mesa-vida-letal",
+            "mesa-vida-agravado",
+        ];
+        pub const LIFE_TAKE: &str = "mesa-vida-tirar";
+        /// As condições da peça: o título, a lista das que ela tem, e se a que se põe fica à vista do grupo.
+        pub const MARKS_TITLE: &str = "mesa-condicoes-titulo";
+        pub const MARKS_LIST: &str = "mesa-condicoes";
+        pub const MARKS_SHOWN: &str = "mesa-condicoes-a-vista";
+        /// O bloco que as põe, e o que a mesa respondeu.
+        pub const MARKS_ADD: &str = "mesa-condicoes-por";
+        pub const MARKS_SAID: &str = "mesa-condicoes-fala";
+        /// A Vida dos inimigos à vista do grupo: o botão, o que ele faz agora, e o que a mesa respondeu.
+        pub const FOES: &str = "mesa-inimigos";
+        pub const FOES_TEXT: &str = "mesa-inimigos-diz";
+        pub const FOES_SAID: &str = "mesa-inimigos-fala";
         pub const INITIATIVE: &str = "mesa-iniciativa";
         /// Rola pelas fichas quem ainda está em branco.
         pub const INITIATIVE_ROLL: &str = "mesa-iniciativa-rolar";
@@ -261,6 +289,26 @@ pub mod ids {
         pub const END_ASK: &str = "mesa-encerrar-pergunta";
         pub const END_YES: &str = "mesa-encerrar-sim";
         pub const END_NO: &str = "mesa-encerrar-nao";
+        /// Passar o dano para a ficha, com o combate encerrado: o botão da barra, a caixa com a lista, o que se diz dela e os
+        /// dois botões do pé.
+        pub const CARRY: &str = "mesa-passar";
+        pub const CARRY_ASK: &str = "mesa-passar-caixa";
+        pub const CARRY_TITLE: &str = "mesa-passar-titulo";
+        pub const CARRY_LIST: &str = "mesa-passar-lista";
+        pub const CARRY_SAID: &str = "mesa-passar-fala";
+        pub const CARRY_YES: &str = "mesa-passar-sim";
+        pub const CARRY_NO: &str = "mesa-passar-nao";
+        /// O cartão da peça: o botão do quadro, a caixa, o que ela diz, o corpo, o link da página inteira e fechar.
+        pub const CARD_SEE: &str = "mesa-ver-cartao";
+        pub const CARD_BOX: &str = "mesa-cartao-caixa";
+        pub const CARD_TITLE: &str = "mesa-cartao-titulo";
+        pub const CARD_NOTE: &str = "mesa-cartao-nota";
+        pub const CARD_SAID: &str = "mesa-cartao-fala";
+        pub const CARD_BODY: &str = "mesa-cartao-corpo";
+        pub const CARD_PAGE: &str = "mesa-cartao-pagina";
+        pub const CARD_SHUT: &str = "mesa-cartao-fechar";
+        /// O objeto global em que o módulo da página deixa como desenhar cada cartão: `ficha` e `criatura`.
+        pub const CARD_LOADER: &str = "centelhaCartaoDaPeca";
         /// O painel da ação: quem está livre no Tick, a situação da peça escolhida, o formulário da declaração, a prévia e
         /// desistir.
         pub const FREE: &str = "mesa-livres";

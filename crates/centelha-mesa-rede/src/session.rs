@@ -21,6 +21,8 @@ pub const RETRY_WAIT_MS: f64 = 400.0;
 
 /// Quanto se espera a resposta de uma leitura do banco, em milissegundos: um mapa grande numa rede lenta demora.
 pub const READ_MS: f64 = 30_000.0;
+/// Quanto se espera o endereço de um retrato, em milissegundos: a ficha abre sem ele.
+pub const PORTRAIT_MS: f64 = 4_000.0;
 /// Quanto se espera a resposta de um gesto, em milissegundos.
 pub const GESTURE_MS: f64 = 10_000.0;
 
@@ -129,6 +131,15 @@ impl<T: Transport, S: SessionStorage> Session<T, S> {
             Err(NoSession::Unreachable) => Err(NO_CONNECTION.to_owned()),
             Err(_) => Err(SESSION_OVER.to_owned()),
         }
+    }
+
+    /// O endereço assinado do retrato de um personagem, pelo caminho dele no balde. Nada, se não veio no prazo
+    /// [`PORTRAIT_MS`].
+    pub async fn portrait(&self, path: &str) -> Option<String> {
+        let stored = self.auth.session(&self.client, (self.now)()).await.ok()?;
+        let session = stored.session()?;
+        let alarm = self.client.transport().sleep(PORTRAIT_MS);
+        within(self.client.portrait_url(&session, path), alarm).await?
     }
 
     /// Manda uma leitura, uma vez, com o prazo [`READ_MS`]. [`Self::drop_reads`] a abandona no ar.

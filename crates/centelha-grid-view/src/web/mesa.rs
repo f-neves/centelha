@@ -56,6 +56,8 @@ use crate::unread::{APART, MAYBE_IN, OLD_PAGE, Unread};
 use crate::way;
 
 mod act;
+mod card;
+mod carry;
 mod end;
 mod free;
 mod gauge;
@@ -248,6 +250,10 @@ struct Mesa {
     form: Option<FormBox>,
     /// O pedido de encerrar ou reabrir está no ar.
     ending: bool,
+    /// O cartão da peça ([`card`]).
+    card: card::Reading,
+    /// O dano que passa para a ficha ([`carry`]).
+    carry: carry::Carry,
     /// O modo livre está ligado ([`free`]).
     free: bool,
     /// A leitura das peças postas pelo painel ([`own`]).
@@ -454,6 +460,8 @@ fn open(
             with(|a| a.form_act(sends));
         }),
         ending: false,
+        card: card::Reading::default(),
+        carry: carry::Carry::default(),
         free: false,
         own: own::Reading::default(),
         asks: petition::Asks::new(doc),
@@ -620,6 +628,8 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     petition::wire(doc);
     act::wire(doc);
     end::wire(doc);
+    card::wire(doc);
+    carry::wire(doc);
     click(doc, ids::PLAYER_LINK, |a| a.copy_player_link());
     click(doc, ids::TICK, |a| {
         a.send(close_tick_intent(), None);
@@ -721,6 +731,9 @@ impl Mesa {
             end::relabel(&doc, closed, None);
         }
         self.say(if closed { CLOSED } else { REOPENED }.to_owned());
+        if !closed {
+            self.shut_carry();
+        }
         self.notes.reopened();
         self.refresh_panels();
         self.refresh_petitions();
@@ -922,6 +935,7 @@ impl Mesa {
         let Some(sent) = self.waiting.take() else {
             return;
         };
+        let life = self.life_asked();
         let mut placed = None;
         let mut failed = sent.placing.then(String::new);
         let reply = res.map_err(Unread::Why).and_then(|t| {
@@ -963,7 +977,9 @@ impl Mesa {
                         }
                     }
                     None => {
-                        self.say(self.table.refused(&sent.text, &phrase));
+                        let line = self.table.refused(&sent.text, &phrase);
+                        self.life_refused(life, &line);
+                        self.say(line);
                         // o dono escolhido já saiu da mesa: a lista de jogadores estava velha
                         if code == m::OWNER_GONE {
                             self.ask(Aside::Players);
@@ -981,7 +997,11 @@ impl Mesa {
                         self.old_page();
                         self.say(MAYBE_IN.to_owned());
                     }
-                    Unread::Why(e) => self.say(format!("Sem resposta da mesa: {e}.")),
+                    Unread::Why(e) => {
+                        let line = format!("Sem resposta da mesa: {e}.");
+                        self.life_refused(life, &line);
+                        self.say(line);
+                    }
                 }
             }
         }
@@ -1283,6 +1303,7 @@ impl Mesa {
                 let _ = el.toggle_attribute_with_force("hidden", none);
             }
         }
+        self.refresh_carry();
         self.orders.show(crate::orders::shown(
             self.table.board(),
             self.table.map(),
@@ -1339,7 +1360,8 @@ impl Mesa {
         let clock = self.table.board().clock();
         let ahead = self.foreseen();
         let shown = ahead.as_ref().map_or(clock, |(_, c)| c);
-        let cols = m::fita_columns(shown, &self.stage.ids, FITA_TICKS);
+        let mut cols = m::fita_columns(shown, &self.stage.ids, FITA_TICKS);
+        crate::combat::mark_faint(&mut cols, &self.stage.ids, &|id| self.table.is_faint(id));
         let planned = ahead.as_ref().and_then(|(id, _)| self.stage.index_of(*id));
         let now = clock.tick();
         super::fita::redraw(el, names.len(), &cols, now, |at| {

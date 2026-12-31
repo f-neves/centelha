@@ -25,9 +25,11 @@ use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{Document, Element, HtmlDialogElement, HtmlElement, Response, Window};
 
 use crate::dom::{listen, ms};
+use crate::encode_component;
 use crate::ui_dialog::{self, Dialog};
 
-use super::{BESTIARY_FILE, Event, Page, VariantChoice, VariantOpen, ids, open};
+use super::card::{self, CARD_TABLES_FILE, CREATURE_DIR};
+use super::{BESTIARY_FILE, Event, Page, VariantChoice, VariantOpen, WORN_KEY, ids, open};
 
 /// A fila dos eventos: os ouvintes põem, o laço tira.
 #[derive(Default)]
@@ -603,18 +605,7 @@ impl Page for DomPage {
     }
 
     async fn fetch_text(&self, url: &str) -> Option<String> {
-        let response: Response = JsFuture::from(self.window.fetch_with_str(url))
-            .await
-            .ok()?
-            .dyn_into()
-            .ok()?;
-        if !response.ok() {
-            return None;
-        }
-        JsFuture::from(response.text().ok()?)
-            .await
-            .ok()?
-            .as_string()
+        fetch_text(&self.window, url).await
     }
 
     fn stored(&self, key: &str) -> Option<String> {
@@ -657,6 +648,40 @@ impl Page for DomPage {
             l.search().unwrap_or_default()
         )
     }
+}
+
+async fn fetch_text(window: &Window, url: &str) -> Option<String> {
+    let response: Response = JsFuture::from(window.fetch_with_str(url))
+        .await
+        .ok()?
+        .dyn_into()
+        .ok()?;
+    if !response.ok() {
+        return None;
+    }
+    JsFuture::from(response.text().ok()?)
+        .await
+        .ok()?
+        .as_string()
+}
+
+/// O card de leitura da criatura `id`, em HTML com todo texto escapado, para a página que o mostra na caixa dela.
+/// `image` é o endereço da imagem, com a base; vazio, a primeira da criatura. Nada, se a criatura não chegou.
+pub async fn card_alone(base: &str, id: &str, image: &str) -> Option<String> {
+    let window = web_sys::window()?;
+    let url = format!("{base}{CREATURE_DIR}/{}.json", encode_component(id));
+    let creature = fetch_text(&window, &url).await?;
+    // sem as tabelas o card ainda abre: a Arte sai pelo id
+    let tables = fetch_text(&window, &format!("{base}{CARD_TABLES_FILE}")).await;
+    let stored = window.local_storage().ok().flatten();
+    let worn = stored.and_then(|s| s.get_item(WORN_KEY).ok().flatten());
+    card::card_alone(
+        &creature,
+        &tables.unwrap_or_default(),
+        base,
+        image,
+        &worn.unwrap_or_default(),
+    )
 }
 
 /// Monta as criaturas depois do cabeçalho da mesa: `ctx` é a mesa aberta e o papel. Sem a página das criaturas não

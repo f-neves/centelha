@@ -26,7 +26,7 @@
 mod browser;
 pub mod card;
 #[cfg(target_arch = "wasm32")]
-pub use browser::montar;
+pub use browser::{card_alone, montar};
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -1513,6 +1513,7 @@ impl Creatures {
             base: &self.base,
             choices: &choices,
             tables: self.tables.as_ref().unwrap_or(&empty),
+            still: false,
         };
         Some(creature_card(m, &v))
     }

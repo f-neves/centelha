@@ -103,7 +103,8 @@ impl Player {
                 });
             }
             if let (Some(menu), Some(point)) = (&mut menu, self.point_of(hit)) {
-                menu.lines.push(self.asks.desk.line(me, point));
+                menu.lines
+                    .push(self.asks.desk.line(me, point, self.seat.is_faint(me)));
             }
         }
         let Some(menu) = menu.filter(|m| !m.lines.is_empty()) else {
@@ -111,7 +112,8 @@ impl Player {
         };
         let who = chosen.map_or_else(String::new, |(i, id)| {
             let name = (hit != Hit::Piece(i)).then(|| self.seat.label(id));
-            who_line(name.as_deref(), self.seat.board().clock().phase(id))
+            let phase = self.seat.board().clock().phase(id);
+            who_line(name.as_deref(), phase, self.seat.posture(id))
         });
         let Some(shown) = &mut self.menu else {
             return false;
@@ -185,9 +187,9 @@ impl Player {
                 }
             }
             Does::Stay => {}
-            // esta linha é só do Mestre
+            // estas linhas são só do Mestre
             #[cfg(feature = "mestre")]
-            Does::Carry(_) => {}
+            Does::Carry(_) | Does::See(_) => {}
             Does::Choose(id) => {
                 self.stage.scene.selected = self.stage.index_of(id);
                 self.tell_how();

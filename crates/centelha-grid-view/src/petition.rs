@@ -263,6 +263,15 @@ impl Petition {
         }
     }
 
+    /// `state`, com o aviso de que a peça está desmaiada, se o pedido ainda espera algo dela.
+    pub fn with_faint(&self, faint: bool, state: String) -> String {
+        if faint && self.is_open() && !self.away {
+            format!("A peça está desmaiada, e não age até acordar. {state}")
+        } else {
+            state
+        }
+    }
+
     /// O estado, para o Mestre.
     pub fn to_master(&self) -> String {
         let now = match (self.state, self.told()) {
@@ -375,11 +384,15 @@ impl Desk {
 
     /// A linha "Outra coisa…" do menu, com a peça `piece` e o ponto apontado.
     #[cfg(feature = "jogador")]
-    pub fn line(&self, piece: u32, at: (i32, i32)) -> crate::menu::Line {
+    pub fn line(&self, piece: u32, at: (i32, i32), faint: bool) -> crate::menu::Line {
         use crate::menu::{Does, Line};
         let taken = self.list.iter().any(|p| p.is_open() && p.piece == piece);
         Line {
-            refused: taken.then(|| "Já há um pedido desta peça".to_owned()),
+            refused: match (faint, taken) {
+                (true, _) => Some("A peça está desmaiada".to_owned()),
+                (_, true) => Some("Já há um pedido desta peça".to_owned()),
+                _ => None,
+            },
             ..Line::here("Outra coisa…", Does::Other { piece, at })
         }
     }
@@ -450,6 +463,19 @@ mod tests {
             ))
         );
         assert_eq!(read_reply("nada"), None);
+    }
+
+    #[test]
+    fn the_open_petition_says_the_piece_fainted() {
+        let state = "Espera a sua resposta.".to_owned();
+        let mut p = one("a", "esperando", 0);
+        assert_eq!(p.with_faint(false, state.clone()), state);
+        let want = format!("A peça está desmaiada, e não age até acordar. {state}");
+        assert_eq!(p.with_faint(true, state.clone()), want);
+        p.away = true;
+        assert_eq!(p.with_faint(true, state.clone()), state);
+        let done = one("a", "aceito", 1);
+        assert_eq!(done.with_faint(true, state.clone()), state);
     }
 
     #[test]
@@ -574,12 +600,14 @@ mod tests {
     #[cfg(feature = "jogador")]
     fn the_line_is_dim_while_the_piece_has_an_open_petition() {
         let mut d = Desk::default();
-        assert_eq!(d.line(3, (1, 2)).refused, None);
+        assert_eq!(d.line(3, (1, 2), false).refused, None);
         d.finish(Some(one("a", "proposto", 1)));
-        assert!(d.line(3, (1, 2)).refused.is_some());
-        assert_eq!(d.line(4, (1, 2)).refused, None);
+        assert!(d.line(3, (1, 2), false).refused.is_some());
+        assert_eq!(d.line(4, (1, 2), false).refused, None);
         d.finish(Some(one("a", "recusado", 1)));
-        assert_eq!(d.line(3, (1, 2)).refused, None);
+        assert_eq!(d.line(3, (1, 2), false).refused, None);
+        let why = d.line(3, (1, 2), true).refused;
+        assert_eq!(why.as_deref(), Some("A peça está desmaiada"));
     }
 
     #[test]

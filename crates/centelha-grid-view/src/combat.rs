@@ -377,6 +377,18 @@ pub fn fita_columns(clock: &Clock, ids: &[u32], count: u32) -> Vec<Column> {
     out
 }
 
+/// Marca nas colunas as linhas de quem está desmaiado. `faint` responde pelo número da peça, na ordem de `ids`.
+pub fn mark_faint(columns: &mut [Column], ids: &[u32], faint: &dyn Fn(u32) -> bool) {
+    let out: Vec<bool> = ids.iter().map(|&id| faint(id)).collect();
+    for c in columns {
+        for (cell, &faint) in c.cells.iter_mut().zip(&out) {
+            if let Some(cell) = cell {
+                cell.faint = faint;
+            }
+        }
+    }
+}
+
 fn column(clock: &Clock, ids: &[u32]) -> Column {
     use crate::fita::Movement;
     use centelha_grid::clock::ActionKind;
@@ -414,6 +426,7 @@ fn column(clock: &Clock, ids: &[u32]) -> Column {
                         })
                     ),
                 other: acting && matches!(kind, Some(ActionKind::Other | ActionKind::Stand)),
+                faint: false,
                 off_balance: clock.off_balance(id, now)?,
                 action_off_balance,
             })
