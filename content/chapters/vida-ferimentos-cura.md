@@ -9,9 +9,27 @@ Os **Pontos de Vida** medem o quanto você suporta antes de cair. Heróis aguent
 
 Quando você sofre dano, você o **marca** na sua folha. O dano é o que sobra do golpe depois da **Absorção**. A Absorção é o número que reduz cada dano antes de virar ferimento, salvo o golpe na Fraqueza, que a ignora. Ela soma a da armadura com a natural do corpo, como detalha [Dano e Armadura](/regras/combate#dano-e-armadura).
 
-Há um número só. **Dano é dano, cura é cura**. Corte, perfuração, impacto, queimadura, queda ou veneno somam todos no mesmo lugar. Qualquer cura cura, seja ela descanso, Cura ou magia. A exceção é o dano **agravado**, que vem de um golpe que acerta a Fraqueza de uma criatura ou do Efeito Marca do Fim, que torna agravado todo dano que o alvo sofre enquanto estiver marcado. Esse dano não fecha com descanso nem com a Habilidade Cura, só com tratamento específico ou com a Arte de Cura (ver [Fraqueza e resistência](/artes/regras)). Se o mesmo tipo for a fraqueza da regeneração da criatura, vale a [Regeneração](/regras/poderes-das-criaturas#regeneração), e o dano não é agravado.
+A Vida é uma só, e todo dano desconta dela, com as mesmas penalidades. O que muda é a **marca** que cada dano deixa: **não letal**, **letal** ou **agravado**. A marca decide o que acontece em 0 PV e quanto tempo a ferida leva para fechar (ver [Os três tipos de dano](#os-três-tipos-de-dano)).
 
-O tipo do golpe importa, e importa **antes**. É ele que escolhe a Absorção com que a sua armadura resiste. A Placa Completa absorve 8 de Corte e 4 de Impacto, então o malho contra placa continua sendo a via que era. **O tipo pesa no golpe, não na cicatriz**, fora a Fraqueza, acima.
+O descanso, a Habilidade Cura e a magia fecham o não letal e o letal, e o **não letal fecha primeiro**. O dano **agravado** vem de um golpe que acerta a Fraqueza de uma criatura ou do Efeito Marca do Fim, que torna agravado todo dano que o alvo sofre enquanto estiver marcado. Esse dano não fecha com descanso nem com a Habilidade Cura, só com tratamento específico ou com a Arte de Cura (ver [Fraqueza e resistência](/artes/regras)). Se o mesmo tipo for a fraqueza da regeneração da criatura, vale a [Regeneração](/regras/poderes-das-criaturas#regeneração), e o dano não é agravado.
+
+O tipo do golpe importa, e importa **antes**. É ele que escolhe a Absorção com que a sua armadura resiste. A Placa Completa absorve 8 de Corte e 4 de Impacto, então o malho contra placa continua sendo a via que era. Depois da Absorção, o tipo só decide a marca.
+
+## Os três tipos de dano
+
+| Marca | De onde vem | Em 0 PV |
+|---|---|---|
+| **Não letal** | Impacto: soco, bastão, maça, martelo | com algum não letal marcado, **Desacordado**, sem risco de morrer |
+| **Letal** | Cortante, Perfurante, fogo, frio, raio, ácido e veneno | com tudo letal ou agravado, **Incapacitado** |
+| **Agravado** | a Fraqueza da criatura e o Efeito Marca do Fim | conta como letal, e não fecha com descanso |
+
+**O Impacto que mata.** A queda alta, o esmagamento e o golpe de uma criatura gigante são de Impacto, usam a Absorção de Impacto e causam dano **letal**.
+
+**Terra, gelo e água** podem ser letais ou não letais, conforme o efeito.
+
+**Bater em quem está Desacordado.** Em 0 PV, cada ponto novo de dano transforma um ponto não letal em letal. Só quando tudo é letal ou agravado a Vida desce abaixo de zero.
+
+<div class="callout exemplo"><span class="lbl">Exemplo</span>Bram (<strong>PV 34</strong>) leva 20 de espada e 14 de maça. Chega a 0 com 14 pontos não letais: está <strong>Desacordado</strong>, e não morre disso. Se alguém continuar batendo nele, os próximos 14 pontos de dano só transformam o não letal em letal. A partir daí ele está <strong>Incapacitado</strong>, e a Vida começa a descer abaixo de zero.</div>
 
 ## Pontos de Vida
 
@@ -59,7 +77,7 @@ O **ataque à distância** também sofre, mesmo rolando Percepção. É a única
 | 31–60% | Machucado | −2 | −2 |
 | 11–30% | Grave | −1d6 | −4 |
 | 1–10% | Crítico | −2d6 | −8 |
-| ≤ 0% | Incapacitado | normalmente Inconsciente, fora da briga | — |
+| ≤ 0% | Desacordado ou Incapacitado | normalmente Inconsciente, fora da briga | — |
 
 A porcentagem é a Vida restante sobre o PV máximo, **arredondada para baixo**. Com PV 43 e 26 de Vida, 60,47% conta como 60%, e o estado é Machucado. Com Vida acima de 0, ela nunca fica abaixo de 1%, que é Crítico.
 
@@ -77,9 +95,9 @@ O teto de 4 é só do Desgaste. O ferimento soma por cima, do mesmo pool, e só 
 
 ## Queda e Morte
 
-Chegar a **0 PV ou menos** deixa você **Incapacitado**, fora da briga e ainda vivo. Chegar a Incapacitado normalmente deixa **Inconsciente**. Esse desmaio não tem teste. Nem a Resistência o evita. As exceções são as Proezas que mantêm de pé ou deixam agir em 0 PV ou menos (Não Vou Cair, Último Suspiro, Não Sentir Dor) e o Mestre.
+Quem chega a **0 PV** cai e desmaia na hora, fora da briga e ainda vivo. Com algum dano não letal marcado, fica **Desacordado**, sem risco de morrer. Com tudo letal ou agravado, fica **Incapacitado**. Os dois normalmente deixam **Inconsciente**. Esse desmaio não tem teste. Nem a Resistência o evita. As exceções são as Proezas que mantêm de pé ou deixam agir em 0 PV ou menos (Não Vou Cair, Último Suspiro, Não Sentir Dor) e o Mestre.
 
-A Vida não para no zero. Ela continua descendo, e é abaixo do zero que mora a morte.
+Para o Incapacitado, a Vida não para no zero. Ela continua descendo, e é abaixo do zero que mora a morte.
 
 <p class="formula">Morre em Vida ≤ −(PV máximo ÷ 2)</p>
 
@@ -88,6 +106,20 @@ Metade do seu PV máximo, contada abaixo do zero, é a margem que você tem depo
 **Quando ela não é exata, a Centelha decide para que lado o meio ponto cai**. Quem não tem Centelha arredonda para baixo. Quem tem arredonda para cima. Um **PV 37** sem Centelha morre em **−18**. O mesmo **PV 37** de quem tem Centelha morre em **−19**. É um ponto de diferença, e ele fica com quem tem a fagulha.
 
 Essa margem é a razão de a cena existir. Um aliado que caiu não está morto. Alguém pode atravessar o campo, estancar o sangue e trazê-lo de volta. Quem está batendo escolhe se continua batendo nele. **Matar deixa de ser acidente de dado e vira decisão de quem tem a arma na mão**, tomada na mesa, no momento.
+
+## Acordar
+
+<div class="callout regra"><span class="lbl">Em teste</span>Os números desta seção e os da Recuperação estão em teste e podem mudar depois de jogados.</div>
+
+O **Desacordado** não acorda em pouco tempo. Passado um dia, e depois uma vez por dia, ele testa **Vigor + Resistência**. A Dificuldade começa em **12** e cai **2 por dia**. Quando o total supera a Dificuldade, ele acorda com **1 PV**, em Crítico.
+
+| Dia | 1º | 2º | 3º | 4º | 5º | 6º | 7º |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| Dificuldade | 12 | 10 | 8 | 6 | 4 | 2 | acorda |
+
+Uma pessoa comum leva perto de cinco dias, e um aventureiro resistente, perto de três. Qualquer cura de PV que o leve a 1 PV ou mais o acorda na hora.
+
+O Desacordado não usa Tratar. Se o dano dele virar todo letal, ele passa a Incapacitado, e valem as regras de [Tratar](#tratar).
 
 ## Sangramento e Estabilização
 
@@ -110,7 +142,7 @@ Sangramentos não se somam livremente. Vale o **maior**, e cada fonte adicional 
 
 ## Tratar
 
-Quem está em 0 PV ou menos não se recupera sozinho. Enquanto o PV for negativo, quem cuida faz um teste de **Tratar** por dia, com **Raciocínio + Cura**. Chame de **X** o PV negativo atual (a −16, X é 16). Como em todo teste, o total precisa **superar** a Dificuldade. Há duas Dificuldades, **metade de X** e **um quarto de X**, as duas arredondadas para cima. A X = 16, as Dificuldades são 8 e 4. A X = 15, são 8 e 4. A X = 17, são 9 e 5.
+Quem está **Incapacitado** não se recupera sozinho (o Desacordado segue [Acordar](#acordar)). Enquanto o PV for negativo, quem cuida faz um teste de **Tratar** por dia, com **Raciocínio + Cura**. Chame de **X** o PV negativo atual (a −16, X é 16). Como em todo teste, o total precisa **superar** a Dificuldade. Há duas Dificuldades, **metade de X** e **um quarto de X**, as duas arredondadas para cima. A X = 16, as Dificuldades são 8 e 4. A X = 15, são 8 e 4. A X = 17, são 9 e 5.
 
 | Total do teste de Tratar | Faixa | O paciente, naquele dia |
 | --- | --- | --- |
@@ -150,16 +182,27 @@ O tratamento que exige mão (sutura, colocar osso, cirurgia, administração int
 
 ## Recuperação
 
-A cada intervalo, você recupera o equivalente ao seu Vigor em PV. Quanto pior o estado, mais devagar você recupera. O estado segue a mesma porcentagem dos Limiares, arredondada para baixo.
+A cada intervalo, você recupera o seu **Vigor** em PV de dano **letal**, ou o **dobro do Vigor** se o dano for **não letal**. O não letal fecha primeiro. Quanto pior o estado, mais devagar você recupera. O estado segue a mesma porcentagem dos Limiares, arredondada para baixo.
 
-| Estado | Recupera o Vigor em PV… |
-|---|---|
-| Saudável (61–100%) | por dia |
-| Machucado (31–60%) | a cada 3 dias |
-| Grave (11–30%) | a cada 5 dias |
-| Crítico (1–10%) | por semana |
-| Incapacitado (0 PV ou menos) | por dia, com Tratar, até 1 PV |
+| Estado | Letal | Não letal | Intervalo |
+|---|:---:|:---:|---|
+| Saudável (61–100%) | Vigor | Vigor × 2 | por dia |
+| Machucado (31–60%) | Vigor | Vigor × 2 | a cada 3 dias |
+| Grave (11–30%) | Vigor | Vigor × 2 | a cada 5 dias |
+| Crítico (1–10%) | Vigor | Vigor × 2 | por semana |
+| Incapacitado (0 PV ou menos) | Vigor, até 1 PV | · | por dia, com Tratar |
+| Desacordado (0 PV) | · | acorda com 1 PV | teste por dia (ver [Acordar](#acordar)) |
 
-<p class="muted">Cura é cura: a tabela vale para qualquer dano, venha ele de malho, de lâmina ou de queda, salvo o dano agravado descrito na abertura. Quem trata acelera a recuperação. <strong>Cada nível de Cura</strong> de quem cuida <strong>encurta o intervalo</strong> da tabela em <strong>10%</strong>. Com Cura 3, o "a cada 5 dias" vira 3,5 dias. Com Cura 5, cai à metade.</p>
+**Descanso completo.** Um dia inteiro de descanso, sem viagem, luta nem trabalho pesado, conta como **dois dias** nesta tabela. Não conta para o teste de Acordar nem para o Tratar.
+
+Os dias para ir de 1 PV até a Vida cheia, sem ninguém tratando, para quem tem PV 25 + (Vigor × 3):
+
+| Vigor | Não letal, vida normal | Não letal, em descanso | Letal, vida normal | Letal, em descanso |
+|:---:|:---:|:---:|:---:|:---:|
+| 2 | 26 | 13 | 47 | 23 e meio |
+| 4 | 17 | 8 e meio | 29 | 14 e meio |
+| 6 | 16 | 8 | 25 | 12 e meio |
+
+<p class="muted">O dano agravado não fecha por esta tabela. Quem trata acelera a recuperação. <strong>Cada nível de Cura</strong> de quem cuida <strong>encurta o intervalo</strong> da tabela em <strong>10%</strong>. Com Cura 3, o "a cada 5 dias" vira 3,5 dias. Com Cura 5, cai à metade.</p>
 
 <p class="muted">O encurtamento não vale na linha "por dia", porque o dia é o menor intervalo da tabela. Também não vale para quem está em 0 PV ou menos, que precisa de Tratar. A magia também acelera (Acelerar a Cura, na Arte de Vida).</p>
