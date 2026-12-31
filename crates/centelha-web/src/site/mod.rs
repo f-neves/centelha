@@ -163,6 +163,8 @@ const PRELOADED_FONTS: [&str; 4] = [
 /// O script do `<head>`, antes da primeira pintura: tema, barra lateral
 /// recolhida e preferências de diagramação (veja o comentário em `head.js`).
 const HEAD_SCRIPT: &str = include_str!("head.js");
+/// A cor da barra do navegador antes de o `head.js` ler a da paleta em uso: o `--bg-soft` do tema de quem nunca escolheu.
+const DEFAULT_THEME_COLOR: &str = "#201f2b";
 
 /// O script da conta (tarefa 081, ADR 0009), gravado em `dist/assets/account.js` e carregado por toda página
 /// com `defer`: o link "Entrar" do menu vira "Sair · nome" com sessão guardada, e a página que exige login
@@ -1189,7 +1191,7 @@ impl Site {
 <link rel=\"icon\" href=\"{b}favicon-16.png\" type=\"image/png\" sizes=\"16x16\">\n\
 <link rel=\"manifest\" href=\"{b}manifest.webmanifest\">\n\
 <link rel=\"apple-touch-icon\" href=\"{b}icon-192-v2.png\">\n\
-<meta name=\"theme-color\" content=\"#0B3B47\">\n\
+<meta name=\"theme-color\" content=\"{DEFAULT_THEME_COLOR}\">\n\
 <script>{HEAD_SCRIPT}</script>\n\
 {preloads}<link rel=\"stylesheet\" href=\"{b}assets/site.css\">\n\
 <meta name=\"centelha-ref-index\" content=\"{b}ref-index.json\">\n\
@@ -1737,6 +1739,13 @@ mod tests {
         assert_eq!(normalize_base("centelha"), "/centelha/");
         assert_eq!(normalize_base("/"), "/");
         assert_eq!(normalize_base(""), "/");
+    }
+
+    #[test]
+    fn the_first_browser_bar_color_is_the_default_theme_s() {
+        let dark = STYLESHEET.split("[data-theme='escuro'] {").nth(1).unwrap();
+        let block = dark.split('}').next().unwrap();
+        assert!(block.contains(&format!("--bg-soft: {DEFAULT_THEME_COLOR};")));
     }
 
     #[test]

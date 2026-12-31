@@ -1,4 +1,18 @@
 {
+  "preferences": [
+    {
+      "question": "Sobras de cor (tarefa 169, 31/12/2026)",
+      "token": "accent",
+      "before": "barra de cap\u00edtulo, bot\u00e3o aceso, item ativo do menu",
+      "after": "barra de cap\u00edtulo, cabe\u00e7alho de tabela, bot\u00e3o aceso, item ativo do menu"
+    },
+    {
+      "question": "Sobras de cor (tarefa 169, 31/12/2026)",
+      "token": "accent-strong",
+      "before": "fundo do cabe\u00e7alho de tabela, t\u00edtulos de se\u00e7\u00e3o",
+      "after": "t\u00edtulos de se\u00e7\u00e3o, palavras em negrito"
+    }
+  ],
   "pages": {
     "artes/regras": [
       {
