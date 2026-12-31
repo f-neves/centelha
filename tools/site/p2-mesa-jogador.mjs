@@ -34,6 +34,8 @@
 //                   porta, virar, a ordem com pontos de passagem, seguir, ir de encontro, parar e fechar depressa;
 //   tela cheia      o `p2-tela-cheia.mjs`: o tabuleiro cobre a janela, com e sem a tela cheia do navegador, e sair devolve a página;
 //   outra coisa     o `p2-outra-coisa.mjs`: o pedido ao Mestre, o preço que chega sem mexer em nada, o Confirmar e o Desistir;
+//   ficha           o `p2-ficha-da-peca.mjs`: o dono abre a ficha resumida pela própria peça, e todo "não" do banco dá a mesma
+//                   caixa;
 //   janela          o `p2-passar-pela-janela.mjs`: passar por ela no mesmo nível, com o chão de lá fora da vista, e a alta demais;
 //   porta destacada
 //                   duas portas abertas, uma folha na frente da outra: a moldura fica na que recebe o clique, e a porta
@@ -65,10 +67,11 @@ import { checkMenu } from './p2-menu.mjs';
 import { checkPlayerBlow, checkPlayerObjects } from './p2-objetos.mjs';
 import { checkWindow } from './p2-passar-pela-janela.mjs';
 import { checkStrike } from './p2-golpear-porta.mjs';
+import { checkOwnSheet, installFakeSheets } from './p2-ficha-da-peca.mjs';
 import { checkPlayerAsk, installFakePetitions } from './p2-outra-coisa.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'traçar', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'golpear', 'objetos', 'vida', 'outra coisa', 'porta destacada', 'encerrado', 'respostas', 'canário', 'imagem', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'traçar', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'golpear', 'objetos', 'vida', 'outra coisa', 'porta destacada', 'encerrado', 'respostas', 'canário', 'imagem', 'celular', 'ficha'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
 const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'traçar', 'gestos', 'tela cheia', 'gaveta', 'encerrado', 'canário', 'imagem'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
@@ -188,6 +191,7 @@ export async function checkPlayerPart(env, rel, ctx, viewer) {
     // a imagem que a prova recusa de propósito
     if (viewer === 'imagem') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/ERR_BLOCKED_BY_CLIENT/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     if (viewer === 'outra coisa') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_pedidos/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
+    if (viewer === 'ficha') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_ficha_da_peca/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     for (let i = ctx.messages.length - 1; i >= 0; i--) if (drop.test(ctx.messages[i]) || (viewer === 'quedas do ensaio' && OFFLINE_ERROR.test(ctx.messages[i]))) ctx.messages.splice(i, 1);
   }
 }
@@ -1005,7 +1009,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const mine = fallen.pecas.find((p) => p.dono).peca;
     const faint = { ...fallen, pecas: fallen.pecas.map((p) => (p.peca === mine ? { ...p, desmaiada: true, vida: { maxima: 20, nao_letal: 0, letal: 21, agravado: 0 } } : p)) };
     // o hash da segunda é o que o motor dá a ela (`view_hash_text`): nenhuma fixture traz a peça do jogador desmaiada
-    for (const [n, vista, hash_visao, how, want] of [[8, fallen, fallenHash, 'caída', [['Levantar-se', '3 Ticks', false], ['Outra coisa…', null, false]]], [9, faint, '2a76b594e3c39073', 'desmaiada', [['Levantar-se', 'A peça está desmaiada', true], ['Outra coisa…', 'A peça está desmaiada', true]]]]) {
+    for (const [n, vista, hash_visao, how, want] of [[8, fallen, fallenHash, 'caída', [['Levantar-se', '3 Ticks', false], ['Ver a ficha', null, false], ['Outra coisa…', null, false]]], [9, faint, '2a76b594e3c39073', 'desmaiada', [['Levantar-se', 'A peça está desmaiada', true], ['Ver a ficha', null, false], ['Outra coisa…', 'A peça está desmaiada', true]]]]) {
       const { c, page } = await table(n, 47, { vista: JSON.stringify(vista), hash_visao, mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores.json')) } });
       if (!page || !(await kit.choose(page, mine))) return '';
       const told = await page.eval("document.getElementById('jogador-escolhida').textContent");
@@ -1043,6 +1047,13 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!page) return '';
     const me = view.pecas.find((p) => p.dono === 7 && p.tempo).peca;
     return checkPlayerAsk({ page, kit: playerGestures({ problem }), me, other: view.pecas.find((p) => p.dono !== 7).peca, c: installFakePetitions(fakeAuth).of(id(1)), sent: async () => c.plays.length, problem });
+  }
+
+  if (viewer === 'ficha') {
+    const { c, page, view } = await table(1, 70, { mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa) } });
+    if (!page) return '';
+    const me = view.pecas.find((p) => p.dono === 7 && p.tempo).peca;
+    return checkOwnSheet({ page, kit: playerGestures({ problem }), me, other: view.pecas.find((p) => p.dono !== 7).peca, mock: installFakeSheets(fakeAuth).of(id(1)), wait, asked: () => wasm, sent: async () => c.plays.length, problem });
   }
 
   if (viewer === 'tela cheia') {

@@ -1,7 +1,9 @@
 //! O cartão que o Mestre abre pela peça (ADR 0022): a ficha resumida, ou o cartão do bestiário. O desenho de cada um é dos
 //! pacotes deles, que a página só baixa no clique; aqui fica de quem é o cartão e o que se diz em volta dele.
 
-use super::{Table, array_items, is_uuid, json_string, object_fields};
+use super::{Table, is_uuid};
+pub use crate::card::Sheet;
+use crate::card::{self, failed};
 
 /// A leitura que não trouxe a ficha.
 const GONE: &str = "a ficha foi apagada, ou saiu desta mesa";
@@ -19,7 +21,7 @@ impl Card {
     /// O texto do botão e da linha do menu.
     pub fn verb(&self) -> &'static str {
         match self {
-            Self::Sheet(_) => "Ver a ficha",
+            Self::Sheet(_) => card::SEE,
             Self::Creature(_) => "Ver o cartão do bestiário",
         }
     }
@@ -27,9 +29,7 @@ impl Card {
     /// O que se diz em cima do cartão: ele não acompanha o combate.
     pub fn note(&self) -> &'static str {
         match self {
-            Self::Sheet(_) => {
-                "A ficha como está agora. A peça tem os números de quando entrou, e a Vida que vale é a do tabuleiro."
-            }
+            Self::Sheet(_) => card::NOTE,
             Self::Creature(_) => {
                 "A criatura como está no bestiário. A Vida que vale é a do tabuleiro."
             }
@@ -38,20 +38,19 @@ impl Card {
 
     /// O link para a página inteira: o texto e o endereço. `base` é o caminho do site.
     pub fn page(&self, base: &str) -> (&'static str, String) {
-        let base = base.trim_end_matches('/');
         match self {
-            Self::Sheet(id) => (
-                "Abrir a ficha completa",
-                format!("{base}/personagem?id={id}"),
-            ),
-            Self::Creature(id) => ("Abrir no bestiário", format!("{base}/bestiario/#{id}")),
+            Self::Sheet(id) => card::page(base, id),
+            Self::Creature(id) => {
+                let base = base.trim_end_matches('/');
+                ("Abrir no bestiário", format!("{base}/bestiario/#{id}"))
+            }
         }
     }
 
     /// O que se diz enquanto o cartão não chega.
     pub fn opening(&self) -> &'static str {
         match self {
-            Self::Sheet(_) => "Abrindo a ficha…",
+            Self::Sheet(_) => card::OPENING,
             Self::Creature(_) => "Abrindo o cartão…",
         }
     }
@@ -62,7 +61,7 @@ impl Card {
             Self::Sheet(_) => "a ficha",
             Self::Creature(_) => "o cartão",
         };
-        format!("Não deu para abrir {what}: {why}. Feche e tente de novo.")
+        failed(what, why)
     }
 }
 
@@ -83,35 +82,13 @@ impl Table {
     }
 }
 
-/// O que [`super::Aside::Sheet`] devolve.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Sheet {
-    pub name: String,
-    /// A ficha crua.
-    pub raw: String,
-    /// O endereço do retrato, já assinado.
-    pub portrait: Option<String>,
-    /// O enquadramento do retrato, como o banco o guarda.
-    pub framing: Option<String>,
-}
-
 /// Lê a resposta de [`super::Aside::Sheet`].
 ///
 /// # Errors
 ///
 /// Por que não há ficha, sem ponto final.
 pub fn read_sheet(text: &str) -> Result<Sheet, &'static str> {
-    let rows = array_items(text).ok_or("a resposta do banco não abre")?;
-    let row = rows.first().ok_or(GONE)?;
-    let row = object_fields(row).ok_or("a resposta do banco não abre")?;
-    let of = |k: &str| row.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
-    let text = |k: &str| of(k).and_then(|v| json_string(&v));
-    Ok(Sheet {
-        name: text("nome").unwrap_or_default(),
-        raw: of("ficha").unwrap_or_else(|| "{}".to_owned()),
-        portrait: text("retrato"),
-        framing: of("imagem_pos"),
-    })
+    card::read(text)?.ok_or(GONE)
 }
 
 #[cfg(test)]

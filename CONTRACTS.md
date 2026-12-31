@@ -723,6 +723,11 @@ O endereço do `.js` e do `.wasm` das duas páginas leva `?v=` com o resumo do c
 - **Prazos:** 10 s por pedido da jogada e 15 s para o gesto inteiro, com a renovação da sessão dentro. Passado o prazo, a tela se solta, diz que não teve resposta e confere. O gesto que ela já não espera não sai mais, nem de novo; o que tinha valido chega como qualquer mudança. A renovação da sessão nunca é abandonada no meio: a resposta traz a chave nova. São no máximo 4 pedidos por gesto.
 - **Custo da prévia no pacote:** uns 30 KB com gzip, a validação do motor inteira, com as frases de recusa.
 
+**A ficha da própria peça** (ADR 0022; `sheet::sheet`, `web::player::card`): a linha "Ver a ficha" está no menu de toda peça de quem olha, e em nenhuma outra: a vista não diz de onde a peça veio, e a linha não tenta adivinhar.
+- A cada clique, `rpc/grid_ficha_da_peca` e, com o id, a linha de `personagens`, com as permissões do site (`centelha-mesa-rede::sheet::read_sheet`, a mesma leitura da tela do Mestre, com o retrato). A página velha não pergunta: o número já pode ser de outra peça.
+- **Um "não" só:** `null`, a função que o banco ainda não tem (404) e a ficha que o site não deixa ler chegam à tela como a mesma lista vazia, e a caixa fica igual, byte a byte: "Esta peça não tem uma ficha que você possa abrir.", sem nota e sem link. Só a falha do caminho (sem conexão, sessão vencida, erro do servidor) tem frase própria.
+- A caixa é a `ids::card`, a mesma do Mestre (`web::card::CardBox`). O pacote `centelha_ficha_card` só se baixa quando há ficha a desenhar; o do bestiário, nunca. Com o combate encerrado não há menu, e por isso não há a linha.
+
 **A página** (`centelha-web`, `site::player_page`): pede login (`LOGIN_REQUIRED`), fora da busca e do menu, `noindex`. O jogador entra pelo link `mesa/jogador/?id=<uuid>`. O Mestre da mesa também a abre, só para olhar.
 
 **Prova:** `player` abre as 48 vistas da partida das fixtures; a P2 (`tools/site/p2-mesa-jogador.mjs`) tem 12 entradas, com o canal e o banco de mentira, e o canário na página, no console e no armazenamento do navegador.

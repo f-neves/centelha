@@ -58,7 +58,7 @@ O Mestre continua declarando por todos, e a página não rola dado por ninguém.
 
 1. **A ficha do personagem, para o Mestre:** o menu, o botão e a caixa. Só tela.
 2. **O cartão da criatura e do enxame, para o Mestre:** a entrada nova no `centelha_criaturas`. Só tela.
-3. **A ficha para o dono:** a função no banco primeiro, depois a página do jogador, com a prova de que as recusas são iguais.
+3. **A ficha para o dono:** a função no banco primeiro, depois a página do jogador, com a prova de que as recusas são iguais. A linha do menu está em toda peça dele. A que não tem ficha que ele possa abrir diz uma frase só, seja qual for o motivo.
 4. **A jogada e o dano nos `numeros`:** o módulo das fichas e a função da mesa. Antes, conferir que a página que está no ar ignora os campos novos.
 5. **O painel com a jogada, o dano e o alcance, a linha do golpe e o "Atacar com…".** Depois do 4.
 

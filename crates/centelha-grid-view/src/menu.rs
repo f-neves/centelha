@@ -60,7 +60,6 @@ pub enum Does {
     #[cfg(feature = "mestre")]
     Carry(crate::things::Carry),
     /// Abre o cartão da peça, só na tela.
-    #[cfg(feature = "mestre")]
     See(u32),
     /// Só fecha a caixa.
     Stay,
