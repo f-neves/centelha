@@ -293,7 +293,7 @@ fn the_sentences_and_the_death_line() {
     assert_eq!(past, "A Vida chegou ao limite da morte, −15.");
 }
 
-/// Os nomes são os do livro; o Desacordado ainda não está nele.
+/// Os nomes são os do `regras.json`: as faixas de `ferimentos`, e os dois da queda em `morte`.
 #[test]
 fn the_states_are_the_ones_in_the_rules() {
     let rules = include_str!("../../../content/data/regras.json");
@@ -309,6 +309,11 @@ fn the_states_are_the_ones_in_the_rules() {
     let book = rules["ferimentos"].as_array().unwrap();
     let book: Vec<&str> = book.iter().map(|f| f["estado"].as_str().unwrap()).collect();
     assert_eq!(book, names);
+    // em 0 ou menos, quem chega à máxima só com letal e agravado; e quem não chega
+    for (key, nonlethal, lethal) in [("estadoQueda", 0, 30), ("estadoQuedaNaoLetal", 1, 29)] {
+        let state = Wounds::new(30, nonlethal, lethal, 0).unwrap().state();
+        assert_eq!(rules["morte"][key], state_name(state));
+    }
 }
 
 #[test]
