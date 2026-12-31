@@ -5,15 +5,16 @@
 //! tela do jogador só sabe o que o grupo vê. O que o motor ainda não faz não tem linha.
 
 use centelha_grid::Point;
-use centelha_grid::board::{Board, Intent};
+use centelha_grid::board::{Board, EventKind, Intent, Rise};
 use centelha_grid::door::{DoorAction, DoorUse};
 use centelha_grid::map::{Map, OpeningKind};
 use centelha_grid::tick::Order;
-use centelha_grid::timing::TimingPhase;
+use centelha_grid::timing::{STAND_TIMING, TimingPhase};
 
 use crate::board::Route;
 use crate::breach::{Form, state_words};
 use crate::combat::meters;
+use crate::life::FAINT;
 use crate::scene::Scene;
 use crate::way;
 
@@ -147,8 +148,9 @@ impl Line {
     }
 }
 
-/// Quem age, embaixo do título: o nome da peça escolhida e como ela está neste Tick. `name` falta quando o título já é ela.
-pub fn who_line(name: Option<&str>, phase: Option<TimingPhase>) -> String {
+/// Quem age, embaixo do título: o nome da peça escolhida e como ela está neste Tick. `name` falta quando o título já é ela;
+/// `posture` é a do [`crate::life::posture`].
+pub fn who_line(name: Option<&str>, phase: Option<TimingPhase>, posture: &str) -> String {
     let now = match phase {
         Some(TimingPhase::Idle) => "livre neste Tick",
         Some(TimingPhase::Windup) => "no Preparo",
@@ -158,7 +160,42 @@ pub fn who_line(name: Option<&str>, phase: Option<TimingPhase>) -> String {
         Some(TimingPhase::FallRest) => "na Recuperação da queda",
         Some(TimingPhase::OutOfCombat) | None => "fora da luta",
     };
-    name.map_or_else(|| crate::combat::capital(now), |n| format!("{n}, {now}"))
+    let now = match posture {
+        "" => now.to_owned(),
+        FAINT => FAINT.to_owned(),
+        lying => format!("{lying}, {now}"),
+    };
+    name.map_or_else(|| crate::combat::capital(&now), |n| format!("{n}, {now}"))
+}
+
+/// O texto da linha de se levantar e o que ela gasta. `now` são os eventos de a pôr de pé já, que dizem o lugar: o dela, ou o
+/// livre mais perto. Na ação, o lugar só se escolhe no Tick da Ação. `from` é onde a peça está; sem ele, não se diz a distância.
+pub(crate) fn rise(
+    text: &str,
+    (piece, how): (u32, Rise),
+    fights: bool,
+    (now, from): (&[EventKind], Option<Point>),
+) -> (String, Intent, Option<String>) {
+    let to = now.iter().find_map(|k| match k {
+        EventKind::Stood { to, .. } => *to,
+        _ => None,
+    });
+    let waits = how == Rise::Action && fights;
+    let place = match (to, from) {
+        (None, _) => String::new(),
+        (Some(to), Some(from)) if !waits => {
+            let side = |a: i32, b: i32| f64::from(a - b);
+            let far = side(to.x(), from.x()).hypot(side(to.y(), from.y()));
+            format!(", a {} daqui", length((far * 1000.0) as u64))
+        }
+        _ => " ao lado".to_owned(),
+    };
+    let price = (how != Rise::Now && fights).then(|| format!("{} Ticks", STAND_TIMING.speed()));
+    (
+        format!("{text}{place}"),
+        Intent::Stand { piece, how },
+        price,
+    )
 }
 
 fn length(cost: u64) -> String {
@@ -300,15 +337,18 @@ mod tests {
     fn who_acts_and_how_it_is_now() {
         let idle = Some(TimingPhase::Idle);
         assert_eq!(
-            who_line(Some("Peça 3 · Ana"), idle),
+            who_line(Some("Peça 3 · Ana"), idle, ""),
             "Peça 3 · Ana, livre neste Tick"
         );
-        assert_eq!(who_line(None, idle), "Livre neste Tick");
-        assert_eq!(who_line(None, None), "Fora da luta");
+        assert_eq!(who_line(None, idle, ""), "Livre neste Tick");
+        assert_eq!(who_line(None, None, ""), "Fora da luta");
         assert_eq!(
-            who_line(Some("Peça 1"), Some(TimingPhase::Windup)),
+            who_line(Some("Peça 1"), Some(TimingPhase::Windup), ""),
             "Peça 1, no Preparo"
         );
+        assert_eq!(who_line(None, idle, "caída"), "Caída, livre neste Tick");
+        // desmaiada, o relógio não diz nada: ela não age
+        assert_eq!(who_line(Some("Ana"), idle, FAINT), "Ana, desmaiada");
     }
 
     #[test]

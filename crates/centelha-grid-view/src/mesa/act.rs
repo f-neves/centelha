@@ -203,13 +203,13 @@ fn course(clock: &Clock, piece: u32) -> String {
 }
 
 impl Table {
-    /// As peças livres neste Tick: as que ainda podem declarar. A ordem é a do número até as peças terem os atributos da
+    /// As peças livres neste Tick: as que ainda podem declarar. A desmaiada não pode. A ordem é a do número até as peças terem os atributos da
     /// ficha, que a ordem de declaração do livro pede.
     pub fn free(&self) -> Vec<u32> {
         let clock = self.board().clock();
         self.ids()
             .into_iter()
-            .filter(|&id| clock.phase(id) == Some(TimingPhase::Idle))
+            .filter(|&id| clock.phase(id) == Some(TimingPhase::Idle) && !self.is_faint(id))
             .collect()
     }
 
@@ -218,13 +218,24 @@ impl Table {
         let clock = self.board().clock();
         let who = self.label(id);
         let phase = clock.phase(id);
+        let faint = self.is_faint(id);
         let text = match phase {
+            _ if faint => {
+                let enter = match phase {
+                    None => " Está também fora da luta: para entrar, dê a Iniciativa dela, abaixo.",
+                    _ => "",
+                };
+                format!("{who} está desmaiada: não age até ter Vida 1 ou mais.{enter}")
+            }
             None => format!("{who} está fora da luta. Para entrar, dê a Iniciativa dela, abaixo."),
             Some(TimingPhase::OutOfCombat) => match combat::enters_at(self.board(), id) {
                 Some(t) => format!("{who} entra na luta no Tick {t}."),
                 None => format!("{who} ainda não entrou na luta."),
             },
-            Some(TimingPhase::Idle) => format!("{who} está livre neste Tick."),
+            Some(TimingPhase::Idle) if self.posture(id).is_empty() => {
+                format!("{who} está livre neste Tick.")
+            }
+            Some(TimingPhase::Idle) => format!("{who} está livre neste Tick, e caída."),
             Some(p) => {
                 let what = match clock.action(id).map(|a| a.kind) {
                     Some(ActionKind::Door { what, .. }) if p == TimingPhase::Windup => match what {
@@ -275,7 +286,7 @@ impl Table {
         };
         Acting {
             text,
-            free: phase == Some(TimingPhase::Idle),
+            free: phase == Some(TimingPhase::Idle) && !faint,
             can_give_up: self.preview(&give_up_intent(id)).is_ok(),
         }
     }

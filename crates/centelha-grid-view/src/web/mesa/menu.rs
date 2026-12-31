@@ -86,7 +86,8 @@ impl Mesa {
         };
         let who = chosen.map_or_else(String::new, |(i, id)| {
             let name = (hit != Hit::Piece(i)).then(|| self.table.label(id));
-            who_line(name.as_deref(), self.table.board().clock().phase(id))
+            let phase = self.table.board().clock().phase(id);
+            who_line(name.as_deref(), phase, self.table.posture(id))
         });
         let Some(shown) = &mut self.menu else {
             return false;

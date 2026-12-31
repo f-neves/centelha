@@ -1,5 +1,7 @@
 // Os gestos da Vida e das condições no quadro da peça escolhida, e o botão da Vida dos inimigos (ADR 0021).
 
+import { readMenu } from './gestos-do-tabuleiro.mjs';
+
 const q = JSON.stringify;
 const PANEL = '#mesa-peca';
 const button = (key, id) => `document.querySelector(${q(`${PANEL} [data-gesto="${key}"]${id ? `[data-condicao="${id}"]` : ''}`)})`;
@@ -22,9 +24,25 @@ export async function checkLife({ page, kit, problem }) {
     if (sent.length !== (want ? 1 : 0) || Object.entries(want ?? {}).some(([k, v]) => q(sent[0][k]) !== q(v))) problem(`${what}: saiu ${q(sent)}, e não ${q(want)}`);
     if (await ev(page, "document.activeElement?.tagName === 'BUTTON'")) problem(`${what}: um botão ficou com o foco`);
   };
+  /** A linha `text` do menu da peça 3: sai uma intenção só, com o que `want` diz. */
+  const pick = async (text, want) => {
+    await kit.show(page);
+    const before = (await state(page)).intencoes.length;
+    if (!(await kit.fromMenu(page, await kit.seek(page, 'peca(3)', (s) => s.sob === 3), text))) return;
+    await settle(page);
+    const sent = (await state(page)).intencoes.slice(before).map((t) => JSON.parse(t));
+    if (sent.length !== 1 || Object.entries(want).some(([k, v]) => q(sent[0][k]) !== q(v))) problem(`${text}: saiu ${q(sent)}, e não ${q(want)}`);
+  };
+  /** O painel da ação e a lista dos livres falam da mesma peça: a frase, se ela está na lista e se dá para declarar. */
+  const acts = async (what, text, free) => {
+    await is(`o painel ${what}`, ev(page, "document.getElementById('mesa-acao-peca').textContent"), text);
+    await is(`a lista dos livres ${what}`, ev(page, "!!document.querySelector('#mesa-livres [data-peca=\"3\"]')"), free);
+    await is(`o formulário ${what}`, visible("document.getElementById('mesa-acao-declarar')"), free);
+  };
   const act = async (key, amount, want) => { await type('mesa-vida-quanto', amount); await click(`${key} ${amount}`, button(key), want); };
 
   if (!(await choose(page, 3))) return '';
+  const name = await ev(page, `document.querySelector('#mesa-livres [data-peca="3"]').textContent`);
   if (await visible("document.getElementById('mesa-vida-linha')")) problem('sem Vida, o quadro oferece dano');
   await is('o ajuste de quem não tem Vida', ev(page, "document.getElementById('mesa-vida-ajustar-titulo').textContent"), 'Dar Vida à peça');
   await ev(page, "document.getElementById('mesa-vida-ajustar').open = true");
@@ -40,6 +58,12 @@ export async function checkLife({ page, kit, problem }) {
   await is('o número depois do dano', ev(page, "document.getElementById('mesa-vida-quanto').value"), '');
   await act('letal', '29', { tipo: 'ferir', dano: 29, marca: 'letal', so_derrubar: false });
   await is('o estado', line('Estado'), 'Desacordado');
+  await acts('com ela desmaiada', `${name} está desmaiada: não age até ter Vida 1 ou mais.`, false);
+  await kit.show(page);
+  await kit.tap(page, await kit.seek(page, 'peca(3)', (s) => s.sob === 3), 0, 'right');
+  const rows = (await readMenu(page))?.rows.filter((l) => l.text.startsWith('Levantar')).map((l) => [l.text, l.price, l.off]);
+  await is('o menu da desmaiada', rows, [['Levantar-se agora', 'A peça está desmaiada', true]]);
+  await kit.escape(page);
   await is('o limite', line('Limite da morte'), 'Vida em −30 ou menos');
   if (await visible("document.getElementById('mesa-vida-morte')")) problem('em −29 o quadro já fala da morte');
   await act('agravado', '1', { tipo: 'ferir', dano: 1, marca: 'agravado' });
@@ -62,6 +86,13 @@ export async function checkLife({ page, kit, problem }) {
 
   await act('curar', '100', { tipo: 'curar', cura: 100, agravado: false });
   await is('a cura', line('Vida'), '29 de 30');
+  // acordada no chão: levanta-se pela mão do Mestre, cai de novo, e começa a ação de se levantar
+  await acts('com ela no chão', `${name} está livre neste Tick, e caída.`, true);
+  await pick('Levantar-se agora', { tipo: 'levantar', peca: 3, como: 'agora' });
+  await acts('com ela de pé', `${name} está livre neste Tick.`, true);
+  await pick('Cair', { tipo: 'cair', peca: 3 });
+  await pick('Levantar-se', { tipo: 'levantar', peca: 3, como: 'acao' });
+  await is('o painel de quem se levanta', ev(page, "document.getElementById('mesa-acao-peca').textContent.split(':')[0]"), `${name} está se levantando, no Preparo`);
   await act('curar-agravado', '5', { tipo: 'curar', cura: 5, agravado: true });
   await is('a cura do agravado', line('Vida'), '30 de 30');
   await act('curar', '5', { tipo: 'curar' });
@@ -93,5 +124,13 @@ export async function checkLifeOff({ page, kit, mock, problem }) {
     if (got !== want || s.registro.at(-1) !== want) problem(`a Vida desligada: ${q([got, s.registro.at(-1)])}`);
     if (s.esperando || s.hash !== before.hash || s.seq !== before.seq) problem('a Vida desligada travou a mesa, ou a mudou');
   }
-  return 'a Vida desligada só avisa';
+  // a chave de cair é outra, e a linha do menu recebe a frase no registro
+  mock.failNext('caido');
+  await kit.show(page);
+  if (!(await kit.fromMenu(page, await kit.seek(page, 'peca(3)', (s) => s.sob === 3), 'Cair'))) return '';
+  await settle(page);
+  const s = await state(page);
+  if (s.registro.at(-1) !== 'Recusado: Cair e se levantar ainda não estão ligados nesta mesa.') problem(`o cair desligado: ${q(s.registro.at(-1))}`);
+  if (s.esperando || s.hash !== before.hash) problem('o cair desligado travou a mesa, ou a mudou');
+  return 'a Vida e o cair desligados só avisam';
 }

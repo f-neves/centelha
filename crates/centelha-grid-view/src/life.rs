@@ -92,6 +92,18 @@ pub fn note(hp: Option<Wounds>, faint: bool) -> [String; 2] {
     }
 }
 
+/// Como se diz de quem está desmaiado.
+pub const FAINT: &str = "desmaiada";
+
+/// Como a peça está no chão: "desmaiada", "caída", ou nada, se está de pé.
+pub fn posture(standing: bool, faint: bool) -> &'static str {
+    match (faint, standing) {
+        (true, _) => FAINT,
+        (_, false) => "caída",
+        _ => "",
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -260,6 +260,8 @@ pub struct Cell {
     pub window: bool,
     /// A ação em curso é a que o Mestre aceitou com um preço (`ActionKind::Other`), ou a de se levantar.
     pub other: bool,
+    /// A peça está desmaiada: no Tick em que estaria livre, ela não age.
+    pub faint: bool,
     pub off_balance: u32,
     pub action_off_balance: Option<u32>,
 }
@@ -270,6 +272,11 @@ impl Cell {
         (self.door || self.other) && matches!(self.phase, TimingPhase::Blow(_))
     }
 
+    /// O Tick em que ela estaria livre, se não estivesse desmaiada.
+    fn is_out(self) -> bool {
+        self.faint && self.phase == TimingPhase::Idle
+    }
+
     /// A letra da célula: a da fase, ou A (Arranque), C (Corrida) e S (Salto) na ação de movimento, e T (Tick da Ação)
     /// na porta e na outra ação.
     pub fn letter(self) -> &'static str {
@@ -278,6 +285,7 @@ impl Cell {
             (Some(Movement::Run), _) => "C",
             (Some(Movement::Jump), _) => "S",
             _ if self.acts() => "T",
+            _ if self.is_out() => "×",
             _ => phase_letter(self.phase),
         }
     }
@@ -293,6 +301,7 @@ impl Cell {
             (None, None) if self.acts() && self.window => "Tick da Ação, na janela",
             (None, None) if self.acts() && self.door => "Tick da Ação, na porta ou janela",
             (None, None) if self.acts() => "Tick da Ação",
+            (None, None) if self.is_out() => "desmaiada",
             (None, None) if self.window && self.phase == TimingPhase::Windup => {
                 "Preparo, na janela"
             }
@@ -309,6 +318,7 @@ impl Cell {
             (Some(Movement::Run), Some(Stride::Dash)) => "fita-arranque",
             (Some(Movement::Run), _) => "fita-corrida",
             (Some(Movement::Jump), _) => "fita-salto",
+            _ if self.is_out() => "fita-fora",
             _ => phase_class(self.phase),
         }
     }
@@ -468,6 +478,7 @@ impl Fita {
                     door: false,
                     window: false,
                     other: false,
+                    faint: false,
                     off_balance: clock.off_balance(id, now)?,
                     action_off_balance,
                 })

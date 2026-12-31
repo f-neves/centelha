@@ -38,6 +38,7 @@ struct Draft {
 
 struct Row {
     shown: Option<Petition>,
+    faint: bool,
     el: HtmlElement,
     who: HtmlElement,
     state: HtmlElement,
@@ -184,6 +185,7 @@ impl Row {
         let said = words(doc, &answer, "")?;
         Some(Self {
             shown: None,
+            faint: false,
             el,
             who,
             state,
@@ -195,9 +197,16 @@ impl Row {
     }
 
     /// Mostra `p`. Diz se algo mudou.
-    fn show(&mut self, panel: &Panel, p: &Petition, who: &str, closed: bool) -> bool {
+    fn show(
+        &mut self,
+        panel: &Panel,
+        p: &Petition,
+        (who, faint): (&str, bool),
+        closed: bool,
+    ) -> bool {
         put(&self.who, &format!("{who}: "));
-        let can = p.can_confirm() && !closed;
+        // a mesa recusa a ação da desmaiada
+        let can = p.can_confirm() && !closed && !faint;
         let open = p.is_open() && !closed;
         // com o preço trocado, um Enter no Confirmar aceitaria o que a pessoa ainda não leu
         let moved = self.shown.as_ref().is_some_and(|s| s.offer != p.offer);
@@ -213,11 +222,12 @@ impl Row {
         if lost {
             rest_on(&self.state);
         }
+        put(&self.state, &p.with_faint(faint, p.to_player()));
+        let woke = std::mem::replace(&mut self.faint, faint) != faint;
         if self.shown.as_ref() == Some(p) {
-            return false;
+            return woke;
         }
         put(&self.words, &p.text);
-        put(&self.state, &p.to_player());
         put(&self.answer, p.answer.as_deref().unwrap_or_default());
         if let Some(line) = self.answer.parent_element() {
             let _ = line.toggle_attribute_with_force("hidden", p.answer.is_none());
@@ -299,7 +309,12 @@ impl Player {
                 asks.rows.len().checked_sub(1)
             });
             if let Some(r) = at.and_then(|i| asks.rows.get_mut(i)) {
-                stirred |= r.show(panel, p, &self.seat.label(p.piece), self.closed);
+                stirred |= r.show(
+                    panel,
+                    p,
+                    (&self.seat.label(p.piece), self.seat.is_faint(p.piece)),
+                    self.closed,
+                );
             }
         }
         if stirred {
@@ -315,6 +330,7 @@ impl Player {
         let who = who_line(
             Some(&self.seat.label(piece)),
             self.seat.board().clock().phase(piece),
+            self.seat.posture(piece),
         );
         let Some(p) = &mut self.asks.paper else {
             return;

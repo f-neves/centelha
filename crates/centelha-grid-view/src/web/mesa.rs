@@ -1346,7 +1346,8 @@ impl Mesa {
         let clock = self.table.board().clock();
         let ahead = self.foreseen();
         let shown = ahead.as_ref().map_or(clock, |(_, c)| c);
-        let cols = m::fita_columns(shown, &self.stage.ids, FITA_TICKS);
+        let mut cols = m::fita_columns(shown, &self.stage.ids, FITA_TICKS);
+        crate::combat::mark_faint(&mut cols, &self.stage.ids, &|id| self.table.is_faint(id));
         let planned = ahead.as_ref().and_then(|(id, _)| self.stage.index_of(*id));
         let now = clock.tick();
         super::fita::redraw(el, names.len(), &cols, now, |at| {

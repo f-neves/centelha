@@ -246,6 +246,17 @@ impl Seat {
         self.me.is_some() && self.piece(id).is_some_and(|p| Self::owner(p) == self.me)
     }
 
+    /// O grupo vê que a peça está desmaiada.
+    pub fn is_faint(&self, id: u32) -> bool {
+        self.piece(id).is_some_and(|p| p.vitals.faint)
+    }
+
+    /// "desmaiada", "caída", ou nada ([`life::posture`]).
+    pub fn posture(&self, id: u32) -> &'static str {
+        self.piece(id)
+            .map_or("", |p| life::posture(p.standing, p.vitals.faint))
+    }
+
     /// Quem olha tem ao menos uma peça neste combate.
     pub fn has_piece(&self) -> bool {
         self.view.pieces.iter().any(|p| self.is_mine(p.piece))

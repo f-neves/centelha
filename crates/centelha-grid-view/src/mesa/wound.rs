@@ -105,6 +105,19 @@ impl Table {
         of.cloned().unwrap_or_default()
     }
 
+    pub fn is_faint(&self, piece: u32) -> bool {
+        self.board()
+            .vitals()
+            .get(piece)
+            .is_some_and(Vitals::is_faint)
+    }
+
+    /// "desmaiada", "caída", ou nada ([`crate::life::posture`]).
+    pub fn posture(&self, piece: u32) -> &'static str {
+        let standing = self.piece(piece).is_none_or(|p| p.standing);
+        crate::life::posture(standing, self.is_faint(piece))
+    }
+
     /// O botão da condição `id`: põe a que a peça não tem, à vista do grupo ou não, e tira a que tem.
     pub fn toggle_condition(&self, piece: u32, id: &str, shown: bool) -> Intent {
         let has = self.condition(piece, id).is_some();
