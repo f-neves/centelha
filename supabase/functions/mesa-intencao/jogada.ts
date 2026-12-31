@@ -47,7 +47,9 @@ async function tentar(
   if ("feita" in carga) return FEITO;
   const demais = estadoDemais(carga, deps.config);
   if (demais !== null) return falha(demais);
-  if (await caidoDesligado(deps, p.combate, p.texto, (peca) => caidaNaVista(carga, peca))) return { status: 200, corpo: CAIDO_DESLIGADO };
+  if (await caidoDesligado(deps, p.combate, p.texto, (peca) => caidaNaVista(carga, peca), carga)) {
+    return { status: 200, corpo: CAIDO_DESLIGADO };
+  }
 
   let resposta = chamar(deps, carga, carga.instantaneo, p.texto);
   // O instantâneo gravado não serve: o estado se refaz pelos eventos, como no caminho do Mestre.

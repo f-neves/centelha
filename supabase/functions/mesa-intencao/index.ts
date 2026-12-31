@@ -14,7 +14,8 @@
 // combate NOVO nascer sem mostrar aos jogadores o chão que o grupo não viu; os que já
 // existem seguem como nasceram, com ela ou sem ela), MESA_OBJETOS (`1` deixa nascer combate em mapa com
 // objetos e o Mestre pôr objetos nos outros; o que já tem segue), MESA_CAIDO (`1` deixa derrubar
-// peças e levantá-las; sem ela, a que ficou caída no combate ainda se levanta) e MESA_VARREDURA (`1`
+// peças e levantá-las; sem ela, a que ficou caída no combate ainda se levanta), MESA_VIDA (`1`, só com a
+// MESA_CAIDO, deixa anotar a Vida e as condições das peças; o combate que já as tem segue) e MESA_VARREDURA (`1`
 // apaga as imagens órfãs das peças a cada combate novo; `varredura.ts`).
 
 import * as cola from "./centelha_mesa.js";
@@ -23,7 +24,7 @@ import { criarBanco } from "./banco.ts";
 import { criarHandler } from "./http.ts";
 import { criarVerificador } from "./jwt.ts";
 import { abrirFichas, carregarMotor, deBase64 } from "./motor.ts";
-import { PADRAO } from "./nucleo.ts";
+import { lerChaves, PADRAO } from "./nucleo.ts";
 import { varrerSemFalhar } from "./varredura.ts";
 
 // A plataforma segura o isolado até a promessa acabar, com a resposta já entregue.
@@ -77,9 +78,7 @@ const handler = criarHandler({
     banco,
     config: {
       ...PADRAO,
-      chao: Deno.env.get("MESA_CHAO") === "1",
-      objetos: Deno.env.get("MESA_OBJETOS") === "1",
-      caido: Deno.env.get("MESA_CAIDO") === "1",
+      ...lerChaves((nome) => Deno.env.get(nome)),
     },
     agora: () => performance.now(),
     dormir: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),

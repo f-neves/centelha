@@ -55,6 +55,8 @@ export interface Config {
   objetos: boolean;
   /** O Mestre derruba peças e elas se levantam? Sem ela, a que ficou caída ainda se levanta. */
   caido: boolean;
+  /** O Mestre anota a Vida e as condições das peças, e elas entram com a Vida? Só vale com a `caido`. O combate que já as tem segue. */
+  vida: boolean;
 }
 
 export const PADRAO: Config = {
@@ -73,7 +75,16 @@ export const PADRAO: Config = {
   chao: false,
   objetos: false,
   caido: false,
+  vida: false,
 };
+
+/** As chaves dos combates, do ambiente: só o valor `1` liga. A `MESA_VIDA` sem a `MESA_CAIDO` fica desligada, com um aviso no log. */
+export function lerChaves(ler: (nome: string) => string | undefined): Pick<Config, "chao" | "objetos" | "caido" | "vida"> {
+  const ligada = (nome: string) => ler(nome) === "1";
+  const caido = ligada("MESA_CAIDO"), vida = ligada("MESA_VIDA");
+  if (vida && !caido) console.warn("mesa-intencao: MESA_VIDA sem MESA_CAIDO: a Vida fica desligada");
+  return { chao: ligada("MESA_CHAO"), objetos: ligada("MESA_OBJETOS"), caido, vida: vida && caido };
+}
 
 export interface Deps {
   motor: Motor;
@@ -124,8 +135,24 @@ async function poeObjeto(
 
 /** Cair e levantar-se com a chave `MESA_CAIDO` desligada. */
 export const CAIDO_DESLIGADO = { recusa: "caido_desligado", frase: "Cair e se levantar ainda não estão ligados nesta mesa." };
-/** Algum evento derruba, levanta ou começa a levantar alguém? A `levantar` é o tipo da ação, na declaração. */
-const temCaido = (eventos: Evento[]) => eventos.some((e) => /"tipo":"(caida|de_pe|levantar)"/.test(JSON.stringify(e)));
+/** Como a peça entra no `colocada` (`corpo`) e volta no `peca_devolvida` (`estado`, nulo se ela estava fora do mapa), só a Vida. */
+interface ComVida {
+  vida?: { maxima: number; nao_letal: number; letal: number; agravado: number };
+  nao_desmaia?: boolean;
+}
+const comoFicou = (e: Evento) => (e.tipo === "colocada" ? e.corpo : e.tipo === "peca_devolvida" ? e.estado : null) as ComVida | null;
+const desmaiada = (p: ComVida | null) =>
+  !!p?.vida && !p.nao_desmaia && p.vida.maxima <= p.vida.nao_letal + p.vida.letal + p.vida.agravado;
+/**
+ * O evento derruba, levanta ou começa a levantar alguém? A `levantar` é o tipo da ação, na declaração. A Vida também derruba: o
+ * `caiu`, o `de_pe` de quem deixou de desmaiar, e a peça que entra ou volta desmaiada.
+ */
+const mexeEmCaido = (e: Evento) =>
+  /"tipo":"(caida|de_pe|levantar)"/.test(JSON.stringify(e)) ||
+  (["vida", "nao_desmaia"].includes(e.tipo) && (e.caiu === true || Array.isArray(e.de_pe))) || desmaiada(comoFicou(e));
+export const temCaido = (eventos: Evento[]) => eventos.some(mexeEmCaido);
+/** O evento dá, muda ou tira a Vida de uma peça? */
+const mexeNaVida = (e: Evento) => e.tipo === "vida" || comoFicou(e)?.vida !== undefined;
 
 /** O pedido, se é de cair ou de se levantar. O texto que não é JSON quem recusa é o motor. */
 function pedidoDeCaido(texto: string): { tipo: "cair" | "levantar"; peca: unknown } | null {
@@ -137,12 +164,27 @@ function pedidoDeCaido(texto: string): { tipo: "cair" | "levantar"; peca: unknow
   }
 }
 
-/** Alguém já caiu ou se levantou neste combate? Lê o histórico inteiro. */
-const jaTeveCaido = async (deps: Deps, combate: string) => temCaido((await deps.banco.historico(combate, 0))?.eventos ?? []);
+/** Alguém já caiu, se levantou ou teve Vida neste combate? Lê o histórico inteiro. */
+const jaTeveCaido = async (deps: Deps, combate: string) =>
+  ((await deps.banco.historico(combate, 0))?.eventos ?? []).some((e) => mexeEmCaido(e) || mexeNaVida(e));
 
 /**
- * Com a `MESA_CAIDO` desligada, `cair` se recusa sempre, e `levantar` só vale para a peça caída do combate em que alguém já caiu
- * ou se levantou, para não travar no meio. Só com a peça caída se lê o histórico.
+ * O mesmo, só da peça do jogador (o papel e a chave da carga; `numero` é o da vista dele). Da peça de outro, a resposta contaria que
+ * há no combate uma Vida ou uma queda que o grupo não vê. A da dele ele vê: a condição oculta fica fora da conta.
+ */
+async function jaTeveCaidoDoJogador(deps: Deps, combate: string, carga: Carga, numero: unknown): Promise<boolean> {
+  const eventos = (await deps.banco.historico(combate, 0))?.eventos ?? [];
+  if (typeof numero !== "number") return false;
+  const { peca } = JSON.parse(deps.motor.peca_do_numero(carga.chave ?? "", "jogadores", numero));
+  const dela = eventos.filter((e) => peca !== undefined && e.peca === peca);
+  const posta = dela.findLast((e) => e.tipo === "colocada")?.corpo as { dono?: unknown } | undefined;
+  return `jogador:${posta?.dono}` === carga.papel && dela.some((e) => mexeEmCaido(e) || mexeNaVida(e));
+}
+
+/**
+ * Com a `MESA_CAIDO` desligada, `cair` se recusa sempre, e `levantar` só vale para a peça caída do combate em que alguém já caiu,
+ * se levantou ou teve Vida, para não travar no meio; para o jogador (`jogador`, a carga dele), se foi a peça dele. Só com a peça
+ * caída se lê o histórico.
  *
  * Olha-se antes do motor: a resposta dele, que depende do que está em volta da peça, contaria ao jogador o que o grupo não vê. O
  * `caida` também não pode depender disso, nem no tempo que leva; na dúvida, ele diz que sim.
@@ -152,20 +194,28 @@ export async function caidoDesligado(
   combate: string,
   texto: string,
   caida: (peca: unknown) => boolean,
+  jogador?: Carga,
 ): Promise<boolean> {
   const pedido = deps.config.caido ? null : pedidoDeCaido(texto);
   if (pedido === null) return false;
-  return pedido.tipo === "cair" || !caida(pedido.peca) || !(await jaTeveCaido(deps, combate));
+  if (pedido.tipo === "cair" || !caida(pedido.peca)) return true;
+  return !(await (jogador ? jaTeveCaidoDoJogador(deps, combate, jogador, pedido.peca) : jaTeveCaido(deps, combate)));
 }
 
-/** A Vida e as condições das peças (ADR 0021): o motor as conhece, e nenhuma mesa as liga ainda. */
+/** A Vida e as condições das peças (ADR 0021) com a chave `MESA_VIDA` desligada. */
 export const VIDA_DESLIGADA = { recusa: "vida_desligada", frase: "A Vida e as condições das peças ainda não estão ligadas nesta mesa." };
+/** A versão do instantâneo que guarda alguma Vida, uma condição ou a Vida dos inimigos à vista. */
+const INSTANTANEO_COM_VIDA = 7;
 const GESTOS_DA_VIDA = ["ferir", "curar", "ajustar_vida", "marcar", "desmarcar", "nao_desmaia", "mostrar_vida"];
 
 /**
- * O pedido fere, cura, marca, ou põe uma peça já com Vida? Olha-se só o pedido, antes do motor: sem nenhum destes gravado, o
- * refazer não tem o que trazer de volta. O texto que não é JSON quem recusa é o motor.
+ * O combate aceita a Vida e as condições? Com a `MESA_VIDA` (e a `MESA_CAIDO`, sem a qual quem acorda não se levanta), sempre. Sem ela,
+ * só o que já as tem, para a peça desmaiada não ficar presa: quem diz é a versão do instantâneo, sem ler o histórico.
  */
+export const aceitaVida = (config: Config, carga: Carga) =>
+  (config.vida && config.caido) || versaoDe(carga.instantaneo) === INSTANTANEO_COM_VIDA;
+
+/** O pedido fere, cura, marca, ou põe uma peça já com Vida? Olha-se só o pedido. O texto que não é JSON quem recusa é o motor. */
 export function pedeVida(texto: string): boolean {
   try {
     const i = JSON.parse(texto);
@@ -185,8 +235,8 @@ function caidaNoEstado(deps: Deps, carga: Carga, papel: string, peca: unknown): 
 
 /** Os eventos do refazer trazem de volta uma queda no combate que, com a chave desligada, não tem nenhuma? */
 async function refazCaido(deps: Deps, combate: string, texto: string, eventos: Evento[] | undefined): Promise<boolean> {
-  // o `levantar` que chegou até aqui já passou pelo `caidoDesligado`
-  if (deps.config.caido || pedidoDeCaido(texto) !== null || !temCaido(eventos ?? [])) return false;
+  // o `levantar` que chegou até aqui já passou pelo `caidoDesligado`, e o gesto da Vida, pela `aceitaVida`
+  if (deps.config.caido || pedidoDeCaido(texto) !== null || pedeVida(texto) || !temCaido(eventos ?? [])) return false;
   return !(await jaTeveCaido(deps, combate));
 }
 
@@ -495,7 +545,7 @@ async function tentar(
   if (await caidoDesligado(deps, p.combate, p.texto, (peca) => caidaNoEstado(deps, carga, papel, peca))) {
     return { status: 200, corpo: CAIDO_DESLIGADO };
   }
-  if (pedeVida(p.texto)) return { status: 200, corpo: VIDA_DESLIGADA };
+  if (pedeVida(p.texto) && !aceitaVida(deps.config, carga)) return { status: 200, corpo: VIDA_DESLIGADA };
 
   let resposta: RespostaMotor;
   const volta = tipoDaVolta(p.texto);
