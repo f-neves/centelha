@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use centelha_supabase::{
-    FichaApi, FilesApi, FlowButton, SAVED_LABEL, SAVED_LABEL_MS, SaveApi, StrainApi,
+    FichaApi, FilesApi, FlowButton, HarmApi, SAVED_LABEL, SAVED_LABEL_MS, SaveApi, StrainApi,
 };
 use serde_json::Value;
 use wasm_bindgen::JsCast;
@@ -19,6 +19,7 @@ use web_sys::{
 use crate::dom::{Debounce, listen, ms};
 use crate::ui_dialog::{self, Dialog, Field};
 
+use super::harm::{self, Gesture, HarmPage, Told, Vitals};
 use super::strain::{self, StrainPage};
 use super::{
     Editing, Page, Question, SHEET_BUDGET, SHEET_CHANGED, SHEET_DEBOUNCE_MS, SHEET_EDIT,
@@ -334,6 +335,100 @@ impl StrainPage for DomPage {
     }
 }
 
+impl HarmPage for DomPage {
+    fn vitals(&self) -> Option<Vitals> {
+        let b = self.el(harm::BOX_ID)?;
+        Some(Vitals {
+            max: b.get_attribute(harm::MAX_ATTR)?.parse().ok()?,
+            has_spark: b.has_attribute(harm::SPARK_ATTR),
+        })
+    }
+
+    fn tell(&self, told: Option<&Told>) {
+        let Some(b) = self.el(harm::BOX_ID) else {
+            return;
+        };
+        if let Some(t) = told {
+            for (part, text) in [
+                ("vida", t.left.as_str()),
+                ("estado", t.state),
+                ("marcas", &t.marks),
+                ("limite", &t.limit),
+            ] {
+                if let Ok(Some(e)) = b.query_selector(&format!("[data-dano=\"{part}\"]")) {
+                    e.set_text_content(Some(text));
+                }
+            }
+        }
+        self.hidden(harm::BOX_ID, told.is_none());
+    }
+
+    fn error(&self, text: &str) {
+        Page::error(self, text);
+    }
+
+    fn replace(&self, url: &str) {
+        Page::replace(self, url);
+    }
+
+    fn here(&self) -> String {
+        Page::here(self)
+    }
+}
+
+/// A caixa da Vida: abre ao lado, sem segurar o resto, e grava cada golpe e cada cura.
+async fn harm_box<A: HarmApi + 'static>(
+    page: Rc<DomPage>,
+    api: Rc<A>,
+    base: String,
+    id: String,
+    allowed: bool,
+) {
+    let Some(tracker) = harm::open(&*page, &*api, &id, allowed).await else {
+        return;
+    };
+    let Some(el) = page.el(harm::BOX_ID) else {
+        return;
+    };
+    let (tracker, base) = (Rc::new(tracker), Rc::<str>::from(base));
+    {
+        let (p, t) = (Rc::clone(&page), Rc::clone(&tracker));
+        listen(&el, harm::VITALS_EVENT, move |_| harm::refresh(&*p, &t));
+    }
+    // a ficha pode ter chegado à caixa durante a leitura
+    harm::refresh(&*page, &tracker);
+    let field = el
+        .query_selector("input")
+        .ok()
+        .flatten()
+        .and_then(|e| e.dyn_into::<HtmlInputElement>().ok());
+    listen(&el, "click", move |e| {
+        let gesture = e
+            .target()
+            .and_then(|t| t.dyn_into::<Element>().ok())
+            .and_then(|t| t.closest("[data-gesto]").ok().flatten())
+            .and_then(|b| b.get_attribute("data-gesto"))
+            .and_then(|name| Gesture::from_button(&name));
+        let (Some(gesture), Some(field)) = (gesture, &field) else {
+            return;
+        };
+        // o navegador diz o que há de errado no número
+        if !field.report_validity() {
+            return;
+        }
+        let Ok(points) = field.value().parse::<i32>() else {
+            return;
+        };
+        let (p, a, b, t) = (
+            Rc::clone(&page),
+            Rc::clone(&api),
+            Rc::clone(&base),
+            Rc::clone(&tracker),
+        );
+        spawn_local(async move { harm::act(&*p, &*a, &b, &t, gesture, points).await });
+    });
+}
+
 /// A caixa do Desgaste: abre ao lado, sem segurar o resto, e grava cada escolha.
 async fn strain_box<A: StrainApi + 'static>(
     page: Rc<DomPage>,
@@ -363,7 +458,7 @@ async fn strain_box<A: StrainApi + 'static>(
 /// Monta a tela no documento: pede a ficha, escreve o que veio, liga os botões do fluxo e o XP do mestre e, para
 /// quem pode editar, o salvar dos textos e da ficha. O retrato e os arquivos ([`super::files`]) abrem ao lado, sem
 /// segurar o resto.
-pub async fn montar<A: FichaApi + SaveApi + FilesApi + StrainApi + 'static>(
+pub async fn montar<A: FichaApi + SaveApi + FilesApi + StrainApi + HarmApi + 'static>(
     doc: &Document,
     base: &str,
     api: A,
@@ -425,6 +520,13 @@ pub async fn montar<A: FichaApi + SaveApi + FilesApi + StrainApi + 'static>(
         );
     }
     spawn_local(strain_box(
+        Rc::clone(&page),
+        Rc::clone(&api),
+        base.to_owned(),
+        shown.id.clone(),
+        shown.files.owner || shown.is_game_master,
+    ));
+    spawn_local(harm_box(
         Rc::clone(&page),
         Rc::clone(&api),
         base.to_owned(),

@@ -3,7 +3,8 @@
 //! `centelha-supabase` (`character_save`, com paridade contra o código da página); aqui está só a sessão.
 
 use centelha_supabase::{
-    FlowOutcome, Remote, SaveApi, SessionStorage, SheetAction, TextField, Transport, XpSave,
+    FlowOutcome, HarmRow, Remote, SaveApi, SessionStorage, SheetAction, TextField, Transport,
+    XpSave,
 };
 use serde_json::Value;
 
@@ -72,6 +73,32 @@ impl<T: Transport, S: SessionStorage> centelha_supabase::StrainApi for SessionAp
                 .set_strain(&s, character_id, degree)
                 .await
                 .map_err(|e| centelha_supabase::strain_error_text(&e))
+        })
+        .await
+    }
+}
+
+impl<T: Transport, S: SessionStorage> centelha_supabase::HarmApi for SessionApi<'_, T, S> {
+    async fn read_harm(&self, character_id: &str) -> Remote<Result<HarmRow, String>> {
+        with_session(self.auth(), self.client(), self.now(), async |s, _| {
+            self.client()
+                .harm(&s, character_id)
+                .await
+                .map_err(|e| centelha_supabase::harm_error_text(&e))
+        })
+        .await
+    }
+
+    async fn save_harm(
+        &self,
+        character_id: &str,
+        marks: HarmRow,
+    ) -> Remote<Result<HarmRow, String>> {
+        with_session(self.auth(), self.client(), self.now(), async |s, _| {
+            self.client()
+                .set_harm(&s, character_id, marks)
+                .await
+                .map_err(|e| centelha_supabase::harm_error_text(&e))
         })
         .await
     }

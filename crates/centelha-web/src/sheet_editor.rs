@@ -1354,7 +1354,21 @@ mod browser {
             if let Some(e) = self.el("derived") {
                 e.set_inner_html(&html);
             }
+            self.tell_vitals(terms.hit_points.total, terms.dodge.spark.spark > 0.0);
             self.render_actions();
+        }
+
+        /// A máxima e a Centelha na caixa da Vida de `personagem/`, para o pacote da conta fazer a conta do dano.
+        /// Na `ficha/` a caixa não existe.
+        fn tell_vitals(&self, max: f64, has_spark: bool) {
+            let Some(e) = self.el("dano-ficha") else {
+                return;
+            };
+            let _ = e.set_attribute("data-maxima", &num(max));
+            let _ = e.toggle_attribute_with_force("data-centelha", has_spark);
+            if let Ok(ev) = web_sys::Event::new("centelha:vida") {
+                let _ = e.dispatch_event(&ev);
+            }
         }
 
         /// O bloco da queda, a linha do cortejo e as peças do ofício, embaixo dos Derivados. Sem a longevidade da Raça, não há linha.

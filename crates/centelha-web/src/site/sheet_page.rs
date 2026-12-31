@@ -432,6 +432,38 @@ fn strain_box(rules: StrainRules, hidden: bool) -> impl IntoView {
     }
 }
 
+/// A Vida que resta e as três marcas de dano, só em `personagem/` (ADR 0021, item 8). Nasce escondida: o pacote da conta a
+/// mostra ao dono e ao Mestre da mesa, com o que o banco guarda. A máxima quem escreve é a ilha.
+fn harm_box() -> AnyView {
+    let button = |gesture: &'static str, name: &'static str, tip: &'static str| {
+        view! { <button type="button" class="btn" data-gesto=gesture title=tip>{name}</button> }
+            .into_any()
+    };
+    view! {
+        <fieldset class="panel desgaste dano no-gloss" id="dano-ficha" data-pagefind-ignore="" hidden>
+            <legend>"Vida"</legend>
+            <p class="dano-agora" role="status">
+                <strong data-dano="vida"></strong> " · " <span data-dano="estado"></span>
+            </p>
+            <p data-dano="marcas"></p>
+            <label>"Pontos " <input type="number" min="1" max="100000" step="1" value="1" required autocomplete="off"/></label>
+            <div class="dano-gestos">
+                <span>"Dano"</span>
+                {button("nao_letal", "Não letal", "Soma os pontos ao dano não letal")}
+                {button("letal", "Letal", "Soma os pontos ao dano letal")}
+                {button("agravado", "Agravado", "Soma os pontos ao dano agravado, que a cura comum não fecha")}
+            </div>
+            <div class="dano-gestos">
+                <span>"Cura"</span>
+                {button("curar", "Curar", "Fecha primeiro o não letal, depois o letal")}
+                {button("curar_agravado", "Curar agravado", "Fecha só o agravado")}
+            </div>
+            <p class="muted" data-dano="limite"></p>
+        </fieldset>
+    }
+    .into_any()
+}
+
 /// O bloco "Peças do ofício": as escolhas, com os nomes do `oficio.json`. Nasce escondido; a ilha o mostra a quem tem
 /// algum ofício e escreve as peças. Nenhuma escolha vai para a ficha.
 fn craft_box(d: &CraftData) -> AnyView {
@@ -586,6 +618,7 @@ pub fn SheetSkeleton(
                         "Derivados " <small>"(calculados)"</small>
                         <button class="deriv-toggle" id="deriv-toggle" type="button">"Expandir"</button>
                     </h2>
+                    {saved.then(harm_box)}
                     {strain_box(strain, saved)}
                     <div class="panel no-gloss" id="derived"></div>
                     <div class="panel no-gloss">
