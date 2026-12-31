@@ -63,7 +63,6 @@ pub enum Does {
     #[cfg(feature = "mestre")]
     Attack { piece: u32, with: usize },
     /// Abre o cartão da peça, só na tela.
-    #[cfg(feature = "mestre")]
     See(u32),
     /// Só fecha a caixa.
     Stay,

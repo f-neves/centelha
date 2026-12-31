@@ -8,6 +8,7 @@ pub mod follow;
 pub mod open;
 pub mod petition;
 pub mod play;
+pub mod sheet;
 
 #[cfg(target_arch = "wasm32")]
 pub mod browser;

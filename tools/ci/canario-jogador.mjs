@@ -17,7 +17,7 @@ const GRID = ['pkg/centelha_grid_bg.wasm'];
 const JOGADOR = ['pkg/centelha_mesa_jogador_bg.wasm', 'pkg/centelha_mesa_jogador.js', 'mesa/jogador/index.html'];
 
 /** As marcas do Mestre: os ids da página dele, as frases da tela dele e as chamadas que só ele faz. */
-const MARCAS = [
+const MARCAS = ['mesa-acao-rolagens', 'role pela ficha', 'jogada_vestida', 
   // a anotação e os avisos
   'mesa-anotar', 'mesa-anotacao', 'mesa-avisos', 'Nome e anotação (tem)', 'a mesa não gravou: ', ' (peça escondida)', ': anotação ',
   // o nome que os jogadores veem, o dono da peça e o link do jogador

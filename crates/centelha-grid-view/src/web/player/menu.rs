@@ -3,7 +3,7 @@
 
 use super::Player;
 use crate::board;
-use crate::menu::{Does, Menu, Under, who_line};
+use crate::menu::{Does, Under, who_line};
 use crate::pick::Hit;
 use crate::scene::ThingLook;
 use crate::way;
@@ -92,20 +92,9 @@ impl Player {
         };
         let ground = (&self.stage.board, &self.stage.scene);
         let mut menu = under.and_then(|u| self.seat.menu(ground, chosen, u));
-        if let Some((i, me)) = chosen {
-            // na própria peça só há a linha de "Outra coisa…"
-            if hit == Hit::Piece(i) {
-                menu = menu.or_else(|| {
-                    Some(Menu {
-                        title: self.seat.label(me),
-                        lines: Vec::new(),
-                    })
-                });
-            }
-            if let (Some(menu), Some(point)) = (&mut menu, self.point_of(hit)) {
-                menu.lines
-                    .push(self.asks.desk.line(me, point, self.seat.is_faint(me)));
-            }
+        if let (Some((_, me)), Some(menu), Some(point)) = (chosen, &mut menu, self.point_of(hit)) {
+            menu.lines
+                .push(self.asks.desk.line(me, point, self.seat.is_faint(me)));
         }
         let Some(menu) = menu.filter(|m| !m.lines.is_empty()) else {
             return false;
@@ -187,9 +176,10 @@ impl Player {
                 }
             }
             Does::Stay => {}
+            Does::See(id) => self.see_card(id),
             // estas linhas são só do Mestre
             #[cfg(feature = "mestre")]
-            Does::Carry(_) | Does::See(_) | Does::Attack { .. } => {}
+            Does::Carry(_) | Does::Attack { .. } => {}
             Does::Choose(id) => {
                 self.stage.scene.selected = self.stage.index_of(id);
                 self.tell_how();

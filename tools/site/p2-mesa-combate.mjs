@@ -1925,6 +1925,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await toRoll())?.[0]?.[1] !== 'true') problem(`o ataque escolhido não está marcado: ${JSON.stringify(await toRoll())}`);
     s = await ev(page, STATE);
     if (s.escolhida !== wolf || s.intencoes.length !== count) problem(`“Atacar com…” mandou algo, ou não escolheu a peça: ${s.escolhida}, ${s.intencoes.length - count}`);
+    // o painel, embaixo do tabuleiro, vem para a tela
+    if (!(await until(page, "(() => { const r = document.getElementById('mesa-acao-qual').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()", 3000))) problem('o painel da ação não veio para a tela');
     if (process.env.FOTOS) (await import('node:fs')).writeFileSync(`${process.env.FOTOS}/atacar.png`, Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     if (!(await until(page, "document.getElementById('mesa-acao-previa').textContent.startsWith('Se declarar: ')", 3000))) problem('a Mordida não tem prévia');
     await press(page, 'mesa-acao-mandar');

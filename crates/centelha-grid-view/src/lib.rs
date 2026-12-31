@@ -139,6 +139,20 @@ pub mod ids {
         pub const ASKS_SAID: &str = "jogador-pedidos-fala";
     }
 
+    /// Os `id` da caixa do cartão da peça, a mesma nas duas telas do combate (ADR 0022): a caixa, o que ela diz, o corpo, o link
+    /// da página inteira e fechar.
+    pub mod card {
+        pub const BOX: &str = "mesa-cartao-caixa";
+        pub const TITLE: &str = "mesa-cartao-titulo";
+        pub const NOTE: &str = "mesa-cartao-nota";
+        pub const SAID: &str = "mesa-cartao-fala";
+        pub const BODY: &str = "mesa-cartao-corpo";
+        pub const PAGE: &str = "mesa-cartao-pagina";
+        pub const SHUT: &str = "mesa-cartao-fechar";
+        /// O objeto global em que o módulo da página deixa como desenhar cada cartão: `ficha` e, na do Mestre, `criatura`.
+        pub const LOADER: &str = "centelhaCartaoDaPeca";
+    }
+
     /// Os `id` da página `mesa/combate/`, a mesa de verdade do Mestre (tarefa 135): o gerador os escreve, e a tela
     /// (`web::mesa`, feature `mesa`) os procura.
     #[cfg(feature = "mestre")]
@@ -298,17 +312,8 @@ pub mod ids {
         pub const CARRY_SAID: &str = "mesa-passar-fala";
         pub const CARRY_YES: &str = "mesa-passar-sim";
         pub const CARRY_NO: &str = "mesa-passar-nao";
-        /// O cartão da peça: o botão do quadro, a caixa, o que ela diz, o corpo, o link da página inteira e fechar.
+        /// O cartão da peça: o botão do quadro. A caixa é a das duas telas.
         pub const CARD_SEE: &str = "mesa-ver-cartao";
-        pub const CARD_BOX: &str = "mesa-cartao-caixa";
-        pub const CARD_TITLE: &str = "mesa-cartao-titulo";
-        pub const CARD_NOTE: &str = "mesa-cartao-nota";
-        pub const CARD_SAID: &str = "mesa-cartao-fala";
-        pub const CARD_BODY: &str = "mesa-cartao-corpo";
-        pub const CARD_PAGE: &str = "mesa-cartao-pagina";
-        pub const CARD_SHUT: &str = "mesa-cartao-fechar";
-        /// O objeto global em que o módulo da página deixa como desenhar cada cartão: `ficha` e `criatura`.
-        pub const CARD_LOADER: &str = "centelhaCartaoDaPeca";
         /// O painel da ação: quem está livre no Tick, a situação da peça escolhida, o formulário da declaração, a prévia e
         /// desistir.
         pub const FREE: &str = "mesa-livres";
@@ -355,6 +360,8 @@ pub mod art;
 #[cfg(feature = "mesa")]
 pub mod breach;
 #[cfg(feature = "mesa")]
+pub mod card;
+#[cfg(feature = "mesa")]
 pub mod combat;
 #[cfg(feature = "mesa")]
 pub mod life;
@@ -366,6 +373,8 @@ pub mod names;
 pub mod orders;
 #[cfg(feature = "mesa")]
 pub mod petition;
+#[cfg(feature = "mesa")]
+mod raw;
 #[cfg(feature = "mesa")]
 pub mod things;
 #[cfg(feature = "mesa")]

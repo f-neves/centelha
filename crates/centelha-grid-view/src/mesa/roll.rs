@@ -328,9 +328,14 @@ mod tests {
         let mut t = fight();
         declare(&mut t, 0);
         assert_eq!(line(&t), None);
+        // o completar faz o golpe contar já, e diz o que rolar; o golpe já anunciado não se diz de novo
+        let done = |t: &Table| t.tell(&super::super::complete_intent(3), None).0;
+        let bite = " hora de rolar. Mordida: 3d6; dano 1d6 +3 (P).";
+        assert!(done(&t).contains(bite), "{}", done(&t));
         for _ in 0..2 {
             act(&mut t, &super::super::close_tick_intent());
         }
+        assert!(!done(&t).contains("Mordida"), "{}", done(&t));
         assert_eq!(
             line(&t).unwrap(),
             format!("{plain} Mordida: 3d6; dano 1d6 +3 (P).")
@@ -373,6 +378,15 @@ mod tests {
         assert_eq!(menu.lines[2].does, Does::Attack { piece: 3, with: 2 });
         assert!(menu.lines.iter().all(|l| l.refused.is_none() && !l.master));
         assert_eq!(t.attack_line(1), None, "sem ataque próprio");
+        // no menu da peça, escolhida ou não
+        let (scene, _) = crate::mesa::scene_of(&t, &[], &mut Default::default());
+        let tiles = crate::board::Board::new(&scene);
+        let has = |id| {
+            let menu = t.menu((&tiles, &scene), None, crate::menu::Under::Piece(id));
+            let lines = menu.unwrap().lines;
+            lines.iter().any(|l| l.text == "Atacar com…")
+        };
+        assert_eq!((has(3), has(1)), (true, false));
         // ocupada, desmaiada ou fora da luta, a linha diz por que não
         declare(&mut t, 0);
         let why = |t: &Table| t.attack_line(3).unwrap().refused.unwrap();
