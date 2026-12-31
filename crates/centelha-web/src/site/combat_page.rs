@@ -264,6 +264,7 @@ fn ActionPanel(actions: Vec<String>) -> impl IntoView {
                     </span>
                     <button type="button" class="btn" id=ids::ACT_DECLARE disabled>"Declarar"</button>
                 </div>
+                <ul class="mesa-rolagens" id=ids::ACT_ROLLS aria-label="O que rolar em cada ataque desta peça" hidden></ul>
                 <p class="grid-fita-aviso" id=ids::ACT_PREVIEW role="status"></p>
             </div>
             <button type="button" class="btn" id=ids::ACT_GIVE_UP hidden>"Desistir da ação"</button>

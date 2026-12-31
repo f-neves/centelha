@@ -59,6 +59,9 @@ pub enum Does {
     /// Espera o clique no chão, para mover ou tombar o objeto.
     #[cfg(feature = "mestre")]
     Carry(crate::things::Carry),
+    /// Escolhe a peça e abre o painel da ação com o ataque `with` dela já posto. Nada sai antes de declarar.
+    #[cfg(feature = "mestre")]
+    Attack { piece: u32, with: usize },
     /// Abre o cartão da peça, só na tela.
     #[cfg(feature = "mestre")]
     See(u32),

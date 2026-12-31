@@ -46,6 +46,7 @@ mod own;
 mod people;
 pub mod place;
 mod repeat;
+mod roll;
 mod say;
 mod tell;
 mod undo;
@@ -66,6 +67,7 @@ pub use notes::{
 };
 pub use own::{ALLY_TELLS, Attack, Numbers, OwnPiece, Reach, Source, read_own, roll_initiative};
 pub use people::{NAME_MAX, People, Player, clean_name, player_link};
+pub use roll::{Roll, Rolls, attack_form};
 pub use say::doors_changed;
 
 /// O passo da grade em que a peça nova cai, em cm: o clique do Mestre vira um ponto redondo.
@@ -109,6 +111,8 @@ pub struct Table {
     unread: Option<Vec<u32>>,
     /// As linhas que saíram de `own` com o pôr desfeito: o nome delas ainda diz o que se desfez e o que se refaz.
     gone: Vec<OwnPiece>,
+    /// Com que ataque cada declaração desta tela foi feita ([`roll`]).
+    wielded: Vec<roll::Wielded>,
     /// O que se deduz de cada Tick, pelo número do evento, e os esbarrões do último de que se perguntou ([`links`]).
     tick_facts: RefCell<BTreeMap<u64, links::TickFacts>>,
     tick_bumps: RefCell<Option<links::TickBumps>>,
@@ -138,6 +142,7 @@ impl Table {
             own: Vec::new(),
             unread: None,
             gone: Vec::new(),
+            wielded: Vec::new(),
             tick_facts: RefCell::default(),
             tick_bumps: RefCell::new(None),
         })

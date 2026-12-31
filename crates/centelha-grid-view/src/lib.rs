@@ -317,6 +317,8 @@ pub mod ids {
         pub const ACT_WHAT: &str = "mesa-acao-qual";
         /// Os ataques da peça escolhida, na lista de ações.
         pub const ACT_OWN: &str = "mesa-acao-propria";
+        /// O que rolar em cada ataque da peça escolhida.
+        pub const ACT_ROLLS: &str = "mesa-acao-rolagens";
         pub const ACT_TYPED: &str = "mesa-acao-digitada";
         pub const ACT_WINDUP: &str = "mesa-acao-preparo";
         pub const ACT_BLOWS: &str = "mesa-acao-golpes";
