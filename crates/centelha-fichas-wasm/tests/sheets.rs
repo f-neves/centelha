@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use centelha_engine::body::{DEFAULT_HEIGHT_CM, height_of};
 use centelha_engine::sheet::overhead_lift;
 use centelha_fichas_wasm::piece::{MAX_SHEET_BYTES, Tables, from_sheet_json};
+use centelha_grid::wounds::{Wounds, half};
 use serde_json::{Value, json};
 
 fn sheets() -> Vec<Value> {
@@ -33,6 +34,40 @@ fn warned(n: &Value, code: &str) -> bool {
         .unwrap()
         .iter()
         .any(|a| a["codigo"] == code)
+}
+
+/// 25 + Vigor × 3 na Raça Média, 20 + Vigor × 2 na Pequena, e o Vigor outra vez no orc e no meio-orc. A metade que não é exata sobe
+/// com Centelha.
+#[test]
+fn the_life_follows_the_size_and_the_vitality() {
+    for (ancestry, stamina, spark, max, half) in [
+        ("humano", 3, 0, 34, 17),
+        ("humano", 4, 0, 37, 18),
+        ("humano", 4, 1, 37, 19),
+        ("anao", 4, 0, 37, 18),
+        ("halfling", 3, 2, 26, 13),
+        ("gnomo", 2, 0, 24, 12),
+        ("orc", 3, 0, 37, 18),
+        ("orc", 3, 1, 37, 19),
+        ("meio-orc", 4, 0, 41, 20),
+        ("humano", 0, 0, 25, 12),
+    ] {
+        let sheet = json!({"raca": ancestry, "centelha": spark,
+            "attrs": {"raciocinio": 2, "destreza": 2, "forca": 2, "vigor": stamina}});
+        let want = json!({"maxima": max, "metade": half});
+        assert_eq!(
+            ask(&sheet)["vida"],
+            want,
+            "{ancestry}, Vigor {stamina}, Centelha {spark}"
+        );
+    }
+    // sem o Vigor escrito, a peça entra sem Vida
+    let without =
+        ask(&json!({"raca": "orc", "attrs": {"raciocinio": 2, "destreza": 2, "forca": 2}}));
+    assert_eq!(
+        (&without["erro"], &without["vida"]),
+        (&Value::Null, &Value::Null)
+    );
 }
 
 #[test]
@@ -61,6 +96,22 @@ fn the_piece_has_the_numbers_the_site_shows() {
         assert_eq!(n, ask(&s["gravar"]), "{id}: a forma gravada");
         let overhead = overhead_lift(&rules, int(&s["numeros"]["pesoErguido"]));
         assert_eq!(int(&n["fah"]), overhead.floor(), "{id}: acima da cabeça");
+        // a Vida que a ficha mostra, com a metade do motor do Grid
+        let max = int(&s["numeros"]["pv"]) as i32;
+        let has_spark = int(&s["leitura"]["centelha"]) > 0.0;
+        assert!(Wounds::whole(max).is_ok(), "{id}: {max}");
+        assert_eq!(
+            n["vida"],
+            json!({"maxima": max, "metade": half(max, has_spark)}),
+            "{id}"
+        );
+        if max % 2 > 0 {
+            count(if has_spark {
+                "Vida ímpar com Centelha"
+            } else {
+                "Vida ímpar sem Centelha"
+            });
+        }
         // O `combate` da referência lê a ficha crua: na forma gravada ele não acha os Atributos nem as Habilidades.
         // Ali a prova é a igualdade de cima, com a forma de leitura.
         let site = &s["combate"];

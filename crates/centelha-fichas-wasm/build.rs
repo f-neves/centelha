@@ -76,7 +76,7 @@ fn row(c: &Value) -> Option<(String, Value)> {
             .cloned()
             .unwrap_or(json!(0))
     };
-    let of_mass: Map<String, Value> = ["massa", "semMassa", "volume", "naoErgue"]
+    let of_mass: Map<String, Value> = ["massa", "semMassa", "volume", "naoErgue", "linhaPV"]
         .into_iter()
         .filter_map(|k| Some((k.to_owned(), body.get(k)?.clone())))
         .collect();
@@ -101,6 +101,9 @@ fn row(c: &Value) -> Option<(String, Value)> {
             "raciocinio": attribute("raciocinio")?,
             "destreza": attribute("destreza")?,
             "forca": attribute("forca")?,
+            "vigor": attribute("vigor")?,
+            "centelha": c.get("centelha")?,
+            "bonusPV": c.get("bonusPV"),
             "prontidao": skill("habilidades", "prontidao"),
             "halterofilismo": skill("habilidadesSec", "halterofilismo"),
             "musculatura": skill("habilidadesSec", "musculatura"),
@@ -111,7 +114,7 @@ fn row(c: &Value) -> Option<(String, Value)> {
             "largura": body.get("largura")?,
             "comprimento": body.get("comprimento"),
             "corpo": of_mass,
-            "enxame": c.get("enxame").is_some_and(|v| !v.is_null()),
+            "enxame": c.pointer("/enxame/tamanhoEquivalente"),
             "ataques": attacks,
         }),
     ))
