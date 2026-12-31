@@ -17,3 +17,5 @@ A versão comum do estilo comum é a padrão. A Relíquia e cada estilo de povo 
 O teste do índice confere que todo arquivo listado existe, que nenhuma imagem da pasta fica fora do índice e que todo item está num catálogo. O tamanho entra no repositório como a galeria do bestiário (ADR 0012): o conjunto completo (59 itens, 1.316 arquivos, com miniaturas) tem 69 MB. O arco longo em art nouveau e o aríete em cottage ficaram de fora: cada um só tem imagem nesse estilo, sem a do estilo comum, que o índice exige como padrão. Entram quando a ilustração comum chegar.
 
 **30/12/2026.** O estilo comum ganhou imagens novas, em pé e na diagonal, com a comum e a Relíquia da mesma peça. Entram em lotes: o primeiro tem 26 armas, quatro delas sem imagem até aqui (arco longo, lança, lança longa e shuriken). As que faltam seguem com a imagem de antes até o lote delas.
+
+**31/12/2026.** O segundo lote traz mais 18 armas. O aríete ganha a imagem comum que faltava e entra no índice.
