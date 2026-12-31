@@ -42,7 +42,7 @@ export async function checkCard({ page, kit, mock, wait, asked, problem }) {
   if (!(await wait(() => mock.cardReads === reads + 1))) problem('a ficha não se leu');
   is('enquanto espera', [(await box()).aberta, (await box()).fala], [true, 'Abrindo a ficha…']);
   await escape(page);
-  mock.cards.set(ANA, { nome: 'Ana <b>', ficha: {} });
+  mock.cards.set(ANA, { nome: 'Ana <b>', ficha: {}, imagem_path: `${ANA}/retrato-1.png`, imagem_pos: { x: 20, y: 40, z: 1.5 } });
   free({ nome: 'Tarde', ficha: {} });
   await new Promise((ok) => setTimeout(ok, 300));
   is('fechada, a caixa', (({ aberta, cartao }) => [aberta, cartao])(await box()), [false, null]);
@@ -50,6 +50,9 @@ export async function checkCard({ page, kit, mock, wait, asked, problem }) {
   if (!(await drawn('.fr-card'))) problem(`a ficha não abriu: ${q(await box())}`);
   is('a ficha', await box(), { aberta: true, titulo: 'Ana', fala: '', link: ['Abrir a ficha completa', `${base}personagem?id=${ANA}`, '_blank'], cartao: 'fr-card' });
   if (!(await ev(page, "document.getElementById('mesa-cartao-corpo').textContent.includes('Ana <b>')"))) problem('o nome da ficha não está no cartão como texto');
+  // o retrato, com o endereço assinado e o enquadramento de `personagem/`
+  if (!(await until(page, "document.querySelector('#mesa-cartao-corpo .fr-arte img')?.naturalWidth > 0", 10000))) problem('o retrato não apareceu');
+  is('o retrato', await ev(page, "(() => { const i = document.querySelector('#mesa-cartao-corpo .fr-arte img'); return i && [new URL(i.src).pathname, i.style.objectPosition, i.style.transform]; })()"), [`/storage/v1/object/sign/personagens/${ANA}/retrato-1.png`, '20% 40%', 'scale(1.5)']);
   is('os pacotes com a ficha', cards(), [PACKAGES[1]]);
   await escape(page);
   is('depois do Esc', [(await box()).aberta, (await state(page)).escolhida], [false, 1]);

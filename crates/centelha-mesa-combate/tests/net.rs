@@ -163,6 +163,8 @@ struct Inner {
     looks: Vec<Value>,
     /// As fichas da mesa, como a tabela as devolve.
     sheets: Value,
+    /// O que o balde responde a quem pede o endereço de um retrato.
+    portrait: Portrait,
     /// O que a tabela do dano responde: ao ler, e a cada gravação, em ordem (sem nenhuma, a que vale).
     harms: (u16, String),
     harm_writes: VecDeque<(u16, &'static str)>,
@@ -172,6 +174,14 @@ struct Inner {
     closed: Option<bool>,
     /// O que o servidor de contas faz com o pedido de renovação da sessão.
     auth: Auth,
+}
+
+/// O balde dos retratos: assina o endereço, recusa, ou não responde.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Portrait {
+    Signed,
+    Refused,
+    Hangs,
 }
 
 /// O servidor de contas: renova a sessão, recusa a renovação, ou não responde.
@@ -208,6 +218,7 @@ impl FakeDatabase {
             gap: false,
             no_notices: false,
             looks: Vec::new(),
+            portrait: Portrait::Signed,
             sheets: serde_json::json!([
                 {"id": "f1", "nome": "Lia", "dono_id": ANA, "status": "ativo", "vaga": null, "raca": "gnomo"},
                 {"id": "f2", "nome": "Rui", "dono_id": BETO, "status": "rascunho", "vaga": null, "raca": null},
@@ -398,8 +409,16 @@ impl FakeDatabase {
                 {"n": 3, "usuario": "torto,x", "na_mesa": true},
             ])));
         }
+        if let Some((_, path)) = req.url.split_once("/storage/v1/object/sign/") {
+            return match s.portrait {
+                Portrait::Signed => ok(format!(r#"{{"signedURL":"/object/sign/{path}?token=t"}}"#)),
+                Portrait::Refused | Portrait::Hangs => {
+                    status(400, r#"{"error":"not_found","message":"Object not found"}"#)
+                }
+            };
+        }
         if let Some((_, query)) = req.url.split_once("/rest/v1/personagens?") {
-            if query.starts_with("select=nome,ficha&") {
+            if query.starts_with("select=nome,ficha,") {
                 return ok(pg_json(&s.sheets));
             }
             assert_eq!(
@@ -485,7 +504,11 @@ impl FakeDatabase {
 
 impl Transport for FakeDatabase {
     fn send(&self, request: Request) -> impl Future<Output = Result<Response, Error>> {
-        let hangs = request.url.contains("/auth/v1/token") && self.0.borrow().auth == Auth::Hangs;
+        let hangs = {
+            let s = self.0.borrow();
+            request.url.contains("/auth/v1/token") && s.auth == Auth::Hangs
+                || request.url.contains("/storage/") && s.portrait == Portrait::Hangs
+        };
         let r = self.handle(request);
         async move {
             if hangs {
@@ -1904,22 +1927,59 @@ fn the_sheet_of_a_piece_is_read_by_its_id() {
     let t = RealTransport::new(Rc::new(remote(&b)), Rc::new(|| panic!("não é do combate")));
     let sheet = |id: &str| block_on(t.aside(Aside::Sheet(id.to_owned())));
     b.0.borrow_mut().sheets = serde_json::json!([{ "nome": "Ana", "ficha": { "x": 1 } }]);
-    let (name, raw) = read_sheet(&sheet(SHEET).unwrap()).unwrap();
-    assert_eq!((name.as_str(), raw.contains("\"x\"")), ("Ana", true));
+    let got = read_sheet(&sheet(SHEET).unwrap()).unwrap();
+    assert_eq!(
+        (got.name.as_str(), got.raw.contains("\"x\"")),
+        ("Ana", true)
+    );
+    assert_eq!(got.portrait, None);
     let asked = |b: &FakeDatabase| -> Vec<String> {
         let s = b.0.borrow();
-        let of = |r: &&Request| r.url.contains("select=nome,ficha");
+        let of = |r: &&Request| r.url.contains("select=nome,ficha") || r.url.contains("/storage/");
         s.requests
             .iter()
             .filter(of)
             .map(|r| r.url.clone())
             .collect()
     };
-    let want = format!("{URL}/rest/v1/personagens?select=nome,ficha&id=eq.{SHEET}");
+    let want =
+        format!("{URL}/rest/v1/personagens?select=nome,ficha,imagem_path,imagem_pos&id=eq.{SHEET}");
     assert_eq!(asked(&b), [want]);
     // o que não é um id nem sai daqui
     assert!(sheet("x&select=*").is_err());
     assert_eq!(asked(&b).len(), 1);
     b.0.borrow_mut().reads_down = true;
     assert!(sheet(SHEET).is_err());
+}
+
+/// O retrato vem com o endereço assinado; sem ele, por qualquer motivo, a ficha abre do mesmo jeito.
+#[test]
+fn the_sheet_brings_its_portrait_when_it_can() {
+    let b = with_four_events();
+    let t = RealTransport::new(Rc::new(remote(&b)), Rc::new(|| panic!("não é do combate")));
+    let read = || read_sheet(&block_on(t.aside(Aside::Sheet(SHEET.to_owned()))).unwrap()).unwrap();
+    let row = |path: Value| serde_json::json!([{ "nome": "Ana", "ficha": { "x": 1 }, "imagem_path": path, "imagem_pos": { "z": 2 } }]);
+    let signed = |b: &FakeDatabase| {
+        let s = b.0.borrow();
+        let of = |r: &&Request| r.url.contains("/storage/");
+        s.requests.iter().filter(of).count()
+    };
+    b.0.borrow_mut().sheets = row(format!("{SHEET}/retrato-1.webp").into());
+    let got = read();
+    let want = format!("{URL}/storage/v1/object/sign/personagens/{SHEET}/retrato-1.webp?token=t");
+    assert_eq!(got.portrait, Some(want));
+    assert!(got.framing.is_some_and(|f| f.contains("\"z\"")) && got.raw.contains("\"x\""));
+    assert_eq!(signed(&b), 1);
+    for fault in [Portrait::Refused, Portrait::Hangs] {
+        b.0.borrow_mut().portrait = fault;
+        let got = read();
+        assert_eq!((got.name.as_str(), got.portrait), ("Ana", None));
+    }
+    // sem retrato, nada se pede ao balde
+    let before = signed(&b);
+    for none in [Value::Null, "".into()] {
+        b.0.borrow_mut().sheets = row(none);
+        assert_eq!(read().portrait, None);
+    }
+    assert_eq!(signed(&b), before);
 }

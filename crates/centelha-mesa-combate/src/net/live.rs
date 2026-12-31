@@ -15,8 +15,9 @@ use super::request::{
     Opened, accounts_request, end_request, events_request, harm_request, harms_list, harms_request,
     intention_request, looks_request, map_request, name_request, names_list, note_request,
     notes_request, open_request, own_request, petitions_request, placing_request, players_list,
-    players_request, read_answer, read_end, read_harm, read_map, read_opened, read_page,
-    read_placing, read_verdict, sheet_request, sheets_list, sheets_request, verdict_request,
+    players_request, portrait_of, read_answer, read_end, read_harm, read_map, read_opened,
+    read_page, read_placing, read_verdict, sheet_request, sheets_list, sheets_request,
+    verdict_request,
 };
 use super::sync::Source;
 
@@ -207,7 +208,18 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
             Aside::Own => ask(own_request(ep, &token, combat)).await,
             Aside::Sheet(id) => {
                 let r = sheet_request(ep, &token, &id).ok_or("a ficha não tem um id válido")?;
-                ask(r).await
+                let text = ask(r).await?;
+                let Ok(mut sheet) = serde_json::from_str::<Value>(&text) else {
+                    return Ok(text);
+                };
+                let url = match portrait_of(&sheet) {
+                    Some(path) => s.portrait(path).await,
+                    None => None,
+                };
+                // sem o endereço, a ficha abre com a inicial no lugar do retrato
+                let Some(url) = url else { return Ok(text) };
+                sheet[0]["retrato"] = Value::String(url);
+                Ok(sheet.to_string())
             }
             Aside::Note(piece, text) => write(note_request(ep, &token, combat, piece, &text)).await,
             Aside::Names => {

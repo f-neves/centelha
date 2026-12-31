@@ -100,11 +100,20 @@ impl Mesa {
             return;
         }
         match got.and_then(|t| read_sheet(&t).map_err(str::to_owned)) {
-            Ok((name, sheet)) => {
+            Ok(sheet) => {
                 let options = Object::new();
-                let _ = Reflect::set(&options, &"nome".into(), &name.into());
+                let set = |k: &str, v: JsValue| {
+                    let _ = Reflect::set(&options, &k.into(), &v);
+                };
+                set("nome", sheet.name.into());
+                if let Some(url) = sheet.portrait {
+                    set("retrato", url.into());
+                }
+                if let Some(at) = sheet.framing.and_then(|f| JSON::parse(&f).ok()) {
+                    set("pos", at);
+                }
                 let options = JSON::stringify(&options).map_or(JsValue::NULL, Into::into);
-                draw("ficha", &Array::of2(&sheet.into(), &options), turn);
+                draw("ficha", &Array::of2(&sheet.raw.into(), &options), turn);
             }
             Err(why) => self.card_came(Err(why), turn),
         }

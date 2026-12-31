@@ -27,6 +27,9 @@ export const MAP_ID = '00000000-0000-4000-8000-0000000000aa';
 export const MESA_ID = '00000000-0000-4000-8000-0000000000bb';
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 
+/** Um PNG de 1 × 1. */
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
 /** O texto de um valor como o `jsonb` do Postgres o devolve: um espaço depois de `:` e de `,`. */
 export function pgJson(v) {
   if (Array.isArray(v)) return `[${v.map(pgJson).join(', ')}]`;
@@ -372,7 +375,7 @@ export function installFakeMesa(fakeAuth) {
   }, FIRST);
 
   // a ficha que o Mestre abre pela peça: `cards` diz o que cada id responde
-  fakeAuth.route('GET', (p, q) => p === '/rest/v1/personagens' && q?.select === 'nome,ficha', async ({ entry, session }) => {
+  fakeAuth.route('GET', (p, q) => p === '/rest/v1/personagens' && q?.select === 'nome,ficha,imagem_path,imagem_pos', async ({ entry, session }) => {
     const m = session && ownedBy(session);
     if (!m) return { status: 200, json: [] };
     m.cardReads += 1;
@@ -380,6 +383,11 @@ export function installFakeMesa(fakeAuth) {
     if (got === 'fora') return { status: 503, json: { message: 'p2: fora do ar' } };
     return { status: 200, json: got ? [got] : [] };
   }, FIRST);
+
+  // o retrato da ficha: o endereço assinado, e a imagem de 1 × 1 nele
+  const portrait = (p) => p.startsWith('/storage/v1/object/sign/personagens/');
+  fakeAuth.route('POST', portrait, ({ entry, session }) => (session && ownedBy(session) ? { json: { signedURL: `${entry.path.replace('/storage/v1', '')}?token=p2` } } : { status: 400, json: { error: 'not_found', message: 'Object not found' } }), FIRST);
+  fakeAuth.route('GET', portrait, () => ({ raw: PNG, type: 'image/png' }), { ...FIRST, open: true });
 
   // a anotação do Mestre: não é intenção, não entra no histórico nem no canal
   fakeAuth.route('POST', (p, q) => p === '/functions/v1/mesa-intencao' && q?.acao === 'anotacao', ({ entry, session }) => {

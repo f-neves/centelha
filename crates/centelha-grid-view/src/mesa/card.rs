@@ -83,18 +83,35 @@ impl Table {
     }
 }
 
-/// O nome e a ficha crua que [`super::Aside::Sheet`] devolve.
+/// O que [`super::Aside::Sheet`] devolve.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sheet {
+    pub name: String,
+    /// A ficha crua.
+    pub raw: String,
+    /// O endereço do retrato, já assinado.
+    pub portrait: Option<String>,
+    /// O enquadramento do retrato, como o banco o guarda.
+    pub framing: Option<String>,
+}
+
+/// Lê a resposta de [`super::Aside::Sheet`].
 ///
 /// # Errors
 ///
 /// Por que não há ficha, sem ponto final.
-pub fn read_sheet(text: &str) -> Result<(String, String), &'static str> {
+pub fn read_sheet(text: &str) -> Result<Sheet, &'static str> {
     let rows = array_items(text).ok_or("a resposta do banco não abre")?;
     let row = rows.first().ok_or(GONE)?;
     let row = object_fields(row).ok_or("a resposta do banco não abre")?;
     let of = |k: &str| row.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
-    let name = of("nome").and_then(|n| json_string(&n)).unwrap_or_default();
-    Ok((name, of("ficha").unwrap_or_else(|| "{}".to_owned())))
+    let text = |k: &str| of(k).and_then(|v| json_string(&v));
+    Ok(Sheet {
+        name: text("nome").unwrap_or_default(),
+        raw: of("ficha").unwrap_or_else(|| "{}".to_owned()),
+        portrait: text("retrato"),
+        framing: of("imagem_pos"),
+    })
 }
 
 #[cfg(test)]
@@ -164,10 +181,17 @@ mod tests {
         let sheet = r#"{"z": 1.50, "a": ["]", "}"]}"#;
         let row = format!(r#"[{{"nome": "Ana \"A\"", "ficha": {sheet}}}]"#);
         let got = read_sheet(&row).unwrap();
-        assert_eq!(got, ("Ana \"A\"".to_owned(), sheet.to_owned()));
+        assert_eq!((got.name.as_str(), got.raw.as_str()), ("Ana \"A\"", sheet));
+        assert_eq!((got.portrait, got.framing), (None, None));
+        let framed =
+            r#"[{"nome":"Ana","ficha":{},"imagem_pos":{"x":10},"retrato":"https://x/r?t=1"}]"#;
+        let got = read_sheet(framed).unwrap();
+        assert_eq!(got.portrait.as_deref(), Some("https://x/r?t=1"));
+        assert_eq!(got.framing.as_deref(), Some(r#"{"x":10}"#));
         assert_eq!(read_sheet("[]"), Err(GONE));
         assert!(read_sheet("{}").is_err_and(|w| w != GONE));
         assert!(read_sheet("[1]").is_err());
-        assert_eq!(read_sheet("[{}]"), Ok((String::new(), "{}".to_owned())));
+        let empty = read_sheet("[{}]").unwrap();
+        assert_eq!((empty.name.as_str(), empty.raw.as_str()), ("", "{}"));
     }
 }
