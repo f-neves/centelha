@@ -146,6 +146,7 @@ function bancoDeMentira(p: Pior, estado: { instantaneo: string; seq: number; has
     avisos: () => Promise.reject(new Error("não")),
     imagensOrfas: () => Promise.reject(new Error("não")),
     carregarParaPor: () => Promise.reject(new Error("não")),
+    danoDaFicha: () => Promise.reject(new Error("não")),
     anexarPeca: () => Promise.reject(new Error("não")),
     carregarJogador: () => Promise.reject(new Error("não")),
     anexarDoJogador: () => Promise.reject(new Error("não")),

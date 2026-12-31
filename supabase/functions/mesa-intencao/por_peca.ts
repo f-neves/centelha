@@ -12,7 +12,7 @@
 
 import { ErroBanco } from "./banco.ts";
 import { aceitaVida, DONO_INVALIDO, type Deps, erro, estadoDemais, EVENTOS_DEMAIS, insistir, passouDoTeto, pedirAoMotor, prepararGravacao, VIDA_DESLIGADA } from "./nucleo.ts";
-import type { CargaParaPor, NumerosDaPeca, Resposta } from "./tipos.ts";
+import type { Banco, CargaParaPor, Marcas, NumerosDaPeca, Resposta } from "./tipos.ts";
 
 type Origem =
   | { tipo: "ficha"; id: string }
@@ -53,6 +53,12 @@ const FRASES: Record<string, string> = {
   dono_invalido: DONO_INVALIDO.frase,
   ficha_longa_demais: "a ficha é longa demais",
   falta_alcance: "a fonte não diz o alcance desta criatura: diga você, em centímetros",
+};
+const SEM_DANO: Marcas = { nao_letal: 0, letal: 0, agravado: 0 };
+/** O dano da ficha não se leu: a peça não entra, para não entrar inteira sem ninguém saber. */
+export const DANO_ILEGIVEL = {
+  recusa: "dano_ilegivel",
+  frase: "não deu para ler o dano que esta ficha já tem, e a peça não entrou: tente de novo",
 };
 const recusar = (codigo: string): Recusa => ({ recusa: codigo, frase: FRASES[codigo] });
 
@@ -159,7 +165,12 @@ export async function porPeca(
       if ("resposta" in n) return n.resposta;
       numeros = n.numeros;
     }
-    const resposta = await pedirAoMotor(deps, p.combate, carga, carga.papel, intencaoDe(pedido, numeros, comVida));
+    // também a cada volta: o dano da ficha é o de agora
+    let dano: Marcas | null | "ilegivel" = SEM_DANO;
+    if (comVida && ficha !== null && numeros.vida) dano = await danoDaFicha(banco, carga.mesa, ficha);
+    if (dano === "ilegivel") return { status: 200, corpo: DANO_ILEGIVEL };
+    if (dano === null) return { status: 200, corpo: recusar("ficha_desconhecida") };
+    const resposta = await pedirAoMotor(deps, p.combate, carga, carga.papel, intencaoDe(pedido, numeros, comVida ? dano : null));
     if ("status" in resposta) return resposta;
     if ("erro" in resposta) return erro(500, "motor");
     if ("recusa" in resposta) return { status: 200, corpo: resposta };
@@ -192,6 +203,17 @@ export async function porPeca(
     const eventos = anexo.repetida ? anexo.eventos ?? [] : gravacao.eventos;
     return { status: 200, corpo: { eventos, hash: anexo.hash, seq: anexo.seq_ate, peca: anexo.peca } };
   });
+}
+
+async function danoDaFicha(banco: Banco, mesa: string, ficha: string): Promise<Marcas | null | "ilegivel"> {
+  try {
+    const d = await banco.danoDaFicha(mesa, ficha);
+    if (d === null || [d.nao_letal, d.letal, d.agravado].every(Number.isSafeInteger)) return d;
+    console.error("mesa-intencao: dano resposta_torta");
+  } catch (e) {
+    console.error(`mesa-intencao: dano ${e instanceof ErroBanco ? e.codigo : "resposta_torta"}`);
+  }
+  return "ilegivel";
 }
 
 /** Os números da origem, ou a resposta que encerra o pedido: a recusa ao Mestre ou o erro. */
@@ -251,8 +273,8 @@ async function calcular(
   return { numeros };
 }
 
-/** A intenção do motor: a peça em pé, com a iniciativa por rolar e, se `comVida`, com a Vida dela inteira. */
-function intencaoDe(pedido: Pedido, n: NumerosDaPeca, comVida: boolean): string {
+/** A intenção do motor: a peça em pé, com a iniciativa por rolar e a Vida dela, com as marcas de `dano`; nulo, sem Vida. */
+function intencaoDe(pedido: Pedido, n: NumerosDaPeca, dano: Marcas | null): string {
   return JSON.stringify({
     v: pedido.escondida ? 2 : 1,
     tipo: pedido.escondida ? "por_escondida" : "por",
@@ -270,7 +292,7 @@ function intencaoDe(pedido: Pedido, n: NumerosDaPeca, comVida: boolean): string 
       dono: pedido.dono,
       passos: n.passos,
       chaves: { iniciativa: 0, raciocinio: n.raciocinio, prontidao: n.prontidao, destreza: n.destreza, d6: 0 },
-      ...(comVida && n.vida ? { vida: { maxima: n.vida.maxima, nao_letal: 0, letal: 0, agravado: 0 } } : {}),
+      ...(dano && n.vida ? { vida: { maxima: n.vida.maxima, nao_letal: dano.nao_letal, letal: dano.letal, agravado: dano.agravado } } : {}),
     },
   });
 }

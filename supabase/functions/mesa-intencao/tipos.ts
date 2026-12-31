@@ -97,6 +97,13 @@ export interface PecaDoMestre {
   numeros: NumerosDaPeca;
 }
 
+/** O dano que o personagem traz de fora do combate (`personagem_dano`). */
+export interface Marcas {
+  nao_letal: number;
+  letal: number;
+  agravado: number;
+}
+
 /** O WebAssembly das fichas (`cargo xtask fichas`): os números, ou `{"erro","detalhe"}`, em texto. */
 export interface Fichas {
   numeros_da_ficha(fichaJson: string): string;
@@ -264,6 +271,8 @@ export interface Banco {
   imagensOrfas(limite: number): Promise<string[]>;
   /** A carga do Mestre mais a ficha pedida. */
   carregarParaPor(combate: string, usuario: string, intencao: string, ficha: string | null): Promise<CargaParaPor | null>;
+  /** As marcas do personagem da mesa, zeradas se ele não tem nenhuma; nulo se ele não é dela. */
+  danoDaFicha(mesa: string, ficha: string): Promise<Marcas | null>;
   /** A gravação de sempre mais a linha de `grid_peca`, na mesma transação. */
   anexarPeca(
     args: Gravacao & {

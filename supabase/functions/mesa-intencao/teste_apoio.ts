@@ -147,11 +147,12 @@ export async function restComo(sub: string | null, caminho: string): Promise<{ s
   return { status: r.status, corpo };
 }
 
-/** Uma escrita direta em tabela pelo PostgREST como o usuário. */
-export async function porComo(sub: string, caminho: string, linhas: unknown[]): Promise<{ status: number; corpo: any }> {
+/** Uma escrita direta em tabela pelo PostgREST como o usuário (nulo: sem login). `prefer` é o cabeçalho, se houver. */
+export async function porComo(sub: string | null, caminho: string, linhas: unknown[], prefer?: string): Promise<{ status: number; corpo: any }> {
+  const jwt = sub ? await jwtRest("authenticated", sub) : null;
   const r = await fetch(`${REST}${caminho}`, {
     method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${await jwtRest("authenticated", sub)}` },
+    headers: { "content-type": "application/json", ...(jwt ? { authorization: `Bearer ${jwt}` } : {}), ...(prefer ? { prefer } : {}) },
     body: JSON.stringify(linhas),
   });
   const t = await r.text();
