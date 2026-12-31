@@ -1030,6 +1030,12 @@ mod tests {
         play(b, m, &Intent::ArrangeObject { id, to });
     }
 
+    /// O Mestre tira um objeto qualquer, se ele ainda estiver lá.
+    fn take(b: &mut Board, m: &Map, seed: &mut u64) {
+        let id = u32::try_from(draw(seed, 12)).unwrap_or(0);
+        play(b, m, &Intent::RemoveObject { id });
+    }
+
     /// A lembrança como era antes: a conta cara de todos, a barata de todos, e só então quem fica.
     fn kept_the_long_way(
         eyes: &Eyes<'_>,
@@ -1062,8 +1068,8 @@ mod tests {
         (kept, count)
     }
 
-    /// A lembrança não depende de qual das duas perguntas vem antes: em salas sorteadas, com o que se lembra movido, tombado e
-    /// quebrado sem ninguém ver, fica o mesmo que na conta inteira.
+    /// A lembrança não depende de qual das duas perguntas vem antes: em salas sorteadas, com o que se lembra movido, tombado,
+    /// quebrado e tirado sem ninguém ver, várias vezes seguidas, fica o mesmo que na conta inteira.
     #[test]
     fn the_memory_is_the_same_in_any_order() {
         let things: Vec<String> = (0..12)
@@ -1081,6 +1087,7 @@ mod tests {
         let map = Map::from_json(&text).unwrap_or_else(|e| panic!("mapa: {e}"));
         let facing = Dir::new(1, 0).unwrap_or_else(|_| panic!("direção"));
         let (seed, mut count) = (&mut 7_u64, [0_u32; 3]);
+        let (mut again, mut gone) = (0, 0);
         for _ in 0..400 {
             let mut board = Board::new(&map, Mode::Pgr);
             for piece in 0..2 {
@@ -1110,33 +1117,54 @@ mod tests {
             }
             // o que o grupo lembra: como as coisas estavam
             (0..6).for_each(|_| stir(&mut board, &map, seed));
-            let before: Vec<KnownObject> = board
+            let mut before: Vec<KnownObject> = board
                 .objects()
                 .standing(&map)
                 .map(|s| KnownObject::of(&s))
                 .collect();
-            // e o que mudou desde então
-            (0..8).for_each(|_| stir(&mut board, &map, seed));
-            let (furnished, ids): (_, BTreeSet<u32>) =
-                view::visible(&board, &map, Audience::Players);
-            let (ground, sight) = (map.ground(), furnished.sight_with(&[]));
-            let party: Vec<Viewer> = board
-                .pieces()
-                .iter()
-                .map(|(_, p)| viewer(&ground, p))
-                .collect();
-            let objects: &Objects = board.objects();
-            let known = objects.known(&map, (&sight, &party, &ids), &before);
-            let (mut kept, seen): (Vec<_>, Vec<_>) = known.into_iter().partition(|k| k.remembered);
-            let (want, n) = kept_the_long_way(&Eyes::new(&map, &sight, &party), &seen, &before);
-            kept.sort_by(|a, b| a.outline.cmp(&b.outline));
-            kept.dedup_by(|a, b| a.outline == b.outline);
-            let got: Vec<Vec<Point>> = kept.into_iter().map(|k| k.outline).collect();
-            assert_eq!(got, want);
-            (0..3).for_each(|i| count[i] += n[i]);
+            // e o que mudou desde então, em rodadas: cada uma lembra do que a de antes deixou, já lembrado ou não
+            for _ in 0..3 {
+                (0..8).for_each(|_| stir(&mut board, &map, seed));
+                (0..2).for_each(|_| take(&mut board, &map, seed));
+                let (furnished, ids): (_, BTreeSet<u32>) =
+                    view::visible(&board, &map, Audience::Players);
+                let (ground, sight) = (map.ground(), furnished.sight_with(&[]));
+                let party: Vec<Viewer> = board
+                    .pieces()
+                    .iter()
+                    .map(|(_, p)| viewer(&ground, p))
+                    .collect();
+                let objects: &Objects = board.objects();
+                let known = objects.known(&map, (&sight, &party, &ids), &before);
+                let (mut kept, seen): (Vec<_>, Vec<_>) =
+                    known.iter().cloned().partition(|k| k.remembered);
+                let (want, n) = kept_the_long_way(&Eyes::new(&map, &sight, &party), &seen, &before);
+                kept.sort_by(|a, b| a.outline.cmp(&b.outline));
+                kept.dedup_by(|a, b| a.outline == b.outline);
+                let still = |k: &KnownObject| {
+                    before
+                        .iter()
+                        .any(|b| b.remembered && b.outline == k.outline)
+                };
+                again += kept.iter().filter(|k| still(k)).count();
+                let there: Vec<&[Point]> = objects.standing(&map).map(|s| s.outline).collect();
+                gone += kept
+                    .iter()
+                    .filter(|k| !there.contains(&&k.outline[..]))
+                    .count();
+                let got: Vec<Vec<Point>> = kept.into_iter().map(|k| k.outline).collect();
+                assert_eq!(got, want);
+                (0..3).for_each(|i| count[i] += n[i]);
+                before = known;
+            }
         }
         // os que ficam, os que saem só por se ver o lugar, e os que saem só por haver outro em cima
         assert!(count.iter().all(|&n| n > 50), "{count:?}");
+        // os que seguem lembrados de uma rodada para a outra, e os que já não estão onde se lembra
+        assert!(
+            again > 50 && gone > 50,
+            "{again} de novo, {gone} fora do lugar"
+        );
     }
 
     proptest! {
