@@ -28,8 +28,8 @@ const AURA: f64 = 0.75;
 const PULSE: f64 = 0.5;
 const SECONDS: f64 = 5.0;
 const INTENSITY: f64 = 0.22;
-const GOLD: [f64; 3] = [217.0, 184.0, 95.0];
-const PALE: [f64; 3] = [248.0, 236.0, 192.0];
+/// A cor do selo é o `--selo` da paleta em uso; no pulso ele clareia com esta por cima.
+const PALE: &str = "#f8ecc0";
 /// Pontos do ciclo onde a conta é feita (o navegador interpola entre eles).
 const STEPS: usize = 12;
 
@@ -71,24 +71,12 @@ fn mark_path(gap: f64, narrow: f64) -> String {
     d.trim_end().to_string()
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "cada canal da cor fica entre 0 e 255 depois do arredondamento"
-)]
-fn color(m: f64) -> String {
-    let c: Vec<String> = GOLD
-        .iter()
-        .zip(PALE)
-        .map(|(a, b)| format!("{}", (a + (b - a) * m).round() as i64))
-        .collect();
-    format!("rgb({})", c.join(","))
-}
-
 /// Um quadro do selo na intensidade `e`.
 struct Frame {
     path: String,
     scale: f64,
-    fill: String,
+    /// Quanto do [`PALE`] entra por cima da cor da paleta.
+    pale: f64,
     glow_opacity: f64,
     blur: f64,
     flare: f64,
@@ -98,7 +86,7 @@ fn frame(e: f64) -> Frame {
     Frame {
         path: mark_path(lerp(GAP.0, GAP.1, e), lerp(NARROW.0, NARROW.1, e)),
         scale: 0.96 + 0.05 * e,
-        fill: color(lerp(COLOR.0, COLOR.1, e).min(1.0)),
+        pale: lerp(COLOR.0, COLOR.1, e),
         glow_opacity: AURA * (0.22 + 0.78 * e) * 0.9,
         blur: 4.0 + AURA * 46.0 * (0.35 + 0.65 * e),
         flare: PULSE * (0.1 + 0.9 * e) * 0.6,
@@ -162,7 +150,7 @@ fn seal(moving: bool) -> String {
     let _ = write!(
         svg,
         "<defs><filter id=\"{id}Glow\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\"><feGaussianBlur stdDeviation=\"{:.1}\">{}</feGaussianBlur></filter>\
-         <radialGradient id=\"{id}Flare\" cx=\"50%\" cy=\"50%\" r=\"50%\"><stop offset=\"0%\" stop-color=\"#d9b85f\" stop-opacity=\"0.85\"/><stop offset=\"52%\" stop-color=\"#d9b85f\" stop-opacity=\"0.16\"/><stop offset=\"100%\" stop-color=\"#d9b85f\" stop-opacity=\"0\"/></radialGradient>\
+         <radialGradient id=\"{id}Flare\" cx=\"50%\" cy=\"50%\" r=\"50%\"><stop offset=\"0%\" style=\"stop-color:var(--selo)\" stop-opacity=\"0.85\"/><stop offset=\"52%\" style=\"stop-color:var(--selo)\" stop-opacity=\"0.16\"/><stop offset=\"100%\" style=\"stop-color:var(--selo)\" stop-opacity=\"0\"/></radialGradient>\
          <path id=\"{id}Shape\" d=\"{}\">{}</path></defs>",
         still.blur,
         if moving {
@@ -216,7 +204,7 @@ fn seal(moving: bool) -> String {
             );
             let _ = write!(
                 svg,
-                "<circle cx=\"512\" cy=\"512\" stroke=\"#e9cf86\" r=\"{r0:.1}\" opacity=\"{o0:.3}\" stroke-width=\"{w0:.2}\">{}{}{}</circle>",
+                "<circle cx=\"512\" cy=\"512\" style=\"stroke:color-mix(in srgb,var(--selo),{PALE})\" r=\"{r0:.1}\" opacity=\"{o0:.3}\" stroke-width=\"{w0:.2}\">{}{}{}</circle>",
                 anim("r", r0, r1),
                 anim_o,
                 anim("stroke-width", w0, w1),
@@ -225,7 +213,7 @@ fn seal(moving: bool) -> String {
             let (r, o, w) = ring((0.3 + f64::from(i) * 0.5) % 1.0);
             let _ = write!(
                 svg,
-                "<circle cx=\"512\" cy=\"512\" stroke=\"#e9cf86\" r=\"{r:.1}\" opacity=\"{o:.3}\" stroke-width=\"{w:.2}\"/>"
+                "<circle cx=\"512\" cy=\"512\" style=\"stroke:color-mix(in srgb,var(--selo),{PALE})\" r=\"{r:.1}\" opacity=\"{o:.3}\" stroke-width=\"{w:.2}\"/>"
             );
         }
     }
@@ -233,7 +221,7 @@ fn seal(moving: bool) -> String {
     // O brilho (sem a escala) e o selo (com a escala), sobre o mesmo caminho.
     let _ = write!(
         svg,
-        "<g filter=\"url(#{id}Glow)\" fill=\"#d9b85f\" opacity=\"{:.3}\">{}<use href=\"#{id}Shape\"/></g>",
+        "<g filter=\"url(#{id}Glow)\" style=\"fill:var(--selo)\" opacity=\"{:.3}\">{}<use href=\"#{id}Shape\"/></g>",
         still.glow_opacity,
         if moving {
             animate(
@@ -248,7 +236,7 @@ fn seal(moving: bool) -> String {
     let scale_values = join(&frames, |f| format!("{:.4}", f.scale));
     let _ = write!(
         svg,
-        "<g transform=\"translate(512 512)\"><g transform=\"scale({:.4})\">{}<g transform=\"translate(-512 -512)\" fill=\"{}\">{}<use href=\"#{id}Shape\"/></g></g></g>",
+        "<g transform=\"translate(512 512)\"><g transform=\"scale({:.4})\">{}<g transform=\"translate(-512 -512)\"><use href=\"#{id}Shape\" style=\"fill:var(--selo)\"/><use href=\"#{id}Shape\" fill=\"{PALE}\" opacity=\"{:.3}\">{}</use></g></g></g>",
         still.scale,
         if moving {
             format!(
@@ -257,9 +245,13 @@ fn seal(moving: bool) -> String {
         } else {
             String::new()
         },
-        still.fill,
+        still.pale,
         if moving {
-            animate("fill", &join(&frames, |f| f.fill.clone()), &times)
+            animate(
+                "opacity",
+                &join(&frames, |f| format!("{:.3}", f.pale)),
+                &times,
+            )
         } else {
             String::new()
         },
@@ -295,5 +287,12 @@ mod tests {
         assert_eq!(html.matches("<svg class=\"bg-seal").count(), 2);
         assert!(html.contains("repeatCount=\"indefinite\""));
         assert!(!html.contains("<script"));
+        // a cor é a da paleta em uso; fixo, só o claro que entra por cima
+        assert!(html.contains("var(--selo)"));
+        let mut fixed = html.split('#').filter(|s| {
+            s.get(..6)
+                .is_some_and(|c| c.bytes().all(|b| b.is_ascii_hexdigit()))
+        });
+        assert!(fixed.all(|s| s.starts_with(&PALE[1..])));
     }
 }
