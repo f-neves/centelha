@@ -151,7 +151,7 @@ export async function caidoDesligado(deps: Deps, combate: string, algo: string |
 
 /** A Vida e as condições das peças (ADR 0021): o motor as conhece, e nenhuma mesa as liga ainda. */
 export const VIDA_DESLIGADA = { recusa: "vida_desligada", frase: "A Vida e as condições das peças ainda não estão ligadas nesta mesa." };
-const GESTOS_DA_VIDA = ["ferir", "curar", "ajustar_vida", "marcar", "desmarcar"];
+const GESTOS_DA_VIDA = ["ferir", "curar", "ajustar_vida", "marcar", "desmarcar", "nao_desmaia"];
 
 /**
  * O pedido fere, cura, marca, ou põe uma peça já com Vida? Olha-se só o pedido, antes do motor: sem nenhum destes gravado, o

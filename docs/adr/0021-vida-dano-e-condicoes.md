@@ -38,6 +38,7 @@ A Vida e as condições entram no estado do tabuleiro, numa lista à parte por p
 - **Por peça:** a Vida máxima (1 a 10.000); as três marcas; se ela **não desmaia** (item 4); e as condições, até 16, cada uma com o `id` e se está à vista. A peça pode não ter Vida: é o caso das que já estão nos combates de hoje.
 - **A Vida que resta não se guarda:** é a máxima menos a soma das marcas, e pode ficar negativa. Assim os dois números nunca discordam.
 - **Por combate:** se a Vida dos inimigos está à vista (item 6).
+- O instantâneo e o hash levam o "não desmaia" junto da Vida, na versão 7.
 - O motor não conhece o catálogo das condições: confere só a forma do `id` e a repetição. Quem oferece a lista é a tela.
 
 ### 2. A conta das três marcas
@@ -72,7 +73,7 @@ No quadro da peça escolhida: a Vida em números com as três marcas, o estado c
 | `ferir {peca, dano, marca, so_derrubar}` | o dano que já passou da Absorção |
 | `curar {peca, cura, agravado}` | a cura comum, ou só a do agravado |
 | `ajustar_vida {peca, vida}` | dá, corrige ou tira (`null`) a máxima e as marcas |
-| `nao_desmaia {peca, sim}` | item 4 |
+| `nao_desmaia {peca, sim}` | item 4. O evento tem o mesmo nome, com `caiu` ou `de_pe` (o lugar) quando ela cai ou se levanta |
 | `marcar {peca, condicao, a_vista}` | põe a marca, ou troca se o grupo a vê |
 | `desmarcar {peca, condicao}` | tira |
 | `mostrar_vida {inimigos}` | item 6 |
@@ -86,7 +87,7 @@ No quadro da peça escolhida: a Vida em números com as três marcas, o estado c
 **Chegar a 0 ou menos, no mesmo evento do dano:**
 - a peça cai onde está, como no Cair (ADR 0020), e está **desmaiada**;
 - a ação e a ordem de movimento dela acabam, e os Ticks se gastaram. O Cair comum não faz isso, porque quem está só Caído age;
-- enquanto está desmaiada, não declara, não anda, não abre porta e não se levanta: a recusa é `desmaiada`.
+- enquanto está desmaiada, não declara, não anda, não abre porta e não se levanta: a recusa é `desmaiada`, também para o Mestre, que pode acordá-la, virá-la e mudá-la de lugar.
 
 O evento é um só, `vida {peca, gesto, valor, vida, caiu}` (o `caiu` só vem quando a peça cai): **um Desfazer devolve tudo**, a Vida, a peça de pé, a ação e a ordem. Vale também para o ajuste que leva a 0.
 

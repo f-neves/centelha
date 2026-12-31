@@ -94,6 +94,9 @@ fn may_hide(k: &EventKind) -> bool {
             | EventKind::ObjectStruck { .. }
             | EventKind::Hidden { .. }
             | EventKind::Unallied { .. }
+            | EventKind::HpSet { fell: true, .. }
+            | EventKind::StaysUpSet { fell: true, .. }
+            | EventKind::StaysUpSet { up: Some(_), .. }
     )
 }
 

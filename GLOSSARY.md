@@ -1248,4 +1248,6 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 | ferir e curar (`ferir`, `curar`) | `Intent::Hp`, `HpGesture` | só derrubar | `HpGesture::KnockOut` |
 | ajustar a Vida (`ajustar_vida`) | `AdjustHp` | o evento `vida` | `HpSet` |
 | marcar e desmarcar (`marcar`, `desmarcar`) | `Intent::Condition` | o evento `condicao` | `ConditionSet` |
+| desmaiada (`desmaiada`) | `is_faint`, `Refusal::Fainted` | não desmaia (`nao_desmaia`) | `StaysUp`, `StaysUpSet` |
+| ela desmaiou de pé, e caiu (`caiu`) | `fell` | onde ela ficou de pé ao acordar (`de_pe`) | `up` |
 | pôr a peça com a Vida | `PlaceWithHp` | à vista do grupo (`a_vista`) | `shown` |

@@ -11,7 +11,7 @@ use centelha_grid::clock::{ActionKind, ClockEvent};
 use centelha_grid::door::Condition;
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
-use centelha_grid::wounds::{Harm, Wounds};
+use centelha_grid::wounds::{Harm, WoundState, Wounds};
 
 use super::{Table, comma};
 use crate::breach::weapon_name;
@@ -187,8 +187,33 @@ impl Table {
                 format!("{who} golpeou {what} com {}: {left}.", blow_words(*blow))
             }
             EventKind::Downed { piece } => format!("{} caiu.", self.who(*piece)),
-            EventKind::HpSet { piece, gesture, hp } => {
-                format!("{}: {}.", self.who(*piece), hp_words(*gesture, *hp))
+            EventKind::HpSet {
+                piece,
+                gesture,
+                hp,
+                fell,
+            } => {
+                let state = hp.filter(|_| *fell).map(Wounds::state);
+                let fell = match state {
+                    None => "",
+                    Some(WoundState::Incapacitated) => " Incapacitado, caiu.",
+                    Some(_) => " Desacordado, caiu.",
+                };
+                format!("{}: {}.{fell}", self.who(*piece), hp_words(*gesture, *hp))
+            }
+            EventKind::StaysUpSet {
+                piece,
+                on,
+                fell,
+                up,
+            } => {
+                let does = match (on, up.is_some(), fell) {
+                    (true, true, _) => "não desmaia mais, e ficou de pé",
+                    (true, false, _) => "não desmaia mais",
+                    (false, _, true) => "volta a desmaiar em 0, e caiu",
+                    (false, _, false) => "volta a desmaiar em 0",
+                };
+                format!("{} {does}.", self.who(*piece))
             }
             EventKind::ConditionSet { piece, id, shown } => {
                 let does = match shown {
@@ -819,7 +844,7 @@ mod tests {
             ),
             (
                 does(HpGesture::Hurt(Harm::Lethal, 27)),
-                "Lobo: 27 de dano letal, Vida −2 de 30.",
+                "Lobo: 27 de dano letal, Vida −2 de 30. Incapacitado, caiu.",
             ),
             (
                 does(HpGesture::Heal(12)),
@@ -835,6 +860,44 @@ mod tests {
                 "Lobo tem agora, sem o grupo ver, a condição em chamas.",
             ),
             (mark(None), "Lobo não tem mais a condição em chamas."),
+            (
+                Intent::StaysUp { piece: 3, on: true },
+                "Lobo não desmaia mais.",
+            ),
+            (
+                does(HpGesture::Hurt(Harm::Nonlethal, 6)),
+                "Lobo: 6 de dano não letal, Vida 0 de 30.",
+            ),
+            (
+                Intent::StaysUp {
+                    piece: 3,
+                    on: false,
+                },
+                "Lobo volta a desmaiar em 0.",
+            ),
+            (
+                Intent::StaysUp { piece: 3, on: true },
+                "Lobo não desmaia mais, e ficou de pé.",
+            ),
+            (
+                Intent::StaysUp {
+                    piece: 3,
+                    on: false,
+                },
+                "Lobo volta a desmaiar em 0, e caiu.",
+            ),
+            (does(HpGesture::Heal(1)), "Lobo: 1 de cura, Vida 1 de 30."),
+            (
+                Intent::StaysUp { piece: 3, on: true },
+                "Lobo não desmaia mais.",
+            ),
+            (
+                Intent::StaysUp {
+                    piece: 3,
+                    on: false,
+                },
+                "Lobo volta a desmaiar em 0.",
+            ),
             (
                 Intent::AdjustHp { piece: 3, hp: None },
                 "Lobo: sem Vida anotada.",

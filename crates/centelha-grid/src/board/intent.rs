@@ -424,6 +424,13 @@ pub enum Intent {
         /// Se o grupo a vê.
         shown: Option<bool>,
     },
+    /// O Mestre diz que a peça não desmaia em 0, ou que volta a desmaiar (`nao_desmaia`). Versão 2.
+    StaysUp {
+        /// A peça.
+        piece: u32,
+        /// Não desmaia.
+        on: bool,
+    },
 }
 
 impl Intent {
@@ -446,6 +453,7 @@ impl Intent {
             | Self::PlaceWithHp { hidden: true, .. }
             | Self::Hp { .. }
             | Self::AdjustHp { .. }
+            | Self::StaysUp { .. }
             | Self::Condition { .. } => 2,
             _ => EVENT_VERSION,
         }
@@ -679,7 +687,8 @@ pub enum EventKind {
         /// A peça.
         piece: u32,
     },
-    /// `vida`: a Vida com que a peça ficou, e o gesto que a mudou. É só do Mestre. Versão 2.
+    /// `vida`: a Vida com que a peça ficou, e o gesto que a mudou. Quem chega a 0 desmaia, e a ação e a ordem dela acabam. É só do
+    /// Mestre. Versão 2.
     HpSet {
         /// A peça.
         piece: u32,
@@ -687,6 +696,19 @@ pub enum EventKind {
         gesture: Option<HpGesture>,
         /// A Vida de agora; `None` se o ajuste a tirou.
         hp: Option<Wounds>,
+        /// Ela desmaiou de pé, e caiu.
+        fell: bool,
+    },
+    /// `nao_desmaia`: a peça passa a não desmaiar em 0, ou volta a desmaiar. É só do Mestre. Versão 2.
+    StaysUpSet {
+        /// A peça.
+        piece: u32,
+        /// Não desmaia.
+        on: bool,
+        /// Desligado com a Vida em 0 ou menos: ela desmaiou de pé, e caiu.
+        fell: bool,
+        /// Ligado em quem estava desmaiada: onde ela ficou de pé. `None` se não havia lugar, ou se não era o caso.
+        up: Option<Point>,
     },
     /// `condicao`: uma condição marcada, à vista do grupo ou não, ou tirada (`None`). É só do Mestre. Versão 2.
     ConditionSet {
@@ -737,6 +759,7 @@ impl EventKind {
             | Self::Downed { .. }
             | Self::Stood { .. }
             | Self::HpSet { .. }
+            | Self::StaysUpSet { .. }
             | Self::ConditionSet { .. }
             | Self::BumpsOmitted { .. } => 2,
             _ => EVENT_VERSION,
@@ -861,6 +884,10 @@ pub enum Refusal {
     SameCondition,
     /// A peça não tem essa condição.
     NoCondition,
+    /// O "não desmaia" já está assim.
+    SameStaysUp,
+    /// A peça está desmaiada, e não age.
+    Fainted,
     /// Há uma peça no vão da porta que se quer fechar, e o grupo a vê.
     InGap,
     /// Com o chão na vista: a peça já está encostada no chão que a barra, e não sai do lugar. Não diz o que é.
@@ -932,6 +959,8 @@ impl fmt::Display for Refusal {
                 Self::TooManyConditions => "a peça já tem 16 condições",
                 Self::SameCondition => "a peça já tem essa condição",
                 Self::NoCondition => "a peça não tem essa condição",
+                Self::SameStaysUp => "a peça já está assim",
+                Self::Fainted => "a peça está desmaiada",
                 Self::InGap => "há alguém no vão da porta",
                 Self::NoWay => "a peça não passa dali",
                 _ => "o combate chegou ao fim da numeração",
@@ -1022,6 +1051,11 @@ fn silent(board: &Board, map: &Map, piece: u32) -> bool {
 /// tira a ordem que a peça ainda tenha: é a que o grupo não vê ([`hides_order`]), porque antes da ação vem a de parar para
 /// as outras. A de parar fica, e assim, numa secreta, o grupo vê só essa.
 fn apply_clock(board: &mut Board, map: &Map, event: ClockEvent) -> bool {
+    if let ClockEvent::Declare { piece, .. } = event
+        && vitals::is_faint(board, piece)
+    {
+        return false;
+    }
     if let ClockEvent::Declare { piece, action } = event
         && let ActionKind::Door { wall, what } = action.kind
     {
@@ -2449,7 +2483,7 @@ fn adjust_door(
     })
 }
 
-/// Pôr a peça: o número livre, o teto de peças, as medidas e o lugar livre.
+/// Pôr a peça: o número livre, o teto de peças, as medidas e o lugar livre. A que já vem em 0 ou menos entra desmaiada, no chão.
 fn place(
     board: &Board,
     map: &Map,
@@ -2465,14 +2499,12 @@ fn place(
     if !body.is_valid() {
         return Err(Refusal::BadPiece);
     }
-    if !fits_place(board, map, (None, body), body.pos) {
+    let mut body = *body;
+    body.standing &= body.swarm.is_some() || !hp.is_some_and(Wounds::is_out);
+    if !fits_place(board, map, (None, &body), body.pos) {
         return Err(Refusal::Occupied);
     }
-    Ok(EventKind::Placed {
-        piece,
-        body: *body,
-        hp,
-    })
+    Ok(EventKind::Placed { piece, body, hp })
 }
 
 /// Pôr a peça do Mestre já escondida, sem a marca.
@@ -2631,6 +2663,7 @@ pub fn asks_floor(intent: &Intent) -> bool {
         | Intent::PlaceWithHp { .. }
         | Intent::Hp { .. }
         | Intent::AdjustHp { .. }
+        | Intent::StaysUp { .. }
         | Intent::Condition { .. }
         | Intent::Complete { .. } => false,
     }
@@ -2651,6 +2684,7 @@ pub(crate) fn validate_with(
     if board.map != Board::map_hash(map) {
         return Err(Refusal::MapMismatch);
     }
+    vitals::awake(board, role, intent)?;
     // o tabuleiro não muda durante a conferência: o que o grupo vê se procura uma vez só
     let once = OnceCell::new();
     let group: &dyn Fn() -> Seen = &|| once.get_or_init(group).clone();
@@ -2702,6 +2736,10 @@ pub(crate) fn validate_with(
         Intent::Condition { piece, id, shown } => {
             master(role)?;
             vec![vitals::condition(board, role, *piece, (id, *shown))?]
+        }
+        Intent::StaysUp { piece, on } => {
+            master(role)?;
+            vec![vitals::stay_up(board, map, role, (*piece, *on))?]
         }
         Intent::Hide { piece, mark } => {
             master(role)?;
@@ -3134,24 +3172,34 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
     let map = &*board.objects.furnish(map);
     match kind {
         EventKind::Placed { piece, body, hp } => {
+            let vitals = Vitals {
+                hp: *hp,
+                ..Vitals::default()
+            };
+            // a desmaiada entra no chão, salvo o enxame
+            let lies = !body.standing || body.swarm.is_some();
             let fits = !board.pieces.contains(*piece)
                 && board.pieces.len() < MAX_PIECES
-                && body.is_valid();
+                && body.is_valid()
+                && (lies || !vitals.is_faint());
             if fits {
                 board.pieces.insert(*piece, *body);
-                let hp = *hp;
-                vitals::put(
-                    board,
-                    *piece,
-                    Vitals {
-                        hp,
-                        ..Vitals::default()
-                    },
-                );
+                vitals::put(board, *piece, vitals);
             }
             fits
         }
-        EventKind::HpSet { piece, gesture, hp } => vitals::apply_hp(board, *piece, *gesture, *hp),
+        EventKind::HpSet {
+            piece,
+            gesture,
+            hp,
+            fell,
+        } => vitals::apply_hp(board, *piece, *gesture, (*hp, *fell)),
+        EventKind::StaysUpSet {
+            piece,
+            on,
+            fell,
+            up,
+        } => vitals::apply_stays_up(board, *piece, *on, (*fell, *up)),
         EventKind::ConditionSet { piece, id, shown } => {
             vitals::apply_condition(board, *piece, id, *shown)
         }
@@ -3195,7 +3243,7 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
         }
         EventKind::Downed { piece } => prone::apply_down(board, *piece),
         EventKind::Stood { piece, to } => {
-            let fits = prone::apply_stand(board, *piece, *to);
+            let fits = !vitals::is_faint(board, *piece) && prone::apply_stand(board, *piece, *to);
             if fits {
                 out_of_reach(board, map, *piece);
             }
@@ -3286,6 +3334,7 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
         }
         EventKind::Ordered { piece, order } => {
             let fits = board.clock.phase(*piece).is_some()
+                && !vitals::is_faint(board, *piece)
                 && order_fits(*piece, order, &board.pieces)
                 && use_fits(board, map, *piece, order);
             if fits {
@@ -4701,11 +4750,14 @@ pub(super) fn lost_after(
 }
 
 /// O evento pode tirar uma peça da vista do grupo: muda o lugar de uma peça, uma porta, um olho do grupo ou a
-/// escondida. Virar, o relógio, as ordens, a Vida e as condições não mudam a vista; pôr, mostrar e aliar só a aumentam. O fechamento
+/// escondida. Virar, o relógio, as ordens, a Vida de quem não cai e as condições não mudam a vista; pôr, mostrar e aliar só a aumentam. O fechamento
 /// do Tick muda o lugar das peças, e quem confere é ele mesmo ([`close`]), porque a marca vai
 /// no `seguem`. O completar também ([`complete`]), e a peça que volta ([`super::one`]).
 pub(super) fn may_hide(kind: &EventKind) -> bool {
     match kind {
+        // como o cair e o levantar-se
+        EventKind::HpSet { fell, .. } => *fell,
+        EventKind::StaysUpSet { fell, up, .. } => *fell || up.is_some(),
         EventKind::Removed { .. }
         | EventKind::Moved { .. }
         | EventKind::Repositioned { .. }
@@ -4730,7 +4782,6 @@ pub(super) fn may_hide(kind: &EventKind) -> bool {
         | EventKind::Restored { .. }
         | EventKind::Shown { .. }
         | EventKind::Allied { .. }
-        | EventKind::HpSet { .. }
         | EventKind::ConditionSet { .. }
         | EventKind::Bumped { .. }
         | EventKind::BumpsOmitted { .. } => false,

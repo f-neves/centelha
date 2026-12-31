@@ -101,6 +101,12 @@ pub(super) fn stand(
     }
 }
 
+/// Onde a peça caída ficaria de pé agora. `None` se não há lugar.
+pub(super) fn place_to_stand(board: &Board, map: &Map, piece: u32, p: &Piece) -> Option<Point> {
+    let sight = Sight::new(board, map);
+    Spots::new(board, map, (piece, p), &sight).first()
+}
+
 /// O que não muda enquanto as peças se levantam: o que o grupo vê, o que barra, o chão e a ordem da procura. Cada parte só se calcula
 /// se alguém precisar, e uma vez só.
 struct Sight<'a> {

@@ -68,8 +68,8 @@ pub use crate::tick::{PATH_POINTS_MAX as TICK_PATH_POINTS_MAX, TICK_END};
 /// A marca do começo do instantâneo.
 const MAGIC: &[u8; 3] = b"CGB";
 
-/// A última versão do formato, a de quem tem Vida ou condição anotada em alguma peça: traz todas as partes, também as vazias. A
-/// leitura aceita todas, desde a 1.
+/// A última versão do formato, a de quem tem Vida, condição ou o "não desmaia" anotado em alguma peça: traz todas as partes,
+/// também as vazias. A leitura aceita todas, desde a 1.
 pub const VERSION: u8 = 7;
 
 /// A versão de quem tem alguém se levantando ([`crate::clock::ActionKind::Stand`]), sem Vida nem condição: as partes da 5, também as

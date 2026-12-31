@@ -537,6 +537,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 piece: 3,
                 gesture: None,
                 hp: None,
+                fell: false,
             },
         ),
         ("condicao-a-vista".into(), condition(Some(true))),
@@ -557,6 +558,39 @@ fn event_examples() -> Vec<(String, EventKind)> {
                                 shown,
                             })
                             .into(),
+                        ..Vitals::default()
+                    },
+                    ..whole_piece()
+                })),
+                going: Vec::new(),
+            },
+        ),
+        (
+            "vida-caiu".into(),
+            EventKind::HpSet {
+                piece: 3,
+                gesture: Some(HpGesture::Hurt(Harm::Lethal, 10)),
+                hp: Some(hp(30, 20, 15, 0)),
+                fell: true,
+            },
+        ),
+        ("nao-desmaia".into(), stays_up(true, false, None)),
+        (
+            "nao-desmaia-de-pe".into(),
+            stays_up(true, false, Some(p(430, 300))),
+        ),
+        ("nao-desmaia-caiu".into(), stays_up(false, true, None)),
+        (
+            "peca-devolvida-nao-desmaia".into(),
+            EventKind::PieceBack {
+                piece: 3,
+                seq: 7,
+                redo: true,
+                state: Some(Box::new(PieceState {
+                    vitals: Vitals {
+                        hp: Some(hp(30, 20, 15, 0)),
+                        stays_up: true,
+                        ..Vitals::default()
                     },
                     ..whole_piece()
                 })),
@@ -599,6 +633,16 @@ fn life(gesture: Option<HpGesture>, (n, l, a): (i32, i32, i32)) -> EventKind {
         piece: 3,
         gesture,
         hp: Some(hp(30, n, l, a)),
+        fell: false,
+    }
+}
+
+fn stays_up(on: bool, fell: bool, up: Option<Point>) -> EventKind {
+    EventKind::StaysUpSet {
+        piece: 3,
+        on,
+        fell,
+        up,
     }
 }
 
@@ -912,6 +956,14 @@ fn intent_examples() -> Vec<(String, Intent)> {
         ("levantar".into(), stand(Rise::Action)),
         ("levantar-fora-de-hora".into(), stand(Rise::OffBeat)),
         ("levantar-agora".into(), stand(Rise::Now)),
+        ("nao-desmaia".into(), Intent::StaysUp { piece: 3, on: true }),
+        (
+            "nao-desmaia-desligar".into(),
+            Intent::StaysUp {
+                piece: 3,
+                on: false,
+            },
+        ),
     ]
 }
 
@@ -3647,7 +3699,7 @@ fn fallen(map_json: &str) -> BTreeMap<String, String> {
 }
 
 /// Outra partida curta, `cenario-vida/`: a peça 1 entra sem Vida e a 3, inteira; o Mestre as fere, cura e marca, e desfaz o último
-/// gesto. A vista do grupo é a mesma do começo ao fim.
+/// gesto. A vista do grupo só muda quando a 3 cai, e quando ela fica de pé.
 fn wounded(map_json: &str) -> BTreeMap<String, String> {
     let mut s = Scene::new(map_json);
     let reply = wire::new_combat(map_json, "pgr");
@@ -3697,9 +3749,18 @@ fn wounded(map_json: &str) -> BTreeMap<String, String> {
     s.intent("dar-de-novo", gm, &full, Some("vida_igual"));
     s.intent("ferir-nao-letal", gm, &blow(3, Harm::Nonlethal, 20), None);
     s.intent("ferir-letal", gm, &blow(3, Harm::Lethal, 5), None);
+    assert_eq!(view(&mut s, "vista-da-ferida"), before);
     let done = s.intent("ferir-letal-de-novo", gm, &ten, None);
+    assert_eq!(done["eventos"][0]["caiu"], Value::from(true));
     let left = r#"{"maxima":30,"nao_letal":20,"letal":15,"agravado":0}"#;
     assert_eq!(done["eventos"][0]["vida"], json(left));
+    let down = view(&mut s, "vista-da-caida");
+    assert_ne!(down, before);
+    let up = Intent::Stand {
+        piece: 3,
+        how: Rise::Now,
+    };
+    s.intent("levantar-a-desmaiada", gm, &up, Some("desmaiada"));
     let grave = blow(1, Harm::Aggravated, 4);
     s.intent("ferir-agravado", gm, &grave, None);
     s.intent("curar", gm, &vital(3, HpGesture::Heal(22)), None);
@@ -3720,7 +3781,13 @@ fn wounded(map_json: &str) -> BTreeMap<String, String> {
         ),
         &reply,
     );
-    assert_eq!(view(&mut s, "vista-de-depois"), before);
+    assert_eq!(view(&mut s, "vista-de-depois"), down);
+    s.intent("desmaiar-de-novo", gm, &blow(3, Harm::Lethal, 30), None);
+    let on = Intent::StaysUp { piece: 3, on: true };
+    let done = s.intent("nao-desmaia", gm, &on, None);
+    assert_eq!(done["eventos"][0]["de_pe"], json("[420,200]"));
+    s.intent("nao-desmaia-de-novo", gm, &on, Some("nao_desmaia_igual"));
+    assert_eq!(view(&mut s, "vista-de-pe"), before);
     set_apart(s, "cenario-vida/")
 }
 
