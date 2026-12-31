@@ -18,6 +18,7 @@ use centelha_engine::sheet::overhead_lift;
 use centelha_fichas_wasm::creature::{from_creature_id, ids};
 use centelha_grid::board::Intent;
 use centelha_grid::board::wire::intent_from_json;
+use centelha_grid::wounds::{Wounds, half};
 use serde_json::{Value, json};
 
 /// Os ataques de corpo a corpo sem alcance na fonte: o corpo é de outra forma (nem bípede, nem quadrúpede) e não tem
@@ -67,6 +68,21 @@ const KNOWN_BASES: [(&str, f64); 7] = [
     ("enxame-de-ratos", 23.0),
 ];
 
+/// A Vida com a metade do motor do Grid, que é quem a guarda.
+fn life(max: i32, has_spark: bool) -> Value {
+    assert!(Wounds::whole(max).is_ok(), "{max}");
+    json!({"maxima": max, "metade": half(max, has_spark)})
+}
+
+/// Vidas contadas à mão: pela massa, ímpar sem Centelha e com ela, com um PV só, e a do enxame, pelo Tamanho que ele vale.
+const KNOWN_LIVES: [(&str, i32, i32); 5] = [
+    ("goblin", 26, 13),
+    ("orc", 45, 22),
+    ("aboleth", 75, 38),
+    ("doninha", 1, 0),
+    ("enxame-de-ratos", 28, 14),
+];
+
 fn data(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../content/data")
@@ -111,6 +127,7 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
     assert_eq!((ids.len(), site.len()), (files, files));
 
     let mut bases = Vec::new();
+    let mut halves = [0; 2];
     let (mut without, mut without_reach, mut only_body) = (Vec::new(), Vec::new(), Vec::new());
     let (mut zero_reach, mut swarms) = (Vec::new(), 0);
     let mut seen: BTreeMap<String, u32> = BTreeMap::new();
@@ -155,7 +172,18 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
         };
         assert_eq!(num(&n["raio"]), radius, "{id}: o raio");
         bases.push((id, num(&n["raio"])));
-        let lifted = derive(&tables, &parse_creature(&text).unwrap()).lifted_weight;
+        let creature = parse_creature(&text).unwrap();
+        let derived = derive(&tables, &creature);
+        // a do cartão do bestiário e a da mesa do site: no enxame, a do quadrado cheio
+        let max = num(&mesa["combate"]["pv"]);
+        assert_eq!(derived.hp, Some(max), "{id}");
+        assert_eq!(
+            n["vida"],
+            life(max as i32, creature.spark > 0),
+            "{id}: a Vida"
+        );
+        halves[usize::from(creature.spark > 0)] += u32::from(max % 2.0 > 0.0);
+        let lifted = derived.lifted_weight;
         let overhead = overhead_lift(&sheet_rules, lifted.unwrap_or(0.0)).floor();
         assert_eq!(num(&n["fah"]), overhead, "{id}: acima da cabeça");
 
@@ -239,6 +267,15 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
             warned.insert(0, json!({"codigo": "corpo_de_um_individuo"}));
         }
         assert_eq!(n["avisos"], Value::Array(warned), "{id}: os avisos");
+    }
+    // a metade que não é exata, sem Centelha e com ela
+    assert!(halves.iter().all(|&n| n > 20), "{halves:?}");
+    for (id, max, half) in KNOWN_LIVES {
+        assert_eq!(
+            ask(id)["vida"],
+            json!({"maxima": max, "metade": half}),
+            "{id}"
+        );
     }
     for known in KNOWN_BASES {
         assert!(bases.contains(&known), "{known:?}");

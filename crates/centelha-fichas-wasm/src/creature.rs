@@ -3,9 +3,9 @@
 
 use std::sync::OnceLock;
 
-use centelha_data::bestiary::{AttackClass, Body, Timing};
+use centelha_data::bestiary::{AttackClass, Body, Size, Timing};
 use centelha_engine::body::creature_radius;
-use centelha_engine::creature::{lifted_weight, lifting_mass};
+use centelha_engine::creature::{creature_hp, lifted_weight, lifting_mass};
 use centelha_engine::reach::ReachBody;
 use centelha_engine::sheet::{is_fast_projectile, overhead_lift};
 use centelha_engine::ticks::{BookLine, creature_line, flurry_cap_ticks};
@@ -61,9 +61,10 @@ impl Tables {
             massless: of_mass("semMassa") == Some(&Value::Bool(true)),
             volume: of_mass("volume").and_then(Value::as_f64),
             cannot_lift: of_mass("naoErgue") == Some(&Value::Bool(true)),
+            hp_line: of_mass("linhaPV").and_then(|v| serde_json::from_value(v.clone()).ok()),
             ..Body::default()
         };
-        let lifted = match lifting_mass(&self.mass_band, &mass) {
+        let lifted = match lifting_mass(&self.rules.creature.mass_band, &mass) {
             None => 0.0,
             Some(kg) => lifted_weight(
                 rules,
@@ -85,7 +86,13 @@ impl Tables {
             height: Some(number("altura")?),
             length: c.get("comprimento").and_then(Value::as_f64),
         };
-        let swarm = c.get("enxame") == Some(&Value::Bool(true));
+        // o Tamanho que o enxame vale
+        let swarm_size: Option<Size> = c
+            .get("enxame")
+            .and_then(|v| serde_json::from_value(v.clone()).ok());
+        let swarm = swarm_size.is_some();
+        let bonus = c.get("bonusPV").and_then(Value::as_f64).unwrap_or(0.0);
+        let hp = creature_hp(&self.rules, (number("vigor")?, bonus), &mass, swarm_size);
         Ok(PieceNumbers {
             wits: whole(number("raciocinio")?, "Raciocínio")?,
             alertness: whole(number("prontidao")?, "Prontidão")?,
@@ -103,6 +110,7 @@ impl Tables {
             assumed_height: false,
             swarm,
             overhead_lift: kilos(overhead_lift(rules, lifted))?,
+            life: self.life(hp, number("centelha")?),
             reach: self.piece_reach(&attacks, &body)?.or(swarm.then_some(0)),
             attacks,
         })

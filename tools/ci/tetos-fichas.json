@@ -4,9 +4,9 @@
   "pacotes": [
     {
       "arquivo": "pkg/centelha_fichas_bg.wasm",
-      "base": 280051,
-      "teto": 286000,
-      "motivo": "O módulo das fichas para a função do servidor (crate centelha-fichas-wasm), fora do pacote do site e à parte do módulo da mesa: só quem põe uma peça o carrega. Leva o motor da ficha, as regras, as raças, as armas, as armaduras e os escudos (sem os textos de explicação) e a tabela enxuta das 333 criaturas. 273.710 B com gzip -9, medida no GitHub Actions em 23/12/2026 (run 51482084051 em 5af2da46), com os limites do que a ficha dá e o aviso da arma que não é a do livro. Teto de 280.000 B: a base mais 2% (279.184 B), arredondado ao milhar seguinte. As regras da ficha passam a trazer o intervalo do cortejo e a longevidade da Raça: +51 B sobre o teto de 280.000 B."
+      "base": 286390,
+      "teto": 293000,
+      "motivo": "O módulo das fichas para a função do servidor (crate centelha-fichas-wasm), fora do pacote do site e à parte do módulo da mesa: só quem põe uma peça o carrega. Leva o motor da ficha, as regras, as raças, as armas, as armaduras e os escudos (sem os textos de explicação) e a tabela enxuta das 333 criaturas. 273.710 B com gzip -9, medida no GitHub Actions em 23/12/2026 (run 51482084051 em 5af2da46), com os limites do que a ficha dá e o aviso da arma que não é a do livro. Teto de 280.000 B: a base mais 2% (279.184 B), arredondado ao milhar seguinte. As regras da ficha passam a trazer o intervalo do cortejo e a longevidade da Raça: +51 B sobre o teto de 280.000 B. A peça passa a levar a Vida e a metade dela, com o Vigor, a Centelha e o Tamanho do enxame na tabela das criaturas: 286.390 B, medida no GitHub Actions em 31/12/2026 (run 52924208793). Teto de 293.000 B: a base mais 2% (292.118 B), arredondado ao milhar seguinte."
     }
   ]
 }
