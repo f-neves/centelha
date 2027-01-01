@@ -116,13 +116,21 @@ fn dice(mut seed: i64) -> impl FnMut(i32) -> i32 {
     }
 }
 
+/// O sorteio de um mapa pronto sai do `id` dele: mapa novo não muda os casos dos outros.
+fn dice_of(id: &str, salt: i64) -> impl FnMut(i32) -> i32 {
+    let seed = id
+        .bytes()
+        .fold(salt, |h, b| (h * 257 + i64::from(b)) % 2_147_483_646);
+    dice(seed + 1)
+}
+
 /// Todo caminho que a tela oferece, o motor aceita com o mesmo corpo e cobra o que a tela disse: de 15 a 100 cm de raio, com
 /// peças de tamanhos misturados no mapa, e o enxame.
 #[test]
 fn what_the_screen_offers_the_engine_takes() {
-    let mut die = dice(178);
     let (mut told, mut swarms) = (0, 0);
     for (id, map) in ready() {
+        let mut die = dice_of(&id, 178);
         let mut spot = || (die(map.width()), die(map.height()));
         let spots: Vec<(Spot, Spot)> = (0..30).map(|_| (spot(), spot())).collect();
         let others: Vec<Who> = (0..40)
@@ -212,10 +220,10 @@ fn probe(map: &Map, walls: &[Wall], r: i32, from: Spot, step: i32) -> Vec<Spot> 
 /// Aonde o corpo chega andando, a tela acha o caminho: o pequeno pelos vãos estreitos, e o grande por onde cabe.
 #[test]
 fn where_the_body_fits_the_screen_finds_the_way() {
-    let mut die = dice(26);
     let mut found = 0;
-    for (k, (id, map)) in ready().into_iter().enumerate() {
-        for radius in [[15, 60], [23, 40]][k % 2] {
+    for (id, map) in ready() {
+        let mut die = dice_of(&id, 26);
+        for radius in [[15, 60], [23, 40]][die(2) as usize] {
             let walls = barriers(&map, &Engine::new(&map, Mode::Pgr));
             let start = (0..400)
                 .map(|_| (die(map.width()) / 5 * 5, die(map.height()) / 5 * 5))
@@ -238,6 +246,58 @@ fn where_the_body_fits_the_screen_finds_the_way() {
         }
     }
     assert!(found > 330, "{found}");
+}
+
+/// O enxame que só raspa a ponta da mesa da biblioteca paga a subida dela, como no motor.
+#[test]
+fn the_swarm_pays_for_the_table_it_only_grazes() {
+    let map = map_of("biblioteca");
+    let who = [((908, 636), 100, 0, Some(15))];
+    let (engine, scene, tiles) = table(&map, &who).unwrap();
+    let way = [
+        (908, 636),
+        (1055, 855),
+        (2055, 985),
+        (2105, 1015),
+        (2135, 985),
+        (2175, 305),
+        (2228, 253),
+    ];
+    let way = way.map(p);
+    assert_eq!(tiles.price(&scene, 0, &way), charged(&engine, &map, &way));
+    assert_eq!(tiles.price(&scene, 0, &way), Some(2_288_340));
+    let r = tiles.route(&scene, 0, p((2228, 253))).unwrap();
+    assert!(offered(&r), "{r:?}");
+    assert_eq!(charged(&engine, &map, &r.points), r.cost);
+}
+
+/// À beira da rampa da galeria, alta demais para subir de lado: a peça entra pelo pé da rampa, e sai por ele.
+#[test]
+fn the_edge_of_the_ramp_is_reached_from_its_foot() {
+    let map = map_of("salao-com-galeria");
+    for (from, to) in [((370, 60), (1650, 890)), ((1650, 890), (370, 60))] {
+        let (engine, scene, tiles) = table(&map, &[(from, 40, 0, None)]).unwrap();
+        let r = tiles.route(&scene, 0, p(to)).unwrap();
+        assert!(offered(&r), "{r:?}");
+        assert_eq!(charged(&engine, &map, &r.points), r.cost);
+    }
+}
+
+/// O corredor da largura exata da peça, no canto do templo e no da cripta: ela entra de frente e passa.
+#[test]
+fn the_body_enters_the_exact_gap_square() {
+    for (id, from, to) in [
+        ("templo-subterraneo", (2370, 2250), (710, 100)),
+        ("templo-subterraneo", (2715, 80), (2960, 305)),
+        ("cripta", (2075, 1750), (40, 1120)),
+        ("cripta", (2075, 1750), (1025, 40)),
+    ] {
+        let map = map_of(id);
+        let (engine, scene, tiles) = table(&map, &[(from, 40, 0, None)]).unwrap();
+        let r = tiles.route(&scene, 0, p(to)).unwrap();
+        assert!(offered(&r), "{id}, de {from:?} a {to:?}: {r:?}");
+        assert_eq!(charged(&engine, &map, &r.points), r.cost);
+    }
 }
 
 /// O vão de uma parede, reto ou torto, em qualquer lugar da grade: quem cabe nele com 2 cm de cada lado passa direto, sem dar
