@@ -2180,6 +2180,8 @@ mod tests {
     fn the_pieces_cover_the_map_once() {
         let map = floors(
             &[
+                // encosta no seguinte, numa borda inclinada
+                polygon_text(&[(1500, 100), (1900, 300), (1700, 900)], r#","altura":200"#),
                 polygon_text(
                     &[
                         (300, 200),
@@ -2208,6 +2210,23 @@ mod tests {
             .map(|r| (r.x1 - r.x0 + (r.lean[1] - r.lean[0]) * 0.5) * (r.z1 - r.z0))
             .sum();
         assert!((area - 280.0).abs() < 0.01, "{area}");
+        // e a malha é a das regiões: os triângulos dela somam o mesmo
+        let (bytes, count) = crate::mesh::floor(&s);
+        let v: Vec<f32> = bytes
+            .0
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&b| f32::from_le_bytes(b))
+            .collect();
+        assert_eq!(v.len(), count as usize * 3);
+        let drawn: f32 = v
+            .as_chunks::<9>()
+            .0
+            .iter()
+            .map(|t| ((t[3] - t[0]) * (t[8] - t[2]) - (t[6] - t[0]) * (t[5] - t[2])).abs() * 0.5)
+            .sum();
+        assert!((drawn - 280.0).abs() < 0.01, "{drawn}");
         for (i, w) in s.sides.iter().enumerate() {
             let middle = |w: &Wall| ((w.a.0 + w.b.0) * 0.5, (w.a.1 + w.b.1) * 0.5);
             let (x, z) = middle(w);
@@ -2216,6 +2235,16 @@ mod tests {
                 .map(middle)
                 .any(|(a, b)| (a - x).abs() + (b - z).abs() < 1e-3);
             assert!(!twice, "a face em ({x}, {z}) aparece duas vezes");
+        }
+    }
+
+    /// A rampa mais curta que o piso dela: plana antes do começo e depois do fim, como no motor.
+    #[test]
+    fn a_ramp_shorter_than_its_floor_is_flat_past_its_ends() {
+        let ramp = r#","rampa":{"de":[600,300,0],"ate":[1000,300,200]}"#;
+        let s = from_map(&floors(&floor_text((400, 200, 1200, 400), ramp)), &[]);
+        for (x, want) in [(500, 0.0), (700, 50.0), (900, 150.0), (1100, 200.0)] {
+            assert!((drawn_at(&s, x, 300) - want).abs() < 0.1, "{x}");
         }
     }
 
