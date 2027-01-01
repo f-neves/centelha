@@ -81,6 +81,9 @@
       "batalha": 3,
       "arranque": 5,
       "corrida": 7
+    },
+    "escalada": {
+      "batalha": 2
     }
   },
   "equipamento": {
