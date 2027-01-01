@@ -2267,6 +2267,8 @@ mod tests {
                 "caverna",
                 "conves-de-um-navio",
                 "desfiladeiro",
+                "lago-gelado",
+                "oasis-no-deserto",
                 "passo-da-montanha",
                 "praia-com-rochedos",
                 "torre-em-ruinas",

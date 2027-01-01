@@ -1083,7 +1083,7 @@ mod tests {
     #[test]
     fn a_trunk_covers_the_wall_that_stops_the_piece() {
         let maps = wild();
-        assert_eq!(maps.len(), 15);
+        assert_eq!(maps.len(), 18);
         let (mut trees, mut blocks) = (0, 0);
         for (name, scene, all) in &maps {
             // os três muros cruzados no mesmo ponto são uma pedra só, e só eles
