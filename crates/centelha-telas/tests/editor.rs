@@ -205,6 +205,25 @@ fn a_lost_answer_is_asked_again_before_the_new_text() {
     assert_eq!(*b.asked.borrow(), ["d1 3 um", "d1 3 um"]);
 }
 
+/// Desfazer até o texto de antes não apaga a dúvida: o banco pode ter gravado o que ficou sem resposta.
+#[test]
+fn going_back_after_a_lost_answer_is_still_something_to_save() {
+    let (b, mut s) = (bank(&[Fate::Lost]), sheet());
+    assert!(!s.unsaved(false) && s.unsaved(true));
+    assert_eq!(block_on(s.save(&b, "um")), failed());
+    assert_eq!(b.now(), (4, "um".to_owned()));
+    assert!(s.unsaved(false));
+    assert_eq!(block_on(s.save(&b, "velho")), Kept::Saved);
+    assert_eq!(*b.asked.borrow(), ["d1 3 um", "d1 3 um", "d1 4 velho"]);
+    assert_eq!(b.now(), (5, "velho".to_owned()));
+    assert!(!s.unsaved(false));
+    // guardar como outro mapa também acaba com a dúvida: a folha passa a ser a nova
+    let (b, mut s) = (bank(&[Fate::Lost]), sheet());
+    assert_eq!(block_on(s.save(&b, "um")), failed());
+    let new = block_on(s.save_as(&b, "m1", "novo", "x", "um"));
+    assert!(new == Kept::Saved && !s.unsaved(false));
+}
+
 #[test]
 fn another_tab_is_never_written_over() {
     let (b, mut s) = (bank(&[]), sheet());

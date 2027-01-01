@@ -139,6 +139,20 @@ export async function checkEditor({ ctx, open, ev, ready, dialogOpen, press, pro
   const sent = saves().slice(count);
   if (sent.length !== 3 || sent[0].p_texto !== sent[1].p_texto || sent[2].p_versao !== sent[0].p_versao + 1) problem(`a resposta perdida: ${JSON.stringify(sent.map((s) => [s.p_versao, s.p_texto.length]))}`);
 
+  // a resposta que se perde, e a tela que volta ao texto de antes: segue por salvar, e o banco acaba com o da tela
+  const calm = rows().find((r) => r.id === d1.id).texto;
+  const tried = saves().length;
+  await drag(page, [1600, 100], [1800, 300]);
+  fail('grid_salvar_desenho', 'perde');
+  await act(page, 'salvar');
+  await page.waitFor("document.getElementById('mapa-fala').textContent.startsWith('O mapa não foi salvo.')", 8000).catch(async () => problem(`com a resposta perdida: ${await said(page)}`));
+  await act(page, 'desfazer');
+  if (!(await asks(page)) || (await ev(page, "document.querySelector('[data-faz=\"salvar\"]').getAttribute('aria-disabled')")) !== 'false') problem('desfazer depois da resposta perdida conta como salvo');
+  await act(page, 'salvar');
+  await says(page, 'Mapa salvo.');
+  if (saves().length !== tried + 3 || rows().find((r) => r.id === d1.id).texto !== calm) problem(`depois de desfazer, o banco ficou com outro mapa (${saves().length - tried} pedidos)`);
+  if (await asks(page)) problem('salvo o texto de antes, a página ainda pergunta ao sair');
+
   // outra aba salvou antes: nada por cima, e o daqui se guarda como outro
   const other = await load(d1.id);
   await tool(other, 'terreno');

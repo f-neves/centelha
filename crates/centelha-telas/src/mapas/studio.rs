@@ -183,7 +183,7 @@ impl<A: DrawingsApi + 'static> Studio<A> {
         for (act, on) in [
             ("desfazer", undo || board.busy()),
             ("refazer", redo),
-            ("salvar", editor.dirty()),
+            ("salvar", self.unsaved(board)),
         ] {
             self.each(&format!("[data-faz=\"{act}\"]"), |e| {
                 let _ = e.set_attribute("aria-disabled", if on { "false" } else { "true" });
@@ -261,11 +261,15 @@ impl<A: DrawingsApi + 'static> Studio<A> {
         }
     }
 
+    fn unsaved(&self, board: &Board) -> bool {
+        self.sheet.borrow().unsaved(board.editor().dirty())
+    }
+
     /// Salva, se há o que salvar. Diz se o que está na tela está no banco.
     async fn save(&self) -> bool {
         let text = {
             let board = self.board.borrow();
-            if !board.editor().dirty() && !board.editor().locked() {
+            if !self.unsaved(&board) && !board.editor().locked() {
                 return true;
             }
             board.editor().text()
@@ -619,7 +623,9 @@ impl<A: DrawingsApi + 'static> Studio<A> {
         let me = Rc::clone(self);
         listen(&self.page.window, "beforeunload", move |e| {
             let board = me.board.borrow();
-            if (board.editor().dirty() || board.busy()) && !me.leaving.get() {
+            // com um pedido no ar, ainda não se sabe o que o banco guarda
+            let open = me.unsaved(&board) || board.busy() || me.busy.get();
+            if open && !me.leaving.get() {
                 e.prevent_default();
             }
         });

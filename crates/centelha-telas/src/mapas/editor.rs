@@ -51,6 +51,12 @@ impl Sheet {
         }
     }
 
+    /// Se há o que salvar. `dirty` diz se a tela difere do último texto confirmado. Com um texto sem resposta, há sempre: o banco
+    /// pode tê-lo gravado, mesmo que a tela já tenha voltado ao de antes.
+    pub fn unsaved(&self, dirty: bool) -> bool {
+        dirty || self.unsure.is_some()
+    }
+
     async fn send(&mut self, api: &impl DrawingsApi, text: &str) -> Kept {
         match api.save_drawing(&self.id, self.version, text).await {
             Remote::Ready(Ok(DrawingSaved::Saved { version, .. })) => {
