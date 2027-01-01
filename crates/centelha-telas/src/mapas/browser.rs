@@ -16,15 +16,17 @@ use web_sys::{
 use crate::dom::{date_text, here, listen, new_uuid, site_text};
 use crate::ui_dialog::{self, Dialog, Field};
 
-use super::{Act, Desk, FILE_MAX, Page, Table, ids, refuse};
+use super::{Act, Desk, FILE_MAX, Page, Table, ids, refuse, studio};
 
-struct DomPage {
-    window: Window,
-    doc: Document,
+pub(super) struct DomPage {
+    pub(super) window: Window,
+    pub(super) doc: Document,
+    /// Onde a fala aparece, e o link dela: na lista ou no editor.
+    said: (&'static str, &'static str),
 }
 
 impl DomPage {
-    fn by_id<T: JsCast>(&self, id: &str) -> Option<T> {
+    pub(super) fn by_id<T: JsCast>(&self, id: &str) -> Option<T> {
         self.doc.get_element_by_id(id)?.dyn_into().ok()
     }
 }
@@ -43,10 +45,10 @@ impl Page for DomPage {
     }
 
     fn say(&self, text: &str, link: Option<(&str, &str)>) {
-        if let Some(e) = self.doc.get_element_by_id(ids::SAID) {
+        if let Some(e) = self.doc.get_element_by_id(self.said.0) {
             e.set_text_content(Some(text));
         }
-        if let Some(a) = self.by_id::<HtmlAnchorElement>(ids::LINK) {
+        if let Some(a) = self.by_id::<HtmlAnchorElement>(self.said.1) {
             if let Some((href, text)) = link {
                 a.set_href(href);
                 a.set_text_content(Some(text));
@@ -89,10 +91,7 @@ impl Page for DomPage {
     }
 
     fn focus(&self, drawing: &str) {
-        let at = format!(
-            "#{} [data-mapa=\"{drawing}\"] [data-ato=\"baixar\"]",
-            ids::LIST
-        );
+        let at = format!("#{} [data-mapa=\"{drawing}\"] a", ids::LIST);
         let button = self.doc.query_selector(&at).ok().flatten();
         let to = button
             .and_then(|e| e.dyn_into::<HtmlElement>().ok())
@@ -271,12 +270,23 @@ pub async fn montar<A: DrawingsApi + 'static>(
     let Some(window) = web_sys::window() else {
         return;
     };
-    let page = DomPage {
+    let mut page = DomPage {
         window,
         doc: doc.clone(),
+        said: (ids::SAID, ids::LINK),
     };
     if !table.is_master {
         refuse(&page);
+        return;
+    }
+    let search = page.window.location().search().unwrap_or_default();
+    if let Some(id) = studio::asked(&search) {
+        page.said = (ids::EDITOR_SAID, ids::EDITOR_LINK);
+        let table = Table {
+            base: base.to_owned(),
+            id: table.id.clone(),
+        };
+        studio::open(page, api, table, &id).await;
         return;
     }
     let screen = Rc::new(Screen {

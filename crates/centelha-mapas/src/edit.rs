@@ -40,6 +40,8 @@ pub enum Refusal {
     NoRoom,
     /// Há outra abertura ali.
     Taken,
+    /// A porta e a janela só nascem num muro.
+    NoWall,
 }
 
 impl Refusal {
@@ -55,6 +57,7 @@ impl Refusal {
             Self::OffMap => "Não cabe no mapa.",
             Self::NoRoom => "A abertura não cabe neste muro.",
             Self::Taken => "Já há uma abertura aqui.",
+            Self::NoWall => "Clique num muro: a porta e a janela ficam nele.",
         }
     }
 }

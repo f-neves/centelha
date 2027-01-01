@@ -11,6 +11,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { checkEditor } from './p2-editor.mjs';
+
 const READY = readFileSync(new URL('../../crates/centelha-web/art/grid/mapas/sala-com-porta.json', import.meta.url), 'utf8');
 const DRAWN = '60000000-0000-4000-8000-000000000001';
 const COMBAT = '60000000-0000-4000-8000-0000000000c1';
@@ -18,6 +20,8 @@ const FIRST = { id: '60000000-0000-4000-8000-0000000000d1', nome: 'Cripta <b>vel
 const BLANK = '{"desenho":1,"largura":2000,"altura":1500,"regioes":[],"muros":[],"beiras":[],"objetos":[]}';
 
 let off = false;
+/** Como termina o próximo pedido de uma função: `perde` faz e responde 502. */
+let next = {};
 let rows = [];
 
 /** O combate aberto num mapa desenhado, ou nada, se o pedido é de outro mapa. */
@@ -33,7 +37,11 @@ export function addMapRoutes(fakeAuth, table, denied) {
     const a = JSON.parse(entry.body);
     if ('p_mesa' in a && a.p_mesa !== table) return { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'mesa_inexistente' } };
     const d = 'p_desenho' in a ? rows.find((r) => r.id === a.p_desenho) : null;
-    return 'p_desenho' in a && !d ? gone : work(a, d);
+    if ('p_desenho' in a && !d) return gone;
+    const answer = work(a, d);
+    const lost = next[name] === 'perde';
+    delete next[name];
+    return lost ? { status: 502, json: { message: 'Bad Gateway' } } : answer;
   });
   rpc('grid_desenhos_da_mesa', () => ({ json: rows.map(line) }));
   rpc('grid_ler_desenho', (_, d) => ({ json: { ...line(d), mesa: table, texto: d.texto } }));
@@ -41,6 +49,13 @@ export function addMapRoutes(fakeAuth, table, denied) {
     const now = '2027-01-01T12:00:00+00:00';
     rows.unshift({ id: a.p_id, nome: a.p_nome, versao: 1, criado_em: now, mudado_em: now, texto: a.p_texto });
     return { json: line(rows[0]) };
+  });
+  rpc('grid_salvar_desenho', (a, d) => {
+    const now = { versao: d.versao, mudado_em: d.mudado_em };
+    if (a.p_texto === d.texto) return { json: { ok: true, ...now } };
+    if (a.p_versao !== d.versao) return { json: { ok: false, recusa: 'versao_velha', ...now } };
+    Object.assign(d, { texto: a.p_texto, versao: d.versao + 1, mudado_em: '2027-01-01T13:00:00+00:00' });
+    return { json: { ok: true, versao: d.versao, mudado_em: d.mudado_em } };
   });
   rpc('grid_renomear_desenho', (a, d) => { d.nome = a.p_nome; return { status: 204 }; });
   rpc('grid_apagar_desenho', (_, d) => { rows = rows.filter((r) => r !== d); return { status: 204 }; });
@@ -91,7 +106,7 @@ export async function checkMaps({ ctx, wasmAsked, base, open, ev, ready, dialogO
   await listed(['Sala do trono', 'Campo', FIRST.nome]);
   if (rows[1].texto !== BLANK) problem(`o mapa em branco: ${rows[1].texto}`);
   if (await ev(page, "document.getElementById('mapas-nome').value")) problem('o nome do mapa criado ficou no campo');
-  if ((await ev(page, "document.activeElement?.dataset.ato + ',' + (document.activeElement?.closest('li')?.dataset.mapa)")) !== `baixar,${rows[0].id}`) problem('depois de criar, o foco não foi ao mapa novo');
+  if ((await ev(page, "document.activeElement?.getAttribute('href') + ',' + (document.activeElement?.closest('li')?.dataset.mapa)")) !== `${base}mesa/mapas?id=${master}&desenho=${rows[0].id},${rows[0].id}`) problem('depois de criar, o foco não foi ao mapa novo');
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(rows[0].id)) problem(`o id do mapa novo: ${rows[0].id}`);
 
   // o arquivo: o mapa.json entra com o nome dele; o que tem um campo que ninguém conhece não entra
@@ -146,6 +161,9 @@ export async function checkMaps({ ctx, wasmAsked, base, open, ev, ready, dialogO
   await listed(['Poço', 'Sala com porta', 'Sala do trono', 'Campo']);
   for (const width of [375, 1280]) await fits(width);
 
+  const bank = { rows: () => rows, fail: (name, how) => { next[name] = how; }, bodies };
+  const edited = await checkEditor({ ctx, open, ev, ready, dialogOpen, press, problem, bank, master });
+
   // o jogador: a frase, e nenhum pedido dos desenhos
   const shown = (p) => ev(p, `({ text: document.getElementById('mapas-lista').textContent, form: ${form}, erro: !document.getElementById('mesa-erro').hidden })`);
   let asked = maps().length;
@@ -167,5 +185,5 @@ export async function checkMaps({ ctx, wasmAsked, base, open, ev, ready, dialogO
   if (none.text !== 'Os mapas da mesa ainda não estão ligados no site.' || none.form || none.erro) problem(`sem as funções no banco: ${JSON.stringify(none)}`);
   if (maps().length !== asked + 1) problem(`sem as funções no banco, a página fez ${maps().length - asked} pedidos`);
   for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_desenhos_da_mesa/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
-  return `ilhas em ${hydrateMs} ms`;
+  return `ilhas em ${hydrateMs} ms; ${edited}`;
 }
