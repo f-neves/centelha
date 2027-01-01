@@ -1,5 +1,5 @@
-//! A planta pequena de um mapa pronto (tarefa 174): o chão, os níveis, o terreno difícil, os muros, as portas, as janelas e a
-//! escala, num SVG desenhado do próprio arquivo do mapa quando o site é gerado. As cores são as do papel, nos dois temas.
+//! A planta pequena de um mapa pronto (tarefa 174): o chão, os níveis, o terreno difícil, os muros, as portas, as janelas, os
+//! objetos e a escala, num SVG desenhado do próprio arquivo do mapa quando o site é gerado. As cores são as do papel, nos dois temas.
 
 use std::fmt::Write as _;
 
@@ -100,6 +100,14 @@ pub(super) fn svg(text: &str, title: &str) -> Option<String> {
             a[0], a[1], b[0], b[1]
         );
     }
+    for object in map["objetos"].as_array().into_iter().flatten() {
+        let shape = points(&object["pontos"]);
+        let _ = write!(
+            out,
+            r##"<polygon points="{shape}" fill="#a9906a" stroke="#3a3226" stroke-width="{}"/>"##,
+            unit / 3
+        );
+    }
     let (x, y) = (unit * 3, h + foot * 2 / 3);
     let _ = write!(
         out,
@@ -118,14 +126,15 @@ mod tests {
 
     const HALL: &str = include_str!("../../art/grid/mapas/salao-com-galeria.json");
 
-    /// A planta tem uma forma por piso, por terreno e por muro do arquivo, e diz a escala.
+    /// A planta tem uma forma por piso, por terreno, por objeto e por muro do arquivo, e diz a escala.
     #[test]
     fn the_plan_draws_every_part_of_the_file() {
         for m in super::super::ready_maps::all() {
             let map: Value = serde_json::from_str(m.text).unwrap();
             let s = svg(m.text, m.id).unwrap();
-            let count = |k: &str| map[k].as_array().unwrap().len();
-            assert_eq!(s.matches("<polygon ").count(), count("regioes"), "{}", m.id);
+            let count = |k: &str| map[k].as_array().map_or(0, Vec::len);
+            let shapes = count("regioes") + count("objetos");
+            assert_eq!(s.matches("<polygon ").count(), shapes, "{}", m.id);
             assert_eq!(s.matches("<path ").count(), count("muros") + 2, "{}", m.id);
             assert!(s.contains(">5 m</text>") && s.contains("h500"), "{}", m.id);
             assert!(s.len() < 40_000, "{}: {} bytes", m.id, s.len());

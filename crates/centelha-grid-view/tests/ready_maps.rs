@@ -10,7 +10,10 @@
     reason = "arquivo de teste: a falha do teste é o aviso"
 )]
 
+use std::borrow::Cow;
+
 use centelha_grid::Point;
+use centelha_grid::board::objects::Objects;
 use centelha_grid::board::wire;
 use centelha_grid::door::{DoorAction, DoorActor, Doors};
 use centelha_grid::map::{DoorState, Map, OpeningKind, RegionKind};
@@ -51,6 +54,11 @@ fn ready() -> Vec<(String, Map)> {
         .collect()
 }
 
+/// O mapa com os objetos dele de pé, no lugar: cada lado de um objeto barra como um muro.
+fn furnished(map: &Map) -> Cow<'_, Map> {
+    Objects::default().furnish(map)
+}
+
 /// O que barra o caminho com todas as portas no estado dado; a janela não se atravessa.
 fn barriers(map: &Map, doors: DoorState) -> Vec<Wall> {
     let states: Vec<(usize, DoorState)> = map
@@ -59,7 +67,7 @@ fn barriers(map: &Map, doors: DoorState) -> Vec<Wall> {
         .filter(|o| o.kind() == OpeningKind::Door)
         .map(|o| (o.wall(), doors))
         .collect();
-    map.path_walls_with(&states)
+    furnished(map).path_walls_with(&states)
 }
 
 fn at(x: i32, y: i32) -> Point {
@@ -198,7 +206,10 @@ fn every_ready_map_opens_and_says_what_it_is() {
         ]
     );
     for (id, m) in &maps {
-        assert_eq!((m.version(), m.source()), (4, "Centelha"), "{id}");
+        // só a taverna tem objetos do motor
+        let version = if id == "taverna" { 6 } else { 4 };
+        assert_eq!((m.version(), m.source()), (version, "Centelha"), "{id}");
+        assert_eq!(m.objects().is_empty(), version == 4, "{id}");
         assert!(!m.name().is_empty() && !m.license().is_empty(), "{id}");
         // o limite do contrato: o muro é pelo menos tão grosso quanto a porta que ele encosta
         for o in m.openings() {
@@ -248,7 +259,7 @@ fn only_open(map: &Map, wall: usize) -> Vec<Wall> {
             )
         })
         .collect();
-    map.path_walls_with(&states)
+    furnished(map).path_walls_with(&states)
 }
 
 fn doors_of(map: &Map) -> Vec<usize> {
@@ -773,6 +784,9 @@ fn a_large_creature_crosses() {
         ("floresta-fechada", (780, 60), (1820, 2140)),
         ("planicie-com-colinas", (100, 100), (3900, 2900)),
         ("pantano", (100, 1180), (2900, 560)),
+        ("taverna", (100, 100), (700, 700)),
+        ("taverna", (100, 100), (1200, 800)),
+        ("taverna", (100, 100), (350, 400)),
         ("vau-do-rio", (100, 1080), (3300, 1080)),
         ("praca-do-mercado", (100, 1300), (3100, 1300)),
         ("praca-do-mercado", (1600, 100), (1600, 1900)),

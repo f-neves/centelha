@@ -9,9 +9,9 @@
 
 mod common;
 
-use centelha_grid::map::{Map, OpeningKind};
+use centelha_grid::map::{Map, ObjectKind, OpeningKind};
 use centelha_mapas::make::{self, COMBAT_NAME, cut};
-use centelha_mapas::{Drawing, DrawnWall, Gap, check, edit, file};
+use centelha_mapas::{Drawing, DrawnWall, Gap, Part, check, edit, file, objects};
 use common::{MAPS, READY, any_drawing, any_guide, any_wall, p, plain, without_problems};
 use proptest::prelude::*;
 
@@ -211,6 +211,28 @@ fn the_ready_maps_raise_no_warning() {
         let (_, d) = make::from_map_text(text).unwrap();
         assert_eq!(check::warnings(&d, check(&d).map.as_ref()), [], "{name}");
     }
+}
+
+/// O editor abre a Taverna, mexe nela, guarda e volta a ler sem perder objeto, e cada um tem a medida de costume do tipo.
+#[test]
+fn the_tavern_keeps_its_objects_in_the_editor() {
+    let text = MAPS.iter().find(|(n, _)| *n == "taverna").unwrap().1;
+    let map = Map::from_json(text).unwrap();
+    let (_, mut d) = make::from_map_text(text).unwrap();
+    assert!(d.objects.len() == 24 && d.objects == map.objects());
+    for o in &d.objects {
+        let ((w, h, height), size) = (objects::usual(o.kind), objects::size(o).unwrap());
+        assert!(o.height == height && (size == (w, h) || size == (h, w)));
+    }
+    let chair = objects::put(&mut d, ObjectKind::Chair, false, p(100, 1200)).unwrap();
+    assert_eq!(chair, Part::Object(24));
+    let opened = file::read(&file::write(&d, None)).unwrap();
+    assert!(!opened.locked);
+    let back = opened.drawing;
+    assert_eq!(back, d);
+    let saved = Map::from_json(&make::combat_text(&back).unwrap()).unwrap();
+    assert_eq!(saved.objects()[..24], *map.objects());
+    assert_eq!((saved.version(), saved.objects().len()), (6, 25));
 }
 
 /// O que o editor mostra como sendo do grupo é o que o servidor manda a ele, e a porta secreta bem posta não muda nada ali: com
