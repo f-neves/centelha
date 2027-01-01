@@ -116,6 +116,33 @@ const MAPS = {
     ],
     beiras: [],
   },
+  // um fosso de 3 m de ponta a ponta e a casa da guarda do outro lado da ponte; sem beira, para se poder saltar: a altura já não
+  // deixa descer andando. O chão tem uma altura só em cada ponto, e a ponte corta o fosso em dois: por baixo dela não se passa, e
+  // cada metade tem a sua rampa
+  'ponte-sobre-o-fosso': {
+    nome: 'Ponte sobre o fosso', largura: 2000, altura: 1400,
+    regioes: [
+      floor(rect(0, 0, 2000, 1400)),
+      floor(rect(800, 0, 400, 1400), { altura: -300 }),
+      floor(rect(200, 1100, 600, 200), { rampa: { de: [200, 1200, 0], ate: [800, 1200, -300] } }),
+      floor(rect(1200, 100, 600, 200), { rampa: { de: [1200, 200, -300], ate: [1800, 200, 0] } }),
+      // a ponte vem depois do fosso: onde os dois se cobrem, vale ela
+      floor(rect(800, 600, 400, 200), { altura: 0 }),
+      rough(rect(800, 850, 400, 200)),
+    ],
+    muros: [
+      ...corner(wall([1450, 450], [1850, 450], [pane(150)])),
+      ...wall([1850, 450], [1850, 950]),
+      ...corner(wall([1850, 950], [1450, 950], [pane(150)])),
+      ...wall([1450, 950], [1450, 450], [door(200)]),
+      low([600, 450], [600, 600]),
+      low([600, 800], [600, 950]),
+      low([1300, 480], [1300, 580]),
+      low([1300, 820], [1300, 920]),
+      pillar(300, 300), pillar(150, 850), pillar(1600, 1200),
+    ],
+    beiras: [],
+  },
   // um salão com uma galeria a 2,5 m e uma escada em cada ponta (a rampa com terreno difícil por cima); o peitoril tem uma falha
   // no meio, por onde se salta
   'salao-com-galeria': {
