@@ -257,7 +257,8 @@ export async function checkEditor({ ctx, open, ev, ready, dialogOpen, press, pro
   })()`);
   await shot(wide, 'editor-grande');
   for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_(salvar|ler)_desenho/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
-  // com folga, para a máquina do CI; aqui são poucos milissegundos
-  if (times.middle > 50 || times.end > 1000) problem(`o mapa grande está lento: ${JSON.stringify(times)}`);
+  // o limite é largo: o pacote de depuração, com a máquina do CI cheia, já levou 24 ms por quadro e 1.083 ms para soltar. A conta
+  // sem o atalho dos muros longe (`neighbours`) leva umas 24 vezes mais para soltar, e passa dele
+  if (times.middle > 250 || times.end > 5000) problem(`o mapa grande está lento: ${JSON.stringify(times)}`);
   return `mapa grande (${times.chosen}): quadro ${times.middle.toFixed(1)} ms, pior ${times.worst.toFixed(1)}, soltar ${times.end.toFixed(1)}`;
 }
