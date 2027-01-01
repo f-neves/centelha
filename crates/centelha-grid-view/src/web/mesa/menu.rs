@@ -144,6 +144,7 @@ impl Mesa {
             }
             Does::Stay => {}
             Does::See(id) => self.see_card(id),
+            Does::Attack { piece, with } => self.attack_with(piece, with),
             Does::Carry(carry) => {
                 self.arm(Some(Armed::Object(carry)));
                 self.say(carry.ask().to_owned());

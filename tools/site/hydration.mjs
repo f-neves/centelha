@@ -902,6 +902,40 @@ async function checkBestiaryViewerPart(contextId, rel, ctx, part) {
   return `ilhas em ${hydrateMs} ms`;
 }
 
+/** A cor da barra do navegador (o `theme-color`) e a da barra do topo (`--bg-soft`), que têm de ser a mesma. */
+function readThemeBar(page) {
+  return page.eval("[document.querySelector('meta[name=theme-color]')?.content ?? null, getComputedStyle(document.documentElement).getPropertyValue('--bg-soft').trim()]");
+}
+
+/**
+ * A cor da barra do navegador na aba aberta em segundo plano, que não desenha quadro nenhum até aparecer, e com as cores
+ * editadas da conta que chegam depois (tarefa 173). Num contexto próprio: o tema gravado aqui não passa para a página.
+ */
+async function checkHiddenThemeBar(url) {
+  const problems = [];
+  const { browserContextId } = await browser.send('Target.createBrowserContext');
+  try {
+    const hidden = await browser.newPage({ browserContextId });
+    await browser.newPage({ browserContextId }); // a da frente
+    await guardNetwork(hidden, (m) => problems.push(m));
+    await hidden.send('Page.enable');
+    await hidden.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: "localStorage.setItem('tema', 'classico'); window.__p2frame = false; requestAnimationFrame(() => { window.__p2frame = true; });",
+    });
+    await hidden.goto(url);
+    const [bar, soft] = await readThemeBar(hidden);
+    const [state, frame, start] = await hidden.eval("[document.visibilityState, window.__p2frame, document.documentElement.dataset.theme]");
+    if (state !== 'hidden' || frame || start !== 'classico') problems.push(`a cor da barra na aba de fundo: a aba não ficou escondida, sem quadro e no Clássico (${state}, ${frame}, ${start}), e a conferência não vale`);
+    if (!soft || bar !== soft) problems.push(`a cor da barra do navegador na aba de fundo: ${bar}, e a do topo é ${soft}`);
+    await hidden.eval("window.centelhaAplicarConfig({ cores: { classico: { 'bg-soft': '#123456' } } })");
+    const [edited, editedSoft] = await readThemeBar(hidden);
+    if (edited !== '#123456' || editedSoft !== '#123456') problems.push(`a cor da barra do navegador com as cores da conta: ${edited}, a do topo é ${editedSoft}, e a editada é #123456`);
+  } finally {
+    await browser.send('Target.disposeBrowserContext', { browserContextId });
+  }
+  return problems;
+}
+
 async function checkPage(contextId, rel, ctx, sheetPart) {
   const { problems, opened } = ctx;
   const url = `${server.origin}${base}${rel}`;
@@ -961,12 +995,12 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   if (before.trim().length < 50) problems.push('texto quase vazio antes da hidratação');
 
   // 4. O seletor de tema, e a barra do navegador com a cor da barra do topo daquele tema.
-  const BAR = "[document.querySelector('meta[name=theme-color]')?.content ?? null, getComputedStyle(document.documentElement).getPropertyValue('--bg-soft').trim()]";
+  // A página já passou do `load`, que pinta a cor mesmo sem quadro nenhum: vale também com a aba escondida.
   const checkBar = async (when) => {
-    const [bar, soft] = await page.eval(BAR);
+    const [bar, soft] = await readThemeBar(page);
     if (!soft || bar !== soft) problems.push(`a cor da barra do navegador ${when}: ${bar}, e a do topo é ${soft}`);
   };
-  if ((await page.eval('document.visibilityState')) === 'visible') await checkBar('ao abrir');
+  await checkBar('ao abrir');
   const current = await page.eval('document.documentElement.dataset.theme');
   const target = THEMES[(THEMES.indexOf(current) + 1) % THEMES.length];
   const rect = await page.eval(`(() => {
@@ -1022,7 +1056,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 4c2. O pulo ao abrir, num capítulo (antes do "Nesta página", que deixa
   // âncora no endereço e faria o recarregar rolar até ela).
   if (rel === 'regras/combate/') problems.push(...(await checkChapterLayoutShift(page)));
-  if (rel === MENU_REL) problems.push(...(await checkSideMenu(page)));
+  if (rel === MENU_REL) problems.push(...(await checkSideMenu(page)), ...(await checkHiddenThemeBar(url)));
   // 4c2a. As tabelas largas do Mestre no celular (tarefa 060).
   if (rel === 'mestre/') problems.push(...(await checkMasterTables(page)));
   // 4c2b. O editor do bestiário (tarefa 059).

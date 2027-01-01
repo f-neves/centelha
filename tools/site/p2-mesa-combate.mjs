@@ -1907,16 +1907,42 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await show(page);
     if (!(await choose(page, wolf))) return '';
     if (JSON.stringify(await options()) !== JSON.stringify(['Desta peça', 1, ['Mordida (P 2, G 1, R 3)']])) problem(`os ataques do lobo: ${JSON.stringify(await options())}`);
-    await setField(page, 'mesa-acao-qual', 'p0');
+    // o que rolar em cada um, com o alcance
+    const BITE = '3d6; dano 1d6 +3 (P) · perf. 0';
+    const toRoll = () => ev(page, "(() => { const l = document.getElementById('mesa-acao-rolagens'); return l.hidden ? null : [...l.children].map((r) => [r.textContent, r.getAttribute('aria-current')]); })()");
+    if (JSON.stringify(await toRoll()) !== JSON.stringify([[`Mordida, 0,47 m: ${BITE}`, null]])) problem(`o que rolar: ${JSON.stringify(await toRoll())}`);
+    // “Atacar com…”, no menu da peça, com ela escolhida ou não: o ataque fica posto, o foco vai para a lista, e nada sai
+    await away(page);
+    const count = (await ev(page, STATE)).intencoes.length;
+    if (!(await gestures.fromMenu(page, await gestures.seek(page, `peca(${wolf})`, (n) => n.sob === wolf), 'Atacar com…'))) return '';
+    // o segundo clique de um clique duplo não escolhe linha
+    await sleep(600);
+    const inner = await readMenu(page);
+    const bite = inner?.rows.find((r) => r.text === 'Mordida');
+    if (!bite || bite.off || bite.price !== '0,47 m') { problem(`o menu dos ataques: ${JSON.stringify(inner)}`); return ''; }
+    await tap(page, bite);
+    if (!(await until(page, "document.activeElement?.id === 'mesa-acao-qual' && document.activeElement.value === 'p0'", 3000))) problem(`depois de “Atacar com…”, o foco está em ${await ev(page, 'document.activeElement?.id')}`);
+    if ((await toRoll())?.[0]?.[1] !== 'true') problem(`o ataque escolhido não está marcado: ${JSON.stringify(await toRoll())}`);
+    s = await ev(page, STATE);
+    if (s.escolhida !== wolf || s.intencoes.length !== count) problem(`“Atacar com…” mandou algo, ou não escolheu a peça: ${s.escolhida}, ${s.intencoes.length - count}`);
+    // o painel, embaixo do tabuleiro, vem para a tela
+    if (!(await until(page, "(() => { const r = document.getElementById('mesa-acao-qual').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()", 3000))) problem('o painel da ação não veio para a tela');
+    if (process.env.FOTOS) (await import('node:fs')).writeFileSync(`${process.env.FOTOS}/atacar.png`, Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     if (!(await until(page, "document.getElementById('mesa-acao-previa').textContent.startsWith('Se declarar: ')", 3000))) problem('a Mordida não tem prévia');
     await press(page, 'mesa-acao-mandar');
     await settle(page);
     s = await ev(page, STATE);
     if (s.registro.at(-1) !== `Lobo declarou um ataque com Mordida: Preparo 2, Golpe 1, Recuperação 3.`) problem(`a declaração: ${JSON.stringify(s.registro.at(-1))}`);
-    // a peça que não veio do painel só tem as armas do livro
+    // no Tick do golpe, o registro diz o que rolar
+    for (let i = 0; i < 2; i += 1) { await press(page, 'mesa-tick'); await settle(page); }
+    s = await ev(page, STATE);
+    if (!s.registro.includes(`Golpe de Lobo neste Tick: hora de rolar. Mordida: ${BITE}.`)) problem(`o golpe: ${JSON.stringify(s.registro.slice(-4))}`);
+    // a peça que não veio do painel só tem as armas do livro; o foco no painel tinha rolado a página
+    await show(page);
     await away(page);
     if (!(await choose(page, 1))) return '';
     if ((await options()) !== null) problem(`a peça 1 mostra ataques de outra: ${JSON.stringify(await options())}`);
+    if ((await toRoll()) !== null) problem(`a peça 1 mostra o que outra rola: ${JSON.stringify(await toRoll())}`);
     await away(page);
     return `${s.registro.length} linhas`;
   }

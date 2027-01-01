@@ -46,6 +46,17 @@ pub fn penalty(state: WoundState) -> &'static str {
     }
 }
 
+/// Só a parte de [`penalty`] que vale na jogada de ataque: "−1d6". Vazia, em quem não perde nada ou está fora da briga.
+#[cfg(feature = "mestre")]
+pub fn on_the_roll(state: WoundState) -> &'static str {
+    match state {
+        WoundState::Hurt => "−2",
+        WoundState::Severe => "−1d6",
+        WoundState::Critical => "−2d6",
+        _ => "",
+    }
+}
+
 /// O número com o sinal de menos da página: "−5".
 pub fn signed(n: i32) -> String {
     let sign = if n < 0 { "−" } else { "" };
@@ -160,11 +171,15 @@ mod tests {
                 (0, 0) => {
                     assert_eq!(n("penDefesa"), 0);
                     assert_eq!(penalty(state), "nenhuma");
+                    #[cfg(feature = "mestre")]
+                    assert_eq!(on_the_roll(state), "");
                     continue;
                 }
                 (flat, 0) => signed(flat),
                 (_, dice) => format!("{}d6", signed(dice)),
             };
+            #[cfg(feature = "mestre")]
+            assert_eq!(on_the_roll(state), acts);
             let want = format!(
                 "{acts} nas ações físicas e {} na Defesa Física",
                 signed(n("penDefesa"))

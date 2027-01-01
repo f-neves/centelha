@@ -10,7 +10,7 @@
 //!
 //! Abrir um combate (F6c) são três pedidos: os mapas da mesa com o nome do mapa pronto (`grid_mapa`), a linha dele se o texto
 //! ainda não está lá, e a função `mesa-intencao?acao=novo_combate`. O mapa não muda depois de gravado, e a mesa guarda no
-//! máximo 50: por isso o mesmo texto não entra duas vezes.
+//! máximo 50 (200 com a `grid-mapa-copia.sql`): por isso o mesmo texto não entra duas vezes.
 
 use serde::Deserialize;
 use serde_json::{Value, json};

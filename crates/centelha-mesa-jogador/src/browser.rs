@@ -22,6 +22,7 @@ use crate::follow::{Follower, Outcome};
 use crate::open::{Closed, NOT_STARTED, open};
 use crate::petition::petition;
 use crate::play::{Played, play};
+use crate::sheet::sheet;
 
 /// De quanto em quanto tempo se pergunta de novo pelo combate que ainda não começou, em milissegundos.
 const ASK_AGAIN_MS: u32 = 30_000;
@@ -34,6 +35,8 @@ const GIVE_UP_MS: u32 = 15_000;
 const SLOW_MS: u32 = 40_000;
 /// Quanto a tela espera depois de um aviso de pedidos demais, em milissegundos.
 const COOL_MS: u32 = 1_000;
+/// A página que não lê mais o que a mesa manda, ao pedir uma ficha.
+const OLD: &str = "esta página é mais antiga que a mesa, recarregue-a";
 const BROKEN: &str =
     "A tela não conseguiu acompanhar o combate: recarregue a página para abrir de novo.";
 
@@ -75,10 +78,12 @@ async fn start(session: BrowserSession) {
             });
             if let Some(draw) = host.follower.take() {
                 let (player, asker) = (Rc::clone(&host), Rc::clone(&host));
+                let reader = Rc::clone(&host);
                 screen::open(
                     draw.seat,
                     Rc::new(move |id, intent| Rc::clone(&player).play(id, intent)),
                     Rc::new(move |gesture| Box::pin(Rc::clone(&asker).petition(gesture))),
+                    Rc::new(move |piece| Box::pin(Rc::clone(&reader).sheet(piece))),
                 );
                 screen::closed(host.follower.closed());
             }
@@ -203,6 +208,15 @@ impl Player {
             return Err(why.trim_end_matches('.').to_owned());
         }
         petition(self.follower.session(), &gesture).await
+    }
+
+    /// Pede a ficha da peça.
+    async fn sheet(self: Rc<Self>, piece: u32) -> Result<String, String> {
+        // na página velha, o número já pode ser de outra peça
+        if self.follower.old() {
+            return Err(OLD.to_owned());
+        }
+        sheet(self.follower.session(), piece).await
     }
 
     fn tell(&self) {

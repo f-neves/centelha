@@ -20,6 +20,7 @@ use web_sys::{
     Element, HtmlCanvasElement, HtmlElement, PointerEvent, ResizeObserver, WheelEvent, Window,
 };
 
+use super::card::CardBox;
 use super::form::FormBox;
 use super::menu::{MenuBox, asks_menu, long_press};
 use super::orders::{Act, Orders};
@@ -36,6 +37,7 @@ use crate::pick::Hit;
 use crate::player::{Draw, STOPPED, Seat, Trip};
 use crate::way;
 
+mod card;
 mod menu;
 mod petition;
 
@@ -77,6 +79,9 @@ struct Player {
     play: Play,
     /// Os pedidos de "Outra coisa…" ([`petition`]).
     asks: petition::Asks,
+    /// A caixa com a ficha de uma peça ([`card`]).
+    card: CardBox,
+    ask_sheet: AskSheet,
 }
 
 /// Quem manda a jogada ao servidor: recebe o id do pedido e o texto da intenção.
@@ -84,6 +89,9 @@ pub type Play = Rc<dyn Fn(String, String)>;
 
 /// Quem leva ao servidor os pedidos de "Outra coisa…".
 pub type AskMaster = Rc<dyn Fn(Gesture) -> Answering>;
+
+/// Quem pede ao servidor a ficha da peça, pelo número dela na vista: a lista com ela, ou a vazia.
+pub type AskSheet = Rc<dyn Fn(u32) -> Answering>;
 
 thread_local! {
     static PLAYER: RefCell<Option<Player>> = const { RefCell::new(None) };
@@ -118,7 +126,7 @@ pub fn old_page(old: bool) {
 }
 
 /// Abre a tela com o combate que o servidor deu.
-pub fn open(seat: Seat, play: Play, ask: AskMaster) {
+pub fn open(seat: Seat, play: Play, ask: AskMaster, ask_sheet: AskSheet) {
     let Some(win) = web_sys::window() else { return };
     let Some(doc) = win.document() else { return };
     let Some(canvas) =
@@ -168,6 +176,8 @@ pub fn open(seat: Seat, play: Play, ask: AskMaster) {
         told: false,
         play,
         asks: petition::Asks::new(&doc, &canvas, ask),
+        card: CardBox::default(),
+        ask_sheet,
     };
     PLAYER.with(|a| *a.borrow_mut() = Some(app));
     on_frame(|ts| {
@@ -175,6 +185,7 @@ pub fn open(seat: Seat, play: Play, ask: AskMaster) {
     });
     wire(&canvas);
     wire_buttons(&win, &doc);
+    card::wire(&doc);
     super::keep_pinch(&canvas);
     super::full::mount(&doc, ids::STAGE);
     super::drawer::mount(&doc);

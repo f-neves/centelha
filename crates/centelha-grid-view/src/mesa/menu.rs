@@ -190,6 +190,7 @@ impl Table {
         if let Some(card) = self.card(id) {
             lines.push(Line::here(card.verb(), Does::See(id)).by_master());
         }
+        lines.extend(self.attack_line(id));
         for (text, how) in [("Seguir", Aim::Follow), ("Ir ao encontro", Aim::Approach)] {
             let order = me.and_then(|me| aim(board, me, id, how));
             lines.extend(order.map(|i| self.menu_line(text, i, None)));

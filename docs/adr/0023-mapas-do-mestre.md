@@ -65,9 +65,10 @@ O autor escolheu A na primeira versão. O B fica para depois: nele, o navegador 
 | | Limite | De onde vem |
 |---|---|---|
 | Texto do mapa | 4 MiB | o de hoje |
+| Texto do desenho | 1 MiB | novo |
 | Lado do mapa | 327 m no motor; 100 m no editor | o do editor é novo, para o desenho não pesar |
 | Portas e janelas | 200 | o de hoje |
-| Mapas por mesa | 50 | o de hoje |
+| Mapas por mesa | 200, com 50 MiB na soma | eram 50, sem soma |
 | Desenhos por mesa | 50 | novo |
 | Imagem | 1 por desenho, até 4.096 pontos de lado e 5 MB | novo |
 

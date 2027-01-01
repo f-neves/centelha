@@ -495,9 +495,10 @@ impl Table {
         doors.chain(shut_out).collect()
     }
 
-    /// De quem é o golpe no Tick de agora. Nada, se não é de ninguém.
+    /// De quem é o golpe no Tick de agora, e o que rolar. Nada, se não é de ninguém.
     pub fn strike_line(&self) -> Option<String> {
-        strike_line(&on_blow(self.board()), &|id| self.of(id))
+        let line = strike_line(&on_blow(self.board()), &|id| self.of(id))?;
+        Some(line + &self.rolls_now())
     }
 
     /// As portas de que a prévia do desfazer ou do refazer `intent` fala.

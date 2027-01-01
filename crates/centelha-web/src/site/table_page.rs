@@ -316,6 +316,12 @@ pub(super) const READY_MAPS: &[ReadyMap] = &[
         text: include_str!("../../art/grid/mapas/taverna.json"),
     },
     ReadyMap {
+        id: "ponte-sobre-o-fosso",
+        name: "Ponte sobre o fosso",
+        about: "20 × 14 m, um fosso de 3 m que a ponte corta em dois, uma rampa em cada metade e a casa da guarda",
+        text: include_str!("../../art/grid/mapas/ponte-sobre-o-fosso.json"),
+    },
+    ReadyMap {
         id: "salao-com-galeria",
         name: "Salão com galeria",
         about: "20 × 14 m, um andar de cima com duas escadas",
