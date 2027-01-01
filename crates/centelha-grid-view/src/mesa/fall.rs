@@ -173,6 +173,43 @@ mod tests {
         assert_eq!(t.piece(1).unwrap().pos, p(1000, 2100));
     }
 
+    /// A queda de 7 m pede 1 Tick de Recuperação: o menu o oferece até ser dado, e só no Tick da queda.
+    #[test]
+    fn the_rest_of_a_high_fall_is_given_once() {
+        // a passarela do pátio, erguida a 7 m
+        let map = COURT.replace("\"altura\":400", "\"altura\":700");
+        let mut t = Table::open(&map, Mode::Pgr, "[]").unwrap();
+        let new = NewPiece {
+            at: p(1000, 2100),
+            side: 0,
+            owner: Owner::Master,
+            hidden: false,
+        };
+        go(&mut t, &place_intent(1, &new).unwrap());
+        go(
+            &mut t,
+            &Intent::Initiative {
+                rolls: vec![(1, 30, 6)],
+            },
+        );
+        for _ in 0..3 {
+            go(&mut t, &close_tick_intent());
+        }
+        assert_eq!(t.fall_rest(1), None);
+        let (scene, _) = scene_of(&t, &[], &mut crate::names::Tags::default());
+        let way = Tiles::new(&scene).route_with(&scene, 0, p(1000, 1700), true);
+        let order = jump_intent(t.board(), 1, way.as_ref()).unwrap();
+        go(&mut t, &order);
+        go(&mut t, &close_tick_intent());
+        let (rest, gives) = t.fall_rest(1).unwrap();
+        assert_eq!(rest, 1);
+        let mut late = t.clone();
+        go(&mut late, &close_tick_intent());
+        assert_eq!(late.fall_rest(1), None);
+        go(&mut t, &gives);
+        assert_eq!(t.fall_rest(1), None);
+    }
+
     /// A escada inteira em frase, e a Recuperação da queda grande no menu, até ela ser dada.
     #[test]
     fn the_landing_says_what_the_book_says() {

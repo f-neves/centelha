@@ -20,7 +20,7 @@ pub(super) const UNSEEN_WAY: &str =
 
 /// O salto para um chão que o grupo não viu.
 pub(super) const DARK_JUMP: &str =
-    "Para saltar, o grupo precisa ter visto todo o chão até ali, e o de baixo";
+    "Para saltar, o grupo precisa ver o chão logo abaixo: chegue mais perto da beira";
 
 /// A porta a que a peça não tem como ir.
 const NO_WAY: &str = "não há caminho até a porta, pelo que você vê";
@@ -47,12 +47,12 @@ impl Seat {
         if !self.is_mine(piece) {
             return Err(combat::NO_JUMP);
         }
-        let whole = route.map(|r| r.jump.as_ref().map_or(&r.points, |j| &j.path));
-        if let Some(path) = whole {
-            let dark = self.view.floor.as_ref().map(SeenFloor::known);
-            if dark.is_some_and(|k| k.misses(path)) {
-                return Err(DARK_JUMP);
-            }
+        // a rota do salto acaba no pouso: o chão que importa é o de até ali
+        let known = self.view.floor.as_ref().map(SeenFloor::known);
+        if let (Some(r), Some(known)) = (route, known)
+            && known.misses(&r.points)
+        {
+            return Err(DARK_JUMP);
         }
         combat::jump_intent(&self.board, piece, route)
     }

@@ -548,6 +548,11 @@ pub(super) mod tests {
 
     /// A cena na tela de quem está no ponto `at` do mapa `map`, no combate que guarda o chão visto.
     fn scene_from(map: &Value, at: Point) -> Scene {
+        seat_from(map, at).scene(&[]).0
+    }
+
+    /// Quem joga a peça 1, posta em `at`, no combate que guarda o chão visto.
+    fn seat_from(map: &Value, at: Point) -> Seat {
         use centelha_grid::board::view::{Audience, Memory, project_with};
         use centelha_grid::board::{Intent, Owner, Role, apply, validate, wire};
         use centelha_grid::clock::Mode;
@@ -571,9 +576,8 @@ pub(super) mod tests {
             Vec::new(),
         )
         .unwrap();
-        let (scene, _) = seat.scene(&[]);
-        assert!(scene.known.is_some());
-        scene
+        assert!(seat.scene(&[]).0.known.is_some());
+        seat
     }
 
     /// Tudo o que a placa recebe do chão e dos muros dela.
@@ -666,6 +670,17 @@ pub(super) mod tests {
         way.points = vec![from, p(550, 200)];
         assert_eq!(s.jump(me, Some(&way)), Err(act::DARK_JUMP));
         assert_eq!(s.jump(99, Some(&way)), Err(combat::NO_JUMP));
+        // na passarela do pátio, o chão logo abaixo só se vê da beira
+        let map: Value = serde_json::from_str(include_str!(
+            "../../centelha-web/art/grid/mapas/patio-do-castelo.json"
+        ))
+        .unwrap();
+        for (y, dark) in [(2100, true), (2030, false)] {
+            let s = seat_from(&map, p(1000, y));
+            let (scene, _) = s.scene(&[]);
+            let way = crate::board::Board::new(&scene).route_with(&scene, 0, p(1000, 1700), true);
+            assert_eq!(s.jump(1, way.as_ref()) == Err(act::DARK_JUMP), dark, "{y}");
+        }
     }
 
     /// O que o jogador recebe num combate com o chão na vista: o mapa de 10 m por 8 m com `regions` e `walls`, e as peças dele
