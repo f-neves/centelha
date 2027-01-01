@@ -544,10 +544,13 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                     <span class="grid-tick-n" id=ids::REDO_PREVIEW></span>
                     <button type="button" class="btn" id=ids::ASKS_GO title="Os pedidos de “Outra coisa…” dos jogadores">"Pedidos: " <span id=ids::ASKS_COUNT>"0"</span></button>
                     // sem peça escolhida, os botões somem e o lugar deles fica: o tabuleiro não pula
+                    <span class="mesa-quebra"></span>
                     <div class="mesa-quem" id=ids::CHOSEN_BAR role="group" aria-label="A peça escolhida" data-vazia="">
                         <span class="grid-tick-n" id=ids::SELECTED role="status"></span>
+                        <button type="button" class="btn" id=ids::RELEASE title="Ou aperte Esc, ou clique fora do tabuleiro" hidden>"Soltar a peça"</button>
                         <button type="button" class="btn" id=ids::REMOVE>"Tirar"</button>
                         <button type="button" class="btn" id=ids::REPOSITION aria-pressed="false">"Reposicionar"</button>
+                        <button type="button" class="btn" id=ids::NOTE_OPEN aria-expanded="false" aria-controls=ids::NOTE_PANEL disabled>"Nome e anotação"</button>
                         <span class="grid-grupo" role="group" aria-label="Esconder e mostrar">
                             <button type="button" class="btn" id=ids::HIDE>"Esconder"</button>
                             <label><input type="checkbox" id=ids::MARK checked/>" com a marca"</label>
@@ -558,8 +561,6 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                             <label><input type="checkbox" id=ids::ALLY_INTENTS/>" o grupo vê as intenções"</label>
                             <button type="button" class="btn" id=ids::UNALLY>"Desaliar"</button>
                         </span>
-                        <button type="button" class="btn" id=ids::NOTE_OPEN aria-expanded="false" aria-controls=ids::NOTE_PANEL disabled>"Nome e anotação"</button>
-                        <button type="button" class="btn" id=ids::RELEASE title="Ou aperte Esc, ou clique fora do tabuleiro" hidden>"Soltar a peça"</button>
                     </div>
                     <span class="grid-tick-n grid-registro" id=ids::LOG role="log"></span>
                 </div>
