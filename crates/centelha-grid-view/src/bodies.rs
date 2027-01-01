@@ -278,6 +278,23 @@ fn the_body_goes_through_the_gap_it_fits() {
     }
 }
 
+/// No mesmo tabuleiro, depois da pequena que passa pelo vão, a grande dá a volta na parede, e a pequena volta a passar.
+#[test]
+fn each_body_has_its_own_way_on_the_same_board() {
+    let text = r#"{"version":4,"nome":"m","fonte":"Centelha","licenca":"x","largura":2000,"altura":1600,"regioes":[],"muros":[{"de":[1000,200],"ate":[1000,670],"espessura":0,"tapa":true},{"de":[1000,730],"ate":[1000,1200],"espessura":0,"tapa":true}],"beiras":[]}"#;
+    let map = Map::from_json(text).unwrap();
+    let who = [((800, 700), 15, 0, None), ((400, 700), 100, 0, None)];
+    let (_, scene, tiles) = table(&map, &who).unwrap();
+    let go = |mover: usize| {
+        let r = tiles.route(&scene, mover, p((1300, 700))).unwrap();
+        assert!(offered(&r), "{r:?}");
+        r.length
+    };
+    assert_eq!(go(0), 500_000);
+    assert!(go(1) > 1_300_000);
+    assert_eq!(go(0), 500_000);
+}
+
 /// As passagens apertadas dos mapas prontos: a pessoa passa por elas, e a criatura que não cabe não recebe caminho.
 #[test]
 fn the_tight_passages_of_the_ready_maps() {
