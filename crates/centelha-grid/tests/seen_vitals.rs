@@ -303,6 +303,33 @@ fn the_view_on_the_wire() {
     assert_eq!(wire::intent_to_json(&FOES(true)).as_deref(), Ok(intent));
 }
 
+/// O aliado escondido dá vista ao grupo. Quando ele desmaia, some o que só ele via, e volta quando ele acorda. O lote não diz nada
+/// dele, e a Vida que muda sem o derrubar não manda nada.
+#[test]
+fn the_hidden_ally_who_faints_takes_his_sight_away() {
+    let (m, mut w) = scene();
+    let it = Intent::PlaceHidden {
+        piece: 2,
+        body: piece(800, 600, Owner::Master),
+    };
+    assert_eq!(sends(&mut w, &m, &it), 0);
+    sends(&mut w, &m, &FOES(true));
+    assert_eq!(sends(&mut w, &m, &give(2, Some(hp(30, 0, 0, 0)))), 0);
+    let it = Intent::Ally {
+        piece: 2,
+        shows_intents: true,
+    };
+    assert_eq!(sends(&mut w, &m, &it), 1);
+    assert!(seen(&w, 4).is_some() && seen(&w, 2).is_none());
+    assert_eq!(sends(&mut w, &m, &hurt(2, 5)), 0);
+    for (it, sees) in [(hurt(2, 30), false), (give(2, Some(hp(30, 0, 1, 0))), true)] {
+        assert_eq!(sends(&mut w, &m, &it), 1, "{it:?}");
+        assert_eq!(seen(&w, 4).is_some(), sees);
+        let last = w.lots.last().cloned().unwrap_or_default();
+        assert!(!last.contains(r#""peca":2"#), "{last}");
+    }
+}
+
 /// A prévia do jogador recusa a peça desmaiada como o servidor, e a que passou de 0 sem desmaiar anda nos dois.
 #[test]
 fn the_preview_knows_the_fainted() {
@@ -614,7 +641,8 @@ proptest! {
     }
 
     /// Com o botão ligado, o que o Mestre faz com a Vida e as condições de quem o grupo não vê não manda nada: nem o desmaio, nem a
-    /// marca à vista, nem a volta.
+    /// marca à vista, nem a volta. Fora o aliado que desmaia ou acorda: ele é olho do grupo também escondido, e a vista dele vai e volta
+    /// (`the_hidden_ally_who_faints_takes_his_sight_away`).
     #[test]
     fn out_of_sight_the_button_tells_nothing(
         steps in prop::collection::vec((arb_pick(), (0..16_u8, 0..4_usize, 1..40_i32, 1..60_i32)), 1..14),
@@ -628,8 +656,10 @@ proptest! {
             let id = ids[only.1];
             let it = vital(&w.board, id, only);
             let far = seen(&w, id).is_none();
-            let sent = w.lots.len();
-            if w.act(&m, GM, &it, false) && far {
+            let (sent, was) = (w.lots.len(), faint(&w.board, id));
+            let done = w.act(&m, GM, &it, false);
+            let eye = w.board.allies().contains(id) && faint(&w.board, id) != was;
+            if done && far && !eye {
                 prop_assert_eq!(w.lots.len(), sent, "{:?}", it);
                 w.turn(&m, true);
                 prop_assert_eq!(w.lots.len(), sent);
