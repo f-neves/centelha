@@ -25,6 +25,7 @@ pub mod fita_page;
 pub mod grid_page;
 pub mod heading_ids;
 pub mod links;
+pub mod maps_page;
 pub mod markdown;
 pub mod marker_data;
 pub mod markers_page;
@@ -36,6 +37,7 @@ pub mod paths_pages;
 pub mod personagem_page;
 pub mod player_page;
 pub mod preferences_page;
+mod ready_maps;
 pub mod ref_index;
 pub mod refs;
 pub mod reward_page;
@@ -78,9 +80,9 @@ pub const DEFAULT_BASE: &str = "/centelha/";
 mod pkg_names;
 pub use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
-    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, MESA_COMBATE_PKG_NAME,
-    MESA_JOGADOR_PKG_NAME, PKG_NAME, PKG_VERSION_MARK, PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME,
-    SHEET_PKG_NAME,
+    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, MAPAS_PKG_NAME,
+    MESA_COMBATE_PKG_NAME, MESA_JOGADOR_PKG_NAME, PKG_NAME, PKG_VERSION_MARK,
+    PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
 };
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
@@ -186,6 +188,7 @@ pub const LOGIN_REQUIRED: &[&str] = &[
     table_page::PAGES[4].path,
     combat_page::PATH,
     player_page::PATH,
+    maps_page::PAGE.path,
 ];
 
 /// O caminho base com `/` no começo e no fim (`centelha` vira `/centelha/`;
@@ -888,8 +891,9 @@ impl Site {
                 move || view! { <account_pages::AdminPage base=base.clone() accounts/> }.into_any(),
             ),
         });
-        // As páginas da mesa (F5): o cabeçalho e as abas; o pacote da conta abre a mesa e liga os botões.
-        for page in table_page::PAGES {
+        // As páginas da mesa (F5): o cabeçalho e as abas; o pacote da conta abre a mesa e liga os botões. A dos mapas do Mestre
+        // (ADR 0023) tem a mesma casca, sem aba que leve a ela.
+        for page in table_page::PAGES.into_iter().chain([maps_page::PAGE]) {
             let (base, accounts) = (self.base.clone(), !supabase_meta_from_env().is_empty());
             let reference = self.shield_reference.clone();
             pages.push(Page {
@@ -1245,7 +1249,7 @@ impl Site {
         std::fs::write(&map, grid_page::MAP_BYTES).map_err(io_error(&map))?;
         let ready = assets.join("grid/mapas");
         std::fs::create_dir_all(&ready).map_err(io_error(&ready))?;
-        for m in table_page::READY_MAPS {
+        for m in ready_maps::all() {
             let path = ready.join(format!("{}.json", m.id));
             std::fs::write(&path, m.text).map_err(io_error(&path))?;
         }
@@ -1423,11 +1427,7 @@ impl Site {
                 .map(|(name, _)| format!("assets/equipamento/{name}")),
         );
         files.push(grid_page::MAP_FILE.to_string());
-        files.extend(
-            table_page::READY_MAPS
-                .iter()
-                .map(|m| format!("assets/grid/mapas/{}.json", m.id)),
-        );
+        files.extend(ready_maps::all().map(|m| format!("assets/grid/mapas/{}.json", m.id)));
         let public = self.content_dir.join("public");
         for entry in std::fs::read_dir(&public).map_err(io_error(&public))? {
             let entry = entry.map_err(io_error(&public))?;
@@ -1580,6 +1580,7 @@ pub(crate) fn out_of_search(path: &str) -> bool {
         table_page::PAGES[4].path,
         combat_page::PATH,
         player_page::PATH,
+        maps_page::PAGE.path,
     ]
     .contains(&path)
 }

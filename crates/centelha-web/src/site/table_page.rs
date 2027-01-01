@@ -18,6 +18,7 @@ use super::mesas_page::CARD_LOADER;
 use super::roller::RollerPanel;
 use super::{
     CONTA_PKG_NAME, CRIATURAS_PKG_NAME, ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRUPO_PKG_NAME,
+    MAPAS_PKG_NAME,
 };
 use crate::roller::DiceRoller;
 
@@ -102,7 +103,7 @@ pub const PACKAGE_FAILED_TEXT: &str =
 /// O que o corpo mostra enquanto a aba não tem a sua fatia.
 pub const SOON_TEXT: &str = "O conteúdo desta aba chega numa próxima etapa.";
 
-/// O pacote que a aba carrega e a entrada que ele exporta: o Escudo, as Criaturas e o Grupo têm o seu (ADR 0010);
+/// O pacote que a aba carrega e a entrada que ele exporta: o Escudo, as Criaturas, o Grupo e os Mapas têm o seu (ADR 0010);
 /// as outras abas, o da conta.
 #[must_use]
 pub fn package_of(tab: &str) -> (&'static str, &'static str) {
@@ -110,6 +111,7 @@ pub fn package_of(tab: &str) -> (&'static str, &'static str) {
         "criaturas" => (CRIATURAS_PKG_NAME, "criaturas_montar_mesa"),
         "grupo" => (GRUPO_PKG_NAME, "grupo_montar_mesa"),
         "escudo" => (ESCUDO_PKG_NAME, "escudo_montar_mesa"),
+        "mapas" => (MAPAS_PKG_NAME, "mapas_montar_mesa"),
         _ => (CONTA_PKG_NAME, "conta_montar_mesa"),
     }
 }
@@ -232,6 +234,7 @@ fn body(tab: &str, base: &str, reference: String) -> AnyView {
         "escudo" => shield_body(reference).into_any(),
         "criaturas" => creatures_body(base),
         "grupo" => group_body().into_any(),
+        "mapas" => super::maps_page::body().into_any(),
         "diario" => view! {
             <section class="bloco">
                 <div class="bloco-cab">
@@ -277,55 +280,6 @@ fn body(tab: &str, base: &str, reference: String) -> AnyView {
     }
 }
 
-/// Um mapa pronto da mesa (tarefa 145, F6c): o arquivo sai em `assets/grid/mapas/<id>.json`, byte a byte.
-pub(super) struct ReadyMap {
-    pub(super) id: &'static str,
-    /// O nome do arquivo (`nome`), que o combate usa.
-    name: &'static str,
-    about: &'static str,
-    pub(super) text: &'static str,
-}
-
-/// Os mapas prontos, na ordem da lista. Nascem de `tools/grid/mapas-prontos.mjs`.
-pub(super) const READY_MAPS: &[ReadyMap] = &[
-    ReadyMap {
-        id: "sala-com-porta",
-        name: "Sala com porta",
-        about: "14 × 10 m, uma porta e duas janelas",
-        text: include_str!("../../art/grid/mapas/sala-com-porta.json"),
-    },
-    ReadyMap {
-        id: "corredor-com-duas-salas",
-        name: "Corredor com duas salas",
-        about: "15 × 11 m, uma porta de cada lado",
-        text: include_str!("../../art/grid/mapas/corredor-com-duas-salas.json"),
-    },
-    ReadyMap {
-        id: "terreno-aberto",
-        name: "Terreno aberto com cobertura",
-        about: "20 × 15 m, muretas, troncos e uma elevação com rampa",
-        text: include_str!("../../art/grid/mapas/terreno-aberto.json"),
-    },
-    ReadyMap {
-        id: "taverna",
-        name: "Taverna",
-        about: "16 × 13 m, salão com palco, depósito e a rua em volta",
-        text: include_str!("../../art/grid/mapas/taverna.json"),
-    },
-    ReadyMap {
-        id: "ponte-sobre-o-fosso",
-        name: "Ponte sobre o fosso",
-        about: "20 × 14 m, um fosso de 3 m que a ponte corta em dois, uma rampa em cada metade e a casa da guarda",
-        text: include_str!("../../art/grid/mapas/ponte-sobre-o-fosso.json"),
-    },
-    ReadyMap {
-        id: "salao-com-galeria",
-        name: "Salão com galeria",
-        about: "20 × 14 m, um andar de cima com duas escadas",
-        text: include_str!("../../art/grid/mapas/salao-com-galeria.json"),
-    },
-];
-
 /// O bloco dos combates: o formulário que abre um novo num dos mapas prontos, a lista e a fala dos botões.
 fn combats_block() -> impl IntoView {
     view! {
@@ -334,10 +288,7 @@ fn combats_block() -> impl IntoView {
             <form id="combate-novo" class="cb-novo">
                 <label for="combate-mapa">"Mapa"</label>
                 <select id="combate-mapa">
-                    {READY_MAPS
-                        .iter()
-                        .map(|m| view! { <option value=m.id>{format!("{}: {}", m.name, m.about)}</option> })
-                        .collect_view()}
+                    {super::ready_maps::options()}
                 </select>
                 <button id="combate-abrir" class="btn mini" type="submit" disabled>"Abrir combate novo"</button>
             </form>
@@ -652,15 +603,6 @@ pub fn TablePageView(
 mod tests {
     use super::*;
 
-    /// A lista diz o nome que o arquivo tem: é o do arquivo que o combate usa.
-    #[test]
-    fn the_ready_maps_say_their_own_names() {
-        for m in READY_MAPS {
-            let name = format!("\"nome\":\"{}\"", m.name);
-            assert!(m.text.contains(&name), "{}", m.id);
-        }
-    }
-
     fn page(tab: &str) -> TablePage {
         *PAGES.iter().find(|p| p.tab == tab).unwrap()
     }
@@ -749,6 +691,29 @@ mod tests {
         assert!(!h.contains("centelha_conta.js"));
         let d = html(page("diario"), true);
         assert!(d.contains("/centelha/pkg/centelha_conta.js") && d.contains("conta_montar_mesa"));
+    }
+
+    /// A página dos mapas tem a casca e o pacote dela, nasce sem o formulário, e nenhuma aba leva a ela.
+    #[test]
+    fn the_maps_page_has_its_own_package_and_no_tab_leads_to_it() {
+        let h = html(super::super::maps_page::PAGE, true);
+        assert!(
+            h.contains("/centelha/pkg/centelha_meus_mapas.js") && h.contains("mapas_montar_mesa")
+        );
+        assert!(!h.contains("centelha_conta.js") && !h.contains(SOON_TEXT));
+        let form = &h[h.find("id=\"mapas-novo\"").unwrap()..];
+        assert!(form[..form.find('>').unwrap()].contains("hidden"));
+        for id in [
+            "nome", "origem", "abrir", "arquivo", "lista", "fala", "link",
+        ] {
+            assert!(h.contains(&format!("id=\"mapas-{id}\"")), "{id}");
+        }
+        for m in super::super::ready_maps::all() {
+            assert!(h.contains(&format!("value=\"{}\"", m.id)), "{}", m.id);
+        }
+        for p in PAGES {
+            assert!(!html(p, true).contains("mesa/mapas"), "{}", p.tab);
+        }
     }
 
     #[test]

@@ -197,6 +197,9 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | desenho (o mapa que o Mestre edita, ADR 0023) | `Drawing`, `DrawnWall`, `Gap` (`centelha-mapas`) | | o texto guardado tem `"desenho": 1`; a porta é um vão dentro do muro inteiro, e o `mapa.json` sai dele (`combat_text`) |
 | desenho trancado (só para ver) | `Opened::locked`, `Refusal::Locked` | | tem algo que este editor não conhece: nunca se salva por cima |
 | encaixe do ponteiro | `snap` | | o vértice, depois o muro, depois a grade de 50 cm, que só ajuda a desenhar |
+| quadro do editor (a ferramenta na mão, o gesto pela metade e a escolha) | `Board` (`centelha_mapas::board`), `Tool`, `Shown` | | não é o `Board` do combate; o que se vê no meio do gesto sai da mesma conta que o grava |
+| câmera do editor | `View` (`centelha_mapas::view`) | | em pixels por cm |
+| folha (o mapa aberto, com a versão que se conhece) | `Sheet` (`centelha_telas::mapas::editor`) | | o texto sem resposta vai de novo antes do novo |
 | fresta (aviso do editor) | `Warning::Chink` | | a ponta de um muro a até 30 cm do outro, sem encostar |
 | teto da queda | `FALL_DAMAGE_CEILING` | | o "teto em 355" do livro |
 | altura da queda | `fall_height` | | só a medida; o dano é do motor de regras |
@@ -1153,7 +1156,7 @@ O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feat
 | combate mostrado ao grupo (a linha da lista dos jogadores) | `SharedCombat` | o que a aba Grupo pede à sessão | `SharedCombatsApi` |
 | como o combate aparece aos jogadores (o nome dado) | `Shown` (`grid_mostrar_combate`, `"mostrado"`) | ler e desenhar a lista dos jogadores | `show_shared` (chamada pelo `montar_grupo` do `centelha_telas::combates`) |
 | a frase de quem gravou e não teve resposta no prazo | `WRITE_LATE` (a da leitura: `LIST_LATE`) | | |
-| mapa pronto (que o Mestre escolhe para abrir o combate) | `ReadyMap`, `READY_MAPS`, `map_url` | mapa guardado na mesa | `StoredMap` (`grid_mapa`), `store_map_mutation` |
+| mapa pronto (que o Mestre escolhe para abrir o combate) | `ReadyMap`, `ready_maps`, `map_url` | mapa guardado na mesa | `StoredMap` (`grid_mapa`), `store_map_mutation` |
 | abrir um combate | `create` (a tela), `new_combat` (os pedidos), `OPEN_MS` (o prazo) | por que não abriu (`maybe`: pode ter aberto) | `NotOpened` |
 
 O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido ao banco, e não muda nada no tabuleiro. O `Show` do motor (`"mostrar"`) mostra uma **peça** escondida dentro do combate. O mesmo vale para o `Shown` daqui e o `EventKind::Shown` (`"mostrada"`). Há também dois `montar_grupo`: o do `centelha_telas::mesa` monta o corpo do Grupo, e o do `centelha_telas::combates`, o bloco dos combates na mesma aba.

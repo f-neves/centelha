@@ -10,6 +10,8 @@ publish.workspace = true
 centelha-supabase = { path = "../centelha-supabase" }
 # Só a conta da Vida e das três marcas (`wounds`), na ficha salva.
 centelha-grid = { path = "../centelha-grid" }
+# O desenho e o arquivo dos mapas do Mestre (`mapas`).
+centelha-mapas = { path = "../centelha-mapas" }
 # A ficha salva vai para o painel como texto JSON (`personagem/`).
 serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
 
@@ -20,7 +22,7 @@ wasm-bindgen = { workspace = true }
 js-sys = { workspace = true }
 # A mesma versão que o Leptos já traz (Cargo.lock).
 wasm-bindgen-futures = "=0.4.80"
-web-sys = { workspace = true, features = ["AbortSignal", "Blob", "Clipboard", "ClipboardEvent", "CssStyleDeclaration", "CustomEvent", "DataTransfer", "Document", "DomRect", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "FocusOptions", "HtmlAnchorElement", "HtmlButtonElement", "HtmlCollection", "HtmlDialogElement", "HtmlElement", "HtmlFormElement", "HtmlImageElement", "HtmlInputElement", "HtmlSelectElement", "HtmlTextAreaElement", "KeyboardEvent", "Location", "MutationObserver", "MutationObserverInit", "Navigator", "Node", "NodeList", "PointerEvent", "Range", "RequestInit", "Response", "Selection", "Storage", "StorageEvent", "Url", "UrlSearchParams", "ValidityState", "Window"] }
+web-sys = { workspace = true, features = ["AbortSignal", "Blob", "BlobPropertyBag", "CanvasRenderingContext2d", "Clipboard", "ClipboardEvent", "CssStyleDeclaration", "CustomEvent", "DataTransfer", "Document", "DomRect", "DomTokenList", "Element", "Event", "EventTarget", "File", "FileList", "FocusOptions", "History", "HtmlAnchorElement", "HtmlButtonElement", "HtmlCanvasElement", "HtmlCollection", "HtmlDialogElement", "HtmlElement", "HtmlFormElement", "HtmlImageElement", "HtmlInputElement", "HtmlSelectElement", "HtmlTextAreaElement", "KeyboardEvent", "Location", "MouseEvent", "MutationObserver", "MutationObserverInit", "Navigator", "Node", "NodeList", "PointerEvent", "Range", "RequestInit", "Response", "Selection", "Storage", "StorageEvent", "TextMetrics", "Url", "UrlSearchParams", "ValidityState", "WheelEvent", "Window"] }
 
 
 [dev-dependencies]

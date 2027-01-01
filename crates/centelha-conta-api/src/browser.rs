@@ -8,15 +8,16 @@ use std::collections::HashMap;
 use centelha_supabase::{
     AccountApi, AccountRead, ActionResult, AdminApi, AdminRead, AttachmentUpload, Auth,
     ChangeError, Client, CombatsApi, Config, ConfigRead, ConfigSaved, Created, Deleted, DiaryApi,
-    DiaryContext, DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi,
-    FlowOutcome, GroupApi, GroupChange, GroupContext, GroupRead, HooksRead, ImageCache, LinkAdd,
-    LinkResult, Loaded, MasterTables, MembersRead, MesasApi, NameCache, NotOpened, NotesRead,
-    OpenTarget, Opened, PortraitUpload, PreferencesApi, QuickNotesRead, ReleasedRead, Remote,
-    RosterApi, RosterContext, RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage,
-    SessionsRead, SharedCombat, SharedCombatsApi, SheetAction, SheetApi, SheetRead, ShieldApi,
-    ShieldContext, ShieldGroupRead, TableApi, TableCombat, TableCreaturesApi, TableFileEdit,
-    TableFileItem, TableFilesApi, TableFilesContext, TableFilesRead, TableOpened, TablePlayer,
-    Target, TextField, UploadResult, VariantFields, XpSave,
+    DiaryContext, DiaryEdit, DrawingError, DrawingSaved, DrawingsApi, FetchTransport, FichaApi,
+    FileItem, FileList, FileUpload, FilesApi, FlowOutcome, GroupApi, GroupChange, GroupContext,
+    GroupRead, HooksRead, ImageCache, LinkAdd, LinkResult, Loaded, MasterTables, MembersRead,
+    MesasApi, NameCache, NotOpened, NotesRead, OpenTarget, Opened, PortraitUpload, PreferencesApi,
+    QuickNotesRead, ReleasedRead, Remote, RosterApi, RosterContext, RosterEdit, RosterRead,
+    RosterWrite, SaveApi, SessionStorage, SessionsRead, SharedCombat, SharedCombatsApi,
+    SheetAction, SheetApi, SheetRead, ShieldApi, ShieldContext, ShieldGroupRead, TableApi,
+    TableCombat, TableCreaturesApi, TableDrawing, TableFileEdit, TableFileItem, TableFilesApi,
+    TableFilesContext, TableFilesRead, TableOpened, TablePlayer, Target, TextField, UploadResult,
+    VariantFields, WholeDrawing, XpSave,
 };
 use web_sys::{Document, Storage, Window};
 
@@ -238,6 +239,60 @@ impl CombatsApi for BrowserApi {
         text: &str,
     ) -> Remote<Result<String, NotOpened>> {
         self.session_api().new_combat(table_id, name, text).await
+    }
+}
+
+/// O [`DrawingsApi`] dos mapas do Mestre (ADR 0023).
+impl DrawingsApi for BrowserApi {
+    async fn drawings(&self, table_id: &str) -> Remote<Result<Vec<TableDrawing>, DrawingError>> {
+        self.session_api().drawings(table_id).await
+    }
+
+    async fn drawing(&self, drawing_id: &str) -> Remote<Result<WholeDrawing, DrawingError>> {
+        self.session_api().drawing(drawing_id).await
+    }
+
+    async fn create_drawing(
+        &self,
+        table_id: &str,
+        id: &str,
+        name: &str,
+        text: &str,
+    ) -> Remote<Result<TableDrawing, DrawingError>> {
+        let api = self.session_api();
+        api.create_drawing(table_id, id, name, text).await
+    }
+
+    async fn save_drawing(
+        &self,
+        drawing_id: &str,
+        version: i64,
+        text: &str,
+    ) -> Remote<Result<DrawingSaved, DrawingError>> {
+        let api = self.session_api();
+        api.save_drawing(drawing_id, version, text).await
+    }
+
+    async fn rename_drawing(
+        &self,
+        drawing_id: &str,
+        name: &str,
+    ) -> Remote<Result<(), DrawingError>> {
+        self.session_api().rename_drawing(drawing_id, name).await
+    }
+
+    async fn delete_drawing(&self, drawing_id: &str) -> Remote<Result<(), DrawingError>> {
+        self.session_api().delete_drawing(drawing_id).await
+    }
+
+    async fn new_drawn_combat(
+        &self,
+        table_id: &str,
+        name: &str,
+        text: &str,
+    ) -> Remote<Result<String, NotOpened>> {
+        let api = self.session_api();
+        api.new_drawn_combat(table_id, name, text).await
     }
 }
 

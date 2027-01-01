@@ -21,6 +21,7 @@ pub mod diario;
 #[cfg(target_arch = "wasm32")]
 mod dom;
 pub mod escudo;
+pub mod mapas;
 pub mod mesa;
 pub mod mesas;
 pub mod personagem;
@@ -70,4 +71,36 @@ pub fn encode_component(s: &str) -> String {
 #[must_use]
 pub fn login_url(base: &str, here: &str) -> String {
     format!("{base}entrar/?proximo={}", encode_component(here))
+}
+
+/// Um UUID v4 em minúsculas, com os números de `random` (de 0 a 1, sem o 1).
+#[cfg(any(target_arch = "wasm32", test))]
+fn uuid_from(mut random: impl FnMut() -> f64) -> String {
+    let mut out = String::with_capacity(36);
+    for c in "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".chars() {
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "de 0 a 15"
+        )]
+        let n = (random() * 16.0) as u32 & 15;
+        out.push(match c {
+            'x' => char::from_digit(n, 16).unwrap_or('0'),
+            // a variante do padrão: 8, 9, a ou b
+            'y' => char::from_digit(n & 3 | 8, 16).unwrap_or('8'),
+            other => other,
+        });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_uuid_has_the_version_and_the_variant() {
+        assert_eq!(uuid_from(|| 0.0), "00000000-0000-4000-8000-000000000000");
+        assert_eq!(uuid_from(|| 0.999), "ffffffff-ffff-4fff-bfff-ffffffffffff");
+    }
 }
