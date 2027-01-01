@@ -711,11 +711,8 @@ fn a_weapon_with_two_uses_gives_two_attacks() {
         assert_eq!(hand["distancia"], false, "{n}");
         assert_eq!(hand["teto"], cap, "{n}");
         assert_eq!(thrown["nome"], format!("{name} (no arremesso)"), "{n}");
-        // a ficha não faz a conta do outro uso: os campos faltam, e não saem nulos
-        for (a, there) in [(hand, true), (thrown, false)] {
-            assert_eq!(a.get("jogada").is_some(), there, "{n}");
-            assert_eq!(a.get("dano").is_some(), there, "{n}");
-        }
+        assert!(thrown["jogada"].is_string(), "{n}");
+        assert_eq!(thrown["dano"], hand["dano"], "{n}");
         assert_eq!(thrown["distancia"], true, "{n}");
         assert_eq!(thrown["alcance"], Value::Null, "{n}");
         assert_eq!(thrown["teto"], 1, "{n}");
@@ -735,6 +732,9 @@ fn a_weapon_with_two_uses_gives_two_attacks() {
     assert_eq!(hand["nome"], "Azagaia (na mão)", "{n}");
     assert_eq!(hand["distancia"], false, "{n}");
     assert_eq!(hand["teto"], 2, "{n}");
+    // nenhuma regra diz com que Habilidade ela golpeia na mão: os campos faltam, e não saem nulos
+    assert!(thrown["jogada"].is_string(), "{n}");
+    assert_eq!((hand.get("jogada"), hand.get("dano")), (None, None), "{n}");
     // o alcance da peça é o da azagaia na mão, e não mais o do corpo
     assert_eq!(n["alcance"], hand["alcance"], "{n}");
     assert!(hand["alcance"].as_u64().unwrap() > 68, "{n}");
@@ -767,6 +767,70 @@ fn a_weapon_with_two_uses_gives_two_attacks() {
     let edited = n["avisos"].as_array().unwrap().iter();
     let edited = edited.filter(|a| a["codigo"] == "arma_diferente_do_livro");
     assert_eq!(edited.count(), 1, "{n}");
+}
+
+/// Arremessada, a arma de mão usa a Habilidade Arremesso, com o dado, o acerto e a Força do golpe de mão. Contas à mão.
+#[test]
+fn the_thrown_hand_weapon_uses_the_throwing_skill() {
+    let rolls = |sheet: &Value, weapon: &str| {
+        let mut v = sheet.clone();
+        v["conjuntos"] = json!([{"ativo": true, "habil": {"ref": format!("a:{weapon}")}}]);
+        let n = ask(&v);
+        assert_eq!(n["erro"], Value::Null, "{n}");
+        let text = |i: usize, k: &str| n["ataques"][i][k].as_str().unwrap().to_owned();
+        [
+            text(0, "jogada"),
+            text(0, "dano"),
+            text(1, "jogada"),
+            text(1, "dano"),
+        ]
+    };
+    // Na mão, 4 + 3 = 7: 3d6+2. Arremessada, 4 + 2 = 6: 3d6. A Adaga acerta com +2 e dá 1d6 − 2 + Força 3; as de haste
+    // acertam com +1 e somam o dobro da Força.
+    let quick = json!({"raca": "humano", "attrs": {"raciocinio": 2, "destreza": 4, "forca": 3, "vigor": 2},
+        "skills": {"armas": 3, "arremesso": 2}});
+    // Na mão, 5 + 1 = 6: 3d6, com a Centelha presa à Habilidade 1 (+2). Arremessada, 5 + 3 = 8: 4d6, com a Centelha
+    // inteira (+4). A armadura tira 2 das duas jogadas, e a Centelha 2 entra nos dois danos.
+    let strong = json!({"raca": "humano", "centelha": 2,
+        "attrs": {"raciocinio": 2, "destreza": 2, "forca": 5, "vigor": 2},
+        "skills": {"armas": 1, "arremesso": 3}, "equip": {"armaduras": ["malha"]}});
+    assert_eq!(
+        rolls(&quick, "adaga"),
+        ["3d6+2 +2", "1d6 +1 (P)", "3d6 +2", "1d6 +1 (P)"]
+    );
+    assert_eq!(
+        rolls(&strong, "adaga"),
+        ["3d6 +2", "1d6 +5 (P)", "4d6 +4", "1d6 +5 (P)"]
+    );
+    for weapon in ["lanca", "tridente", "arpao"] {
+        assert_eq!(
+            rolls(&quick, weapon),
+            ["3d6+2 +1", "1d6 +6 (P)", "3d6 +1", "1d6 +6 (P)"],
+            "{weapon}"
+        );
+        assert_eq!(
+            rolls(&strong, weapon),
+            ["3d6 +1", "1d6 +12 (P)", "4d6 +3", "1d6 +12 (P)"],
+            "{weapon}"
+        );
+    }
+    // Sem Arremesso, só o Atributo.
+    let mut without = quick.clone();
+    without["skills"] = json!({"armas": 3});
+    assert_eq!(rolls(&without, "adaga")[2], "2d6 +2");
+    // a improvisada não tem o Vigor escrito
+    let mut improvised = quick;
+    improvised["attrs"]
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("vigor");
+    improvised["conjuntos"] = json!([{"ativo": true, "habil": {"ref": "a:adaga"}}]);
+    let n = ask(&improvised);
+    assert_eq!(
+        (n["ataques"][1].get("jogada"), n["ataques"][1].get("dano")),
+        (None, None),
+        "{n}"
+    );
 }
 
 /// O que a ficha não disse, ou disse quebrado, não vira rolagem: o campo falta. E nenhum texto do jogador passa por ele.

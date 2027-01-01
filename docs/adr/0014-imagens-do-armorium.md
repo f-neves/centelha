@@ -19,3 +19,5 @@ O teste do índice confere que todo arquivo listado existe, que nenhuma imagem d
 **30/12/2026.** O estilo comum ganhou imagens novas, em pé e na diagonal, com a comum e a Relíquia da mesma peça. Entram em lotes: o primeiro tem 26 armas, quatro delas sem imagem até aqui (arco longo, lança, lança longa e shuriken). As que faltam seguem com a imagem de antes até o lote delas.
 
 **31/12/2026.** O segundo lote traz mais 18 armas. O aríete ganha a imagem comum que faltava e entra no índice.
+
+**01/01/2027.** O terceiro lote refaz sete armas: adaga, bastão, bordão, espada curta, espada-gancho, espada longa e espada serrilhada. O índice não muda.
