@@ -242,6 +242,27 @@ mod tests {
         assert!(!ahead.keep(all[1].clone()) && !ahead.open());
     }
 
+    /// O hash que vai com a chegada é o do último evento dela: a tela confere o estado com ele.
+    #[test]
+    fn the_hash_is_the_one_of_the_last_event() {
+        let (t, all) = replies(3);
+        let mut ahead = Ahead::default();
+        ahead.keep(all[1].clone());
+        assert_eq!(ahead.join(t.seq(), check(all[0].clone())).hash, all[1].hash);
+        // a conferência que já passou do guardado: o hash dele não vale para ela
+        ahead.keep(all[1].clone());
+        let mut more = check(all[0].clone());
+        more.events.extend(all[1].events.clone());
+        more.events.extend(all[2].events.clone());
+        assert_eq!(ahead.join(t.seq(), more.clone()), more);
+        assert!(!ahead.open());
+        // o repetido de trás não segura o guardado cuja vez chegou
+        ahead.keep(all[2].clone());
+        let last = |a: &Arrival| a.events.last().map(|e| e.seq);
+        let known = last(&all[1]).unwrap();
+        assert_eq!(last(&ahead.join(known, all[0].clone())), last(&all[2]));
+    }
+
     #[test]
     fn the_notices_join_and_the_missing_ones_stay_missing() {
         let (t, all) = replies(2);

@@ -830,8 +830,6 @@ mod tests {
         assert_eq!((k.closed(), k.ask().names), (true, 6));
     }
 
-    /// A resposta que diz "encerrado" com lotes ainda por vir não fecha a tela: só a última página fecha.
-
     /// O lote que chega à frente entra assim que os que faltavam chegam, sem outra ida ao banco, e uma vez só.
     #[test]
     fn the_batches_that_came_ahead_wait_for_the_missing_ones() {
@@ -879,6 +877,16 @@ mod tests {
         assert_eq!(k.ask().batch, 1);
         assert_eq!(k.answer(k.ask(), &page(&all[1..5])), Need::Nothing);
         assert_eq!(k.ask().batch, 5);
+        // o guardado que fala de nomes novos ainda pede os nomes
+        let mut k = first();
+        let named = News::Batch {
+            number: 2,
+            hash: all[1].hash.clone(),
+            names: 3,
+            text: Some(all[1].text.clone()),
+        };
+        k.hear(named);
+        assert_eq!((k.hear(news(0)), k.ask().batch), (Need::Ask, 2));
         // um número que o banco não tem pede mais uma vez, e só
         let mut k = first();
         k.hear(News::Batch {
@@ -891,6 +899,7 @@ mod tests {
         assert_eq!(k.answer(k.ask(), &page(&[])), Need::Nothing);
     }
 
+    /// A resposta que diz "encerrado" com lotes ainda por vir não fecha a tela: só a última página fecha.
     #[test]
     fn a_page_with_more_to_come_does_not_close_the_screen() {
         let all = party();
