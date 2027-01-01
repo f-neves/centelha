@@ -12,7 +12,7 @@ use centelha_mapas::{Drawing, DrawnWall, Gap, Part, check};
 use proptest::prelude::*;
 
 /// Os mapas prontos da mesa e os de teste do motor, que têm feitio de porta, alturas e objetos.
-pub(crate) const MAPS: [(&str, &str); 20] = [
+pub(crate) const MAPS: [(&str, &str); 25] = [
     (
         "sala",
         include_str!("../../../centelha-web/art/grid/mapas/sala-com-porta.json"),
@@ -78,6 +78,26 @@ pub(crate) const MAPS: [(&str, &str); 20] = [
         include_str!("../../../centelha-web/art/grid/mapas/cemiterio.json"),
     ),
     (
+        "cripta",
+        include_str!("../../../centelha-web/art/grid/mapas/cripta.json"),
+    ),
+    (
+        "celas",
+        include_str!("../../../centelha-web/art/grid/mapas/celas-da-prisao.json"),
+    ),
+    (
+        "templo",
+        include_str!("../../../centelha-web/art/grid/mapas/templo-subterraneo.json"),
+    ),
+    (
+        "esgoto",
+        include_str!("../../../centelha-web/art/grid/mapas/esgoto.json"),
+    ),
+    (
+        "caverna",
+        include_str!("../../../centelha-web/art/grid/mapas/caverna.json"),
+    ),
+    (
         "mesa",
         include_str!("../../../centelha-grid/tests/fixtures/mesa/mapa.json"),
     ),
@@ -95,7 +115,7 @@ pub(crate) const MAPS: [(&str, &str); 20] = [
     ),
 ];
 /// Quantos dos primeiros são os prontos.
-pub(crate) const READY: usize = 16;
+pub(crate) const READY: usize = 21;
 
 pub(crate) fn p(x: i32, y: i32) -> Point {
     Point::new(x, y).unwrap()

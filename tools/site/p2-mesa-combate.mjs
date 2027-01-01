@@ -2539,7 +2539,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (c.length !== 2 || c[0].id !== c[1].id) problem(`as duas respostas perdidas: ${JSON.stringify(c.map((x) => [x.id, x.fault]))}`);
     if (s.registro.length !== lines + 2 || !s.registro.at(-2).startsWith('Sem resposta da mesa: sem conexão com a mesa.')) problem(`o registro depois das respostas perdidas: ${JSON.stringify(s.registro.slice(lines))}`);
     // a resposta que chega com buraco: o 34 (aliar) entra no servidor sem aviso do canal, e a resposta do 37 traz o
-    // evento 21 com o 20 faltando; a tela diz, pede a conferência na hora e fica igual à do servidor
+    // evento 21 com o 20 faltando; a tela a guarda, pede a conferência na hora e põe os dois na ordem, sem frase de erro
     const gapFrom = (await ev(page, STATE)).registro.length;
     mock.external(34);
     await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[37].intencao))})`);
@@ -2548,7 +2548,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     s = await ev(page, STATE);
     if (!closed) problem(`o buraco de número não foi fechado: a tela está em ${s.hash}, evento ${s.seq}, e o servidor em ${hashAt(37)}`);
     const gapLines = s.registro.slice(gapFrom);
-    if (gapLines.length !== 3 || !gapLines[0].startsWith('A tela não aplicou a resposta: faltam eventos: a tela está no 19 e chegou o 21.')) problem(`o registro do buraco: ${JSON.stringify(gapLines)}`);
+    if (JSON.stringify(gapLines) !== JSON.stringify(['A peça 4 se aliou ao grupo, sem as intenções.', 'A peça 4 se escondeu, sem marca.'])) problem(`o registro do buraco: ${JSON.stringify(gapLines)}`);
     if (s.hashRefeito !== s.hash || s.seq !== mock.seq) problem(`o fim da rede: refeito ${s.hashRefeito}, tela ${s.hash}, evento ${s.seq}, banco ${mock.seq}`);
     if (mock.problems.length) problem(`o servidor de mentira recebeu o que não esperava: ${JSON.stringify(mock.problems)}`);
     await away(page);
@@ -2919,9 +2919,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await ev(page, `document.querySelector('#mesa-livres button[data-peca="${peca}"]').click()`);
     await ev(page, "(() => { const e = document.getElementById('mesa-acao-qual'); e.value = [...e.options].find((o) => o.textContent.startsWith('Espada Longa')).value; e.dispatchEvent(new Event('input', { bubbles: true })); })()");
     await press(page, 'mesa-acao-mandar');
-    if (!(await until(page, `${STATE}.registro.length === ${before + 4}`, 10000))) problem('as três declarações não chegaram ao registro');
-    // a primeira linha é a da resposta que chegou com buraco: a tela busca o que falta
-    const lines = (await ev(page, STATE)).registro.slice(before + 1);
+    if (!(await until(page, `${STATE}.registro.length === ${before + 3}`, 10000))) problem('as três declarações não chegaram ao registro');
+    // a resposta chegou com buraco: ela espera as duas de antes, e as três entram na ordem
+    const lines = (await ev(page, STATE)).registro.slice(before);
     const want = [51, 52, 53].map((n) => `A peça ${STEPS[n].intencao.peca} declarou um ataque${n === 53 ? ' com Espada Longa' : ''}: Preparo 1, Golpe 1, Recuperação 2.`);
     if (JSON.stringify(lines) !== JSON.stringify(want)) problem(`o registro das declarações: ${JSON.stringify(lines)}`);
     if ((await ev(page, STATE)).hash !== hashAt(53)) problem('a tela não chegou ao passo 53');

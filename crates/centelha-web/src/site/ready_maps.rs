@@ -90,6 +90,41 @@ const GROUPS: &[Group] = &[
         ],
     },
     Group {
+        label: "Masmorra",
+        maps: &[
+            ReadyMap {
+                id: "cripta",
+                name: "Cripta",
+                about: "24 × 18 m, antecâmara, sala dos sarcófagos e uma passagem secreta",
+                text: include_str!("../../art/grid/mapas/cripta.json"),
+            },
+            ReadyMap {
+                id: "celas-da-prisao",
+                name: "Celas da prisão",
+                about: "26 × 18 m, seis celas de grade, a sala da guarda e uma porta secreta",
+                text: include_str!("../../art/grid/mapas/celas-da-prisao.json"),
+            },
+            ReadyMap {
+                id: "templo-subterraneo",
+                name: "Templo subterrâneo",
+                about: "30 × 24 m, uma nave de colunas, o altar e um poço de 4 m sem saída",
+                text: include_str!("../../art/grid/mapas/templo-subterraneo.json"),
+            },
+            ReadyMap {
+                id: "esgoto",
+                name: "Esgoto",
+                about: "30 × 20 m, canais 1 m abaixo, duas pontes, grades e um túnel",
+                text: include_str!("../../art/grid/mapas/esgoto.json"),
+            },
+            ReadyMap {
+                id: "caverna",
+                name: "Caverna",
+                about: "32 × 26 m, um patamar a 2 m e uma gruta atrás de uma passagem apertada",
+                text: include_str!("../../art/grid/mapas/caverna.json"),
+            },
+        ],
+    },
+    Group {
         label: "Simples",
         maps: &[
             ReadyMap {
@@ -220,7 +255,9 @@ mod tests {
         assert!(at("label=\"Natureza\"") < at("value=\"pantano\""));
         assert!(at("value=\"pantano\"") < at("label=\"Cidade\""));
         assert!(at("label=\"Cidade\"") < at("value=\"cemiterio\""));
-        assert!(at("value=\"cemiterio\"") < at("label=\"Simples\""));
+        assert!(at("value=\"cemiterio\"") < at("label=\"Masmorra\""));
+        assert!(at("label=\"Masmorra\"") < at("value=\"caverna\""));
+        assert!(at("value=\"caverna\"") < at("label=\"Simples\""));
         assert!(at("label=\"Simples\"") < at("value=\"sala-com-porta\""));
     }
 }
