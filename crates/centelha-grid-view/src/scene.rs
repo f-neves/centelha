@@ -1076,6 +1076,30 @@ mod tests {
         assert_eq!(maps.len(), 12);
         let (mut trees, mut blocks) = (0, 0);
         for (name, scene, all) in &maps {
+            // os três muros cruzados no mesmo ponto são uma pedra só, e só eles
+            let middle = |i: usize| {
+                let w = scene.walls[i];
+                (w.a.0 + w.b.0, w.a.1 + w.b.1)
+            };
+            let crossed = |i: usize| {
+                let (x, z) = middle(i);
+                let at = |k: usize| (middle(k).0 - x).hypot(middle(k).1 - z) < 0.05;
+                all.iter().filter(|(k, _)| at(*k)).count() == 3
+            };
+            let count = |n: usize| all.iter().filter(|(_, t)| t.outline.len() == n).count();
+            let three = all.iter().filter(|(i, _)| crossed(*i)).count();
+            assert_eq!((count(12) * 3, count(0) * 3), (three, three * 2), "{name}");
+            // com um dos três longe, para um lado ou para o outro, sobram pedras comuns
+            if let Some((i, _)) = all.iter().find(|(_, t)| t.outline.len() == 12) {
+                for far in [(3.0, 0.0), (0.0, 3.0)] {
+                    let mut apart = scene.clone();
+                    let w = &mut apart.walls[*i];
+                    for end in [&mut w.a, &mut w.b] {
+                        *end = (end.0 + far.0, end.1 + far.1);
+                    }
+                    assert_eq!(apart.grown(*i).unwrap().outline.len(), 8, "{name}");
+                }
+            }
             trees += all.iter().filter(|(_, t)| t.tree).count();
             for (i, t) in all {
                 let w = scene.walls[*i];
@@ -1124,6 +1148,8 @@ mod tests {
     fn only_the_short_wall_of_known_height_is_round() {
         for (name, mut scene, all) in wild() {
             let stones = scene.soil.unwrap().grown == Grown::Stones;
+            let rocky = ["Caverna", "Desfiladeiro", "Praia com rochedos"];
+            assert_eq!(stones, rocky.contains(&name.as_str()), "{name}");
             assert!(
                 all.iter()
                     .all(|(i, t)| t.tree == (!stones && scene.walls[*i].height >= TREE_M))
