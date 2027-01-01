@@ -3944,7 +3944,8 @@ article.wide:has(.grid-jogo) { max-width: none; }
 .grid-nome[data-oculta]::before { content: ""; display: inline-block; width: .75em; height: .75em; margin-right: .35em; vertical-align: -.05em; border: 1.5px solid currentColor; border-radius: 50%; background: linear-gradient(45deg, transparent 43%, currentColor 43% 57%, transparent 57%); }
 .grid-riscos { position: absolute; inset: 0; width: 100%; height: 100%; }
 .grid-riscos path { fill: none; stroke: #f3ead4; stroke-width: 1; }
-/* A régua fica abaixo do ponto de chegada (ou do pé da peça apontada); em vermelho quando não vira ordem. */
+/* A régua fica abaixo do ponto de chegada (ou do pé da peça apontada); em vermelho quando não vira ordem. Os 35% dela são o
+   `RULER_DROP` do tabuleiro, que a desce dos cartões. */
 /* A faixa de voo (G011) fica acima do nome, menor e em âmbar. */
 .grid-faixa { translate: -50% -210%; font-size: .78rem; border: 1px solid rgba(240, 190, 90, .7); }
 .grid-regua { translate: -50% 35%; font-size: .85rem; border: 1px solid rgba(140, 240, 255, .55); white-space: normal; width: max-content; max-width: 100%; text-align: center; }

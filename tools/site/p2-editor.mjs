@@ -227,6 +227,13 @@ export async function checkEditor({ ctx, open, ev, ready, dialogOpen, press, pro
   await key(future, 's', 2);
   if (saves().length !== tries || (await ev(future, "!!document.querySelector('#mapa-quadro [data-campo]')"))) problem('o mapa de outra versão se mudou');
 
+  // a imagem do Mestre com um endereço no lugar do arquivo: só para ver, e a guarda da sessão falsa acusaria o pedido para fora
+  const strange = { arquivo: 'https://exemplo.com/a.webp', x: 0, y: 0, escala: 1000 };
+  rows().push({ ...copy, id: '60000000-0000-4000-8000-0000000000db', nome: 'Estranho', texto: JSON.stringify({ ...JSON.parse(copy.texto), imagem: strange }) });
+  const odd = await load('60000000-0000-4000-8000-0000000000db');
+  if (await ev(odd, "!!document.querySelector('#mapa-quadro [data-campo]')")) problem('o mapa com a imagem estranha se deixa mudar');
+  if (/exemplo\.com/.test(await ev(odd, "document.documentElement.outerHTML + performance.getEntriesByType('resource').map((r) => r.name).join()"))) problem('o endereço da imagem estranha chegou à página');
+
   // o mapa que não existe
   const { page: lost } = await open(at('60000000-0000-4000-8000-0000000000ff'));
   await ready(lost);

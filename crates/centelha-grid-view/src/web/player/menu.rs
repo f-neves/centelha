@@ -92,7 +92,12 @@ impl Player {
         };
         let ground = (&self.stage.board, &self.stage.scene);
         let mut menu = under.and_then(|u| self.seat.menu(ground, chosen, u));
-        if let (Some((_, me)), Some(menu), Some(point)) = (chosen, &mut menu, self.point_of(hit)) {
+        let on = match hit {
+            Hit::Piece(i) => self.stage.ids.get(i).copied(),
+            _ => None,
+        };
+        let asker = self.seat.asker(chosen.map(|c| c.1), on);
+        if let (Some(me), Some(menu), Some(point)) = (asker, &mut menu, self.point_of(hit)) {
             menu.lines
                 .push(self.asks.desk.line(me, point, self.seat.is_faint(me)));
         }

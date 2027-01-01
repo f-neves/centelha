@@ -10,12 +10,12 @@
 mod common;
 
 use centelha_mapas::edit::{self, Refusal};
-use centelha_mapas::{Editor, Opened, file, make};
+use centelha_mapas::{Drawing, Editor, Opened, file, make};
 use common::{MAPS, any_drawing, p};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
-fn ready(name: &str) -> centelha_mapas::Drawing {
+fn ready(name: &str) -> Drawing {
     let (_, text) = MAPS.iter().find(|(n, _)| *n == name).unwrap();
     make::from_map_text(text).unwrap().1
 }
@@ -25,6 +25,9 @@ proptest! {
     #[test]
     fn a_drawing_comes_back_the_same(d in any_drawing(), name in prop::option::of(".{1,12}")) {
         let back = file::read(&file::write(&d, name.as_deref())).unwrap();
+        // o arquivo com nome é o que se baixa, e vai sem a imagem
+        let guide = d.guide.filter(|_| name.is_none());
+        let d = Drawing { guide, ..d };
         prop_assert_eq!(back, Opened { name, drawing: d, locked: false });
     }
 }
@@ -79,7 +82,7 @@ fn the_words_are_the_ones_of_the_engine() {
 #[test]
 fn every_material_and_object_word_is_the_one_of_the_engine() {
     use centelha_grid::map::{Material, Object, ObjectKind, OpeningKind};
-    let mut d = centelha_mapas::Drawing::blank(3000, 2000);
+    let mut d = Drawing::blank(3000, 2000);
     for (i, material) in (0i32..).zip(Material::ALL) {
         edit::wall(&mut d, &[p(100, 100 + i * 50), p(500, 100 + i * 50)]).unwrap();
         let w = d.walls.len() - 1;

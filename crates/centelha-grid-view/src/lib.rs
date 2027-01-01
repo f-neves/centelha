@@ -17,6 +17,7 @@ pub mod math;
 pub mod mesh;
 pub mod num;
 pub mod pick;
+pub mod place;
 pub mod sala;
 pub mod scene;
 pub mod strike;
@@ -323,6 +324,8 @@ pub mod ids {
         pub const ACT_WHAT: &str = "mesa-acao-qual";
         /// Os ataques da peça escolhida, na lista de ações.
         pub const ACT_OWN: &str = "mesa-acao-propria";
+        /// As armas do livro, na lista de ações. Na criatura ficam atrás de um item só.
+        pub const ACT_BOOK: &str = "mesa-acao-livro";
         /// O que rolar em cada ataque da peça escolhida.
         pub const ACT_ROLLS: &str = "mesa-acao-rolagens";
         pub const ACT_TYPED: &str = "mesa-acao-digitada";

@@ -263,7 +263,9 @@ fn ActionPanel(actions: Vec<String>) -> impl IntoView {
                         <option value="corrida">"Corrida"</option>
                         <option value="salto">"Salto"</option>
                         <option value="outra">"Outro ataque, com a régua digitada"</option>
-                        <optgroup label="Armas do livro">{options}</optgroup>
+                        // na criatura, este item abre as armas, que ficam fechadas
+                        <option value="livro" hidden disabled>"Abrir as armas do livro…"</option>
+                        <optgroup id=ids::ACT_BOOK label="Armas do livro">{options}</optgroup>
                     </select></label>
                     <span class="grid-grupo" id=ids::ACT_TYPED role="group" aria-label="A régua do ataque, em Ticks" hidden>
                         <label>"Preparo " <input type="number" id=ids::ACT_WINDUP min="1" max="99" inputmode="numeric"/></label>
