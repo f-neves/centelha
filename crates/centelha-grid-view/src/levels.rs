@@ -10,14 +10,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use centelha_grid::ground::Slope as GroundSlope;
 use centelha_grid::map::{Map, RegionKind};
 
-use crate::scene::{Region, Slope};
+use crate::scene::{Ledge, Region, Slope};
 
 type Spot = (f64, f64);
 
 /// Menos que isto, em cm, é a mesma medida.
 const TINY: f64 = 1e-6;
-/// O trabalho máximo, em faixas vezes bordas. Um mapa além disto fica com as caixas, para a tela não parar.
-const MOST: usize = 20_000_000;
+/// O trabalho máximo: pares de bordas, e faixas vezes bordas. Um mapa além disto fica com as caixas, para a tela não parar.
+const MOST_PAIRS: usize = 2_000_000;
+const MOST_STEPS: usize = 20_000_000;
 
 struct Level {
     points: Vec<Spot>,
@@ -49,7 +50,7 @@ impl Line {
 }
 
 /// O pedaço da rampa: antes do começo, nela ou depois do fim. O piso plano é sempre [`Part::On`].
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Part {
     Before,
     On,
@@ -77,7 +78,8 @@ pub(crate) fn all_square(map: &Map) -> bool {
             };
             let square = (a.1 == b.1 && b.0 == c.0 && c.1 == d.1 && d.0 == a.0)
                 || (a.0 == b.0 && b.1 == c.1 && c.0 == d.0 && d.1 == a.1);
-            let ends = |u: i32, v: i32, s: i32, t: i32| (u.min(v), u.max(v)) == (s.min(t), s.max(t));
+            let ends =
+                |u: i32, v: i32, s: i32, t: i32| (u.min(v), u.max(v)) == (s.min(t), s.max(t));
             square
                 && match r.slope() {
                     Some(GroundSlope::Ramp { from, to, .. }) => {
@@ -149,7 +151,11 @@ fn plane(slope: GroundSlope, part: Part, p: Spot) -> (f64, f64, f64) {
                     f64::from(to.y()) - f64::from(from.y()),
                 );
                 let k = (f64::from(z_to) - f64::from(z_from)) / (dx * dx + dy * dy).max(1.0);
-                (f64::from(z_from) + along(slope, p) * (f64::from(z_to) - f64::from(z_from)), dx * k, dy * k)
+                (
+                    f64::from(z_from) + along(slope, p) * (f64::from(z_to) - f64::from(z_from)),
+                    dx * k,
+                    dy * k,
+                )
             }
         },
     }
@@ -160,7 +166,12 @@ fn lines(levels: &[Level]) -> Vec<Line> {
     let mut out = Vec::new();
     for (i, l) in levels.iter().enumerate() {
         let next = l.points.iter().cycle().skip(1);
-        out.extend(l.points.iter().zip(next).map(|(&a, &b)| Line::new(a, b, Some(i))));
+        out.extend(
+            l.points
+                .iter()
+                .zip(next)
+                .map(|(&a, &b)| Line::new(a, b, Some(i))),
+        );
         let GroundSlope::Ramp { from, to, .. } = l.slope else {
             continue;
         };
@@ -235,12 +246,11 @@ fn cuts(p: &Line, q: &Line) -> Vec<f64> {
     (inside(t) && inside(s)).then_some(t).into_iter().collect()
 }
 
-/// As regiões do desenho e as bordas dos níveis, cada trecho uma vez, em metros. `None`: o mapa passa de [`MOST`].
-#[expect(clippy::type_complexity, reason = "as regiões e os trechos de borda")]
-pub(crate) fn regions(map: &Map) -> Option<(Vec<Region>, Vec<((f32, f32), (f32, f32))>)> {
+/// As regiões do desenho e as bordas dos níveis, cada trecho uma vez, em metros. `None`: o mapa passa de [`MOST_PAIRS`] ou de [`MOST_STEPS`].
+pub(crate) fn regions(map: &Map) -> Option<(Vec<Region>, Vec<Ledge>)> {
     let levels = levels(map);
     let lines = lines(&levels);
-    if lines.len() * lines.len() > MOST {
+    if lines.len() * lines.len() > MOST_PAIRS {
         return None;
     }
     let mut ys: Vec<f64> = lines.iter().flat_map(|l| [l.a.1, l.b.1]).collect();
@@ -270,26 +280,25 @@ pub(crate) fn regions(map: &Map) -> Option<(Vec<Region>, Vec<((f32, f32), (f32, 
     }
     ys.sort_by(f64::total_cmp);
     ys.dedup_by(|b, a| *b - *a < 1e-4);
-    if ys.len() * lines.len() > MOST {
+    if ys.len() * lines.len() > MOST_STEPS {
         return None;
     }
-    let (mut out, mut open): (Vec<Region>, Vec<Cell>) = (Vec::new(), Vec::new());
+    // o trapézio que continua igual na faixa de baixo cresce em vez de virar outro
+    let (mut out, mut open) = (Vec::new(), BTreeMap::new());
     for w in ys.windows(2) {
-        let (top, bottom) = (w[0], w[1]);
-        let row = slab(&levels, &lines, top, bottom);
-        let same = |a: &Cell, b: &Cell| a.sides == b.sides && a.owner == b.owner;
-        let next: Vec<Cell> = row
+        let next: BTreeMap<_, Cell> = slab(&levels, &lines, w[0], w[1])
             .into_iter()
-            .map(|c| match open.iter().find(|o| same(o, &c)) {
-                Some(o) => Cell { to: bottom, ..*o },
-                None => c,
+            .map(|c| {
+                let from = open
+                    .remove(&(c.sides, c.owner))
+                    .map_or(c.from, |o: Cell| o.from);
+                ((c.sides, c.owner), Cell { from, ..c })
             })
             .collect();
-        let done = open.iter().filter(|o| !next.iter().any(|n| same(n, o)));
-        out.extend(done.map(|c| region(&levels, &lines, c)));
+        out.extend(open.values().map(|c| region(&levels, &lines, c)));
         open = next;
     }
-    out.extend(open.iter().map(|c| region(&levels, &lines, c)));
+    out.extend(open.values().map(|c| region(&levels, &lines, c)));
     Some((out, edges.into_values().collect()))
 }
 
