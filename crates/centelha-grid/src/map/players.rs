@@ -265,6 +265,7 @@ impl Map {
             regions: Vec::new(),
             edges: Vec::new(),
             objects: Vec::new(),
+            seen: None,
             walls: self.walls.iter().map(full).collect(),
             ..self.clone()
         }
@@ -288,7 +289,7 @@ impl Map {
 
     /// Este mapa dos jogadores, que veio sem o chão, com o chão que o grupo viu: as células vistas de volta em regiões, os
     /// pedaços das beiras e as alturas dos muros. O que não se viu fica no 0, sem região: quem mostra ou prevê algo ali
-    /// pergunta antes ao [`SeenFloor`].
+    /// pergunta antes ao [`SeenFloor`]. O objeto em cima do que não se viu se apoia no que se viu mais perto.
     ///
     /// Na divisa de dois níveis, ela corre pela borda das células, até meia célula longe da do servidor.
     pub fn with_floor(&self, floor: &SeenFloor) -> Self {
@@ -331,6 +332,7 @@ impl Map {
             regions,
             walls,
             edges: floor.edges().iter().filter_map(edge).collect(),
+            seen: Some(floor.known().clone()),
             ..self.clone()
         }
     }

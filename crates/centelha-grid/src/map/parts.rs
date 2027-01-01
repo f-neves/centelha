@@ -124,6 +124,7 @@ impl Map {
             edges: parts.edges,
             objects: parts.objects,
             furnished: None,
+            seen: None,
         };
         Map::from_json(&draft.to_json())
     }
