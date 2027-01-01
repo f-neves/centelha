@@ -28,7 +28,7 @@ function clearing() {
     muros: [
       ...trunks(trees), ...bushes.map((b) => b.core),
       // o tronco caído no meio, e o toco dele
-      { de: [1260, 1290], ate: [1640, 1180], espessura: 70, tapa: true, topo: 90 }, ...round(1160, 1330, 40, { topo: 50 }),
+      { de: [1260, 1290], ate: [1640, 1180], espessura: 70, tapa: true, topo: 90 }, ...round(1130, 1345, 40, { topo: 50 }),
       // pedras dos dois lados do tronco
       low([1420, 880], [1500, 900], 70), low([1740, 1440], [1820, 1410], 70),
     ],
@@ -48,9 +48,9 @@ function thicket() {
   // o canto de onde a sonda dos testes parte fica livre
   const spots = [[100, 100], ...grown.map(([x, y, , size]) => [x, y, size * 0.35])];
   const trees = woods({
-    width, height, seed: 1742, radii: [18, 62],
-    gap: () => 125,
-    free: (x, y, r) => away(x, y, east) > 95 + r && away(x, y, south) > 95 + r && far(x, y, spots, r + 70)
+    width, height, seed: 1742, radii: [34, 85],
+    gap: () => 95,
+    free: (x, y, r) => away(x, y, east) > 80 + r && away(x, y, south) > 80 + r && far(x, y, spots, r + 70)
       && logs.every((l) => away(x, y, l) > 100 + r)
       && !(x > ditch[0] - 220 - r && x < ditch[0] + ditch[2] + 220 + r && y > ditch[1] - 90 - r && y < ditch[1] + ditch[3] + 90 + r),
   });
@@ -66,7 +66,8 @@ function thicket() {
       ...bushes.map((b) => b.area),
     ],
     muros: [
-      ...trunks(trees), ...bushes.map((b) => b.core),
+      // o miolo do matagal passa da cabeça
+      ...trunks(trees), ...bushes.map((b) => ({ ...b.core, topo: 190 })),
       ...logs.map(([de, ate]) => ({ de, ate, espessura: 60, tapa: true, topo: 80 })),
     ],
     beiras: [],
@@ -81,11 +82,11 @@ function plain() {
     nome: 'Planície com colinas', largura: width, altura: height,
     regioes: [
       ALL(width, height),
-      ...terrace(40, [500, 500, 1000, 800], [620, 400, 760, 1000], [400, 640, 1200, 520]),
-      ...terrace(80, [640, 600, 720, 600], [740, 520, 520, 760], [540, 740, 920, 320]),
-      ...terrace(120, [780, 720, 440, 360], [860, 660, 280, 480]),
-      ...terrace(40, [2500, 1700, 1000, 760], [2640, 1600, 720, 960], [2400, 1840, 1200, 480]),
-      ...terrace(80, [2680, 1840, 640, 480], [2780, 1760, 440, 640], [2580, 1940, 840, 280]),
+      ...terrace(40, [560, 400, 880, 1000], [400, 560, 1200, 680]),
+      ...terrace(80, [680, 520, 640, 760], [540, 680, 920, 440]),
+      ...terrace(120, [740, 700, 520, 400]),
+      ...terrace(40, [2580, 1600, 840, 960], [2400, 1760, 1200, 640]),
+      ...terrace(80, [2660, 1800, 680, 560]),
       rough(blob(1980, 1480, 430, 330, 31)), rough(blob(1120, 2380, 480, 260, 32)), rough(blob(2920, 640, 460, 270, 33)),
       rough(blob(330, 1540, 210, 200, 34)), rough(blob(3700, 2660, 220, 220, 35)),
     ],

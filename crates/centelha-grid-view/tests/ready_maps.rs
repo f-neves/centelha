@@ -103,7 +103,7 @@ fn blocks(map: &Map, walls: &[Wall], r: i32) -> Vec<Vec<Wall>> {
         };
         for y in range(w.a().y(), w.b().y(), map.height()) {
             for x in range(w.a().x(), w.b().x(), map.width()) {
-                out[usize::try_from(y * across + x).unwrap()].push(w.clone());
+                out[usize::try_from(y * across + x).unwrap()].push(*w);
             }
         }
     }
@@ -636,8 +636,8 @@ fn the_trees_hide_and_the_clearing_shows() {
             (1500, 1000),
             (1000, 1000),
             (2000, 1000),
-            (250, 2250),
-            (2800, 200),
+            (300, 2200),
+            (2300, 400),
         ],
     );
     assert_eq!(seen, [(1500, 1000), (1000, 1000), (2000, 1000)]);
@@ -649,7 +649,7 @@ fn the_thicket_is_seen_only_from_near() {
     let seen = seen_from(
         "floresta-fechada",
         (1350, 1080),
-        &[(1120, 1130), (100, 1780), (2450, 1500), (600, 650)],
+        &[(1120, 1130), (500, 1750), (2100, 1450), (1800, 450)],
     );
     assert_eq!(seen, [(1120, 1130)]);
 }

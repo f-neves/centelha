@@ -38,16 +38,16 @@ export const hidden = (em) => ({ ...door(em), secreta: true });
 export const pane = (em, largura = 100) => ({ em, largura, tipo: 'janela' });
 
 /**
- * Um tronco ou rochedo redondo de raio `r`: um hexágono, feito de três muros cruzados. Até 25 cm de raio basta um muro, um
- * quadrado virado para qualquer lado. `topo` é a altura absoluta dele.
+ * Um tronco ou rochedo de raio `r`. Até 60 cm é um muro só, um bloco virado para qualquer lado: cada muro a mais pesa na conta
+ * da vista. Maior, um hexágono, feito de três muros cruzados. `topo` é a altura absoluta dele.
  */
 export function round(x, y, r, { topo, turn = 0 } = {}) {
-  const thin = r <= 25;
-  const reach = thin ? r : (r * Math.sqrt(3)) / 2;
-  return (thin ? [turn] : [turn, turn + 60, turn + 120]).map((degrees) => {
+  const small = r <= 60;
+  const reach = small ? r * 0.65 : (r * Math.sqrt(3)) / 2;
+  return (small ? [turn] : [turn, turn + 60, turn + 120]).map((degrees) => {
     const a = (degrees * Math.PI) / 180;
     const [dx, dy] = [Math.round(Math.cos(a) * reach), Math.round(Math.sin(a) * reach)];
-    return { de: [x - dx, y - dy], ate: [x + dx, y + dy], espessura: thin ? 2 * r : r, tapa: true, ...(topo === undefined ? {} : { topo }) };
+    return { de: [x - dx, y - dy], ate: [x + dx, y + dy], espessura: small ? 2 * Math.round(r * 0.8) : r, tapa: true, ...(topo === undefined ? {} : { topo }) };
   });
 }
 
