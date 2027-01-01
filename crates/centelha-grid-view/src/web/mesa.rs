@@ -628,6 +628,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     });
     click(doc, ids::RELEASE, |a| {
         a.stage.set_tracing(false);
+        a.stage.set_jumping(false);
         a.stage.way().clear();
         a.cancel();
     });
@@ -895,6 +896,15 @@ impl Mesa {
             }
             _ => match (&self.stage.route, self.stage.selected_id()) {
                 (Some(route), Some(_)) if self.stage.passing() => Some(way::tell(route)),
+                (route, Some(id)) if self.stage.jumping() && self.stage.goal.is_some() => {
+                    let route = route.as_ref();
+                    let intent = crate::combat::jump_intent(self.table.board(), id, route);
+                    Some(match intent.map(|i| self.table.preview(&i)) {
+                        Ok(Ok(_)) => (crate::combat::jump_text(route), true),
+                        Ok(Err(why)) => (crate::combat::capital(&why.to_string()), false),
+                        Err(why) => (why.to_owned(), false),
+                    })
+                }
                 (Some(route), Some(id)) => floor_intent(&self.table, id, &route.points, false)
                     .map(|i| self.table.tell(&i, route.cost)),
                 // a porta ou a janela sob o ponteiro
@@ -1156,6 +1166,8 @@ impl Mesa {
                 for e in &fresh {
                     let going = self.table.going_told(e);
                     self.lines.extend(going.into_iter().map(Line::from));
+                    let fell = self.table.fall_lines(&e.kind);
+                    self.lines.extend(fell.into_iter().map(Line::from));
                     let lines = self.table.door_lines(&e.kind);
                     self.lines.extend(lines.into_iter().map(Line::from));
                     for text in self.table.held_lines(e.seq) {
@@ -1734,11 +1746,18 @@ impl Mesa {
                     self.refresh_panels();
                     return;
                 }
-                let route = self
-                    .stage
-                    .route_by_way(i, g, true)
-                    .map(|r| r.points)
-                    .unwrap_or_default();
+                let route = self.stage.route_by_way(i, g, true);
+                if self.stage.jumping() {
+                    match crate::combat::jump_intent(self.table.board(), id, route.as_ref()) {
+                        Ok(intent) => self.send_walk(i, intent),
+                        Err(why) => {
+                            self.say(format!("{why}."));
+                            self.refresh_panels();
+                        }
+                    }
+                    return;
+                }
+                let route = route.map(|r| r.points).unwrap_or_default();
                 let Some(intent) = floor_intent(&self.table, id, &route, false) else {
                     return;
                 };
@@ -1762,6 +1781,7 @@ impl Mesa {
         };
         if self.send(intent, moved) {
             self.stage.set_tracing(false);
+            self.stage.set_jumping(false);
             self.stage.way().clear();
         }
         self.refresh_panels();
@@ -1820,6 +1840,9 @@ impl Mesa {
             self.stop_placing();
         } else if self.armed.is_some() {
             self.arm(None);
+        } else if self.stage.jumping() {
+            self.stage.set_jumping(false);
+            self.refresh_panels();
         } else if self.stage.way().back() {
             self.stage.route_dirty = true;
             self.refresh_panels();
@@ -1958,6 +1981,10 @@ impl Mesa {
             Act::Toggle => {
                 let on = !self.stage.tracing();
                 self.stage.set_tracing(on);
+            }
+            Act::Jump => {
+                let on = !self.stage.jumping();
+                self.stage.set_jumping(on);
             }
             Act::Go => return self.go_way(),
             Act::Clear => {

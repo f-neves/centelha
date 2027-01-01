@@ -6,6 +6,7 @@ use centelha_grid::wounds::Harm;
 
 use super::act::{Choice, Form};
 use super::{Roll, Rolls, Table, array_items, comma, json_string, object_fields};
+use crate::aim::{Far, With};
 use crate::art::Gallery;
 use crate::combat::shown_name;
 use crate::fita::Weapon;
@@ -206,6 +207,7 @@ fn read_weapon(a: &[(String, String)]) -> Option<Weapon> {
         flurry_cap: of(a, "teto").and_then(|t| t.parse().ok()).unwrap_or(1),
         ranged: on("distancia"),
         reload: on("recarga"),
+        effective: None,
     })
 }
 
@@ -233,6 +235,42 @@ impl Table {
         self.own(piece).map_or_else(Vec::new, |p| {
             p.numbers.attacks.iter().map(|a| a.weapon.clone()).collect()
         })
+    }
+
+    /// Com que a peça golpearia, pelo formulário `form` dela, e até onde isso vai: a régua fala dele. `book` são as armas do
+    /// livro. O ataque da peça diz o próprio alcance, e a arma de longe vai pela Efetiva do livro, achada pelo nome. Da arma
+    /// corpo a corpo do livro a tela não sabe o alcance, que depende do corpo: vale o da peça.
+    pub fn armed_with(&self, piece: u32, form: &Form, book: &[Weapon]) -> With {
+        let none = || With {
+            name: String::new(),
+            far: Far::Body,
+        };
+        let attacks = self.own(piece).map_or(&[][..], |p| &p.numbers.attacks);
+        let of = |w: &Weapon, reach: Option<Reach>| With {
+            name: w.name.clone(),
+            far: match reach {
+                Some(Reach::Cm(cm)) => i32::try_from(cm).map_or(Far::Unknown, Far::Blow),
+                _ if w.ranged => {
+                    let same = book.iter().find(|b| b.ranged && b.name == w.name);
+                    let far = same.and_then(|b| b.effective);
+                    far.map_or(Far::Unknown, Far::Effective)
+                }
+                _ => Far::Body,
+            },
+        };
+        let found = match form.choice {
+            Choice::Own(i) => attacks.get(i).map(|a| of(&a.weapon, Some(a.reach))),
+            Choice::Weapon(i) => book.get(i).map(|w| {
+                let mine = attacks.iter().find(|a| a.weapon.name == w.name);
+                of(w, mine.map(|a| a.reach))
+            }),
+            Choice::Other if form.ranged => Some(With {
+                name: String::new(),
+                far: Far::Unknown,
+            }),
+            _ => None,
+        };
+        found.unwrap_or_else(none)
     }
 
     /// Se a lista de ações da peça mostra as armas do livro atrás de um item só: a criatura luta com os ataques dela. Abertas pelo
@@ -550,6 +588,79 @@ mod tests {
             Some(Err(NO_LINE.to_owned()))
         );
         assert_eq!(tail[0].flurry_cap, 1);
+    }
+
+    /// A régua diz de que alcance fala: o do ataque escolhido, a Efetiva da arma de longe, ou, sem nada escolhido, o da peça.
+    #[test]
+    fn the_ruler_speaks_of_the_chosen_weapon() {
+        use crate::mesa::scene_of;
+        use crate::names::Tags;
+        let weapon = |name: &str, ranged, effective| Weapon {
+            name: name.to_owned(),
+            line: Ok((3, 1, 1)),
+            flurry_cap: 1,
+            ranged,
+            reload: false,
+            effective,
+        };
+        let book = [
+            weapon("Arco Curto", true, Some(3000)),
+            weapon("Espada", false, None),
+            weapon("Zarabatana", true, None),
+        ];
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(30)).unwrap();
+        // a mordida do lobo gravado, na peça 1
+        let mut wolf = recorded();
+        wolf.retain(|p| p.piece == 22);
+        wolf[0].piece = 1;
+        t.read_own(wolf);
+        let (scene, ids) = scene_of(&t, &[], &mut Tags::default());
+        let tiles = crate::board::Board::new(&scene);
+        let at = |id| ids.iter().position(|&n| n == id).unwrap();
+        let said = |choice, ranged| {
+            let form = Form {
+                choice,
+                ranged,
+                ..Form::default()
+            };
+            let mut aim = crate::aim::Aim::default();
+            aim.with = Some(t.armed_with(1, &form, &book));
+            let far = (0..scene.pieces.len())
+                .filter(|&i| i != at(1))
+                .max_by_key(|&i| {
+                    let (a, b) = (scene.pieces[at(1)].cm, scene.pieces[i].cm);
+                    (a.0 - b.0).pow(2) + (a.1 - b.1).pow(2)
+                });
+            aim.read_strike(&scene, &tiles, tiles.sight(), Some((at(1), far.unwrap())));
+            let text = aim.strike_text(&scene).unwrap();
+            text.split(" · ").nth(1).unwrap().to_owned()
+        };
+        let body = format!(
+            "{},{:02}",
+            scene.pieces[at(1)].reach / 100,
+            scene.pieces[at(1)].reach % 100
+        );
+        assert_eq!(said(Choice::Own(0), false), "Mordida: não alcança (0,47 m)");
+        assert_eq!(
+            said(Choice::Weapon(0), false),
+            "Arco Curto: dentro da Efetiva (30,00 m)"
+        );
+        assert_eq!(
+            said(Choice::Weapon(1), false),
+            format!("não alcança com o alcance da peça ({body} m, sem contar Espada)")
+        );
+        assert_eq!(
+            said(Choice::Weapon(2), false),
+            "Zarabatana: de longe, de alcance não dito"
+        );
+        assert_eq!(
+            said(Choice::Other, true),
+            "arma de longe, de alcance não dito"
+        );
+        assert_eq!(
+            said(Choice::Other, false),
+            format!("não alcança com o alcance da peça ({body} m)")
+        );
     }
 
     #[test]

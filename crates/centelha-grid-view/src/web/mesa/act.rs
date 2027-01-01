@@ -43,7 +43,7 @@ const OFFERS: [Offer; 3] = [
 
 pub(super) struct Acts {
     /// As armas do livro, na ordem da lista da página.
-    weapons: Vec<Weapon>,
+    pub(super) weapons: Vec<Weapon>,
     /// O último formulário de cada peça.
     forms: Vec<(u32, Form)>,
     /// A peça cujo formulário está na página.
@@ -106,7 +106,7 @@ impl Acts {
         }
     }
 
-    fn form(&self, piece: u32) -> Form {
+    pub(super) fn form(&self, piece: u32) -> Form {
         self.forms
             .iter()
             .find(|(p, _)| *p == piece)

@@ -652,6 +652,22 @@ pub(super) mod tests {
         assert!(s.crosses_unseen(&dark));
     }
 
+    /// Ninguém salta para o chão que o grupo não viu, e a frase não diz o que há lá.
+    #[test]
+    fn the_jump_to_the_unseen_floor_is_not_offered() {
+        let s = with_floor("01");
+        let me = s.ids()[0];
+        let p = |x, y| Point::new(x, y).unwrap();
+        let from = s.piece(me).unwrap().pos;
+        let (scene, _) = s.scene(&[]);
+        let tiles = crate::board::Board::new(&scene);
+        let mut way = tiles.route_with(&scene, 0, p(250, 300), true).unwrap();
+        assert_ne!(s.jump(me, Some(&way)), Err(act::DARK_JUMP));
+        way.points = vec![from, p(550, 200)];
+        assert_eq!(s.jump(me, Some(&way)), Err(act::DARK_JUMP));
+        assert_eq!(s.jump(99, Some(&way)), Err(combat::NO_JUMP));
+    }
+
     /// O que o jogador recebe num combate com o chão na vista: o mapa de 10 m por 8 m com `regions` e `walls`, e as peças dele
     /// (1, 2...) postas ou mudadas de lugar na ordem de `at`.
     fn seen_from(regions: &str, walls: &str, at: &[(u32, i32, i32)]) -> Seat {

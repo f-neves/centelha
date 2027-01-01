@@ -40,6 +40,7 @@ pub mod card;
 pub mod carry;
 #[cfg(any(test, feature = "prova"))]
 mod fake;
+mod fall;
 mod links;
 mod menu;
 mod notes;
@@ -1306,7 +1307,7 @@ pub(crate) mod tests {
                 aim.read_strike(s, &board, board.sight(), Some((a, t)));
                 said.push(format!(
                     "{a} {t} {:?} {:?}",
-                    aim.strike_text(),
+                    aim.strike_text(s),
                     aim.sector()
                 ));
             }
@@ -1404,7 +1405,7 @@ pub(crate) mod tests {
         );
         for pair in [(0, 1), (1, 0)] {
             aim.read_strike(&s, &board, board.sight(), Some(pair));
-            assert_eq!((aim.strike_text(), aim.sector()), (None, None));
+            assert_eq!((aim.strike_text(&s), aim.sector()), (None, None));
         }
     }
 

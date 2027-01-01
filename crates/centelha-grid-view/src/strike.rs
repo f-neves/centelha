@@ -66,13 +66,23 @@ pub fn wall_cover(
     Some(sight.cover(board.ground(), attacker, aim))
 }
 
+/// A peça `a` chega à `t` com `reach` cm, de borda a borda. Nada, se uma das duas não existe ou o motor recusa a medida.
+pub fn within(scene: &Scene, board: &Board, (a, t): (usize, usize), reach: i32) -> Option<bool> {
+    let (from, to) = (viewer(scene, board, a)?, viewer(scene, board, t)?);
+    reaches(board.ground(), from, to, reach).ok()
+}
+
 /// O texto do alvo na régua: " · alcança · cobertura parcial (limítrofe)".
 pub fn target_text(t: Target) -> String {
-    let reach = if t.reaches {
-        "alcança"
-    } else {
-        "não alcança"
-    };
+    format!(" · {}{}", reach_word(t.reaches), cover_text(t))
+}
+
+pub const fn reach_word(reaches: bool) -> &'static str {
+    if reaches { "alcança" } else { "não alcança" }
+}
+
+/// A cobertura do alvo na régua: " · cobertura parcial (limítrofe)".
+pub fn cover_text(t: Target) -> String {
     let cover = match t.cover.level {
         CoverLevel::Open => "sem cobertura",
         CoverLevel::Partial => "cobertura parcial",
@@ -84,7 +94,7 @@ pub fn target_text(t: Target) -> String {
     } else {
         ""
     };
-    format!(" · {reach} · {cover}{edge}")
+    format!(" · {cover}{edge}")
 }
 
 /// O nome do nível no estado da página.

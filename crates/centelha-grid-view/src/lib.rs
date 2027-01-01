@@ -126,12 +126,14 @@ pub mod ids {
         /// Os gestos: virar (arma o próximo clique no chão) e soltar a peça.
         pub const TURN: &str = "jogador-virar";
         pub const RELEASE: &str = "jogador-soltar";
-        /// O caminho traçado ponto a ponto, por cima do tabuleiro: a barra, o liga e desliga, mandar a peça e limpar os pontos.
-        pub const WAY: [&str; 4] = [
+        /// O caminho traçado ponto a ponto, por cima do tabuleiro: a barra, o liga e desliga, mandar a peça, limpar os
+        /// pontos e saltar para baixo.
+        pub const WAY: [&str; 5] = [
             "jogador-caminho",
             "jogador-tracar",
             "jogador-ir",
             "jogador-limpar",
+            "jogador-saltar",
         ];
         /// O que a mesa respondeu ao último gesto.
         pub const SAID: &str = "jogador-fala";
@@ -286,8 +288,15 @@ pub mod ids {
         pub const NAME_SAVE: &str = "mesa-nome-gravar";
         /// Soltar a peça escolhida, e agir na porta como Mestre mesmo com peça escolhida.
         pub const RELEASE: &str = "mesa-soltar";
-        /// O caminho traçado ponto a ponto, por cima do tabuleiro: a barra, o liga e desliga, mandar a peça e limpar os pontos.
-        pub const WAY: [&str; 4] = ["mesa-caminho", "mesa-tracar", "mesa-ir", "mesa-limpar"];
+        /// O caminho traçado ponto a ponto, por cima do tabuleiro: a barra, o liga e desliga, mandar a peça, limpar os
+        /// pontos e saltar para baixo.
+        pub const WAY: [&str; 5] = [
+            "mesa-caminho",
+            "mesa-tracar",
+            "mesa-ir",
+            "mesa-limpar",
+            "mesa-saltar",
+        ];
         pub const MASTER_DOOR: &str = "mesa-porta-mestre";
         /// O botão que copia o link da página do jogador.
         pub const PLAYER_LINK: &str = "mesa-link-jogador";

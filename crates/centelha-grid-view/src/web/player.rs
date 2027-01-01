@@ -402,6 +402,7 @@ fn wire_buttons(win: &Window, doc: &web_sys::Document) {
     });
     click(ids::RELEASE, |a| {
         a.stage.set_tracing(false);
+        a.stage.set_jumping(false);
         a.stage.way().clear();
         a.cancel();
     });
@@ -584,6 +585,8 @@ impl Player {
         let mut had = true;
         if self.turning {
             self.turning = false;
+        } else if self.stage.jumping() {
+            self.stage.set_jumping(false);
         } else if self.stage.way().back() {
             // só o último ponto
         } else if self.stage.tracing() {
@@ -661,6 +664,15 @@ impl Player {
         // a rota se acha agora, até onde se clicou: a da régua pode ser a de antes
         let route = self.stage.scene.selected;
         let route = route.and_then(|i| self.stage.route_by_way(i, to, true));
+        if self.stage.jumping() {
+            return match self.seat.jump(id, route.as_ref()) {
+                Ok(intent) => {
+                    self.stage.set_jumping(false);
+                    self.walk_way(Some(intent));
+                }
+                Err(why) => self.say(Some(why)),
+            };
+        }
         let intent = route.and_then(|r| self.seat.go(id, &r.points));
         self.walk_way(intent);
     }
@@ -891,6 +903,12 @@ impl Player {
         self.stage.preview = match &self.stage.route {
             _ if told.is_some() => told,
             Some(r) if self.stage.passing() => Some(way::tell(r)),
+            route if self.stage.jumping() && self.stage.goal.is_some() => {
+                mine.map(|id| match self.seat.jump(id, route.as_ref()) {
+                    Ok(_) => (crate::combat::jump_text(route.as_ref()), true),
+                    Err(why) => (why.to_owned(), false),
+                })
+            }
             route => mine
                 .and_then(|id| match (route, self.stage.goal) {
                     (Some(r), _) => self.seat.go(id, &r.points),
@@ -1094,6 +1112,10 @@ impl Player {
             Act::Toggle => {
                 let on = !self.stage.tracing();
                 self.stage.set_tracing(on);
+            }
+            Act::Jump => {
+                let on = !self.stage.jumping();
+                self.stage.set_jumping(on);
             }
             Act::Go => return self.go_way(),
             Act::Clear => {

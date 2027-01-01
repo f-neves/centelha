@@ -162,6 +162,9 @@ pub(super) fn weapons(data: &JsValue) -> Vec<Weapon> {
                 flurry_cap,
                 ranged: flag("distancia"),
                 reload: flag("recarga"),
+                effective: get(&o, "efetiva")
+                    .and_then(|v| v.as_f64())
+                    .map(|v| v as i32),
             }
         })
         .collect()

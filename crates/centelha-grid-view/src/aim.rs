@@ -9,6 +9,7 @@ use centelha_grid::sight::Sight;
 
 use crate::board::{self, Board};
 use crate::math::Vec3;
+use crate::num::comma;
 use crate::scene::Scene;
 use crate::strike::{self, Target};
 use crate::tick::{self, AreaHit, Tool};
@@ -16,6 +17,27 @@ use crate::{elevation, json};
 
 /// O que a régua diz do enxame com uma ferramenta de área ligada.
 const NO_SWARM: &str = " · enxame fora da conta";
+
+/// Até onde o golpe de quem mira chega.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Far {
+    /// O alcance da própria peça.
+    Body,
+    /// O do ataque escolhido, em cm.
+    Blow(i32),
+    /// A Efetiva da arma de longe, em cm. Além dela ainda se atira: o livro cobra no acerto, e a tela não faz essa conta.
+    Effective(i32),
+    /// A arma de longe de que a tela não tem a Efetiva.
+    Unknown,
+}
+
+/// O golpe de que a régua fala: o ataque escolhido, e até onde ele vai.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct With {
+    /// O nome do ataque; vazio, sem nenhum escolhido.
+    pub name: String,
+    pub far: Far,
+}
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Aim {
@@ -26,6 +48,8 @@ pub struct Aim {
     pub high: Option<bool>,
     /// O alcance e a cobertura (G013).
     pub target: Option<Target>,
+    /// Com que se golpeia, na tela do Mestre: a régua diz de que alcance fala. Na demonstração, nada.
+    pub with: Option<With>,
     /// A ferramenta de área ligada, e o último ponto do chão sob o ponteiro.
     pub tool: Option<Tool>,
     pub at: Option<Point>,
@@ -52,6 +76,43 @@ impl Aim {
         self.target = self
             .pair
             .and_then(|(a, t)| strike::target(scene, board, sight, a, t));
+        let far = self.with.as_ref().map(|w| w.far);
+        if let (Some(Far::Blow(cm) | Far::Effective(cm)), Some((a, t)), Some(target)) =
+            (far, self.pair, &mut self.target)
+            && let Some(reaches) = strike::within(scene, board, (a, t), cm)
+        {
+            target.reaches = reaches;
+        }
+    }
+
+    /// O alcance na régua, com o nome do que se mede: "Arco Curto: dentro da Efetiva (30 m)".
+    fn reach_text(&self, scene: &Scene, reaches: bool) -> String {
+        let said = strike::reach_word(reaches);
+        let Some(with) = &self.with else {
+            return said.to_owned();
+        };
+        let name = &with.name;
+        let meters = |cm: i32| format!("{} m", comma(f64::from(cm) / 100.0, 2));
+        match with.far {
+            Far::Body => {
+                let body = self.pair.and_then(|(a, _)| scene.pieces.get(a));
+                let body = meters(body.map_or(0, |p| p.reach));
+                let but = match name.as_str() {
+                    "" => String::new(),
+                    name => format!(", sem contar {name}"),
+                };
+                format!("{said} com o alcance da peça ({body}{but})")
+            }
+            Far::Blow(cm) => format!("{name}: {said} ({})", meters(cm)),
+            Far::Effective(cm) => {
+                let side = if reaches { "dentro" } else { "além" };
+                format!("{name}: {side} da Efetiva ({})", meters(cm))
+            }
+            Far::Unknown => match name.as_str() {
+                "" => "arma de longe, de alcance não dito".to_owned(),
+                name => format!("{name}: de longe, de alcance não dito"),
+            },
+        }
     }
 
     /// Lê a área da ferramenta ligada, lançada pela peça escolhida, e põe a forma dela na cena.
@@ -89,12 +150,16 @@ impl Aim {
     }
 
     /// O golpe na régua: "ataque pelo flanco · terreno alto · alcança · cobertura parcial".
-    pub fn strike_text(&self) -> Option<String> {
+    pub fn strike_text(&self, scene: &Scene) -> Option<String> {
         let mut text = board::side_text(self.side?).to_owned();
         if self.high == Some(true) {
             text.push_str(" · terreno alto");
         }
-        text.push_str(&self.target.map(strike::target_text).unwrap_or_default());
+        if let Some(t) = self.target {
+            text.push_str(" · ");
+            text.push_str(&self.reach_text(scene, t.reaches));
+            text.push_str(&strike::cover_text(t));
+        }
         Some(text)
     }
 
@@ -109,7 +174,7 @@ impl Aim {
 
     /// O que a régua diz, e onde: o golpe, no pé do alvo, ou a área, no ponto dela.
     pub fn said(&self, scene: &Scene) -> Option<(Vec3, String)> {
-        if let Some(text) = self.strike_text() {
+        if let Some(text) = self.strike_text(scene) {
             return Some((scene.pieces.get(self.pair?.1)?.pos, text));
         }
         let at = self.at?;

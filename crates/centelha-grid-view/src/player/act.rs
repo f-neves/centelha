@@ -18,6 +18,10 @@ use crate::orders::{Aim, aim};
 pub(super) const UNSEEN_WAY: &str =
     "Não dá para ver todo o chão do caminho: a peça vai até onde der";
 
+/// O salto para um chão que o grupo não viu.
+pub(super) const DARK_JUMP: &str =
+    "Para saltar, o grupo precisa ter visto todo o chão até ali, e o de baixo";
+
 /// A porta a que a peça não tem como ir.
 const NO_WAY: &str = "não há caminho até a porta, pelo que você vê";
 
@@ -31,6 +35,26 @@ impl Seat {
     pub fn go(&self, piece: u32, route: &[Point]) -> Option<Intent> {
         self.is_mine(piece)
             .then(|| combat::floor_intent(&self.board, piece, route, false))?
+    }
+
+    /// Saltar para baixo pela rota que a régua achou. No erro, por que não: o chão de baixo que o grupo não viu não tem altura
+    /// na tela, e por isso ninguém salta para lá.
+    pub fn jump(
+        &self,
+        piece: u32,
+        route: Option<&crate::board::Route>,
+    ) -> Result<Intent, &'static str> {
+        if !self.is_mine(piece) {
+            return Err(combat::NO_JUMP);
+        }
+        let whole = route.map(|r| r.jump.as_ref().map_or(&r.points, |j| &j.path));
+        if let Some(path) = whole {
+            let dark = self.view.floor.as_ref().map(SeenFloor::known);
+            if dark.is_some_and(|k| k.misses(path)) {
+                return Err(DARK_JUMP);
+            }
+        }
+        combat::jump_intent(&self.board, piece, route)
     }
 
     /// Abrir a porta fechada do muro `wall`, ou fechar a aberta. Nada, se ali não há porta.

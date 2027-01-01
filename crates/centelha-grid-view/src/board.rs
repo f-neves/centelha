@@ -184,7 +184,7 @@ pub fn fall_text(f: JumpFall, plummet: bool) -> String {
 }
 
 /// "1 Tick", "2 Ticks".
-fn ticks(n: u32) -> String {
+pub(crate) fn ticks(n: u32) -> String {
     if n == 1 {
         "1 Tick".to_owned()
     } else {

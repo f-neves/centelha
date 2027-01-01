@@ -246,6 +246,8 @@ pub(super) struct Stage {
     /// A peça que pode ter um caminho traçado agora, e a que está com o "Traçar caminho" ligado.
     walker: Option<u32>,
     tracer: Option<u32>,
+    /// A peça com o "Saltar para baixo" ligado: o próximo clique no chão é o salto dela.
+    jumper: Option<u32>,
     /// O ponto de passagem que o ponteiro pegou: ele o leva, e não a câmera.
     grab: Option<usize>,
     /// O que dizer do ponto de passagem que se arrasta, ou do que está sob o ponteiro.
@@ -346,6 +348,7 @@ impl Stage {
             way_els: Vec::new(),
             walker: None,
             tracer: None,
+            jumper: None,
             grab: None,
             stop_told: None,
             acted_at: 0.0,
@@ -787,6 +790,9 @@ impl Stage {
     /// O caminho da peça até `goal`, por todos os pontos de passagem. Com `stop`, ela para ali; sem, é mais um ponto.
     pub(super) fn route_by_way(&mut self, piece: usize, goal: Point, stop: bool) -> Option<Route> {
         self.way.keep(self.chosen());
+        if self.jumping() {
+            return self.board.route_with(&self.scene, piece, goal, true);
+        }
         self.board
             .route_on(&self.scene, piece, self.way.path(), goal, stop)
     }
@@ -819,6 +825,8 @@ impl Stage {
             return Ok(());
         };
         self.route_dirty = true;
+        // o salto não tem ponto de passagem
+        self.jumper = None;
         let route = self.route_by_way(i, at, false).ok_or(NO_WAY)?;
         let was = self.way.stops().count();
         self.way.add(of, route)?;
@@ -847,6 +855,9 @@ impl Stage {
         if self.tracer.is_some() && self.tracer != piece {
             self.set_tracing(false);
         }
+        if self.jumper.is_some() && self.jumper != piece {
+            self.set_jumping(false);
+        }
         let n = self.way().stops().count();
         if piece.is_none() || self.grab.is_some_and(|k| k >= n) {
             self.let_go_stop();
@@ -860,6 +871,25 @@ impl Stage {
 
     pub(super) fn set_tracing(&mut self, on: bool) {
         self.tracer = self.walker.filter(|_| on);
+        if on {
+            self.jumper = None;
+        }
+        self.route_dirty = true;
+        self.request();
+    }
+
+    /// O próximo clique no chão é o salto para baixo da peça escolhida.
+    pub(super) fn jumping(&self) -> bool {
+        self.jumper.is_some()
+    }
+
+    /// Liga ou desliga o salto. Ligado, o caminho traçado sai: a peça salta de onde está, em linha reta.
+    pub(super) fn set_jumping(&mut self, on: bool) {
+        if on {
+            self.set_tracing(false);
+            self.way().clear();
+        }
+        self.jumper = self.walker.filter(|_| on);
         self.route_dirty = true;
         self.request();
     }

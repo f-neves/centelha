@@ -205,6 +205,10 @@ impl Table {
             let done = Intent::Complete { piece: id };
             lines.push(self.by_master("Completar a ação", done));
         }
+        if let Some((rest, i)) = self.fall_rest(id) {
+            let text = format!("Dar a Recuperação da queda ({})", crate::board::ticks(rest));
+            lines.push(self.by_master(&text, i));
+        }
         lines.extend(self.rise_lines(id, body));
         if body.standing && body.swarm.is_none() {
             lines.push(self.by_master("Cair", Intent::Down { piece: id }));

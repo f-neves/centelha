@@ -3,6 +3,7 @@
 //! enquanto for a mesma coisa.
 
 use centelha_grid::board::{Board, Event, EventKind, Going};
+use centelha_grid::clock::MoveRefusal;
 use centelha_grid::map::{DoorState, Map, ObjectKind};
 use centelha_grid::tick::Order;
 
@@ -164,6 +165,35 @@ impl Table {
         fresh.chain(self.going_but(&e.kind, &quiet)).collect()
     }
 
+    /// As recusas do Tick `seq` que ainda não se disseram: a mesma ordem, recusada pelo mesmo motivo que no Tick de antes, cala.
+    pub(super) fn fresh_refusals(
+        &self,
+        seq: u64,
+        refused: &[(u32, MoveRefusal)],
+    ) -> Vec<(u32, MoveRefusal)> {
+        if refused.is_empty() {
+            return Vec::new();
+        }
+        let old = self.valid_before(seq);
+        let last = old
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(i, e)| match &e.kind {
+                EventKind::TickClosed { refused, .. } => Some((i, refused)),
+                _ => None,
+            });
+        let Some((at, was)) = last else {
+            return refused.to_vec();
+        };
+        let given = |id: u32| {
+            let mut since = old.iter().skip(at + 1);
+            since.any(|e| matches!(e.kind, EventKind::Ordered { piece, .. } if piece == id))
+        };
+        let fresh = refused.iter().filter(|r| !was.contains(r) || given(r.0));
+        fresh.copied().collect()
+    }
+
     fn stuck_line(&self, s: &Stuck) -> String {
         let (who, of) = (capital(&self.who(s.piece)), self.of(s.target));
         let on = match s.front {
@@ -321,5 +351,43 @@ mod tests {
         for e in t.log() {
             assert_eq!(whole.going_told(e), t.going_told(e));
         }
+    }
+
+    /// A ordem que espera o golpe é recusada a cada Tick: a linha diz uma vez, e de novo só se algo mudar.
+    #[test]
+    fn the_order_that_waits_for_the_blow_is_refused_once() {
+        use centelha_grid::clock::{Action, ActionKind};
+        use centelha_grid::timing::Timing;
+        let mut t = lane(1300, None, Aim::Approach);
+        let kind = ActionKind::Strike {
+            charge: false,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+            ranged: false,
+            reload: false,
+        };
+        let timing = Timing::new(1, 4, 2).unwrap();
+        let action = Action { timing, kind };
+        go(&mut t, &Intent::Declare { piece: 1, action });
+        let close = |t: &mut Table| {
+            let fresh = go(t, &close_tick_intent());
+            let refused = matches!(&fresh[0].kind, EventKind::TickClosed { refused, .. } if !refused.is_empty());
+            (refused, t.rows(&fresh)[0].text.contains("foi recusada"))
+        };
+        // o Preparo anda; o Golpe, de 4 Ticks, recusa a mesma ordem em cada um
+        let seen: Vec<_> = (0..5).map(|_| close(&mut t)).collect();
+        let want = [
+            (false, false),
+            (true, true),
+            (true, false),
+            (true, false),
+            (true, false),
+        ];
+        assert_eq!(seen, want);
+        // desfeito e fechado de novo, o Tick continua calado
+        let seq = t.last_valid().unwrap();
+        go(&mut t, &undo_intent(seq));
+        assert_eq!(close(&mut t), (true, false));
     }
 }

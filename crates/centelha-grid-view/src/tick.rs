@@ -601,6 +601,7 @@ mod tests {
             flurry_cap: 1,
             ranged: false,
             reload: false,
+            effective: None,
         };
         let plain = crate::fita::Declaration {
             flurry: 1,
@@ -646,6 +647,7 @@ mod tests {
             flurry_cap: 1,
             ranged: false,
             reload: false,
+            effective: None,
         };
         let plain = crate::fita::Declaration {
             flurry: 1,
