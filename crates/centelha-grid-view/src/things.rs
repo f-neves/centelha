@@ -6,6 +6,7 @@
 
 use centelha_grid::board::Board;
 use centelha_grid::board::objects::{KnownObject, Objects, Standing};
+use centelha_grid::known::{CELL_CM, KnownFloor};
 use centelha_grid::map::{Map, ObjectKind};
 
 use crate::scene::{Region, Scene, Thing, ThingLook, height_at};
@@ -24,11 +25,50 @@ pub(crate) const fn kind_name(kind: ObjectKind) -> &'static str {
     }
 }
 
-/// Os objetos do tabuleiro para o desenho. `remembered` diz quais a tela só lembra.
+/// O chão visto mais perto de `at`, a até 6 m, em metros.
+fn nearest_floor(at: (f32, f32), regions: &[Region], known: &KnownFloor) -> Option<f32> {
+    const REACH: usize = 24;
+    let cell = CELL_CM as f32 / 100.0;
+    let (i, j) = ((at.0 / cell) as usize, (at.1 / cell) as usize);
+    let across = |n: usize| n.saturating_sub(REACH)..=n + REACH;
+    let middle = |n: usize| (n as f32 + 0.5) * cell;
+    let far = |(i, j): (usize, usize)| (middle(i) - at.0).powi(2) + (middle(j) - at.1).powi(2);
+    let (i, j) = across(j)
+        .flat_map(|j| across(i).map(move |i| (i, j)))
+        .filter(|&(i, j)| known.has(i, j))
+        .min_by(|&a, &b| far(a).total_cmp(&far(b)))?;
+    Some(height_at(regions, middle(i), middle(j)))
+}
+
+/// O chão mais baixo debaixo do objeto e aquele de que se conta a altura dele, como no motor.
+///
+/// Na tela do jogador o objeto tapa o chão em que está, e o que não se viu não tem altura: vale o que se viu debaixo dele ou, sem
+/// nenhum, o que se viu mais perto.
+fn floor_under(
+    outline: &[(f32, f32)],
+    middle: (f32, f32),
+    regions: &[Region],
+    known: Option<&KnownFloor>,
+) -> (f32, f32) {
+    let floor = |(x, z): (f32, f32)| {
+        let cell = |v: f32| (v * 100.0 / CELL_CM as f32) as usize;
+        let seen = known.is_none_or(|k| k.has(cell(x), cell(z)));
+        seen.then(|| height_at(regions, x, z))
+    };
+    let center = floor(middle);
+    let under: Vec<f32> = outline.iter().filter_map(|&p| floor(p)).collect();
+    let all = || under.iter().copied().chain(center);
+    let near = || known.and_then(|k| nearest_floor(middle, regions, k));
+    let low = all().reduce(f32::min).or_else(near).unwrap_or(0.0);
+    let high = all().reduce(f32::max).unwrap_or(low);
+    (low, center.unwrap_or(high))
+}
+
+/// Os objetos do tabuleiro para o desenho. `known` é o chão que o grupo viu, na tela do jogador. `remembered` diz quais a tela só lembra.
 fn drawn(
     board: &Board,
     map: &Map,
-    regions: &[Region],
+    (regions, known): (&[Region], Option<&KnownFloor>),
     remembered: &dyn Fn(u32) -> bool,
 ) -> Vec<Thing> {
     let thing = |s: Standing<'_>| {
@@ -38,8 +78,7 @@ fn drawn(
         let sum = outline
             .iter()
             .fold((0.0, 0.0), |a, p| (a.0 + p.0, a.1 + p.1));
-        let floor = |(x, z): (f32, f32)| height_at(regions, x, z);
-        let middle = floor((sum.0 / n, sum.1 / n));
+        let (base, middle) = floor_under(&outline, (sum.0 / n, sum.1 / n), regions, known);
         let look = if remembered(s.id) {
             ThingLook::Remembered
         } else if s.is_broken() {
@@ -52,7 +91,7 @@ fn drawn(
         Thing {
             id: s.id,
             // o pé no chão mais baixo e o topo pelo chão do meio, como no motor
-            base: outline.iter().map(|&p| floor(p)).fold(middle, f32::min),
+            base,
             top: middle + if s.is_broken() { RUBBLE_M } else { m(s.height) },
             legs: !s.is_broken() && s.fallen.is_none() && s.object.open_below(),
             broken: s.is_broken(),
@@ -70,7 +109,12 @@ pub(crate) fn furnish(scene: &mut Scene, board: &Board, map: &Map, known: &[Know
         let i = usize::try_from(id).ok();
         i.and_then(|i| known.get(i)).is_some_and(|k| k.remembered)
     };
-    scene.things = drawn(board, map, &scene.regions, &remembered);
+    scene.things = drawn(
+        board,
+        map,
+        (&scene.regions, scene.known.as_ref()),
+        &remembered,
+    );
     if scene.things.is_empty() {
         return;
     }

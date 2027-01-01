@@ -605,6 +605,32 @@ pub(super) mod tests {
         assert!(round(&scene) > 0 && round(&scene) < round(&whole));
     }
 
+    /// O objeto tapa o chão em que está, e mesmo assim fica em cima dele: nos dois navios, na altura em que o Mestre o vê.
+    #[test]
+    fn the_object_stands_on_the_floor_it_hides() {
+        let text = include_str!("../../centelha-web/art/grid/mapas/conves-de-um-navio.json");
+        let whole = Map::from_json(text).unwrap();
+        let mut master = crate::sala::from_map(&whole, &[]);
+        let board = Board::new(&whole, centelha_grid::clock::Mode::Pgr);
+        crate::things::furnish(&mut master, &board, &whole, &[]);
+        let map: Value = serde_json::from_str(text).unwrap();
+        // no convés e no castelo de trás; a menos de um palmo, que o chão de longe é o que se viu mais perto
+        for ((x, y), least) in [((1600, 750), 10), ((700, 750), 7)] {
+            let scene = scene_from(&map, Point::new(x, y).unwrap());
+            assert!(scene.things.len() >= least, "{}", scene.things.len());
+            for t in &scene.things {
+                let (a, b) = t.middle();
+                let same = |o: &&crate::scene::Thing| {
+                    let (c, d) = o.middle();
+                    (a - c).abs() + (b - d).abs() < 0.01
+                };
+                let real = master.things.iter().find(same).unwrap();
+                let gap = (t.base - real.base).abs() + (t.top - real.top).abs();
+                assert!(gap < 0.2, "({a}, {b}): {t:?} e {real:?}");
+            }
+        }
+    }
+
     /// As tintas não contam nada que o grupo não viu: com e sem porta secreta, e com a sala não vista de outro jeito, a placa
     /// recebe os mesmos bytes.
     #[test]
