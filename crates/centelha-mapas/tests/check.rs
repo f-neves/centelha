@@ -224,6 +224,9 @@ fn a_chink_and_a_wall_off_the_floor_are_warned() {
         d.walls[8].a = p(inner(from.0, to.0), inner(from.1, to.1));
         assert_eq!(warnings(&d), [], "{a:?}");
     }
+    // as duas pontas junto do mesmo muro são um aviso só
+    (d.walls[8].a, d.walls[8].b) = (p(300, 140), p(500, 140));
+    assert_eq!(warnings(&d), [Warning::Chink { wall: 8, near: 0 }]);
     d.walls.pop();
     edit::wall(&mut d, &[p(2000, 1500), p(2500, 1500)]).unwrap();
     assert_eq!(warnings(&d), [Warning::OffFloor(8)]);

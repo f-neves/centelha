@@ -234,7 +234,12 @@ impl Board {
         if self.line.last() == Some(&at) {
             return Ok(());
         }
-        let close = self.line.len() > 2 && self.line.first() == Some(&at);
+        let start = self.line.first() == Some(&at);
+        let close = start && self.line.len() > 2;
+        // com dois pontos ainda não há o que fechar
+        if start && !close && self.tool != Tool::Wall {
+            return Ok(());
+        }
         // o muro fechado volta ao começo; o polígono se fecha sozinho
         if !close || self.tool == Tool::Wall {
             self.line.push(at);

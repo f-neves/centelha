@@ -127,6 +127,7 @@ fn the_wall_goes_click_by_click_and_ends_with_escape_or_at_its_start() {
     for (x, y) in [(1000, 100), (1400, 100), (1400, 100)] {
         click(&mut b, x, y).unwrap();
     }
+    assert_eq!(b.shown().line.len(), 3);
     b.finish().unwrap();
     assert_eq!(b.editor().drawing().walls.len(), 3);
     // voltar ao começo fecha
@@ -158,9 +159,11 @@ fn the_floor_is_a_drag_or_a_polygon() {
     assert_eq!(d.regions[1].kind, RegionKind::Difficult);
     // o começo não se repete
     assert_eq!(d.regions[1].points, [p(600, 600), p(900, 600), p(900, 900)]);
-    // com dois pontos, não há área
+    // com dois pontos, não há área, e o clique no primeiro não a fecha
     click(&mut b, 1000, 1000).unwrap();
     click(&mut b, 1200, 1000).unwrap();
+    click(&mut b, 1000, 1000).unwrap();
+    assert_eq!(b.shown().line.len(), 3);
     b.escape().unwrap();
     assert_eq!(b.editor().drawing().regions.len(), 2);
 }
@@ -218,6 +221,51 @@ fn choosing_takes_the_opening_the_wall_then_the_floor() {
 }
 
 #[test]
+fn the_box_and_the_thick_wall() {
+    let mut b = room();
+    // com Shift, o retângulo junta ao que já estava
+    b.choose(Part::Region(0));
+    b.press(px(1000, 450), true, false).unwrap();
+    b.release(px(850, 900), false).unwrap();
+    assert_eq!(*b.chosen(), Chosen::from([Part::Region(0), Part::Wall(1)]));
+    // quem passa do alto ou de baixo dele não entra
+    b.take(Tool::Choose).unwrap();
+    b.escape().unwrap();
+    drag(&mut b, (1000, 600), (850, 900)).unwrap();
+    assert!(b.chosen().is_empty());
+
+    // o muro grosso se pega pela borda, e no cruzamento vale o último
+    b.choose(Part::Wall(1));
+    let look = WallLook {
+        thickness: 100,
+        base: None,
+        top: None,
+        hides: true,
+    };
+    b.set_wall(1, look).unwrap();
+    b.take(Tool::Wall).unwrap();
+    click(&mut b, 1000, 650).unwrap();
+    click(&mut b, 1300, 650).unwrap();
+    b.escape().unwrap();
+    b.take(Tool::Choose).unwrap();
+    click(&mut b, 1500, 1200).unwrap();
+    click(&mut b, 948, 700).unwrap();
+    assert_eq!(*b.chosen(), Chosen::from([Part::Wall(1)]));
+    b.nudge(100, 0).unwrap();
+    click(&mut b, 1500, 1200).unwrap();
+    click(&mut b, 1030, 650).unwrap();
+    assert_eq!(*b.chosen(), Chosen::from([Part::Wall(4)]));
+
+    // o que o editor ainda não muda fica fora do retângulo
+    let mut d = b.editor().drawing().clone();
+    d.walls[0].gaps[0].part.secret = true;
+    let mut b = board(d, false);
+    drag(&mut b, (100, 100), (1900, 1400)).unwrap();
+    assert!(!b.chosen().contains(&Part::Wall(0)));
+    assert!(b.chosen().contains(&Part::Wall(2)));
+}
+
+#[test]
 fn the_opening_slides_along_its_wall_and_stops_at_the_end() {
     let mut b = room();
     let from = |b: &Board| b.editor().drawing().walls[0].gaps[0].from;
@@ -253,6 +301,15 @@ fn a_chosen_end_is_dragged_and_does_not_snap_to_itself() {
     b.press(px(450, 100), false, true).unwrap();
     b.release(px(473, 108), true).unwrap();
     assert_eq!(b.editor().drawing().walls[0].b, p(473, 108));
+    // a ponta não gruda onde ela mesma estava
+    b.press(px(473, 108), false, false).unwrap();
+    b.release(px(480, 111), false).unwrap();
+    assert_eq!(b.editor().drawing().walls[0].b, p(500, 100));
+    assert!(b.undo());
+    // com Shift, o clique na ponta tira o muro da escolha
+    b.press(px(473, 108), true, false).unwrap();
+    assert!(b.chosen().is_empty());
+    b.choose(Part::Wall(0));
     // um tremor do ponteiro não é arrasto
     b.press(px(473, 108), false, true).unwrap();
     b.release(px(475, 110), true).unwrap();

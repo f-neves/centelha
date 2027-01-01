@@ -294,7 +294,7 @@ fn metres_are_read_as_people_write_them() {
     ] {
         assert_eq!(read_metres(text), Some(cm), "{text}");
     }
-    for bad in ["", "m", "-1", "1e3", "1,5,2", "nan", "inf", "99999999"] {
+    for bad in ["", "m", "-1", "1e3", "1,5,2", "nan", "inf", "20000"] {
         assert_eq!(read_metres(bad), None, "{bad}");
     }
 }
