@@ -67,7 +67,7 @@ impl Aim {
         sight: &Sight,
         pair: Option<(usize, usize)>,
     ) {
-        let swarm = |i: usize| scene.pieces.get(i).is_none_or(|p| p.swarm);
+        let swarm = |i: usize| scene.pieces.get(i).is_none_or(|p| p.swarm.is_some());
         self.pair = pair.filter(|&(a, t)| a != t && !swarm(a) && !swarm(t));
         self.side = self.pair.and_then(|(a, t)| board::side(scene, a, t));
         self.high = self
@@ -120,7 +120,7 @@ impl Aim {
         let caster = scene
             .selected
             .and_then(|i| scene.pieces.get(i))
-            .filter(|p| !p.swarm)
+            .filter(|p| p.swarm.is_none())
             .and_then(|p| Shape::circle(board::point(p.cm)?, p.radius).ok());
         let area = self
             .tool
@@ -166,7 +166,7 @@ impl Aim {
     /// A área na régua.
     pub fn area_text(&self, scene: &Scene) -> Option<String> {
         let mut text = tick::area_text(scene, self.tool?, &self.hits, !scene.areas.is_empty());
-        if scene.pieces.iter().any(|p| p.swarm) {
+        if scene.pieces.iter().any(|p| p.swarm.is_some()) {
             text.push_str(NO_SWARM);
         }
         Some(text)

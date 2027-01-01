@@ -923,7 +923,7 @@ impl Mesa {
                     })
                 }
                 (Some(route), Some(id)) => floor_intent(&self.table, id, &route.points, false)
-                    .map(|i| self.table.tell(&i, route.cost)),
+                    .map(|i| self.table.tell_walk(&i, route)),
                 // a porta ou a janela sob o ponteiro
                 _ => self
                     .stage
@@ -1784,10 +1784,18 @@ impl Mesa {
                     }
                     return;
                 }
-                let route = route.map(|r| r.points).unwrap_or_default();
-                let Some(intent) = floor_intent(&self.table, id, &route, false) else {
+                let Some(route) = route else {
                     return;
                 };
+                let Some(intent) = floor_intent(&self.table, id, &route.points, false) else {
+                    return;
+                };
+                // o que a prévia recusou, o clique não manda
+                if let Some(why) = way::barred(&intent, &route) {
+                    self.say(why.to_owned());
+                    self.refresh_panels();
+                    return;
+                }
                 if !way::fits(&intent) {
                     self.say(way::TOO_LONG.to_owned());
                     self.refresh_panels();

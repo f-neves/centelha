@@ -410,7 +410,7 @@ pub fn hits(scene: &Scene, area: Area, caster: Option<usize>, sight: &Sight) -> 
         .pieces
         .iter()
         .enumerate()
-        .filter(|&(i, p)| Some(i) != skip && !p.swarm)
+        .filter(|&(i, p)| Some(i) != skip && p.swarm.is_none())
         .filter_map(|(i, p)| {
             let base = Shape::circle(point(p.cm)?, p.radius).ok()?;
             let millis = fraction_seen(base, area, sight);

@@ -1409,7 +1409,7 @@ pub(crate) mod tests {
         let t = Table::open(&map(), Mode::Pgr, &log_through(30)).unwrap();
         let (mut s, ids) = scene_of(&t, &[], &mut Tags::default());
         for (id, p) in ids.iter().zip(&s.pieces) {
-            assert_eq!((p.radius, p.swarm), (t.piece(*id).unwrap().radius, false));
+            assert_eq!((p.radius, p.swarm), (t.piece(*id).unwrap().radius, None));
         }
         let board = crate::board::Board::new(&s);
         let mut aim = crate::aim::Aim::default();
@@ -1421,7 +1421,7 @@ pub(crate) mod tests {
         aim.read_area(&mut s, board.sight());
         assert_eq!(aim.origin, Point::new(x + 100, y).ok());
         // o enxame não golpeia, não é alvo, não lança e não é pego: a régua avisa
-        s.pieces[0].swarm = true;
+        s.pieces[0].swarm = Some(15);
         aim.read_area(&mut s, board.sight());
         assert_eq!(aim.origin, None);
         aim.tool = Some(Tool::Burst);

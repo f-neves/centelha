@@ -40,7 +40,7 @@ pub fn target(scene: &Scene, board: &Board, sight: &Sight, a: usize, t: usize) -
         .pieces
         .iter()
         .enumerate()
-        .filter(|&(i, p)| i != a && i != t && !p.swarm)
+        .filter(|&(i, p)| i != a && i != t && p.swarm.is_none())
         .filter_map(|(i, p)| {
             Some(Bystander {
                 body: viewer(scene, board, i)?,

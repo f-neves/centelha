@@ -83,6 +83,38 @@ pub fn tell(route: &Route) -> (String, bool) {
     }
 }
 
+/// Por que a ordem de andar até o fim de `route` não sai: o motor a guardaria, e a peça iria reta contra o que barra. Fora da
+/// luta, a resposta é a do motor. A peça em cima de um muro, que a busca não sabe de onde tirar, sai com a ordem de sempre.
+pub fn barred(intent: &Intent, route: &Route) -> Option<&'static str> {
+    let order = matches!(
+        intent,
+        Intent::Order {
+            order: Order::GoAlong { .. },
+            ..
+        }
+    );
+    if !order || route.inside {
+        return None;
+    }
+    match route.outcome {
+        Outcome::Ok | Outcome::Over | Outcome::Jump | Outcome::Unseen => None,
+        Outcome::NoRoom(_) => Some("A peça não cabe aí: escolha outro lugar."),
+        Outcome::OnAlly => Some("Não dá para parar em cima de uma peça aliada."),
+        Outcome::Refused(_) | Outcome::NoPath | Outcome::Climb(_) => {
+            Some("Não há caminho até aí: escolha outro lugar.")
+        }
+    }
+}
+
+/// A prévia de andar por `route` com `intent`, e se sai. `tell` é a resposta de sempre, com o custo do caminho.
+pub fn tell_walk(
+    intent: &Intent,
+    route: &Route,
+    tell: impl Fn(&Intent, Option<u64>) -> (String, bool),
+) -> (String, bool) {
+    barred(intent, route).map_or_else(|| tell(intent, route.cost), |why| (why.to_owned(), false))
+}
+
 /// A jogada de andar cabe no que o motor aceita.
 pub fn fits(intent: &Intent) -> bool {
     match intent {
@@ -211,6 +243,7 @@ mod tests {
             climb: 0,
             outcome,
             jump: None,
+            inside: false,
         }
     }
 
