@@ -95,6 +95,52 @@ const MAPS = {
       { de: [1300, 200], ate: [1900, 200] }, { de: [1900, 200], ate: [1900, 800] }, { de: [1300, 800], ate: [1900, 800] },
     ],
   },
+  // um prédio com a rua em volta: o salão, com um palco de meio metro, e o depósito nos fundos; o balcão e as mesas são muretas
+  taverna: {
+    nome: 'Taverna', largura: 1600, altura: 1300,
+    regioes: [
+      floor(rect(0, 0, 1600, 1300)),
+      floor(rect(200, 200, 300, 300), { altura: 50 }),
+      rough(rect(1130, 230, 220, 120)),
+    ],
+    muros: [
+      ...corner(wall([200, 200], [1400, 200])),
+      ...wall([1400, 200], [1400, 1100], [door(600)]),
+      ...corner(wall([1400, 1100], [200, 1100], [pane(500), { ...door(700), largura: 200 }, pane(1000)])),
+      ...wall([200, 1100], [200, 200], [pane(150), pane(350)]),
+      ...wall([1050, 200], [1050, 1100], [door(600)]),
+      low([850, 300], [850, 600]),
+      low([500, 700], [620, 700], 80),
+      low([350, 950], [470, 950], 80),
+      low([820, 850], [820, 950], 80),
+    ],
+    beiras: [],
+  },
+  // um salão com uma galeria a 2,5 m e uma escada em cada ponta (a rampa com terreno difícil por cima); o peitoril tem uma falha
+  // no meio, por onde se salta
+  'salao-com-galeria': {
+    nome: 'Salão com galeria', largura: 2000, altura: 1400,
+    regioes: [
+      floor(rect(0, 0, 2000, 1400)),
+      floor(rect(200, 500, 150, 500), { rampa: { de: [275, 1000, 0], ate: [275, 500, 250] } }),
+      floor(rect(1650, 500, 150, 500), { rampa: { de: [1725, 1000, 0], ate: [1725, 500, 250] } }),
+      floor(rect(200, 200, 1600, 300), { altura: 250 }),
+      rough(rect(200, 500, 150, 500)),
+      rough(rect(1650, 500, 150, 500)),
+    ],
+    muros: [
+      ...corner(wall([200, 200], [1800, 200])),
+      ...wall([1800, 200], [1800, 1200]),
+      ...corner(wall([1800, 1200], [200, 1200], [pane(300), { ...door(700), largura: 200 }, pane(1200)])),
+      ...wall([200, 1200], [200, 200]),
+      // o peitoril, 1 m acima da galeria
+      { de: [350, 500], ate: [900, 500], espessura: THICK, tapa: true, topo: 350 },
+      { de: [1100, 500], ate: [1650, 500], espessura: THICK, tapa: true, topo: 350 },
+      pillar(700, 700), pillar(1300, 700),
+      low([850, 950], [1150, 950], 80),
+    ],
+    beiras: [],
+  },
 };
 
 let wrong = 0;
