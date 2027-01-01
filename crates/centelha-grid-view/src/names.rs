@@ -132,9 +132,17 @@ pub fn stack(wants: &[Want], first: usize, solid: &[Area], stage: (f64, f64)) ->
     spots
 }
 
-/// O lugar da régua `a`, que desce até não cobrir nenhuma das peças `cards`. Sem espaço embaixo, fica onde estava.
+/// O lugar da régua `a`, que desce até não cobrir nenhuma das peças `cards`. Sem espaço embaixo, fica onde estava, ou
+/// sobe o bastante para caber inteira no tabuleiro.
 pub fn sink(a: Area, cards: &[Area], bottom: f64) -> Area {
-    slide(a, cards, bottom, false).unwrap_or(a)
+    slide(a, cards, bottom, false).unwrap_or_else(|| {
+        let up = (a.y1 - bottom).max(0.0);
+        Area {
+            y0: a.y0 - up,
+            y1: a.y1 - up,
+            ..a
+        }
+    })
 }
 
 /// O lugar da marca que sobe do ponto dela até não cobrir nenhum dos `placed`. Nada, se sai da tela antes.
@@ -329,6 +337,9 @@ mod tests {
         assert_eq!(sink(area(100.0), &cards, 500.0), area(132.0));
         assert_eq!(sink(area(200.0), &cards, 500.0), area(200.0));
         assert_eq!(sink(area(290.0), &cards, 330.0), area(290.0));
+        // o ponto perto da beira de baixo: a régua sobe até caber
+        assert_eq!(sink(area(290.0), &cards, 305.0), area(285.0));
+        assert_eq!(sink(area(495.0), &cards, 500.0), area(480.0));
     }
 
     /// Numa multidão, a escolhida e a apontada têm sempre o nome.

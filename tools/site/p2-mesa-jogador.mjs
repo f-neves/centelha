@@ -380,7 +380,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
   }
 
   if (viewer === 'lugares') {
-    for (const [n, me, want] of [[0, null, 'Você está só assistindo a este combate.'], [1, 9, 'Você ainda não tem peça neste combate.'], [2, 7, '']]) {
+    for (const [n, me, want] of [[0, null, 'Você está só assistindo a este combate.'], [1, 9, 'Você ainda não tem peça neste combate. O Mestre a põe no mapa.'], [2, 7, '']]) {
       bank.combat(id(n), openedAt(43, { eu: me }));
       const page = await open(`?id=${id(n)}`);
       if (!(await ready(page))) return '';
