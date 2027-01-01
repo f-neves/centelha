@@ -10,7 +10,7 @@ use centelha_grid::geometry::{point_in_polygon, segments_cross};
 use centelha_grid::map::{Map, MapError, RegionKind};
 
 use crate::drawing::{Drawing, DrawnWall, Part};
-use crate::make::{COMBAT, parts};
+use crate::make::{COMBAT, parts, showing};
 
 /// O que está errado.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -73,6 +73,8 @@ pub enum Warning {
     Chink { wall: usize, near: usize },
     /// O muro está fora de todo piso.
     OffFloor(usize),
+    /// O grupo perceberia a porta secreta: o muro e a abertura.
+    SecretShows(usize, usize),
 }
 
 /// A conferência de um desenho.
@@ -215,9 +217,11 @@ fn neighbours(w: &DrawnWall, o: &DrawnWall) -> bool {
     !off(w.a.x(), w.b.x(), o.a.x(), o.b.x()) && !off(w.a.y(), w.b.y(), o.a.y(), o.b.y())
 }
 
-/// Os avisos do desenho.
-pub fn warnings(d: &Drawing) -> Vec<Warning> {
-    let mut out = Vec::new();
+/// Os avisos do desenho. `map` é o do [`check`]: sem ele, não há como saber das portas secretas.
+pub fn warnings(d: &Drawing, map: Option<&Map>) -> Vec<Warning> {
+    let shown = map.map(|m| showing(d, m)).unwrap_or_default();
+    let shown = shown.into_iter().map(|(w, g)| Warning::SecretShows(w, g));
+    let mut out: Vec<Warning> = shown.collect();
     for (i, w) in d.walls.iter().enumerate() {
         for end in [w.a, w.b] {
             let near = d.walls.iter().enumerate();

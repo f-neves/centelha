@@ -9,13 +9,14 @@
 )]
 
 use centelha_grid::Point;
+use centelha_grid::ground::Slope;
 use centelha_grid::map::{DoorState, OpeningKind, RegionKind};
 use centelha_mapas::board::metres;
 use centelha_mapas::edit::{Chosen, Refusal, WallLook};
 use centelha_mapas::make::from_map_text;
 use centelha_mapas::snap::To;
 use centelha_mapas::view::View;
-use centelha_mapas::{Board, Drawing, Opened, Part, Tool};
+use centelha_mapas::{Board, Drawing, Opened, Part, Tool, hit};
 use proptest::prelude::*;
 
 const TAVERN: &str = include_str!("../../centelha-web/art/grid/mapas/taverna.json");
@@ -255,14 +256,6 @@ fn the_box_and_the_thick_wall() {
     click(&mut b, 1500, 1200).unwrap();
     click(&mut b, 1030, 650).unwrap();
     assert_eq!(*b.chosen(), Chosen::from([Part::Wall(4)]));
-
-    // o que o editor ainda não muda fica fora do retângulo
-    let mut d = b.editor().drawing().clone();
-    d.walls[0].gaps[0].part.secret = true;
-    let mut b = board(d, false);
-    drag(&mut b, (100, 100), (1900, 1400)).unwrap();
-    assert!(!b.chosen().contains(&Part::Wall(0)));
-    assert!(b.chosen().contains(&Part::Wall(2)));
 }
 
 #[test]
@@ -435,6 +428,98 @@ fn the_objects_are_chosen_and_stay() {
 }
 
 #[test]
+fn the_levels_the_ramps_and_the_edges_have_their_tools() {
+    let mut b = blank();
+    b.take(Tool::Level).unwrap();
+    drag(&mut b, (100, 100), (500, 400)).unwrap();
+    for (x, y) in [(600, 100), (900, 100), (900, 400), (600, 100)] {
+        click(&mut b, x, y).unwrap();
+    }
+    let up = Some(Slope::Flat(100));
+    let d = b.editor().drawing();
+    assert_eq!((d.regions[0].slope, d.regions[1].slope), (up, up));
+    b.take(Tool::Ramp).unwrap();
+    // o clique sem arrasto não começa nada
+    click(&mut b, 1000, 600).unwrap();
+    assert!(!b.busy());
+    drag(&mut b, (1000, 600), (600, 700)).unwrap();
+    let path = [p(1000, 650), p(600, 650)];
+    assert_eq!(
+        hit::points(b.editor().drawing(), Part::Region(2))[4..],
+        path
+    );
+    b.take(Tool::Edge).unwrap();
+    for (x, y) in [(100, 1000), (400, 1000), (400, 1300)] {
+        click(&mut b, x, y).unwrap();
+    }
+    b.escape().unwrap();
+    assert_eq!(*b.chosen(), Chosen::from([Part::Edge(0), Part::Edge(1)]));
+
+    // a beira se escolhe pela linha, e a ponta se arrasta
+    b.take(Tool::Choose).unwrap();
+    click(&mut b, 250, 1003).unwrap();
+    assert_eq!(*b.chosen(), Chosen::from([Part::Edge(0)]));
+    b.press(px(100, 1000), false, false).unwrap();
+    b.point(px(200, 1000), false);
+    assert_eq!(b.shown().size.as_deref(), Some("2 m"));
+    b.release(px(200, 1000), false).unwrap();
+    assert_eq!(b.editor().drawing().edges[0], (p(200, 1000), p(400, 1000)));
+    // a ponta não gruda onde ela mesma estava
+    b.press(px(200, 1000), false, true).unwrap();
+    b.release(px(223, 1008), true).unwrap();
+    b.press(px(223, 1008), false, false).unwrap();
+    b.release(px(229, 1012), false).unwrap();
+    assert_eq!(b.editor().drawing().edges[0].0, p(250, 1000));
+    drag(&mut b, (50, 900), (450, 1400)).unwrap();
+    assert_eq!(*b.chosen(), Chosen::from([Part::Edge(0), Part::Edge(1)]));
+
+    b.set_slope(Part::Region(0), None).unwrap();
+    assert_eq!(b.editor().drawing().regions[0].slope, None);
+    b.raise(Part::Region(1)).unwrap();
+    assert_eq!(*b.chosen(), Chosen::from([Part::Region(2)]));
+    b.next();
+    b.next();
+    assert_eq!(*b.chosen(), Chosen::from([Part::Edge(1)]));
+}
+
+#[test]
+fn the_group_view_is_only_seen_and_any_change_leaves_it() {
+    let mut b = room();
+    let was = b.editor().drawing().clone();
+    let group = Drawing::blank(300, 300);
+    b.choose(Part::Wall(0));
+    let show = |b: &mut Board| b.show_group(Some(Drawing::blank(300, 300)));
+    show(&mut b);
+    // a escolha se solta: o Delete não apaga o que não se vê
+    b.remove().unwrap();
+    assert_eq!(b.editor().drawing(), &was);
+    assert!(!b.as_group());
+
+    show(&mut b);
+    b.press(px(700, 650), false, false).unwrap();
+    b.point(px(900, 900), false);
+    let shown = b.shown();
+    assert_eq!((&shown.drawing, shown.chosen.len()), (&group, 0));
+    b.release(px(900, 900), false).unwrap();
+    assert_eq!(b.editor().drawing(), &was);
+    assert!(b.as_group());
+    b.escape().unwrap();
+    assert!(!b.as_group());
+    assert_eq!(b.shown().drawing, was);
+
+    let leave: [fn(&mut Board); 3] = [
+        |b| b.take(Tool::Wall).unwrap(),
+        |b| assert!(b.undo()),
+        |b| assert!(b.redo()),
+    ];
+    for act in leave {
+        show(&mut b);
+        act(&mut b);
+        assert!(!b.as_group());
+    }
+}
+
+#[test]
 fn next_walks_every_part_and_comes_back() {
     let mut b = room();
     b.choose(Part::Region(0));
@@ -508,15 +593,15 @@ proptest! {
     /// Qualquer sequência de gestos: o que se vê no fim do arrasto é o que fica, e desfazer tudo volta ao começo.
     #[test]
     fn any_gestures_show_what_they_do_and_undo_to_the_start(
-        steps in prop::collection::vec((0..9_u8, 0..2100_i32, 0..1600_i32, 0..2100_i32, 0..1600_i32, any::<bool>()), 1..30)
+        steps in prop::collection::vec((0..12_u8, 0..2100_i32, 0..1600_i32, 0..2100_i32, 0..1600_i32, any::<bool>()), 1..30)
     ) {
         let start = from_map_text(TAVERN).unwrap().1;
         let mut b = Board::open(Opened { name: None, drawing: start.clone(), locked: false }, (1648.0, 1348.0));
         for (what, x0, y0, x1, y1, off) in steps {
-            let tools = [Tool::Choose, Tool::Room, Tool::Wall, Tool::Door, Tool::Window, Tool::Floor, Tool::Difficult];
+            let tools = [Tool::Choose, Tool::Room, Tool::Wall, Tool::Door, Tool::Window, Tool::Floor, Tool::Difficult, Tool::Level, Tool::Ramp, Tool::Edge];
             if let Some(tool) = tools.get(usize::from(what)) {
                 let _ = b.take(*tool);
-            } else if what == 7 {
+            } else if what == 10 {
                 let _ = b.remove();
             } else {
                 let _ = b.turn();

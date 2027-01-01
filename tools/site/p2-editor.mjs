@@ -1,6 +1,7 @@
 // O editor dos mapas do Mestre na Prova 2 (`mesa/mapas?id=<mesa>&desenho=<mapa>`, ADR 0023). Quem chama é o `p2-mapas.mjs`.
 //
 //   desenhar   uma sala com porta pelo ponteiro, o quadro da porta, o teclado, desfazer; salvar com Ctrl+S e reabrir igual;
+//   alturas    nível, rampa, beira e porta secreta, e o mapa como o grupo o recebe;
 //   o banco    a resposta perdida se pede de novo antes do texto novo; outra aba não se grava por cima, e dá para guardar como
 //              outro mapa; a sessão vencida e o mapa apagado deixam o desenho na tela;
 //   sair       com mudança por salvar, o navegador pergunta; sem mudança, não;
@@ -156,6 +157,36 @@ export async function checkEditor({ ctx, open, ev, ready, dialogOpen, press, pro
   await says(page, 'Guardado como outro mapa: Campo (cópia).');
   const copy = rows().find((r) => r.nome === 'Campo (cópia)');
   if (rows().length !== before + 1 || (await ev(page, 'location.search')) !== `?id=${master}&desenho=${copy?.id}`) problem(`guardar como outro: ${rows().length}, ${await ev(page, 'location.search')}`);
+
+  // os níveis, a rampa, a beira e a porta secreta; e o mapa como o grupo o recebe
+  await tool(page, 'nivel');
+  await drag(page, [1200, 100], [1500, 400]);
+  if ((await title(page)) !== 'Nível') problem(`depois do nível, o quadro diz ${await title(page)}`);
+  await set(page, 'altura', '-1,5');
+  await tool(page, 'rampa');
+  await drag(page, [1900, 200], [1500, 300]);
+  await set(page, 'rampa-ate', '-1,5');
+  await tool(page, 'beira');
+  await click(page, 1200, 100);
+  await click(page, 1200, 400);
+  await key(page, 'Escape');
+  if ((await title(page)) !== 'Beira') problem(`depois da beira, o quadro diz ${await title(page)}`);
+  await tool(page, 'escolher');
+  await click(page, 700, 500);
+  await set(page, 'secreta', true);
+  const notes = () => ev(page, "document.getElementById('mapa-erros').textContent");
+  if ((await title(page)) !== 'Porta secreta' || /secreta/.test(await notes())) problem(`a porta secreta: ${await title(page)}, ${await notes()}`);
+  await shot(page, 'editor-niveis');
+  await act(page, 'grupo');
+  const pressed = () => ev(page, "document.querySelector('[data-faz=\"grupo\"]').getAttribute('aria-pressed')");
+  if ((await pressed()) !== 'true' || !(await said(page)).startsWith('Assim o mapa chega ao grupo')) problem(`ver como o grupo: ${await pressed()}, ${await said(page)}`);
+  await shot(page, 'editor-grupo');
+  await key(page, 'Delete');
+  await act(page, 'salvar');
+  await says(page, 'Mapa salvo.');
+  const high = now(copy.id);
+  const slopes = high.regioes.map((r) => r.altura ?? r.rampa).filter(Boolean);
+  if (JSON.stringify(slopes) !== JSON.stringify([-150, { de: [1900, 250, 0], ate: [1500, 250, -150] }]) || high.beiras.length !== 1 || high.muros[0].aberturas[0].secreta !== true) problem(`os níveis salvos: ${JSON.stringify([slopes, high.beiras, high.muros[0]])}`);
 
   // o combate: salva antes, e o texto que vai não traz o nome
   await tool(page, 'piso');

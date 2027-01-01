@@ -162,7 +162,7 @@ fn a_drawn_room_is_a_map() {
         (map.walls().len(), map.openings().len(), map.regions().len()),
         (6, 1, 1)
     );
-    assert!(check::warnings(&d).is_empty());
+    assert!(check::warnings(&d, check(&d).map.as_ref()).is_empty());
 }
 
 #[test]
@@ -195,6 +195,38 @@ fn a_wall_without_length_does_not_disappear() {
 fn the_ready_maps_raise_no_warning() {
     for (name, text) in MAPS.iter().take(READY) {
         let (_, d) = make::from_map_text(text).unwrap();
-        assert_eq!(check::warnings(&d), [], "{name}");
+        assert_eq!(check::warnings(&d, check(&d).map.as_ref()), [], "{name}");
     }
+}
+
+/// O que o editor mostra como sendo do grupo é o que o servidor manda a ele, e a porta secreta bem posta não muda nada ali: com
+/// ela ou com a parede inteira, o grupo recebe o mesmo texto.
+#[test]
+fn the_group_view_is_the_players_map_and_a_good_secret_changes_nothing() {
+    for (name, text) in MAPS {
+        let map = Map::from_json(text).unwrap();
+        let shown = make::group_view(&map);
+        let texts = make::from_map_text(&map.players_json()).unwrap().1;
+        assert_eq!(shown, texts, "{name}");
+        assert!(shown.objects.is_empty());
+    }
+    let mut plain = Drawing::blank(1400, 1000);
+    edit::room(&mut plain, p(200, 200), p(1000, 800)).unwrap();
+    let mut with = plain.clone();
+    edit::opening(&mut with, 1, OpeningKind::Door, 300).unwrap();
+    with.walls[1].gaps[0].part.secret = true;
+    let seen = |d: &Drawing| check(d).map.unwrap().players_json();
+    assert_eq!(seen(&with), seen(&plain));
+    let warned = |d: &Drawing| check::warnings(d, check(d).map.as_ref());
+    assert_eq!(warned(&with), []);
+    // em cada ponta da parede, e ao lado de outra porta, ela fica à vista
+    for from in [0, 500] {
+        with.walls[1].gaps[0].from = from;
+        assert_eq!(warned(&with), [check::Warning::SecretShows(1, 0)], "{from}");
+    }
+    with.walls[1].gaps[0].from = 200;
+    edit::opening(&mut with, 1, OpeningKind::Door, 350).unwrap();
+    assert_eq!(warned(&with), [check::Warning::SecretShows(1, 0)]);
+    // com o mapa por acertar, não há o que dizer dela
+    assert_eq!(check::warnings(&with, None), []);
 }

@@ -7,6 +7,7 @@ use std::rc::Rc;
 use centelha_mapas::check::warnings;
 use centelha_mapas::edit::Refusal;
 use centelha_mapas::file::read;
+use centelha_mapas::make::group_view;
 use centelha_mapas::view::View;
 use centelha_mapas::{Board, Drawing, Opened, Part, Problem, Tool, check};
 use centelha_supabase::{DrawingFault, DrawingsApi, Remote, WholeDrawing};
@@ -65,6 +66,9 @@ fn tool_of(key: &str) -> Option<Tool> {
         "janela" => Tool::Window,
         "piso" => Tool::Floor,
         "terreno" => Tool::Difficult,
+        "nivel" => Tool::Level,
+        "rampa" => Tool::Ramp,
+        "beira" => Tool::Edge,
         _ => return None,
     })
 }
@@ -79,6 +83,9 @@ fn tool_key(key: &str) -> Option<Tool> {
         "j" => Tool::Window,
         "i" => Tool::Floor,
         "t" => Tool::Difficult,
+        "v" => Tool::Level,
+        "r" => Tool::Ramp,
+        "b" => Tool::Edge,
         _ => return None,
     })
 }
@@ -155,8 +162,9 @@ impl<A: DrawingsApi + 'static> Studio<A> {
         let d = editor.drawing();
         let mut w = self.written.borrow_mut();
         if w.checked.as_ref() != Some(d) {
-            let problems: Vec<Problem> = check(d).problems;
-            let notes = notes_html(d, &problems, &warnings(d));
+            let found = check(d);
+            let problems: Vec<Problem> = found.problems;
+            let notes = notes_html(&problems, &warnings(d, found.map.as_ref()));
             w.wrong = problems.iter().filter_map(|p| p.part).collect();
             w.checked = Some(d.clone());
             if w.notes != notes {
@@ -181,6 +189,10 @@ impl<A: DrawingsApi + 'static> Studio<A> {
                 let _ = e.set_attribute("aria-disabled", if on { "false" } else { "true" });
             });
         }
+        self.each("[data-faz=\"grupo\"]", |e| {
+            let on = board.as_group();
+            let _ = e.set_attribute("aria-pressed", if on { "true" } else { "false" });
+        });
         let tool = board.tool();
         self.each("[data-ferramenta]", |e| {
             let mine = e.get_attribute("data-ferramenta");
@@ -350,6 +362,11 @@ impl<A: DrawingsApi + 'static> Studio<A> {
                 });
             }
             "copiar" => self.hand(Board::copy),
+            "grupo" => self.group(),
+            "por-cima" => self.hand(|b| match b.chosen().first().copied() {
+                Some(part) => b.raise(part),
+                None => Ok(()),
+            }),
             "girar" => self.hand(Board::turn),
             "apagar" => self.hand(Board::remove),
             "salvar" => {
@@ -396,6 +413,24 @@ impl<A: DrawingsApi + 'static> Studio<A> {
             }),
             _ => {}
         }
+    }
+
+    /// Mostra o mapa como chega ao grupo, ou volta ao desenho.
+    fn group(self: &Rc<Self>) {
+        self.end_line();
+        let mut board = self.board.borrow_mut();
+        let text = if board.as_group() {
+            board.show_group(None);
+            ""
+        } else if let Some(map) = check(board.editor().drawing()).map {
+            board.show_group(Some(group_view(&map)));
+            "Assim o mapa chega ao grupo, sem as portas secretas nem os objetos. No jogo, as alturas só aparecem onde ele já viu."
+        } else {
+            "Acerte os erros da conferência primeiro: o combate não abriria neste mapa."
+        };
+        drop(board);
+        self.say(text);
+        self.later();
     }
 
     /// A linha pela metade e o campo que ainda não se largou entram no desenho antes de salvar.

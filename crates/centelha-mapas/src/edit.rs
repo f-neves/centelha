@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 
 use centelha_grid::Point;
+use centelha_grid::ground::Slope;
 use centelha_grid::map::{
     DoorMake, DoorState, Opener, OpeningKind, OpeningPart, RegionKind, RegionPart,
 };
@@ -18,6 +19,8 @@ pub const THICK: i32 = 20;
 pub const OPENING: i32 = 100;
 /// A menor largura que o editor dá a uma abertura, em cm.
 pub const OPENING_MIN: i32 = 30;
+/// A altura do nível novo e do alto da rampa nova, em cm: o que se sobe num passo é menos que isto.
+pub const LEVEL: i32 = 100;
 /// O menor lado de uma sala ou de um piso retangular, em cm.
 pub const ROOM_MIN: i32 = 50;
 /// O maior lado do mapa no editor, em cm (ADR 0023).
@@ -42,6 +45,8 @@ pub enum Refusal {
     Taken,
     /// A porta e a janela só nascem num muro.
     NoWall,
+    /// Só a porta fechada se esconde.
+    SecretOpen,
 }
 
 impl Refusal {
@@ -58,6 +63,7 @@ impl Refusal {
             Self::NoRoom => "A abertura não cabe neste muro.",
             Self::Taken => "Já há uma abertura aqui.",
             Self::NoWall => "Clique num muro: a porta e a janela ficam nele.",
+            Self::SecretOpen => "Só a porta fechada pode ser secreta.",
         }
     }
 }
@@ -137,6 +143,129 @@ pub fn rect(d: &mut Drawing, kind: RegionKind, a: Point, b: Point) -> Done<Part>
     region(d, kind, &corners)
 }
 
+/// O nível retangular: um piso com altura própria.
+///
+/// # Errors
+///
+/// As de [`rect`].
+pub fn level(d: &mut Drawing, a: Point, b: Point) -> Done<Part> {
+    let made = rect(d, RegionKind::Floor, a, b)?;
+    set_slope(d, made, Some(Slope::Flat(LEVEL)))?;
+    Ok(made)
+}
+
+/// A rampa retangular: sobe do chão a [`LEVEL`] ao longo do lado maior, de `a` para `b`.
+///
+/// # Errors
+///
+/// As de [`rect`].
+pub fn ramp(d: &mut Drawing, a: Point, b: Point) -> Done<Part> {
+    let made = rect(d, RegionKind::Floor, a, b)?;
+    let (mx, my) = (i32::midpoint(a.x(), b.x()), i32::midpoint(a.y(), b.y()));
+    let wide = (b.x() - a.x()).abs() >= (b.y() - a.y()).abs();
+    let (from, to) = if wide {
+        (inside(d, a.x(), my)?, inside(d, b.x(), my)?)
+    } else {
+        (inside(d, mx, a.y())?, inside(d, mx, b.y())?)
+    };
+    let slope = Slope::Ramp {
+        from,
+        z_from: 0,
+        to,
+        z_to: LEVEL,
+    };
+    set_slope(d, made, Some(slope))?;
+    Ok(made)
+}
+
+/// Dá ao piso uma altura, uma rampa, ou nada (ele fica na altura do que estiver por baixo).
+///
+/// # Errors
+///
+/// Não é piso, ou a rampa não tem comprimento.
+pub fn set_slope(d: &mut Drawing, part: Part, slope: Option<Slope>) -> Done {
+    let Part::Region(i) = part else {
+        return Err(Refusal::Missing);
+    };
+    let r = d.regions.get_mut(i).ok_or(Refusal::Missing)?;
+    if r.kind != RegionKind::Floor {
+        return Err(Refusal::Missing);
+    }
+    if let Some(Slope::Ramp { from, to, .. }) = slope
+        && from == to
+    {
+        return Err(Refusal::TooSmall);
+    }
+    r.slope = slope;
+    Ok(())
+}
+
+/// O caminho da rampa que cobre o polígono pelo lado maior da caixa dele, para o piso que vira rampa.
+pub fn ramp_over(points: &[Point], z_from: i32, z_to: i32) -> Option<Slope> {
+    let xs = points.iter().map(|p| p.x());
+    let ys = points.iter().map(|p| p.y());
+    let (x0, x1) = (xs.clone().min()?, xs.max()?);
+    let (y0, y1) = (ys.clone().min()?, ys.max()?);
+    let (mx, my) = (i32::midpoint(x0, x1), i32::midpoint(y0, y1));
+    let (from, to) = if x1 - x0 >= y1 - y0 {
+        ((x0, my), (x1, my))
+    } else {
+        ((mx, y0), (mx, y1))
+    };
+    Some(Slope::Ramp {
+        from: Point::new(from.0, from.1).ok()?,
+        z_from,
+        to: Point::new(to.0, to.1).ok()?,
+        z_to,
+    })
+}
+
+/// Põe o piso por cima dos outros: onde dois se cobrem, vale o último.
+///
+/// # Errors
+///
+/// A parte não é um piso do desenho.
+pub fn raise(d: &mut Drawing, part: Part) -> Done<Part> {
+    let Part::Region(i) = part else {
+        return Err(Refusal::Missing);
+    };
+    if i >= d.regions.len() {
+        return Err(Refusal::Missing);
+    }
+    let r = d.regions.remove(i);
+    d.regions.push(r);
+    Ok(Part::Region(d.regions.len() - 1))
+}
+
+/// As beiras de uma linha de pontos, uma por trecho. O ponto repetido se pula.
+///
+/// # Errors
+///
+/// As de [`wall`].
+pub fn edge(d: &mut Drawing, points: &[Point]) -> Done<Vec<Part>> {
+    let from = d.edges.len();
+    for (a, b) in segments(d, points)? {
+        d.edges.push((a, b));
+    }
+    Ok((from..d.edges.len()).map(Part::Edge).collect())
+}
+
+/// Os trechos com comprimento de uma linha de pontos.
+fn segments(d: &Drawing, points: &[Point]) -> Done<Vec<(Point, Point)>> {
+    for p in points {
+        inside(d, p.x(), p.y())?;
+    }
+    let pairs = points.iter().zip(points.iter().skip(1));
+    let out: Vec<_> = pairs
+        .filter(|(a, b)| a != b)
+        .map(|(a, b)| (*a, *b))
+        .collect();
+    if out.is_empty() {
+        return Err(Refusal::TooSmall);
+    }
+    Ok(out)
+}
+
 /// A sala: o piso e os quatro muros, pelos dois cantos. Os muros deitados passam meia espessura de cada ponta, para o canto ficar
 /// cheio.
 ///
@@ -164,28 +293,14 @@ pub fn room(d: &mut Drawing, a: Point, b: Point) -> Done<Vec<Part>> {
 ///
 /// Nenhum trecho com comprimento, ou um ponto fora do mapa.
 pub fn wall(d: &mut Drawing, points: &[Point]) -> Done<Vec<Part>> {
-    for p in points {
-        inside(d, p.x(), p.y())?;
+    let from = d.walls.len();
+    for (a, b) in segments(d, points)? {
+        d.walls.push(new_wall(a, b));
     }
-    let mut made = Vec::new();
-    for pair in points.windows(2) {
-        if let [a, b] = pair
-            && a != b
-        {
-            d.walls.push(new_wall(*a, *b));
-            made.push(Part::Wall(d.walls.len() - 1));
-        }
-    }
-    if made.is_empty() {
-        return Err(Refusal::TooSmall);
-    }
-    Ok(made)
+    Ok((from..d.walls.len()).map(Part::Wall).collect())
 }
 
-fn free_wall(d: &mut Drawing, i: usize) -> Done<&mut DrawnWall> {
-    if d.reserved(Part::Wall(i)) {
-        return Err(Refusal::Reserved);
-    }
+fn wall_of(d: &mut Drawing, i: usize) -> Done<&mut DrawnWall> {
     d.walls.get_mut(i).ok_or(Refusal::Missing)
 }
 
@@ -225,7 +340,7 @@ fn room_for(w: &DrawnWall) -> i32 {
 ///
 /// O muro curto demais, ou outra abertura no lugar.
 pub fn opening(d: &mut Drawing, wall: usize, kind: OpeningKind, at: i32) -> Done<Part> {
-    let w = free_wall(d, wall)?;
+    let w = wall_of(d, wall)?;
     let size = room_for(w);
     if size < OPENING_MIN {
         return Err(Refusal::NoRoom);
@@ -250,15 +365,16 @@ pub fn opening(d: &mut Drawing, wall: usize, kind: OpeningKind, at: i32) -> Done
 ///
 /// # Errors
 ///
-/// Não cabe, cobre outra, é estreita demais, ou vira secreta.
+/// Não cabe, cobre outra, é estreita demais, ou é secreta sem ser uma porta fechada.
 pub fn set_opening(d: &mut Drawing, wall: usize, gap: usize, mut to: Gap) -> Done<Part> {
-    if to.part.secret {
-        return Err(Refusal::Reserved);
+    let shut = to.part.kind == OpeningKind::Door && to.part.initial == DoorState::Closed;
+    if to.part.secret && !shut {
+        return Err(Refusal::SecretOpen);
     }
     if to.width < OPENING_MIN {
         return Err(Refusal::TooSmall);
     }
-    let w = free_wall(d, wall)?;
+    let w = wall_of(d, wall)?;
     if gap >= w.gaps.len() {
         return Err(Refusal::Missing);
     }
@@ -283,9 +399,9 @@ pub struct WallLook {
 ///
 /// # Errors
 ///
-/// O muro não existe, ou tem porta secreta.
+/// O muro não existe.
 pub fn set_wall(d: &mut Drawing, wall: usize, look: WallLook) -> Done {
-    let w = free_wall(d, wall)?;
+    let w = wall_of(d, wall)?;
     w.thickness = look.thickness;
     w.base = look.base;
     w.top = look.top;
@@ -340,8 +456,15 @@ fn carry(d: &mut Drawing, chosen: &Chosen, to: impl Fn(Point) -> (i64, i64)) -> 
     for &part in chosen {
         match part {
             Part::Region(i) => {
-                for p in d.regions.get_mut(i).into_iter().flat_map(|r| &mut r.points) {
+                let Some(r) = d.regions.get_mut(i) else {
+                    continue;
+                };
+                for p in &mut r.points {
                     *p = moved(*p)?;
+                }
+                // o caminho da rampa anda com ela
+                if let Some(Slope::Ramp { from, to, .. }) = &mut r.slope {
+                    (*from, *to) = (moved(*from)?, moved(*to)?);
                 }
             }
             Part::Wall(i) => {
@@ -349,8 +472,13 @@ fn carry(d: &mut Drawing, chosen: &Chosen, to: impl Fn(Point) -> (i64, i64)) -> 
                     (w.a, w.b) = (moved(w.a)?, moved(w.b)?);
                 }
             }
-            // sozinha, a abertura anda pelo muro com `set_opening`; as outras partes são reservadas
-            Part::Gap(..) | Part::Edge(_) | Part::Object(_) => {}
+            Part::Edge(i) => {
+                if let Some((a, b)) = d.edges.get_mut(i) {
+                    (*a, *b) = (moved(*a)?, moved(*b)?);
+                }
+            }
+            // sozinha, a abertura anda pelo muro com `set_opening`; o objeto é reservado
+            Part::Gap(..) | Part::Object(_) => {}
         }
     }
     Ok(())
@@ -390,6 +518,7 @@ pub fn middle(d: &Drawing, chosen: &Chosen) -> Option<Point> {
         .flat_map(|part| match *part {
             Part::Region(i) => d.regions.get(i).map(|r| r.points.clone()),
             Part::Wall(i) => d.walls.get(i).map(|w| vec![w.a, w.b]),
+            Part::Edge(i) => d.edges.get(i).map(|&(a, b)| vec![a, b]),
             _ => None,
         })
         .flatten()
@@ -423,7 +552,13 @@ pub fn copy(d: &mut Drawing, chosen: &Chosen, dx: i32, dy: i32) -> Done<Chosen> 
                     made.insert(Part::Wall(d.walls.len() - 1));
                 }
             }
-            Part::Gap(..) | Part::Edge(_) | Part::Object(_) => {}
+            Part::Edge(i) => {
+                if let Some(e) = d.edges.get(i).copied() {
+                    d.edges.push(e);
+                    made.insert(Part::Edge(d.edges.len() - 1));
+                }
+            }
+            Part::Gap(..) | Part::Object(_) => {}
         }
     }
     shift(d, &made, dx, dy)?;
@@ -453,13 +588,17 @@ pub fn remove(d: &mut Drawing, chosen: &Chosen) -> Done {
             Part::Wall(i) => {
                 d.walls.remove(i);
             }
-            Part::Gap(..) | Part::Edge(_) | Part::Object(_) => {}
+            Part::Edge(i) => {
+                d.edges.remove(i);
+            }
+            Part::Gap(..) | Part::Object(_) => {}
         }
     }
     Ok(())
 }
 
-/// Leva um vértice do piso, ou uma ponta do muro (0 é a `a`), a outro ponto. As aberturas do muro ficam à mesma distância da
+/// Leva um vértice do piso, ou uma ponta do muro ou da beira (0 é a `a`), a outro ponto. Na rampa, depois dos vértices vêm o
+/// começo e o fim do caminho dela. As aberturas do muro ficam à mesma distância da
 /// ponta que não se mexeu.
 ///
 /// # Errors
@@ -476,10 +615,22 @@ pub fn vertex(d: &mut Drawing, part: Part, which: usize, to: Point) -> Done {
     match part {
         Part::Region(i) => {
             let r = d.regions.get_mut(i).ok_or(Refusal::Missing)?;
-            *r.points.get_mut(which).ok_or(Refusal::Missing)? = to;
+            let n = r.points.len();
+            if let Some(p) = r.points.get_mut(which) {
+                *p = to;
+            } else if let Some(Slope::Ramp { from, to: end, .. }) = &mut r.slope
+                && which < n + 2
+            {
+                *(if which == n { &mut *from } else { &mut *end }) = to;
+                if from == end {
+                    return Err(Refusal::TooSmall);
+                }
+            } else {
+                return Err(Refusal::Missing);
+            }
         }
         Part::Wall(i) => {
-            let w = free_wall(d, i)?;
+            let w = wall_of(d, i)?;
             let was = room_for(w);
             match which {
                 0 => w.a = to,
@@ -499,7 +650,18 @@ pub fn vertex(d: &mut Drawing, part: Part, which: usize, to: Point) -> Done {
                 return Err(Refusal::NoRoom);
             }
         }
-        Part::Gap(..) | Part::Edge(_) | Part::Object(_) => return Err(Refusal::Missing),
+        Part::Edge(i) => {
+            let (a, b) = d.edges.get_mut(i).ok_or(Refusal::Missing)?;
+            match which {
+                0 => *a = to,
+                1 => *b = to,
+                _ => return Err(Refusal::Missing),
+            }
+            if a == b {
+                return Err(Refusal::TooSmall);
+            }
+        }
+        Part::Gap(..) | Part::Object(_) => return Err(Refusal::Missing),
     }
     Ok(())
 }
