@@ -17,6 +17,8 @@ pub(crate) const TIGHT: u8 = 1;
 pub(crate) const SHUT: u8 = 2;
 /// A folga que não se mediu, por ser maior que a de quem pergunta.
 const FAR: u16 = u16::MAX;
+/// O lado, em células, dos quadrados em que os trechos se separam.
+const BLOCK: i32 = 20;
 /// Quanto a folga cai para os dois lados de quem está no meio de um vão, em décimos de cm. Ao lado de um muro só, a
 /// queda de um lado é a subida do outro, e dá zero.
 const RIDGE: i32 = 50;
@@ -96,10 +98,22 @@ impl Clear {
                 }
             }
         }
+        // os trechos perto de cada quadrado do mapa: o meio de um vão só olha os dele
+        let across = cols / BLOCK + 1;
+        let mut near = vec![Vec::new(); (across * (rows / BLOCK + 1)) as usize];
+        for bar in bars {
+            let [i0, i1, j0, j1] = bar.cells(room + 2 * CELL_CM, cols, rows);
+            for j in j0 / BLOCK..=j1 / BLOCK {
+                for i in i0 / BLOCK..=i1 / BLOCK {
+                    near[(j * across + i) as usize].push(*bar);
+                }
+            }
+        }
         let mut out = Self { cols, reach, cells };
         for k in 0..out.cells.len() {
             if out.ridge(k, rows) {
-                let (best, off) = out.best(k, bars);
+                let (i, j) = ((k as i32) % cols / BLOCK, (k as i32) / cols / BLOCK);
+                let (best, off) = out.best(k, &near[(j * across + i) as usize]);
                 (out.cells[k].best, out.cells[k].off) = (best, off);
             }
         }
@@ -139,14 +153,7 @@ impl Clear {
     fn best(&self, k: usize, bars: &[Bar]) -> (u16, (i8, i8)) {
         let c = center(k, self.cols);
         let limit = self.cells[k].mid.saturating_add(20 * CELL_CM as u16);
-        let (i, j) = ((k as i32) % self.cols, (k as i32) / self.cols);
-        let near: Vec<&Bar> = bars
-            .iter()
-            .filter(|b| {
-                let [i0, i1, j0, j1] = b.cells(i32::from(limit) / 10, i32::MAX, i32::MAX);
-                (i0..=i1).contains(&i) && (j0..=j1).contains(&j) && b.off(c) <= limit
-            })
-            .collect();
+        let near: Vec<&Bar> = bars.iter().filter(|b| b.off(c) <= limit).collect();
         let room = |(x, y): (i32, i32)| {
             let p = (c.0 + x, c.1 + y);
             near.iter().map(|b| b.off(p)).min().unwrap_or(FAR)
