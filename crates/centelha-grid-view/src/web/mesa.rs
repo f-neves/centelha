@@ -41,6 +41,7 @@ use crate::board;
 use crate::fita::Weapon;
 use crate::ids::mesa as ids;
 use crate::math::Vec3;
+use crate::mesa::ahead::{Ahead, Arrival, BEHIND, GAVE_UP, HOLE_MS};
 use crate::mesa::{
     self as m, Aside, Batch, CLOSED, Fed, Reply, Table, Transport, ally_intent, close_tick_intent,
     door_intent, floor_intent, hide_intent, intent_text, remove_intent, reposition_intent,
@@ -226,6 +227,8 @@ struct Mesa {
     armed: Option<Armed>,
     gauge: gauge::Gauge,
     waiting: Option<Sent>,
+    /// As respostas que esperam um evento que a tela ainda não tem.
+    ahead: Ahead,
     /// O combate está encerrado: nenhum gesto sai.
     closed: bool,
     /// As intenções mandadas e as respostas, em ordem (para a P2).
@@ -364,6 +367,15 @@ pub fn feed(batch: &Batch) -> Fed {
     with(|a| a.on_remote(batch)).unwrap_or(Fed::Failed)
 }
 
+/// A conferência acabou: o buraco que ela não fechou não segura mais os gestos.
+pub fn checked() {
+    with(|a| {
+        if a.ahead.give_up() {
+            a.let_go();
+        }
+    });
+}
+
 /// O aviso discreto do canal ("sem tempo real"): o texto dado, ou nada para esconder.
 pub fn net_note(text: Option<&str>) {
     let Some(e) = web_sys::window()
@@ -441,6 +453,7 @@ fn open(
         armed: None,
         gauge: gauge::Gauge::default(),
         waiting: None,
+        ahead: Ahead::default(),
         closed: false,
         sent: Vec::new(),
         replies: Vec::new(),
@@ -893,7 +906,7 @@ impl Mesa {
     /// Por que nenhum gesto sai agora. Um por vez: o próximo espera a resposta, e as peças pararem.
     fn held(&self) -> Option<&'static str> {
         let busy = self.waiting.is_some() || self.stage.moving();
-        m::held(self.stuck, self.closed, busy)
+        m::held(self.stuck, self.closed, busy).or(self.ahead.open().then_some(BEHIND))
     }
 
     /// Manda o texto: a intenção, ou, com `placing`, o pedido de pôr uma peça.
@@ -950,11 +963,11 @@ impl Mesa {
                 notices,
                 ..
             }) => {
-                if self.apply_events(events, Some(&hash), notices).is_none()
-                    && let Some(on_gap) = self.on_gap.clone()
-                {
-                    on_gap();
-                }
+                self.replied(Arrival {
+                    events,
+                    hash: Some(hash),
+                    notices,
+                });
                 if failed.take().is_some() {
                     self.placed(placed);
                 }
@@ -1009,6 +1022,70 @@ impl Mesa {
             self.not_placed(&code);
         }
         self.stage.route_dirty = true;
+        self.refresh_panels();
+        self.stage.request();
+    }
+
+    /// Pede a conferência com o servidor.
+    fn ask_missing(&self) {
+        if let Some(on_gap) = self.on_gap.clone() {
+            on_gap();
+        }
+    }
+
+    /// Os eventos da resposta entram, ou esperam os que faltam antes deles.
+    fn replied(&mut self, came: Arrival) {
+        if self.on_gap.is_none() || !came.leaves_hole(self.table.seq()) {
+            if self.arrived(came).is_none() {
+                self.ask_missing();
+            }
+            return;
+        }
+        let fresh_hole = !self.ahead.open();
+        if !self.ahead.keep(came) {
+            self.let_go();
+        } else if fresh_hole {
+            self.expect(self.ahead.hole());
+        }
+        self.ask_missing();
+    }
+
+    /// O que chegou entra, com o guardado que o segue.
+    fn arrived(&mut self, came: Arrival) -> Option<usize> {
+        let all = self.ahead.join(self.table.seq(), came);
+        let done = self.apply_events(all.events, all.hash.as_deref(), all.notices);
+        // outro buraco mais adiante: a conferência dá mais uma volta
+        if done.is_some_and(|n| n > 0) && self.ahead.open() {
+            self.ask_missing();
+        }
+        done
+    }
+
+    /// O prazo do buraco: passou dele, a tela pede à mesa tudo o que vem depois do último evento dela.
+    fn expect(&self, hole: u32) {
+        let late = Closure::once_into_js(move || {
+            with(|a| {
+                if a.ahead.expire(hole) {
+                    a.let_go();
+                    a.ask_missing();
+                }
+            });
+        });
+        let _ = self
+            .stage
+            .win
+            .set_timeout_with_callback_and_timeout_and_arguments_0(
+                late.unchecked_ref(),
+                HOLE_MS.cast_signed(),
+            );
+    }
+
+    /// O buraco não fechou: os gestos voltam a sair, e a cena fica no que a tela sabe.
+    fn let_go(&mut self) {
+        let pieces = self.stage.scene.pieces.iter().map(|p| p.cm);
+        let before: Vec<_> = self.stage.ids.iter().copied().zip(pieces).collect();
+        self.rebuild(&before, &[]);
+        self.say(GAVE_UP.to_owned());
         self.refresh_panels();
         self.stage.request();
     }
@@ -1231,7 +1308,11 @@ impl Mesa {
                 return Fed::Failed;
             }
         };
-        let done = self.apply_events(events, None, batch.notices.clone());
+        let done = self.arrived(Arrival {
+            events,
+            hash: None,
+            notices: batch.notices.clone(),
+        });
         self.stage.route_dirty = true;
         self.refresh_panels();
         self.stage.request();
@@ -1300,7 +1381,8 @@ impl Mesa {
         if let Some(doc) = self.stage.win.document() {
             // o cursor e o tabuleiro dizem que a mesa está respondendo
             if let Some(el) = by_id(&doc, ids::STAGE) {
-                let _ = el.toggle_attribute_with_force("data-esperando", self.waiting.is_some());
+                let on = self.waiting.is_some() || self.ahead.open();
+                let _ = el.toggle_attribute_with_force("data-esperando", on);
             }
             if let Some(el) = by_id(&doc, ids::RELEASE) {
                 let none = self.stage.scene.selected.is_none();
@@ -1823,7 +1905,7 @@ impl Mesa {
                     .map(|p| format!("[{},{}]", p.x(), p.y()))
                     .collect()
             ))),
-            self.waiting.is_some(),
+            self.waiting.is_some() || self.ahead.open(),
             self.stage.moving(),
             self.out_of_step,
             opt(self.table.last_valid().map(|v| v.to_string())),
