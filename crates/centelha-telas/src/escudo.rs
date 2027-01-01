@@ -98,7 +98,7 @@ pub struct Wound {
     pub min_pct: i32,
     pub max_pct: i32,
     pub state: &'static str,
-    /// A classe (`norm(estado)`).
+    /// A classe: o `norm` do estado na tabela.
     pub class: &'static str,
     pub action: Option<i32>,
     pub action_dice: Option<i32>,
@@ -145,7 +145,8 @@ pub const WOUNDS: [Wound; 5] = [
     Wound {
         min_pct: 0,
         max_pct: 0,
-        state: "Incapacitado",
+        // as barras só sabem a Vida que resta, e não as marcas do dano: dizem os dois nomes, como o livro
+        state: "Desacordado ou Incapacitado",
         class: "incapacitado",
         action: None,
         action_dice: None,

@@ -1746,6 +1746,12 @@ mod tests {
         let dark = STYLESHEET.split("[data-theme='escuro'] {").nth(1).unwrap();
         let block = dark.split('}').next().unwrap();
         assert!(block.contains(&format!("--bg-soft: {DEFAULT_THEME_COLOR};")));
+        // o site instalado abre com as mesmas cores: a barra e o fundo
+        let manifest = include_str!("../../../../content/public/manifest.webmanifest");
+        let manifest: leptos::serde_json::Value = leptos::serde_json::from_str(manifest).unwrap();
+        assert_eq!(manifest["theme_color"], DEFAULT_THEME_COLOR);
+        let bg = manifest["background_color"].as_str().unwrap();
+        assert!(block.contains(&format!("--bg: {bg};")));
     }
 
     #[test]

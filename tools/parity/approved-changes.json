@@ -8281,6 +8281,11 @@
     ]
   },
   "shield": {
+    "wound": {
+      "question": "Dano n\u00e3o letal, letal e agravado (30/12/2026)",
+      "before": "Incapacitado",
+      "after": "Desacordado ou Incapacitado"
+    },
     "question": 177,
     "sums": [
       "21",
