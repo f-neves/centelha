@@ -655,6 +655,11 @@ pub(super) mod tests {
     /// O que o jogador recebe num combate com o chão na vista: o mapa de 10 m por 8 m com `regions` e `walls`, e as peças dele
     /// (1, 2...) postas ou mudadas de lugar na ordem de `at`.
     fn seen_from(regions: &str, walls: &str, at: &[(u32, i32, i32)]) -> Seat {
+        seen_then(regions, walls, at, None)
+    }
+
+    /// Como [`seen_from`], e no fim a intenção `last` do Mestre.
+    fn seen_then(regions: &str, walls: &str, at: &[(u32, i32, i32)], last: Option<&str>) -> Seat {
         use centelha_grid::board::view::{Audience, Memory, project_with};
         use centelha_grid::board::{Role, apply, validate};
         let text = format!(
@@ -663,13 +668,15 @@ pub(super) mod tests {
         let map = Map::from_json(&text).unwrap();
         let mut board = Board::new(&map, centelha_grid::clock::Mode::Pgr);
         let mut view = project_with(&board, &map, Audience::Players, Memory::Floor);
-        for &(id, x, y) in at {
-            let step = if board.pieces().get(id).is_some() {
-                format!(r#"{{"v":1,"tipo":"reposicionar","peca":{id},"destino":[{x},{y}]}}"#)
-            } else {
-                format!(
-                    r#"{{"v":1,"tipo":"por","peca":{id},"corpo":{{"pos":[{x},{y}],"raio":25,"direcao":[1,0],"de_pe":true,"lado":0,"fah":10,"alcance":100,"altura":170,"apoio":"bipede","dono":7,"passos":{{"batalha":250,"arranque":600,"corrida":900}},"chaves":null}}}}"#
-                )
+        for step in at.iter().map(Ok).chain(last.map(Err)) {
+            let step = match step {
+                Err(text) => text.to_owned(),
+                Ok(&(id, x, y)) if board.pieces().get(id).is_some() => {
+                    format!(r#"{{"v":1,"tipo":"reposicionar","peca":{id},"destino":[{x},{y}]}}"#)
+                }
+                Ok(&(id, x, y)) => format!(
+                    r#"{{"v":1,"tipo":"por","peca":{id},"corpo":{{"pos":[{x},{y}],"raio":25,"direcao":[1,0],"de_pe":true,"lado":0,"fah":10,"alcance":100,"altura":170,"apoio":"bipede","dono":7,"passos":{{"batalha":250,"arranque":600,"corrida":900}},"chaves":{{"iniciativa":0,"raciocinio":3,"prontidao":2,"destreza":4,"d6":0}}}}}}"#
+                ),
             };
             let step = wire::intent_from_json(&step).unwrap();
             for e in validate(&board, &map, Role::Master, &step).unwrap() {
@@ -716,6 +723,45 @@ pub(super) mod tests {
         assert!(known.has_point(p(200, 400)) && known.has_point(p(950, 400)));
         assert!(known.misses(&[p(200, 400), p(950, 400)]));
         assert!(!known.misses(&[p(200, 100), p(950, 100), p(950, 400)]));
+    }
+
+    /// A porta à vista, com chão não visto no caminho: a peça vai até ela, como iria andando, e a tela diz que não vê tudo. O
+    /// que há nesse chão não muda nem a ordem nem a frase.
+    #[test]
+    fn the_door_beyond_the_unseen_floor_is_reached() {
+        use crate::orders::use_door;
+        use centelha_grid::tick::Order;
+        let door = r#"{"de":[950,0],"ate":[950,350],"espessura":10,"tapa":true},{"de":[950,350],"ate":[950,450],"espessura":10,"tipo":"porta","estado":"fechada","secreta":false,"quem_abre":"todos"},{"de":[950,450],"ate":[950,800],"espessura":10,"tapa":true}"#;
+        let fight = r#"{"v":1,"tipo":"iniciativa","rolagens":[{"peca":1,"iniciativa":12,"d6":6}]}"#;
+        let ask = |high: i32| {
+            let pit = format!(
+                r#"{{"tipo":"piso","pontos":[[550,0],[850,0],[850,800],[550,800]],"altura":{high}}}"#
+            );
+            let s = seen_then(&pit, door, &[(1, 200, 400)], Some(fight));
+            let (scene, ids) = s.scene(&[]);
+            let tiles = crate::board::Board::new(&scene);
+            let at = ids.iter().position(|&id| id == 1).unwrap();
+            let asked = use_door((s.board(), s.map()), (&tiles, &scene), (at, 1), 1, false);
+            let asked = asked.unwrap();
+            let dark = s.crosses_unseen(&asked);
+            (s.tell(&asked, None), asked, dark)
+        };
+        let deep = ask(-250);
+        assert_eq!(deep.0, (act::UNSEEN_WAY.to_owned(), true));
+        assert!(deep.2);
+        let centelha_grid::board::Intent::Order {
+            order: Order::Use { path, .. },
+            ..
+        } = &deep.1
+        else {
+            panic!("{:?}", deep.1);
+        };
+        assert!(path.last().is_some_and(|p| p.x() > 850));
+        assert_eq!(ask(-400), deep);
+        // sem o fosso, o grupo vê todo o chão
+        let plain = ask(0);
+        assert_eq!(plain.0.0, "Clique para ir até a porta e abrir");
+        assert!(!plain.2);
     }
 
     /// O chão do outro lado da janela: não se vê, até alguém do grupo passar por lá; daí em diante a queda se diz, mesmo sem o ver
