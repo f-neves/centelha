@@ -982,6 +982,9 @@ pub struct PgrOtherUse {
     /// `arremesso` na arma de mão, `haste` na azagaia.
     #[serde(rename = "classe")]
     pub class: String,
+    /// `pericia`: a Habilidade da jogada nesse uso. Sem ela, o outro uso sai sem jogada.
+    #[serde(rename = "pericia", default)]
+    pub skill: Option<String>,
     /// `efetiva`: em metros, só no arremesso.
     #[serde(rename = "efetiva", default)]
     pub effective: Option<f64>,

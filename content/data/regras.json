@@ -2722,13 +2722,13 @@
           { "id": "azagaia-com-atlatl", "nome": "Azagaia com atlatl", "velocidade": 8, "preparo": 5, "golpe": 1, "recuperacao": 2, "armas": [], "extra": "atlatl" }
         ],
         "outroUso": {
-          "nota": "As armas que servem na mão e arremessadas (respostas do autor, 23 e 24/12/2026). O uso do catálogo é a classe da arma; aqui está o outro, com a classe que escolhe a linha (`arremesso` nas de mão, `haste` na azagaia) e, no arremesso, a Efetiva em metros. A Velocidade da arma não muda. A Adaga fica abaixo da faixa do Arremesso médio (10 a 20 m) de propósito, para não igualar a Adaga de Arremesso.",
+          "nota": "As armas que servem na mão e arremessadas (respostas do autor, 23 e 24/12/2026). O uso do catálogo é a classe da arma; aqui está o outro, com a classe que escolhe a linha (`arremesso` nas de mão, `haste` na azagaia) e, no arremesso, a Efetiva em metros. `pericia` é a Habilidade da jogada nesse uso (respostas do autor, 01/01/2027); o acerto, o dado e a Força são os da arma. A Velocidade da arma não muda. A Adaga fica abaixo da faixa do Arremesso médio (10 a 20 m) de propósito, para não igualar a Adaga de Arremesso.",
           "armas": [
-            { "id": "adaga", "classe": "arremesso", "efetiva": 6 },
-            { "id": "lanca", "classe": "arremesso", "efetiva": 10 },
-            { "id": "tridente", "classe": "arremesso", "efetiva": 8 },
-            { "id": "arpao", "classe": "arremesso", "efetiva": 8 },
-            { "id": "azagaia", "classe": "haste" }
+            { "id": "adaga", "classe": "arremesso", "pericia": "arremesso", "efetiva": 6 },
+            { "id": "lanca", "classe": "arremesso", "pericia": "arremesso", "efetiva": 10 },
+            { "id": "tridente", "classe": "arremesso", "pericia": "arremesso", "efetiva": 8 },
+            { "id": "arpao", "classe": "arremesso", "pericia": "arremesso", "efetiva": 8 },
+            { "id": "azagaia", "classe": "haste", "pericia": "armas" }
           ]
         }
       }

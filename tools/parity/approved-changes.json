@@ -3659,7 +3659,8 @@
         "at": 89,
         "questions": [
           "Projétil rápido (25/12/2026)",
-          "Efetiva das armas de mão arremessadas (24/12/2026)"
+          "Efetiva das armas de mão arremessadas (24/12/2026)",
+          "Azagaia na mão (01/01/2027)"
         ],
         "before": [
           {
@@ -3685,6 +3686,11 @@
                 "regras/combate"
               ]
             ]
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Azagaia na mão.\u0001 A estocada em punho usa a Habilidade \u0001Armas\u0001, com o mesmo Acerto (+1), o mesmo dado de dano e \u00011× Força\u0001, porque ela é de uma mão."
           },
           {
             "k": "li",
