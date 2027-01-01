@@ -942,17 +942,17 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const p3 = s.pecas.find((p) => p.id === 3);
     if (JSON.stringify(p3.pos) !== JSON.stringify(end) || Math.abs(p3.tela[0] - end[0]) > 1 || Math.abs(p3.tela[1] - end[1]) > 1) problem(`a peça 3 andou para ${p3.pos} (desenhada em ${p3.tela}); a rota acabava em ${end}`);
     if (s.hash !== reply.hash || s.foraDePasso) problem('depois do mover, a tela e o servidor de mentira têm estados diferentes');
-    // o caminho que o motor recusa: a frase no registro, e a peça volta
-    const back = await go([300, 300]);
+    // rente ao muro, onde ela não cabe, o motor recusa: a frase no registro, e a peça volta
+    const back = await go([515, 300]);
     if (!back) return '';
     s = await ev(page, STATE);
-    if (s.previa?.ok !== false) problem(`a prévia para (300, 300) deveria recusar: ${JSON.stringify(s.previa)}`);
+    if (s.previa?.ok !== false) problem(`a prévia para (515, 300) deveria recusar: ${JSON.stringify(s.previa)}`);
     const was = s.pecas.find((p) => p.id === 3);
     await tap(page, back);
     await settle(page);
     s = await ev(page, STATE);
     const refused = JSON.parse(s.respostas.at(-1));
-    if (!refused.recusa) problem(`o caminho pelo muro não foi recusado: ${JSON.stringify(refused)}`);
+    if (!refused.recusa) problem(`o lugar rente ao muro não foi recusado: ${JSON.stringify(refused)}`);
     else if (s.registro.at(-1) !== `Recusado: ${refused.frase}.`) problem(`o registro depois da recusa: ${JSON.stringify(s.registro.at(-1))}`);
     const now = s.pecas.find((p) => p.id === 3);
     if (JSON.stringify(now.pos) !== JSON.stringify(was.pos) || Math.abs(now.tela[0] - was.pos[0]) > 1 || Math.abs(now.tela[1] - was.pos[1]) > 1) problem(`depois da recusa a peça 3 ficou em ${now.tela}, e não voltou para ${was.pos}`);
