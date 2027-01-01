@@ -5,7 +5,7 @@
 
 use leptos::prelude::*;
 
-use super::table_page::{READY_MAPS, TablePage};
+use super::table_page::TablePage;
 
 /// A página. Fica fora de [`super::table_page::PAGES`], que são as abas.
 pub const PAGE: TablePage = TablePage {
@@ -144,10 +144,7 @@ pub(super) fn body() -> impl IntoView {
                 <label for="mapas-origem">"Partir de"</label>
                 <select id="mapas-origem">
                     <option value="">"Em branco: 20 × 15 m"</option>
-                    {READY_MAPS
-                        .iter()
-                        .map(|m| view! { <option value=m.id>{format!("{}: {}", m.name, m.about)}</option> })
-                        .collect_view()}
+                    {super::ready_maps::options()}
                 </select>
                 <button class="btn mini" type="submit">"Criar mapa"</button>
                 <button id="mapas-abrir" class="btn mini" type="button">"Abrir arquivo…"</button>

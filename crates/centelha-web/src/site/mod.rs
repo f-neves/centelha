@@ -37,6 +37,7 @@ pub mod paths_pages;
 pub mod personagem_page;
 pub mod player_page;
 pub mod preferences_page;
+mod ready_maps;
 pub mod ref_index;
 pub mod refs;
 pub mod reward_page;
@@ -1248,7 +1249,7 @@ impl Site {
         std::fs::write(&map, grid_page::MAP_BYTES).map_err(io_error(&map))?;
         let ready = assets.join("grid/mapas");
         std::fs::create_dir_all(&ready).map_err(io_error(&ready))?;
-        for m in table_page::READY_MAPS {
+        for m in ready_maps::all() {
             let path = ready.join(format!("{}.json", m.id));
             std::fs::write(&path, m.text).map_err(io_error(&path))?;
         }
@@ -1426,11 +1427,7 @@ impl Site {
                 .map(|(name, _)| format!("assets/equipamento/{name}")),
         );
         files.push(grid_page::MAP_FILE.to_string());
-        files.extend(
-            table_page::READY_MAPS
-                .iter()
-                .map(|m| format!("assets/grid/mapas/{}.json", m.id)),
-        );
+        files.extend(ready_maps::all().map(|m| format!("assets/grid/mapas/{}.json", m.id)));
         let public = self.content_dir.join("public");
         for entry in std::fs::read_dir(&public).map_err(io_error(&public))? {
             let entry = entry.map_err(io_error(&public))?;

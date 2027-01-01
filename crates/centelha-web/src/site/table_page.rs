@@ -280,55 +280,6 @@ fn body(tab: &str, base: &str, reference: String) -> AnyView {
     }
 }
 
-/// Um mapa pronto da mesa (tarefa 145, F6c): o arquivo sai em `assets/grid/mapas/<id>.json`, byte a byte.
-pub(super) struct ReadyMap {
-    pub(super) id: &'static str,
-    /// O nome do arquivo (`nome`), que o combate usa.
-    pub(super) name: &'static str,
-    pub(super) about: &'static str,
-    pub(super) text: &'static str,
-}
-
-/// Os mapas prontos, na ordem da lista. Nascem de `tools/grid/mapas-prontos.mjs`.
-pub(super) const READY_MAPS: &[ReadyMap] = &[
-    ReadyMap {
-        id: "sala-com-porta",
-        name: "Sala com porta",
-        about: "14 × 10 m, uma porta e duas janelas",
-        text: include_str!("../../art/grid/mapas/sala-com-porta.json"),
-    },
-    ReadyMap {
-        id: "corredor-com-duas-salas",
-        name: "Corredor com duas salas",
-        about: "15 × 11 m, uma porta de cada lado",
-        text: include_str!("../../art/grid/mapas/corredor-com-duas-salas.json"),
-    },
-    ReadyMap {
-        id: "terreno-aberto",
-        name: "Terreno aberto com cobertura",
-        about: "20 × 15 m, muretas, troncos e uma elevação com rampa",
-        text: include_str!("../../art/grid/mapas/terreno-aberto.json"),
-    },
-    ReadyMap {
-        id: "taverna",
-        name: "Taverna",
-        about: "16 × 13 m, salão com palco, depósito e a rua em volta",
-        text: include_str!("../../art/grid/mapas/taverna.json"),
-    },
-    ReadyMap {
-        id: "ponte-sobre-o-fosso",
-        name: "Ponte sobre o fosso",
-        about: "20 × 14 m, um fosso de 3 m que a ponte corta em dois, uma rampa em cada metade e a casa da guarda",
-        text: include_str!("../../art/grid/mapas/ponte-sobre-o-fosso.json"),
-    },
-    ReadyMap {
-        id: "salao-com-galeria",
-        name: "Salão com galeria",
-        about: "20 × 14 m, um andar de cima com duas escadas",
-        text: include_str!("../../art/grid/mapas/salao-com-galeria.json"),
-    },
-];
-
 /// O bloco dos combates: o formulário que abre um novo num dos mapas prontos, a lista e a fala dos botões.
 fn combats_block() -> impl IntoView {
     view! {
@@ -337,10 +288,7 @@ fn combats_block() -> impl IntoView {
             <form id="combate-novo" class="cb-novo">
                 <label for="combate-mapa">"Mapa"</label>
                 <select id="combate-mapa">
-                    {READY_MAPS
-                        .iter()
-                        .map(|m| view! { <option value=m.id>{format!("{}: {}", m.name, m.about)}</option> })
-                        .collect_view()}
+                    {super::ready_maps::options()}
                 </select>
                 <button id="combate-abrir" class="btn mini" type="submit" disabled>"Abrir combate novo"</button>
             </form>
@@ -655,15 +603,6 @@ pub fn TablePageView(
 mod tests {
     use super::*;
 
-    /// A lista diz o nome que o arquivo tem: é o do arquivo que o combate usa.
-    #[test]
-    fn the_ready_maps_say_their_own_names() {
-        for m in READY_MAPS {
-            let name = format!("\"nome\":\"{}\"", m.name);
-            assert!(m.text.contains(&name), "{}", m.id);
-        }
-    }
-
     fn page(tab: &str) -> TablePage {
         *PAGES.iter().find(|p| p.tab == tab).unwrap()
     }
@@ -769,7 +708,7 @@ mod tests {
         ] {
             assert!(h.contains(&format!("id=\"mapas-{id}\"")), "{id}");
         }
-        for m in READY_MAPS {
+        for m in super::super::ready_maps::all() {
             assert!(h.contains(&format!("value=\"{}\"", m.id)), "{}", m.id);
         }
         for p in PAGES {
