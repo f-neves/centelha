@@ -1106,7 +1106,11 @@ impl Board {
             from[s] = s as u32;
             heap.push(Reverse((c + h(s), s)));
         }
-        while let Some(Reverse((_, k))) = heap.pop() {
+        while let Some(Reverse((f, k))) = heap.pop() {
+            // já se achou um caminho melhor até ela
+            if f > cost[k].saturating_add(h(k)) {
+                continue;
+            }
             if there(k) {
                 let mut out = vec![k];
                 let mut c = k;
@@ -1147,6 +1151,16 @@ impl Board {
                 if marks[m] == TIGHT {
                     step += step / 2;
                 }
+                if self.ground.is_some() {
+                    // o passo da grade é 1 por cm; a subida, k por cm (em meios)
+                    let rise = (self.floor[m] - self.floor[k]).max(0) as u64;
+                    step = step.saturating_add((rise * body.support.climb_halves() / 2) as u32);
+                }
+                let c = cost[k].saturating_add(step);
+                if c >= cost[m] {
+                    continue;
+                }
+                // a conta do degrau é cara: só para o passo que melhora o caminho
                 if let Some(g) = &self.ground
                     && (self.floor[m] != self.floor[k]
                         // na diagonal, também a quina de um estrado que fica entre as duas
@@ -1157,16 +1171,10 @@ impl Board {
                     if g.check_climb(body.steps, &[a, b]).is_err() {
                         continue;
                     }
-                    // o passo da grade é 1 por cm; a subida, k por cm (em meios)
-                    let rise = (self.floor[m] - self.floor[k]).max(0) as u64;
-                    step = step.saturating_add((rise * body.support.climb_halves() / 2) as u32);
                 }
-                let c = cost[k].saturating_add(step);
-                if c < cost[m] {
-                    cost[m] = c;
-                    from[m] = k as u32;
-                    heap.push(Reverse((c + h(m), m)));
-                }
+                cost[m] = c;
+                from[m] = k as u32;
+                heap.push(Reverse((c + h(m), m)));
             }
         }
         None
