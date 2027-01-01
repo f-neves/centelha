@@ -94,6 +94,37 @@ export async function checkEditor({ ctx, open, ev, ready, dialogOpen, press, pro
   if (kept.muros.length !== 4 || kept.regioes.length !== 1 || door?.material !== 'carvalho' || door?.trancada !== true) problem(`o mapa salvo: ${JSON.stringify(kept).slice(0, 500)}`);
   if (await asks(page)) problem('depois de salvar, a página pergunta ao sair');
 
+  // o campo escrito e ainda não largado entra no salvar
+  await tool(page, 'escolher');
+  await click(page, 700, 500);
+  await ev(page, "(() => { const f = document.querySelector('[data-campo=\"largura\"]'); f.focus(); f.select(); return true; })()");
+  await page.send('Input.insertText', { text: '1,4' });
+  await key(page, 's', 2);
+  await page.waitFor("document.getElementById('mapa-fala').textContent === 'Mapa salvo.'", 3000).catch(() => {});
+  await says(page, 'Mapa salvo.');
+  if (now(d1.id).muros[0].aberturas[0].largura !== 140) problem(`a largura escrita antes do Ctrl+S: ${JSON.stringify(now(d1.id).muros[0].aberturas)}`);
+  if ((await ev(page, 'document.activeElement?.dataset.campo')) !== 'largura') problem('depois do Ctrl+S, o foco saiu do campo');
+
+  // a câmera: a roda aproxima no ponteiro, o botão direito arrasta, e Ver tudo volta; nada disso é mudança
+  const view = () => ev(page, "document.getElementById('mapa-tela').dataset.vista.split(' ').map(Number)");
+  await act(page, 'ver-tudo');
+  const start = await view();
+  const spot = await where(page, 700, 650);
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...spot, deltaX: 0, deltaY: -200 });
+  await frame(page);
+  const after = await where(page, 700, 650);
+  if ((await view())[0] <= start[0] || Math.hypot(after.x - spot.x, after.y - spot.y) > 1.5) problem(`a roda: ${JSON.stringify([start, await view(), spot, after])}`);
+  const near = await view();
+  await mouse(page, 'mousePressed', 700, 650, { button: 'right' });
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: after.x + 40, y: after.y + 20, button: 'right' });
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: after.x + 40, y: after.y + 20, button: 'right', clickCount: 1 });
+  await frame(page);
+  const moved = await view();
+  if (Math.abs(moved[1] - near[1] - 40) > 1 || Math.abs(moved[2] - near[2] - 20) > 1) problem(`o botão direito: ${JSON.stringify([near, moved])}`);
+  await act(page, 'ver-tudo');
+  if (JSON.stringify(await view()) !== JSON.stringify(start)) problem('Ver tudo não mostra o mapa inteiro');
+  if (await asks(page)) problem('a câmera conta como mudança');
+
   // a resposta que se perde: o texto antigo vai de novo, e só então o novo
   const count = saves().length;
   await tool(page, 'piso');
@@ -181,5 +212,7 @@ export async function checkEditor({ ctx, open, ev, ready, dialogOpen, press, pro
   })()`);
   await shot(wide, 'editor-grande');
   for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_(salvar|ler)_desenho/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
+  // com folga, para a máquina do CI; aqui são poucos milissegundos
+  if (times.middle > 50 || times.end > 1000) problem(`o mapa grande está lento: ${JSON.stringify(times)}`);
   return `mapa grande (${times.chosen}): quadro ${times.middle.toFixed(1)} ms, pior ${times.worst.toFixed(1)}, soltar ${times.end.toFixed(1)}`;
 }

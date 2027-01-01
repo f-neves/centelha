@@ -210,6 +210,20 @@ fn a_chink_and_a_wall_off_the_floor_are_warned() {
     }
     d.walls[8].a = p(400, 150);
     assert_eq!(warnings(&d).len(), 1);
+    // dos quatro lados da sala, a fresta de 30 cm avisa, e a de 31 não
+    for (from, to) in [
+        ((400, 150), (400, 300)),
+        ((400, 550), (400, 400)),
+        ((150, 300), (300, 300)),
+        ((650, 300), (500, 300)),
+    ] {
+        let (a, b) = (p(from.0, from.1), p(to.0, to.1));
+        (d.walls[8].a, d.walls[8].b) = (a, b);
+        assert_eq!(warnings(&d).len(), 1, "{a:?}");
+        let inner = |v: i32, to: i32| v + (to - v).signum();
+        d.walls[8].a = p(inner(from.0, to.0), inner(from.1, to.1));
+        assert_eq!(warnings(&d), [], "{a:?}");
+    }
     d.walls.pop();
     edit::wall(&mut d, &[p(2000, 1500), p(2500, 1500)]).unwrap();
     assert_eq!(warnings(&d), [Warning::OffFloor(8)]);

@@ -187,7 +187,9 @@ impl Brush<'_> {
         };
         // o muro se pinta entre os vãos, para o piso aparecer neles
         let mut from = w.a;
-        for g in &w.gaps {
+        let mut gaps: Vec<&Gap> = w.gaps.iter().collect();
+        gaps.sort_by_key(|g| g.from);
+        for g in gaps {
             self.segment(from, w.at(g.from), color, self.thick(w));
             self.gap(w, g);
             from = w.at(g.end());
