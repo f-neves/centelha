@@ -840,6 +840,13 @@ fn the_stalls_and_the_houses_hide() {
         &[(760, 650), (900, 1250), (500, 200), (1600, 1000)],
     );
     assert_eq!(seen, [(900, 1250), (1600, 1000)]);
+    // a banca do sul tem o pano do outro lado
+    let south = seen_from(
+        "praca-do-mercado",
+        (2140, 1560),
+        &[(2140, 1950), (2400, 1560)],
+    );
+    assert_eq!(south, [(2400, 1560)]);
 }
 
 /// O tanque do chafariz é um degrau, e a água nele atrasa; em volta se anda sem custo.
@@ -921,6 +928,18 @@ fn the_city_wall_is_crossed_by_its_doors_and_climbed_from_inside() {
         let out = reach_in("portao-da-muralha", &map, &shut, PERSON, from);
         assert_eq!(out.contains(&west), top);
         assert_eq!(out.contains(&east), top);
+    }
+    // cada porta sozinha já leva para fora: o portão no meio e a portinhola na ponta leste
+    let doors = doors_of(&map);
+    let ends: Vec<i32> = doors.iter().map(|&w| map.walls()[w].a().x()).collect();
+    assert!(
+        ends.len() == 2 && ends[0] < 1620 && ends[1] > 2880,
+        "{ends:?}"
+    );
+    for door in doors {
+        let walls = only_open(&map, door);
+        let out = reach_in("portao-da-muralha", &map, &walls, PERSON, inside);
+        assert!(out.contains(&outside), "{door}");
     }
     for (stairs, [w, e]) in [
         (WEST_WALL_STAIRS, [false, true]),
