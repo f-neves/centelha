@@ -279,6 +279,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const s = await state(page);
     const view = JSON.parse(reply.vista);
     if (!s.desenho) problem('o desenho não ligou');
+    if (!(await page.eval("(() => { const d = document.querySelector('.mesa-ajuda'); return !!d && !d.open && d.querySelectorAll('li').length >= 8; })()"))) problem('a ajuda recolhida não está na página');
     // o publicado não mostra o hash nem os números de controle
     const inner = await page.eval("JSON.stringify([...Object.keys(JSON.parse(window.centelhaJogador.estado())), ...Object.keys(window.centelhaJogador)])");
     if (/hash|aseq|nseq|mseq/.test(inner)) problem(`o pacote publicado mostra ${inner}`);

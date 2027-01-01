@@ -1436,9 +1436,18 @@ impl Mesa {
                 let on = self.waiting.is_some() || self.ahead.open();
                 let _ = el.toggle_attribute_with_force("data-esperando", on);
             }
+            let none = self.stage.scene.selected.is_none();
+            // antes de esconder: o navegador tira o foco do botão na hora em que ele some
+            let focused = doc.active_element();
             if let Some(el) = by_id(&doc, ids::RELEASE) {
-                let none = self.stage.scene.selected.is_none();
                 let _ = el.toggle_attribute_with_force("hidden", none);
+            }
+            if let Some(bar) = by_id(&doc, ids::CHOSEN_BAR) {
+                let _ = bar.toggle_attribute_with_force("data-vazia", none);
+                // o foco que estava no botão que some volta ao tabuleiro
+                if none && focused.is_some_and(|f| bar.contains(Some(&f))) {
+                    let _ = self.stage.canvas().focus_with_options(&stay_still());
+                }
             }
         }
         self.refresh_carry();
