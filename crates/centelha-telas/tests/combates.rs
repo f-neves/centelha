@@ -16,11 +16,15 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use centelha_supabase::{
-    CombatMap, CombatsApi, NotOpened, Remote, SharedCombat, SharedCombatsApi, Shown, TableCombat,
+    CombatMap, CombatsApi, DrawingError, DrawingFault, DrawingSaved, DrawingsApi, NotOpened,
+    Remote, SharedCombat, SharedCombatsApi, Shown, TableCombat, TableDrawing, WholeDrawing,
 };
+use centelha_telas::UNREACHABLE_TEXT;
+use centelha_telas::combates::mine::{self, Check, Mine};
 use centelha_telas::combates::{
     Act, Page, Turn, act, create, list_html, shared_html, show, show_shared,
 };
+use centelha_telas::mapas::combat_map;
 
 const BASE: &str = "/centelha/";
 
@@ -148,6 +152,14 @@ struct Fake {
     map: Option<&'static str>,
     fetched: RefCell<Vec<String>>,
     links: RefCell<Vec<String>>,
+    /// O pacote dos mapas não chega.
+    no_package: bool,
+}
+
+impl Check for Fake {
+    async fn combat_map(&self, text: &str) -> Option<Result<String, String>> {
+        (!self.no_package).then(|| combat_map(text))
+    }
 }
 
 impl Page for Fake {
@@ -344,7 +356,7 @@ fn a_refusal_says_why_and_keeps_the_list() {
     assert_eq!(*page.focus.borrow(), [("a".to_owned(), Act::Reopen)]);
     b.asked.borrow_mut().clear();
     assert!(press(&page, &b, &a, Act::Reopen).is_none());
-    assert_eq!(last(&page), centelha_telas::UNREACHABLE_TEXT);
+    assert_eq!(last(&page), UNREACHABLE_TEXT);
     assert!(page.went.borrow().is_empty());
     assert!(press(&page, &b, &a, Act::Reopen).is_none());
     assert!(page.went.borrow()[0].starts_with("/centelha/entrar/?proximo="));
@@ -357,7 +369,7 @@ fn a_refusal_says_why_and_keeps_the_list() {
     assert_eq!(*page.html.borrow(), before);
     let says = last(&page);
     assert!(says.starts_with("Combate reaberto: Ponte. A lista não se atualizou. "));
-    assert!(says.ends_with(centelha_telas::UNREACHABLE_TEXT));
+    assert!(says.ends_with(UNREACHABLE_TEXT));
 }
 
 /// A recusa quer dizer que a tela está velha: a lista se relê, os botões que não valem mais saem, e a fala da recusa fica.
@@ -761,6 +773,279 @@ fn a_combat_that_does_not_open_says_why() {
     // sem sessão, vai para a entrada
     let (page, _, rows) = refused(Remote::NoSession);
     assert!(rows.is_none() && page.went.borrow().len() == 1);
+}
+
+type Drawings = Remote<Result<Vec<TableDrawing>, DrawingError>>;
+
+/// Os desenhos de mentira: a linha e o texto (sem ele, não chega), e o combate no mesmo banco dos outros.
+struct Maps {
+    bank: Bank,
+    list: RefCell<Option<Drawings>>,
+    rows: RefCell<Vec<(TableDrawing, Option<&'static str>)>>,
+}
+
+const EMPTY: &str = r#"{"desenho":1,"largura":2000,"altura":1500,"regioes":[],"muros":[],"beiras":[],"objetos":[]}"#;
+/// A porta no muro curto demais para ela.
+const BROKEN: &str = r#"{"desenho":1,"largura":2000,"altura":1500,"regioes":[],"muros":[{"de":[100,100],"ate":[300,100],"espessura":20,"tapa":true,"aberturas":[{"em":150,"largura":100,"tipo":"porta","estado":"fechada","secreta":false,"quem_abre":"todos","material":"tabuas","trancada":false,"chave":false}]}],"beiras":[],"objetos":[]}"#;
+const NEWER: &str = r#"{"desenho":2,"largura":2000,"altura":1500,"regioes":[],"muros":[],"beiras":[],"objetos":[]}"#;
+
+fn drawing(id: &str, name: &str, version: i64) -> TableDrawing {
+    TableDrawing {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        version,
+        created: "c".to_owned(),
+        changed: "m".to_owned(),
+        size: 90,
+    }
+}
+
+fn maps(rows: &[(&str, &str, i64, Option<&'static str>)]) -> Maps {
+    let rows = rows.iter().map(|(id, n, v, t)| (drawing(id, n, *v), *t));
+    Maps {
+        bank: Bank::default(),
+        list: RefCell::default(),
+        rows: RefCell::new(rows.collect()),
+    }
+}
+
+impl Maps {
+    /// O que se pediu desde a última vez.
+    fn asked(&self) -> Vec<String> {
+        self.bank.asked.take()
+    }
+}
+
+impl DrawingsApi for Maps {
+    async fn drawings(&self, _: &str) -> Drawings {
+        let answer = self.list.borrow_mut().take();
+        let rows = || self.rows.borrow().iter().map(|(d, _)| d.clone()).collect();
+        answer.unwrap_or_else(|| Remote::Ready(Ok(rows())))
+    }
+    async fn drawing(&self, id: &str) -> Remote<Result<WholeDrawing, DrawingError>> {
+        self.bank.asked.borrow_mut().push(format!("lê {id}"));
+        let rows = self.rows.borrow();
+        let gone = DrawingError::new(DrawingFault::Gone, "Este mapa não existe mais.");
+        match rows.iter().find(|(d, _)| d.id == id) {
+            None => Remote::Ready(Err(gone)),
+            Some((_, Some("some"))) => Remote::Ready(Err(gone)),
+            Some((_, None)) => Remote::Unreachable,
+            Some((d, Some(text))) => Remote::Ready(Ok(WholeDrawing {
+                row: d.clone(),
+                table_id: "m1".to_owned(),
+                text: (*text).to_owned(),
+            })),
+        }
+    }
+    async fn new_drawn_combat(
+        &self,
+        t: &str,
+        n: &str,
+        x: &str,
+    ) -> Remote<Result<String, NotOpened>> {
+        self.bank.new_combat(t, n, x).await
+    }
+    async fn create_drawing(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Remote<Result<TableDrawing, DrawingError>> {
+        panic!("a escolha do mapa não pede isto")
+    }
+    async fn save_drawing(
+        &self,
+        _: &str,
+        _: i64,
+        _: &str,
+    ) -> Remote<Result<DrawingSaved, DrawingError>> {
+        panic!("a escolha do mapa não pede isto")
+    }
+    async fn rename_drawing(&self, _: &str, _: &str) -> Remote<Result<(), DrawingError>> {
+        panic!("a escolha do mapa não pede isto")
+    }
+    async fn delete_drawing(&self, _: &str) -> Remote<Result<(), DrawingError>> {
+        panic!("a escolha do mapa não pede isto")
+    }
+}
+
+impl CombatsApi for Maps {
+    async fn combats(&self, t: &str) -> Read {
+        self.bank.combats(t).await
+    }
+    async fn end_combat(&self, _: &str, _: bool) -> Remote<Result<(), String>> {
+        panic!("a escolha do mapa não pede isto")
+    }
+    async fn new_combat(&self, _: &str, _: &str, _: &str) -> Remote<Result<String, NotOpened>> {
+        panic!("a escolha do mapa não pede isto")
+    }
+    async fn show_combat(&self, _: &str, _: Option<&str>) -> Remote<Result<(), String>> {
+        panic!("a escolha do mapa não pede isto")
+    }
+}
+
+fn names(m: &Mine) -> Vec<&str> {
+    m.fit.iter().map(|d| d.name.as_str()).collect()
+}
+
+#[test]
+fn only_the_maps_that_serve_are_offered() {
+    let bank = maps(&[
+        ("a", "Cripta <b>", 3, Some(EMPTY)),
+        ("b", "Quebrado", 1, Some(BROKEN)),
+        ("c", "Do futuro", 1, Some(NEWER)),
+        ("d", "Apagado agora", 1, Some("some")),
+        ("e", "Torre", 1, Some(EMPTY)),
+    ]);
+    let (mine, kept) = block_on(mine::read(&Fake::default(), &bank, "m1", ""));
+    assert_eq!(names(&mine), ["Cripta <b>", "Torre"]);
+    assert!(mine.link);
+    assert_eq!(
+        mine.note,
+        "2 mapas seus ainda não servem para um combate e não estão na lista. Veja em Meus mapas."
+    );
+    let html = mine::options_html(&mine.fit);
+    assert!(
+        html.starts_with("<option value=\"meu:a\">Cripta &lt;b&gt;</option>"),
+        "{html}"
+    );
+    assert_eq!(mine::read_choice("meu:a"), Some("a"));
+    assert_eq!(mine::read_choice("taverna"), None);
+    // o que passou não se lê de novo; o que não passou, sim
+    let kept = kept.unwrap();
+    assert_eq!(kept, "a:3 e:1");
+    bank.asked();
+    let (again, same) = block_on(mine::read(&Fake::default(), &bank, "m1", &kept));
+    assert_eq!(
+        (bank.asked(), again),
+        (
+            vec!["lê b".to_owned(), "lê c".to_owned(), "lê d".to_owned()],
+            mine
+        )
+    );
+    assert_eq!(same.unwrap(), kept);
+    // a versão nova se confere, e a que tem erro sai da lista e da anotação
+    bank.rows.borrow_mut()[0] = (drawing("a", "Cripta", 4), Some(BROKEN));
+    bank.rows.borrow_mut().truncate(1);
+    let (mine, kept) = block_on(mine::read(&Fake::default(), &bank, "m1", &kept));
+    assert!(mine.fit.is_empty() && mine.note.starts_with("Um mapa seu ainda não serve"));
+    assert_eq!(kept.unwrap(), "");
+}
+
+#[test]
+fn without_the_maps_the_choice_stays_as_it_was() {
+    // sem a tabela no banco, ou para quem não é o Mestre: nem o link
+    let bank = maps(&[("a", "Cripta", 1, Some(EMPTY))]);
+    for fault in [DrawingFault::NotYet, DrawingFault::NotMaster] {
+        *bank.list.borrow_mut() = Some(Remote::Ready(Err(DrawingError::new(fault, "x"))));
+        assert_eq!(
+            block_on(mine::read(&Fake::default(), &bank, "m1", "a:1")),
+            (Mine::default(), None)
+        );
+    }
+    *bank.list.borrow_mut() = Some(Remote::NoSession);
+    assert_eq!(
+        block_on(mine::read(&Fake::default(), &bank, "m1", "a:1")),
+        (Mine::default(), None)
+    );
+    // a rede: o link fica, a frase diz, e a anotação não se perde
+    let down = DrawingError::new(DrawingFault::Unsure, "x");
+    for answer in [Remote::Unreachable, Remote::Ready(Err(down))] {
+        *bank.list.borrow_mut() = Some(answer);
+        let (mine, kept) = block_on(mine::read(&Fake::default(), &bank, "m1", "a:1"));
+        assert!(mine.link && mine.fit.is_empty() && kept.is_none());
+        assert!(mine.note.starts_with("Seus mapas não chegaram."));
+    }
+    // um que não chegou, e nenhum mapa
+    let bank = maps(&[("a", "Cripta", 1, None)]);
+    let (mine, _) = block_on(mine::read(&Fake::default(), &bank, "m1", ""));
+    assert!(mine.fit.is_empty() && mine.note.starts_with("Um mapa seu não chegou."));
+    let (mine, _) = block_on(mine::read(&Fake::default(), &maps(&[]), "m1", ""));
+    assert!(mine.link && mine.fit.is_empty() && mine.note.is_empty());
+}
+
+#[test]
+fn a_combat_opens_on_a_map_of_the_master() {
+    let fight = |bank: &Maps, id: &str| {
+        let page = Fake::default();
+        let rows = block_on(mine::fight(&page, bank, BASE, "m1", id));
+        (page, rows)
+    };
+    let bank = maps(&[
+        ("a", "Cripta", 3, Some(EMPTY)),
+        ("b", "Quebrado", 1, Some(BROKEN)),
+        ("c", "Longe", 1, None),
+    ]);
+    let (page, rows) = fight(&bank, "a");
+    assert_eq!(rows.unwrap().len(), 1);
+    assert!(last(&page).starts_with("Combate aberto: Cripta."));
+    assert_eq!(*page.links.borrow(), ["novo"]);
+    // o nome vai à parte: o texto, que o jogador recebe, não o traz
+    let asked = bank.asked();
+    assert_eq!(
+        (asked.len(), asked[0].as_str(), asked[2].as_str()),
+        (3, "lê a", "lista m1")
+    );
+    let text = asked[1].strip_prefix("abre m1 Cripta ").unwrap();
+    assert!(
+        !text.contains("Cripta") && text.contains("\"nome\":\"Mapa da mesa\""),
+        "{text}"
+    );
+    // o que mudou no meio, sumiu ou não chegou: a frase, e nada se abre
+    for (id, why) in [
+        (
+            "x",
+            "Este mapa foi apagado, e nada foi aberto. Escolha outro.",
+        ),
+        ("b", "Este mapa ainda não serve para um combate."),
+        ("c", UNREACHABLE_TEXT),
+    ] {
+        let (page, rows) = fight(&bank, id);
+        assert!(
+            rows.is_none() && last(&page).starts_with(why),
+            "{}",
+            last(&page)
+        );
+        assert_eq!(bank.asked(), [format!("lê {id}")]);
+    }
+    // a recusa do servidor relê a lista, como no mapa pronto
+    let no = NotOpened {
+        text: "Porque não.".to_owned(),
+        maybe: false,
+    };
+    bank.bank
+        .opens
+        .borrow_mut()
+        .push_back(Remote::Ready(Err(no)));
+    let (page, rows) = fight(&bank, "a");
+    assert!(rows.is_some() && last(&page) == "Porque não.");
+}
+
+/// Sem o pacote dos mapas, os que já passaram seguem na lista, os outros nem se leem, e nada se abre.
+#[test]
+fn without_the_package_nothing_is_guessed() {
+    let page = Fake {
+        no_package: true,
+        ..Fake::default()
+    };
+    let bank = maps(&[
+        ("a", "Cripta", 1, Some(EMPTY)),
+        ("b", "Torre", 2, Some(EMPTY)),
+        ("c", "Ponte", 1, Some(EMPTY)),
+    ]);
+    let (mine, kept) = block_on(mine::read(&page, &bank, "m1", "b:2"));
+    assert_eq!(
+        (names(&mine), kept.as_deref()),
+        (vec!["Torre"], Some("b:2"))
+    );
+    assert!(mine.note.starts_with("Alguns mapas seus não chegaram."));
+    assert_eq!(bank.asked(), ["lê a"]);
+    assert!(block_on(mine::fight(&page, &bank, BASE, "m1", "b")).is_none());
+    assert_eq!(
+        (last(&page).as_str(), bank.asked()),
+        (UNREACHABLE_TEXT, vec!["lê b".to_owned()])
+    );
 }
 
 /// A volta à lista do grupo: o par de avisos dá uma leitura, e a que chega no meio de outra fica para o fim, uma só.

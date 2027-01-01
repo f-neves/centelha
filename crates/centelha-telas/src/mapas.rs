@@ -250,6 +250,20 @@ fn problems_text(problems: &[Problem]) -> String {
     }
 }
 
+/// O mapa do combate que sai do desenho guardado, sem o nome dele.
+///
+/// # Errors
+///
+/// A frase, se o desenho ainda não serve ou tem algo que este editor não conhece.
+pub fn combat_map(text: &str) -> Result<String, String> {
+    match read(text) {
+        Ok(o) if !o.locked => combat_text(&o.drawing).map_err(|p| {
+            format!("Este mapa ainda não serve para um combate. {}", problems_text(&p))
+        }),
+        _ => Err("Este mapa tem algo que esta versão do editor não conhece, e não vira combate por aqui.".to_owned()),
+    }
+}
+
 /// O que um arquivo traz: o nome e o desenho, ou a frase da recusa. Serve o desenho baixado e o `mapa.json`.
 ///
 /// # Errors
@@ -536,13 +550,7 @@ impl<P: Page, A: DrawingsApi> Desk<'_, P, A> {
     ///
     /// Abrir não se repete sozinho: a segunda vez abriria outro combate. Sem a confirmação, quem diz é a lista do Escudo.
     async fn fight(&self, name: &str, text: &str) {
-        let map = match read(text) {
-            Ok(o) if !o.locked => combat_text(&o.drawing).map_err(|p| {
-                format!("Este mapa ainda não serve para um combate. {}", problems_text(&p))
-            }),
-            _ => Err("Este mapa tem algo que esta versão do editor não conhece, e não vira combate por aqui.".to_owned()),
-        };
-        let map = match map {
+        let map = match combat_map(text) {
             Ok(map) => map,
             Err(why) => return self.page.say(&why, None),
         };

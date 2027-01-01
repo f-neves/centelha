@@ -4,14 +4,20 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use centelha_supabase::{CombatsApi, SharedCombat, SharedCombatsApi, TableCombat};
-use wasm_bindgen::JsCast;
+use centelha_supabase::{CombatsApi, DrawingsApi, SharedCombat, SharedCombatsApi, TableCombat};
+use js_sys::{Function, Promise, Reflect};
+use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{Document, Element, HtmlButtonElement, HtmlElement, HtmlSelectElement, Window};
+use web_sys::{
+    Document, Element, HtmlAnchorElement, HtmlButtonElement, HtmlElement, HtmlSelectElement, Window,
+};
 
 use crate::dom::{date_text, here, listen, site_text};
 use crate::ui_dialog::{self, Dialog, Field};
 
+use crate::mapas::{Table, list_href};
+
+use super::mine::{self, Mine};
 use super::{Act, Page, Turn, act, create, ids, show, show_shared};
 
 struct DomPage {
@@ -30,6 +36,81 @@ impl DomPage {
             .and_then(|e| e.dyn_into::<HtmlElement>().ok())
         {
             let _ = e.focus();
+        }
+    }
+}
+
+impl DomPage {
+    fn select(&self) -> Option<HtmlSelectElement> {
+        self.doc.get_element_by_id(ids::MAP)?.dyn_into().ok()
+    }
+
+    /// Onde o navegador anota os mapas da mesa que já passaram na conferência.
+    fn marks(table_id: &str) -> String {
+        format!("rs:mapas-servem:{table_id}")
+    }
+
+    fn kept(&self, table_id: &str) -> String {
+        let store = self.window.local_storage().ok().flatten();
+        store
+            .and_then(|s| s.get_item(&Self::marks(table_id)).ok().flatten())
+            .unwrap_or_default()
+    }
+
+    fn keep(&self, table_id: &str, marks: &str) {
+        if let Ok(Some(s)) = self.window.local_storage() {
+            let _ = s.set_item(&Self::marks(table_id), marks);
+        }
+    }
+
+    /// Põe os mapas do Mestre na escolha, antes dos prontos. A escolha de agora fica; se o mapa dela saiu, fica vazia, para o
+    /// botão não abrir outro no lugar.
+    fn mine(&self, new: &Mine) {
+        if let Some(a) = self.doc.get_element_by_id(ids::MINE) {
+            let _ = a.toggle_attribute_with_force("hidden", !new.link);
+        }
+        if let Some(e) = self.doc.get_element_by_id(ids::NOTE) {
+            e.set_text_content(Some(&new.note));
+        }
+        let Some(select) = self.select() else {
+            return;
+        };
+        let was = select.value();
+        if let Ok(Some(old)) = select.query_selector("[data-meus]") {
+            old.remove();
+        }
+        if !new.fit.is_empty()
+            && let Ok(group) = self.doc.create_element("optgroup")
+        {
+            let _ = group.set_attribute("label", "Meus mapas");
+            let _ = group.set_attribute("data-meus", "");
+            group.set_inner_html(&mine::options_html(&new.fit));
+            let _ = select.prepend_with_node_1(&group);
+        }
+        // um valor que não está na lista deixa a escolha vazia
+        select.set_value(&was);
+    }
+}
+
+impl mine::Check for DomPage {
+    async fn combat_map(&self, text: &str) -> Option<Result<String, String>> {
+        let get = |from: &JsValue, name: &str| {
+            Reflect::get(from, &JsValue::from_str(name))
+                .ok()?
+                .dyn_into::<Function>()
+                .ok()
+        };
+        let load = get(&self.window, mine::LOADER)?
+            .call0(&JsValue::NULL)
+            .ok()?;
+        let module = JsFuture::from(load.dyn_into::<Promise>().ok()?)
+            .await
+            .ok()?;
+        let made = get(&module, mine::EXPORT)?.call1(&JsValue::NULL, &JsValue::from_str(text));
+        // a recusa é uma frase; outra coisa é o pacote que quebrou
+        match made {
+            Ok(map) => map.as_string().map(Ok),
+            Err(why) => why.as_string().map(Err),
         }
     }
 }
@@ -145,8 +226,67 @@ fn clicked(e: &web_sys::Event) -> Option<(String, Act)> {
     Some((row.get_attribute("data-combate")?, act))
 }
 
+/// Lê os mapas do Mestre na abertura, a cada volta à página (ele os desenha noutra aba) e depois de abrir um combate num deles.
+/// Devolve quem lê de novo.
+fn watch_mine<A: DrawingsApi + 'static>(
+    page: &Rc<DomPage>,
+    api: &Rc<A>,
+    table_id: &str,
+) -> impl Fn() + Clone + 'static {
+    let turn = Rc::new(Turn::default());
+    let seen = Rc::new(Cell::new(false));
+    let read = {
+        let (page, api, turn) = (Rc::clone(page), Rc::clone(api), Rc::clone(&turn));
+        let table_id = table_id.to_owned();
+        move || {
+            let (page, api, turn) = (Rc::clone(&page), Rc::clone(&api), Rc::clone(&turn));
+            let (table_id, seen) = (table_id.clone(), Rc::clone(&seen));
+            spawn_local(async move {
+                loop {
+                    let first = !seen.replace(true);
+                    let (new, kept) =
+                        mine::read(&*page, &*api, &table_id, &page.kept(&table_id)).await;
+                    // a volta à página que não leu a lista deixa a que está à vista
+                    if first || kept.is_some() {
+                        page.mine(&new);
+                    }
+                    if let Some(kept) = kept {
+                        page.keep(&table_id, &kept);
+                    }
+                    if !turn.again() {
+                        break;
+                    }
+                }
+            });
+        }
+    };
+    let back = {
+        let (turn, read) = (Rc::clone(&turn), read.clone());
+        move || {
+            if turn.back() {
+                read();
+            }
+        }
+    };
+    {
+        let (doc, turn, back) = (page.doc.clone(), Rc::clone(&turn), back.clone());
+        listen(&page.doc, "visibilitychange", move |_| {
+            if doc.hidden() {
+                turn.left();
+            } else {
+                back();
+            }
+        });
+    }
+    read();
+    move || {
+        turn.left();
+        back();
+    }
+}
+
 /// Monta o bloco da mesa `table_id`. Sem ele na página, não faz nada.
-pub async fn montar<A: CombatsApi + 'static>(
+pub async fn montar<A: CombatsApi + DrawingsApi + 'static>(
     doc: &Document,
     base: &str,
     table_id: String,
@@ -197,6 +337,16 @@ pub async fn montar<A: CombatsApi + 'static>(
             });
         });
     }
+    if let Some(a) = doc
+        .get_element_by_id(ids::MINE)
+        .and_then(|a| a.dyn_into::<HtmlAnchorElement>().ok())
+    {
+        a.set_href(&list_href(&Table {
+            base: base.to_owned(),
+            id: table_id.clone(),
+        }));
+    }
+    let again = watch_mine(&page, &api, &table_id);
     if let Some(form) = doc.get_element_by_id(ids::NEW) {
         // sem o pacote no ar, o botão mandaria o formulário para a própria página
         if let Some(b) = doc
@@ -205,28 +355,36 @@ pub async fn montar<A: CombatsApi + 'static>(
         {
             b.set_disabled(false);
         }
-        let (page, rows, doc) = (Rc::clone(&page), Rc::clone(&rows), doc.clone());
+        let (page, rows) = (Rc::clone(&page), Rc::clone(&rows));
         let (api, base, table_id) = (Rc::clone(&api), base.to_owned(), table_id.clone());
         let shown = list.clone();
         listen(&form, "submit", move |e| {
             e.prevent_default();
-            let map = doc
-                .get_element_by_id(ids::MAP)
-                .and_then(|s| s.dyn_into::<HtmlSelectElement>().ok())
-                .map(|s| s.value());
-            let Some(map) = map.filter(|m| !m.is_empty()) else {
-                return;
-            };
-            if busy.replace(true) {
+            if busy.get() {
                 return;
             }
+            let map = page.select().map(|s| s.value());
+            let Some(map) = map.filter(|m| !m.is_empty()) else {
+                return page.say("Escolha um mapa.");
+            };
+            busy.set(true);
             let _ = shown.set_attribute("aria-busy", "true");
             let shown = shown.clone();
             let (page, rows, busy) = (Rc::clone(&page), Rc::clone(&rows), Rc::clone(&busy));
             let (api, base, table_id) = (Rc::clone(&api), base.clone(), table_id.clone());
+            let again = again.clone();
             spawn_local(async move {
-                if let Some(new) = create(&*page, &*api, &base, &table_id, &map).await {
+                let drawn = mine::read_choice(&map);
+                let new = match drawn {
+                    Some(id) => mine::fight(&*page, &*api, &base, &table_id, id).await,
+                    None => create(&*page, &*api, &base, &table_id, &map).await,
+                };
+                if let Some(new) = new {
                     *rows.borrow_mut() = new;
+                } else if drawn.is_some() {
+                    // o mapa pode ter sumido ou deixado de servir: confere todos de novo
+                    page.keep(&table_id, "");
+                    again();
                 }
                 busy.set(false);
                 let _ = shown.remove_attribute("aria-busy");

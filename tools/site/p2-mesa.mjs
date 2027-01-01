@@ -33,7 +33,7 @@
 //                para o Grupo; sem a aba do mestre, sem o código, com "Sair", que pergunta, apaga o vínculo e
 //                volta para `mesas/`.
 import { readFileSync } from 'node:fs';
-import { addMapRoutes, checkMaps, drawnCombat } from './p2-mapas.mjs';
+import { addMapRoutes, checkMaps, checkShieldMaps, drawnCombat } from './p2-mapas.mjs';
 import { addRoutes as addMesasRoutes } from './p2-mesas.mjs';
 import { fakeUser } from './p2-sessao.mjs';
 
@@ -457,7 +457,7 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   })()`;
 
   if (rel === 'mesa/mapas/') {
-    return checkMaps({ ctx, wasmAsked, base, open, ev, ready, dialogOpen, press, problem, calls, tables: { master: MASTER_TABLE, player: PLAYER_TABLE } });
+    return checkMaps({ ctx, wasmAsked, base, open, ev, ready, dialogOpen, press, problem, calls, tables: { master: MASTER_TABLE, player: PLAYER_TABLE }, session: scenario });
   }
   if (rel === 'mesa/criaturas/') {
     return checkCreatures({ wasmAsked, fakeAuth, base, open, ev, ready, dialogOpen, press, problem, calls });
@@ -485,6 +485,7 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     if (JSON.stringify(got.trilha) !== JSON.stringify(['Início', 'Mesas / Fichas', 'Mesa do Norte'])) say('a trilha');
     await checkShield({ page, ev, press, problem, calls, waitUntil, base });
     await checkCombats({ page, ev, press, problem, calls, waitUntil, base, dialogOpen });
+    await checkShieldMaps({ ctx, page, ev, press, problem, calls, base, master: MASTER_TABLE, session: scenario });
     // o teto e a leitura que cai, que a prova dos combates manda de propósito
     for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*(\/rpc\/grid_(encerrar_combate|combates_do_mestre)|\?acao=novo_combate|assets\/grid\/mapas\/)/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
 
