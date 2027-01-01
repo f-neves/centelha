@@ -283,6 +283,8 @@ impl Mesa {
             self.acts.keep(id, form);
             self.refresh_action(&doc);
             self.refresh_fita();
+            // a régua fala da arma do formulário, mesmo com o ponteiro parado sobre o alvo
+            self.stage.request();
         }
     }
 

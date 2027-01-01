@@ -62,10 +62,14 @@ export async function checkGauge({ page, kit, problem }) {
   await send(2, [450, 300]);
   await strike(['cobertura', 2, 1, 'ataque pela frente · não alcança com o alcance da peça (1,00 m) · cobertura parcial']);
   // com o arco no formulário, a régua fala da Efetiva dele; sem arma, volta ao alcance da peça
+  // (o formulário é de quem está na luta)
+  await ev(page, `centelhaMesa.mandar(${q(q({ v: 1, tipo: 'iniciativa', rolagens: [{ peca: 2, iniciativa: 12, d6: 6 }] }))})`);
+  await settle(page);
   const arm = async (name) => {
     if (!(await kit.choose(page, 2))) return;
     const found = await ev(page, `(() => { const s = document.getElementById('mesa-acao-qual'), o = ${name ? `[...s.options].find((o) => o.textContent.startsWith(${q(name)}))` : 's.options[0]'}; if (!o) return false; s.value = o.value; s.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
     if (!found) problem(`o formulário da peça 2 não tem ${name}`);
+    if (await ev(page, "!!document.getElementById('mesa-acao-declarar').closest('[hidden]')")) problem('o formulário da peça 2 está fechado: ela não entrou na luta');
   };
   await arm('Arco Curto');
   await strike(['arco', 2, 1, 'ataque pela frente · Arco Curto: dentro da Efetiva (30,00 m) · cobertura parcial']);
