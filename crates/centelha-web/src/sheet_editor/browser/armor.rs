@@ -381,17 +381,29 @@ fn damage_html(damage: &Damage) -> String {
 }
 
 /// As outras linhas da arma no tempo: o outro uso dela e as dos itens extras.
-fn other_lines_html(h: &mut String, t: &centelha_engine::sheet::CombatTiming) {
+fn other_lines_html(
+    h: &mut String,
+    t: &centelha_engine::sheet::CombatTiming,
+    attack: Option<&centelha_engine::sheet::OtherUseAttack>,
+) {
     if let Some(o) = &t.other_use {
         let _ = write!(
             h,
-            "<div class=\"cmb\"><b>{}</b>{}: Preparo <b>{}</b> · Golpe <b>{}</b> · Recuperação <b>{}</b> <span class=\"muted\">(a mesma arma, na mesma Velocidade)</span></div>",
+            "<div class=\"cmb\"><b>{}</b>{}: Preparo <b>{}</b> · Golpe <b>{}</b> · Recuperação <b>{}</b>{} <span class=\"muted\">(a mesma arma, na mesma Velocidade)</span></div>",
             if o.thrown { "Arremessada" } else { "Na mão" },
             o.effective
                 .map_or(String::new(), |m| format!(" (Efetiva {} m)", num(m))),
             num(o.windup),
             num(o.blows),
-            num(o.recovery)
+            num(o.recovery),
+            attack.map_or(String::new(), |a| {
+                let damage = if a.damage.is_empty() {
+                    "não causa dano".to_owned()
+                } else {
+                    format!("dano <b>{}</b>", escape(&a.damage))
+                };
+                format!(" · rola <b>{}</b> · {damage}", escape(&a.roll))
+            })
         );
     }
     for e in &t.extras {
@@ -462,7 +474,7 @@ fn combat_html(c: &centelha_engine::sheet::CombatPanel) -> String {
                 String::new()
             }
         );
-        other_lines_html(&mut h, t);
+        other_lines_html(&mut h, t, c.other_use.as_ref());
     }
     if let Some(b) = c.block {
         let _ = write!(

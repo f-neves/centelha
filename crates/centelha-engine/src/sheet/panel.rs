@@ -22,10 +22,11 @@ use serde_json::Value;
 use super::equip::Catalog;
 use super::hands::{DualAttack, dual_attack, pool_text};
 use super::numbers::{
-    DamageVersion, HandItem, HandKind, HandSet, active_hand_set, hand_set, sheet_numbers_read,
+    DamageVersion, HandItem, HandKind, HandSet, active_hand_set, attack_damage_text, attack_text,
+    hand_set, other_use_hands, sheet_numbers_read,
 };
 use super::pgr::{
-    ExtraLine, OtherUseLine, anatomy_with, catalog_class, extra_lines, flurry_cap_with,
+    ExtraLine, OtherUseLine, anatomy_with, catalog_class, extra_lines, flurry_cap_with, other_use,
     other_use_line,
 };
 use super::text::{damage_text, shield_stats, signed_number, weapon_stats};
@@ -213,6 +214,13 @@ pub struct CombatTiming {
     pub other_use: Option<OtherUseLine>,
 }
 
+/// A jogada (`3d6+2 +2`) e o dano (`1d6 +1 (P)`, vazio na arma sem dano) do outro uso da arma.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OtherUseAttack {
+    pub roll: String,
+    pub damage: String,
+}
+
 /// O que o escudo faz contra o projétil rápido (flecha, virote, bala de funda).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FastProjectile {
@@ -240,6 +248,8 @@ pub struct CombatPanel {
     /// Algum modo é secundário (para a legenda do asterisco).
     pub has_secondary: bool,
     pub timing: Option<CombatTiming>,
+    /// A jogada e o dano do outro uso da arma (`timing.other_use`), nos textos que os números da peça levam.
+    pub other_use: Option<OtherUseAttack>,
     /// A Defesa por Bloqueio; `None` na arma de longe.
     pub block: Option<f64>,
     pub fast_projectile: FastProjectile,
@@ -387,6 +397,12 @@ fn combat_panel_with(
         has_secondary: modes.as_ref().is_some_and(|m| m.iter().any(|l| !l.primary)),
         modes,
         timing: timing_of(t, extras, w, class_of),
+        other_use: other_use(t.rules(), w)
+            .and_then(|(_, other)| other_use_hands(sheet, &act, other))
+            .map(|hands| OtherUseAttack {
+                roll: attack_text(&hands),
+                damage: attack_damage_text(&hands),
+            }),
         block: (!act.ranged).then(|| sheet_numbers_read(t, &read).block),
         fast_projectile,
         weapon_notes: notes,
