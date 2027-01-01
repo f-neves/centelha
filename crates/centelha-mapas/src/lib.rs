@@ -11,12 +11,13 @@
 //! - [`edit`]: o que as ferramentas fazem.
 //! - [`snap`](mod@snap): o encaixe do ponteiro.
 //! - [`editor`]: o desenho aberto, com desfazer, refazer e a tranca.
+//! - [`guide`]: a imagem do Mestre por baixo do desenho.
 //! - [`hit`]: o que está sob o ponteiro.
 //! - [`board`]: a ferramenta na mão e o gesto pela metade.
 //! - [`view`]: a câmera.
 //!
 //! **Sigilo:** o nome do mapa vai ao navegador do jogador. Por isso o texto do combate não leva o nome do desenho, nem a fonte,
-//! nem a licença: quem o faz nem recebe o nome.
+//! nem a licença: quem o faz nem recebe o nome. A imagem do Mestre também não vai.
 
 pub mod board;
 pub mod check;
@@ -24,6 +25,7 @@ pub mod drawing;
 pub mod edit;
 pub mod editor;
 pub mod file;
+pub mod guide;
 pub mod hit;
 pub mod make;
 pub mod snap;
@@ -34,3 +36,4 @@ pub use check::{Problem, Trouble, Warning, check};
 pub use drawing::{Drawing, DrawnWall, Gap, Part};
 pub use editor::Editor;
 pub use file::{Opened, Unreadable};
+pub use guide::Guide;

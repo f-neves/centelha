@@ -47,6 +47,10 @@ pub enum Refusal {
     NoWall,
     /// Só a porta fechada se esconde.
     SecretOpen,
+    /// Os dois pontos da escala estão perto demais.
+    GuidePoints,
+    /// A imagem não tem tamanho que sirva, ou ficaria grande ou pequena demais.
+    GuideSize,
 }
 
 impl Refusal {
@@ -64,6 +68,8 @@ impl Refusal {
             Self::Taken => "Já há uma abertura aqui.",
             Self::NoWall => "Clique num muro: a porta e a janela ficam nele.",
             Self::SecretOpen => "Só a porta fechada pode ser secreta.",
+            Self::GuidePoints => "Os dois pontos estão perto demais um do outro.",
+            Self::GuideSize => "A imagem ficaria grande ou pequena demais.",
         }
     }
 }

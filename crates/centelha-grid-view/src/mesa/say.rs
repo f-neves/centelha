@@ -7,7 +7,7 @@ use centelha_grid::board::objects::Kept;
 use centelha_grid::board::{
     Bump, DoorBlow, Event, EventKind, Going, HpGesture, Intent, Owner, Refusal, Through,
 };
-use centelha_grid::clock::{ActionKind, ClockEvent};
+use centelha_grid::clock::{ActionKind, ClockEvent, MoveRefusal};
 use centelha_grid::door::Condition;
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
@@ -258,7 +258,7 @@ impl Table {
                 positions,
                 refused,
                 ..
-            } => self.tick_line(*tick, positions.iter().map(|p| p.0), refused.len(), &[]),
+            } => self.tick_line(*tick, positions.iter().map(|p| p.0), refused, &[]),
             EventKind::Completed { piece, drops, .. } => {
                 let mut t = format!("{} completou já o que fazia", self.who(*piece));
                 for (_, d) in drops {
@@ -327,7 +327,7 @@ impl Table {
         &self,
         tick: u32,
         moved: impl Iterator<Item = u32>,
-        refused: usize,
+        refused: &[(u32, MoveRefusal)],
         struck: &[u32],
     ) -> String {
         let mut t = format!("Tick {tick} fechado");
@@ -344,9 +344,16 @@ impl Table {
             all => format!(": {} peças andaram", all.len()),
         });
         match refused {
-            0 => {}
-            1 => t.push_str("; 1 ordem foi recusada"),
-            n => t.push_str(&format!("; {n} ordens foram recusadas")),
+            [] => {}
+            [(id, why)] => t.push_str(&format!("; a ordem {} foi recusada: {why}", self.of(*id))),
+            all if all.len() <= WALKED_NAMED => {
+                let each = all.iter();
+                let each: Vec<String> = each
+                    .map(|(id, why)| format!("{} ({why})", self.of(*id)))
+                    .collect();
+                t.push_str(&format!("; foram recusadas as ordens {}", listed(&each)));
+            }
+            all => t.push_str(&format!("; {} ordens foram recusadas", all.len())),
         }
         t.push('.');
         t
@@ -359,6 +366,11 @@ impl Table {
     /// As linhas do registro depois da do Tick fechado: as ordens que seguem no Tick seguinte, e quem perdeu o alvo de
     /// vista. Sem ordem que siga, nenhuma. Do completar e da peça que volta, só quem perdeu o alvo.
     pub fn going_lines(&self, k: &EventKind) -> Vec<String> {
+        self.going_but(k, &[])
+    }
+
+    /// As [`Table::going_lines`], sem dizer que as peças `quiet` seguem com a ordem.
+    pub(super) fn going_but(&self, k: &EventKind, quiet: &[u32]) -> Vec<String> {
         let going = match k {
             EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. } => &more.going,
             EventKind::PieceBack { going, .. } => going,
@@ -367,7 +379,8 @@ impl Table {
         let mut lines = Vec::new();
         // no completar e na peça que volta, as outras ordens ficam como estavam, e só a que virou a ida à marca vem no evento
         let tick = matches!(k, EventKind::TickClosed { .. });
-        let ids: Vec<u32> = going.iter().filter(|_| tick).map(|g| g.piece()).collect();
+        let ids = going.iter().filter(|_| tick).map(|g| g.piece());
+        let ids: Vec<u32> = ids.filter(|id| !quiet.contains(id)).collect();
         match &ids[..] {
             [] => {}
             [one] => lines.push(format!("Segue com a ordem: {}.", self.who(*one))),

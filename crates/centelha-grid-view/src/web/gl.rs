@@ -18,6 +18,9 @@ use crate::camera::Camera;
 use crate::mesh::{self, Bytes};
 use crate::scene::{AreaShape, FRAME, Scene};
 
+/// O tamanho do bloco `Cena`, em bytes: a matriz, três `vec4` e os quatro do chão do lugar.
+const CENA: usize = 64 + 7 * 16;
+
 /// `COMPLETION_STATUS_KHR` do `KHR_parallel_shader_compile` (registro da Khronos).
 const COMPLETION_STATUS_KHR: u32 = 0x91B1;
 /// `TEXTURE_MAX_ANISOTROPY_EXT` e `MAX_TEXTURE_MAX_ANISOTROPY_EXT` do `EXT_texture_filter_anisotropic`.
@@ -102,6 +105,8 @@ pub(crate) struct Renderer {
     floor: Mesh,
     /// A névoa é a do chão que o grupo viu: só o chão escurece.
     seen_floor: bool,
+    /// As tintas do lugar.
+    soil: [f32; 16],
     walls: Mesh,
     cards: Mesh,
     outline: Mesh,
@@ -275,7 +280,7 @@ impl Renderer {
         let mut bytes_buf = 0.0;
         let ubo = gl.create_buffer().ok_or_else(|| err("sem buffer"))?;
         gl.bind_buffer(G::UNIFORM_BUFFER, Some(&ubo));
-        gl.buffer_data_with_i32(G::UNIFORM_BUFFER, 112, G::DYNAMIC_DRAW);
+        gl.buffer_data_with_i32(G::UNIFORM_BUFFER, CENA as i32, G::DYNAMIC_DRAW);
         gl.bind_buffer_base(G::UNIFORM_BUFFER, 0, Some(&ubo));
 
         let (fb, nf) = mesh::floor(scene);
@@ -317,7 +322,8 @@ impl Renderer {
             count: nl,
         };
         gl.bind_vertex_array(None);
-        bytes_buf += (fb.len() + wb.len() + lb.len() + 112 + 64 + (MAX_PIECES * 2 + 2) * 32) as f64;
+        bytes_buf +=
+            (fb.len() + wb.len() + lb.len() + CENA + 64 + (MAX_PIECES * 2 + 2) * 32) as f64;
 
         // O mapa começa num pixel só (sem textura incompleta nem aviso no console) até a imagem chegar.
         gl.active_texture(G::TEXTURE0);
@@ -358,6 +364,7 @@ impl Renderer {
             ubo,
             floor,
             seen_floor: scene.known.is_some(),
+            soil: crate::place::Soil::packed(scene.soil.as_ref()),
             walls,
             cards,
             outline,
@@ -771,7 +778,7 @@ impl Renderer {
         g.c().enable(G::DEPTH_TEST);
         g.c().depth_func(G::LEQUAL);
 
-        let mut ubo = Bytes::with_capacity(112);
+        let mut ubo = Bytes::with_capacity(CENA);
         for v in cam.view_proj().0 {
             ubo.f(v);
         }
@@ -782,6 +789,9 @@ impl Renderer {
             .f(if self.map_ready { 1.0 } else { 0.0 })
             .f(if self.seen_floor { 1.0 } else { 0.0 });
         ubo.f(FRAME).f(crate::scene::RING).f(0.0).f(0.0);
+        for v in self.soil {
+            ubo.f(v);
+        }
         g.c().bind_buffer(G::UNIFORM_BUFFER, Some(&self.ubo));
         g.c()
             .buffer_sub_data_with_i32_and_u8_array(G::UNIFORM_BUFFER, 0, &ubo.0);

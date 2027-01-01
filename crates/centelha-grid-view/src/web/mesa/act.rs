@@ -52,6 +52,8 @@ pub(super) struct Acts {
     pub(super) sent: Option<Declared>,
     /// Os ataques da peça que a lista de ações mostra.
     own: Vec<Weapon>,
+    /// As armas do livro estão atrás de um item só na lista.
+    folded: bool,
     /// As peças livres que a lista mostra, com o rótulo.
     free: Vec<(u32, String)>,
     /// Conta as prévias: a que espera para ser dita só vale se nenhuma outra veio depois.
@@ -98,6 +100,7 @@ impl Acts {
             shown: None,
             sent: None,
             own: Vec::new(),
+            folded: false,
             free: Vec::new(),
             turn: 0,
         }
@@ -142,6 +145,7 @@ fn read(doc: &Document) -> Form {
             aim: number(ids::ACT_AIM),
             charge: on(ids::ACT_CHARGE),
         },
+        book: false,
     }
 }
 
@@ -192,6 +196,21 @@ fn offer(doc: &Document, own: &[Weapon]) {
     }
     let second = list.first_element_child().and_then(|e| e.next_sibling());
     let _ = list.insert_before(&group, second.as_ref());
+}
+
+/// As armas do livro na lista de ações, ou só o item que as abre, logo antes delas.
+fn fold_book(doc: &Document, folded: bool) {
+    let Some(book) = by_id(doc, ids::ACT_BOOK) else {
+        return;
+    };
+    let item = book.previous_element_sibling();
+    for (e, off) in [(Some(book), folded), (item, !folded)] {
+        let Some(e) = e else { continue };
+        // onde a lista do sistema ignora `hidden`, a opção ao menos não se escolhe
+        for a in ["hidden", "disabled"] {
+            let _ = e.toggle_attribute_with_force(a, off);
+        }
+    }
 }
 
 pub(super) fn wire(doc: &Document) {
@@ -254,7 +273,7 @@ impl Mesa {
     fn action_changed(&mut self) {
         let doc = self.stage.win.document();
         if let (Some(doc), Some(id)) = (doc, self.acts.shown) {
-            let form = read(&doc);
+            let form = read(&doc).after(self.acts.form(id));
             self.acts.keep(id, form);
             self.refresh_action(&doc);
             self.refresh_fita();
@@ -375,10 +394,13 @@ impl Mesa {
         let form = self.acts.form(id);
         // a lista das peças do Mestre pode chegar com o formulário já aberto
         let own = self.table.own_weapons(id);
-        if self.acts.shown != Some(id) || self.acts.own != own {
+        let folded = self.table.folds_book(id, &form);
+        if self.acts.shown != Some(id) || self.acts.own != own || self.acts.folded != folded {
             self.acts.shown = Some(id);
             offer(doc, &own);
+            fold_book(doc, folded);
             self.acts.own = own;
+            self.acts.folded = folded;
             fill(doc, &form);
         }
         self.refresh_rolls(doc, id, form.choice);

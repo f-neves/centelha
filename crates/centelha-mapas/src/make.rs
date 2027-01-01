@@ -228,6 +228,7 @@ fn from_map(map: &Map) -> Drawing {
         walls,
         edges: p.edges.iter().map(|e| (e.a(), e.b())).collect(),
         objects: p.objects,
+        guide: None,
     }
 }
 

@@ -529,6 +529,132 @@ mod tests {
         m.replace(secret, r#"{"de":[500,500],"#)
     }
 
+    /// Um corredor de 1 m de largura, com uma porta no fim, e quem barra no meio: ninguém, uma peça à vista ou uma escondida.
+    fn corridor(blocker: Option<bool>, fighting: bool) -> Table {
+        let room = r#"{"version":4,"nome":"m","fonte":"Centelha","licenca":"x","largura":2000,"altura":1000,
+            "regioes":[{"tipo":"piso","pontos":[[0,0],[2000,0],[2000,1000],[0,1000]]}],"muros":[
+            {"de":[1000,90],"ate":[1000,110],"espessura":10,"tapa":true},
+            {"de":[1000,10],"ate":[1000,90],"espessura":10,"tipo":"porta","estado":"fechada","secreta":false,"quem_abre":"todos"},
+            {"de":[0,110],"ate":[2000,110],"espessura":10,"tapa":true}],"beiras":[]}"#;
+        let mut t = Table::open(room, Mode::Pgr, "[]").unwrap();
+        let body = *fight(&map()).piece(1).unwrap();
+        let put = |x, owner| centelha_grid::board::Piece {
+            pos: p(x, 52),
+            owner,
+            side: u32::from(owner == centelha_grid::board::Owner::Master),
+            ..body
+        };
+        let player = put(200, centelha_grid::board::Owner::Player(7));
+        act(
+            &mut t,
+            &Intent::Place {
+                piece: 1,
+                body: player,
+            },
+        );
+        let foe = put(600, centelha_grid::board::Owner::Master);
+        match blocker {
+            Some(true) => act(
+                &mut t,
+                &Intent::PlaceHidden {
+                    piece: 3,
+                    body: foe,
+                },
+            ),
+            Some(false) => act(
+                &mut t,
+                &Intent::Place {
+                    piece: 3,
+                    body: foe,
+                },
+            ),
+            None => {}
+        }
+        if fighting {
+            act(
+                &mut t,
+                &Intent::Initiative {
+                    rolls: vec![(1, 30, 6)],
+                },
+            );
+        }
+        t
+    }
+
+    /// A porta longe com o caminho tapado fala do caminho, e não do alcance, na prévia e na recusa do servidor. Com quem barra
+    /// escondido, a tela é a mesma de sem ninguém.
+    #[test]
+    fn the_far_door_behind_someone_speaks_of_the_way() {
+        let open = |t: &Table| {
+            let m = menu(&seat(t), Some(1), Under::Wall(1)).unwrap();
+            m.lines
+                .into_iter()
+                .find(|l| l.text.contains("brir"))
+                .unwrap()
+        };
+        let (shown, hidden, none) = (Some(false), Some(true), None);
+        let why = open(&corridor(shown, true)).refused;
+        assert_eq!(
+            why.as_deref(),
+            Some("Não há caminho até a porta, pelo que você vê")
+        );
+        assert_eq!(open(&corridor(none, true)).refused, None);
+        assert_eq!(open(&corridor(hidden, true)), open(&corridor(none, true)));
+        // fora da luta a peça não vai até a porta: falta é chegar perto
+        let calm = corridor(shown, false);
+        assert_eq!(
+            open(&calm).refused.as_deref(),
+            Some("A peça não alcança a porta")
+        );
+
+        let far = centelha_grid::board::Refusal::Reach.to_string();
+        let ask = |t: &Table| {
+            let s = seat(t);
+            s.refusal(&s.door(1, 1).unwrap(), &far)
+        };
+        assert_eq!(
+            ask(&corridor(shown, true)),
+            "não há caminho até a porta, pelo que você vê"
+        );
+        assert_eq!(ask(&corridor(hidden, true)), ask(&corridor(none, true)));
+        assert_eq!(ask(&calm), far);
+        let s = seat(&corridor(shown, true));
+        assert_eq!(
+            s.refusal(&s.door(1, 1).unwrap(), "outra coisa"),
+            "outra coisa"
+        );
+
+        // no Mestre, a frase é a dele
+        let t = corridor(shown, true);
+        let door = door_intent(Some(1), 1, Some(true), false);
+        assert_eq!(
+            t.tell(&door, None),
+            ("Não há caminho livre até a porta".to_owned(), false)
+        );
+        let text = crate::combat::intent_text(&door).unwrap();
+        assert_eq!(
+            t.refused(&text, &far),
+            "Recusado: não há caminho livre até a porta."
+        );
+    }
+
+    /// "Outra coisa…" na própria peça é dela, sem a escolher antes; em qualquer outro lugar, da escolhida.
+    #[test]
+    fn the_other_thing_is_asked_by_the_own_piece() {
+        let s = seat(&fight(&map()));
+        assert!(s.is_mine(1) && !s.is_mine(3));
+        for (chosen, on, who) in [
+            (None, Some(1), Some(1)),
+            (Some(1), Some(3), Some(1)),
+            (Some(1), None, Some(1)),
+            (None, Some(3), None),
+            (Some(3), None, None),
+            (None, None, None),
+        ] {
+            assert_eq!(s.asker(chosen, on), who, "{chosen:?} {on:?}");
+        }
+    }
+
     /// Onde há uma peça escondida, o menu é o do chão vazio, aceso, mesmo que a mesa vá cortar o caminho.
     #[test]
     fn the_hidden_piece_on_the_floor_is_floor() {

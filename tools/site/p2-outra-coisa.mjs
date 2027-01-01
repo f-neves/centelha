@@ -148,10 +148,15 @@ export async function checkPlayerAsk({ page, kit, me, other, c, sent, problem })
   const { must, shot, type, esc, click, noHtml } = hands({ page, kit, name: 'jogador', problem });
   const section = "document.getElementById('jogador-pedidos')";
   if (!(await ev(page, `${section}.hidden`))) problem('sem pedido, a seção dele está à vista');
-  if (!(await kit.choose(page, me))) return '';
-  const start = await sent();
   // o menu da peça de outro, do chão e da própria peça têm a linha, no fim
   const menuAt = async (n) => { const at = await seek(page, `peca(${n})`, (s) => s.sob === n); if (at) await tap(page, at, 0, 'right'); return readMenu(page); };
+  // sem nenhuma escolhida, a da própria peça já tem a linha
+  if ((await kit.state(page)).escolhida !== null) problem('há peça escolhida antes da hora');
+  const alone = await menuAt(me);
+  if (alone?.rows.at(-1)?.text !== 'Outra coisa…') problem(`o menu da própria peça, sem a escolher: ${JSON.stringify(alone?.rows.map((r) => r.text))}`);
+  await esc();
+  if (!(await kit.choose(page, me))) return '';
+  const start = await sent();
   const own = await menuAt(me);
   if (own?.rows.at(-1)?.text !== 'Outra coisa…') problem(`o menu da própria peça: ${JSON.stringify(own?.rows.map((r) => r.text))}`);
   await esc();

@@ -220,6 +220,12 @@ pub fn not_entered(why: &Refusal) -> bool {
     )
 }
 
+/// A mesa recusou, pela distância, o gesto na porta de uma peça que está na luta (`fights`): ela não tem caminho até lá.
+pub(crate) fn is_far_door(intent: &Intent, phrase: &str, fights: impl Fn(u32) -> bool) -> bool {
+    matches!(intent, Intent::Door { piece: Some(id), .. } if fights(*id))
+        && phrase == Refusal::Reach.to_string()
+}
+
 /// O que a ordem custa e o que a peça gasta por Tick. O custo é o do motor (conta o terreno e a subida), e não a
 /// distância; e uma peça, um muro ou a fase podem parar a peça antes: por isso o "pode" e o "até".
 pub fn order_text(cost: u64, speed: i32) -> String {
