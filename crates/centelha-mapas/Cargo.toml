@@ -1,0 +1,18 @@
+[package]
+name = "centelha-mapas"
+description = "Os mapas do Mestre (ADR 0023): o desenho que se edita, o arquivo dele, o mapa.json que sai dele e a conferência pelo motor do Grid. Por ora só a parte pura, sem tela."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+# O motor: o formato do mapa e toda a conferência dele. Aqui não se decide regra.
+centelha-grid = { path = "../centelha-grid" }
+serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
+
+[dev-dependencies]
+proptest = { workspace = true }
+
+[lints]
+workspace = true
