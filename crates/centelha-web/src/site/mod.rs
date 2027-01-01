@@ -25,6 +25,7 @@ pub mod fita_page;
 pub mod grid_page;
 pub mod heading_ids;
 pub mod links;
+mod map_plan;
 pub mod maps_page;
 pub mod markdown;
 pub mod marker_data;
@@ -1252,6 +1253,10 @@ impl Site {
         for m in ready_maps::all() {
             let path = ready.join(format!("{}.json", m.id));
             std::fs::write(&path, m.text).map_err(io_error(&path))?;
+            if let Some(plan) = map_plan::svg(m.text, m.name) {
+                let path = ready.join(format!("{}.svg", m.id));
+                std::fs::write(&path, plan).map_err(io_error(&path))?;
+            }
         }
         let index = out_dir.join("ref-index.json");
         std::fs::write(&index, self.ref_index_json()).map_err(io_error(&index))?;
@@ -1427,7 +1432,9 @@ impl Site {
                 .map(|(name, _)| format!("assets/equipamento/{name}")),
         );
         files.push(grid_page::MAP_FILE.to_string());
-        files.extend(ready_maps::all().map(|m| format!("assets/grid/mapas/{}.json", m.id)));
+        files.extend(ready_maps::all().flat_map(|m| {
+            ["json", "svg"].map(|kind| format!("assets/grid/mapas/{}.{kind}", m.id))
+        }));
         let public = self.content_dir.join("public");
         for entry in std::fs::read_dir(&public).map_err(io_error(&public))? {
             let entry = entry.map_err(io_error(&public))?;

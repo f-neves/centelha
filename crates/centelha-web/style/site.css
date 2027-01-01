@@ -3298,6 +3298,9 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 /* os combates da mesa no Escudo (tarefa 145, F6a) */
 .cb-novo { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: 0 0 .5rem; }
 .cb-novo select { min-width: 0; max-width: 100%; flex: 0 1 auto; }
+/* a planta do mapa escolhido: a faixa da escala é dela, e o papel é o mesmo nos dois temas */
+.mapa-planta { width: 15rem; max-width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 4px; }
+.mapa-planta[hidden] { display: none; }
 .cb-lista { list-style: none; margin: 0; padding: 0; }
 .cb-combate { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem; padding: .4rem 0; border-bottom: 1px dotted var(--rule); }
 .cb-quem { min-width: 0; overflow-wrap: anywhere; }

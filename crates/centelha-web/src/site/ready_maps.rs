@@ -1,12 +1,13 @@
 //! Os mapas prontos da mesa (tarefas 145 e 174), em grupos: a mesma lista no bloco dos combates (`mesa/`) e na página dos
-//! mapas do Mestre (`mesa/mapas/`). Cada arquivo sai em `assets/grid/mapas/<id>.json`, byte a byte.
+//! mapas do Mestre (`mesa/mapas/`). Cada arquivo sai em `assets/grid/mapas/<id>.json`, byte a byte, com a planta dele
+//! ([`super::map_plan`]) ao lado, em `<id>.svg`.
 
 use leptos::prelude::*;
 
 pub(super) struct ReadyMap {
     pub(super) id: &'static str,
     /// O nome do arquivo (`nome`), que o combate usa.
-    name: &'static str,
+    pub(super) name: &'static str,
     about: &'static str,
     pub(super) text: &'static str,
 }
@@ -50,6 +51,41 @@ const GROUPS: &[Group] = &[
                 name: "Vau do rio",
                 about: "34 × 22 m, um rio de 1 m de fundo, com rampas, pedras e uma ponte",
                 text: include_str!("../../art/grid/mapas/vau-do-rio.json"),
+            },
+        ],
+    },
+    Group {
+        label: "Cidade",
+        maps: &[
+            ReadyMap {
+                id: "praca-do-mercado",
+                name: "Praça do mercado",
+                about: "32 × 26 m, um chafariz, barracas, casas e três ruas",
+                text: include_str!("../../art/grid/mapas/praca-do-mercado.json"),
+            },
+            ReadyMap {
+                id: "beco-e-telhados",
+                name: "Beco e telhados",
+                about: "24 × 20 m, um beco sem saída entre dois telhados a 3 m",
+                text: include_str!("../../art/grid/mapas/beco-e-telhados.json"),
+            },
+            ReadyMap {
+                id: "portao-da-muralha",
+                name: "Portão da muralha",
+                about: "30 × 22 m, a muralha de 4 m, duas torres e um portão",
+                text: include_str!("../../art/grid/mapas/portao-da-muralha.json"),
+            },
+            ReadyMap {
+                id: "cais-do-porto",
+                name: "Cais do porto",
+                about: "32 × 22 m, dois píeres, dois barcos e um armazém",
+                text: include_str!("../../art/grid/mapas/cais-do-porto.json"),
+            },
+            ReadyMap {
+                id: "cemiterio",
+                name: "Cemitério",
+                about: "28 × 22 m, túmulos, um mausoléu e um muro com falha",
+                text: include_str!("../../art/grid/mapas/cemiterio.json"),
             },
         ],
     },
@@ -116,6 +152,29 @@ pub(super) fn options() -> impl IntoView {
         .collect_view()
 }
 
+/// Troca a planta pela do mapa escolhido. Sem mapa (o "Em branco"), ela some.
+const PLAN_SCRIPT: &str = r"for (const plan of document.querySelectorAll('img[data-planta]')) {
+  const select = document.getElementById(plan.dataset.planta);
+  const show = () => {
+    plan.hidden = !select.value;
+    if (plan.hidden) return;
+    plan.alt = `Planta de ${select.selectedOptions[0].textContent}`;
+    const src = `${plan.dataset.pasta}${select.value}.svg`;
+    if (plan.getAttribute('src') !== src) plan.src = src;
+  };
+  select.addEventListener('change', show);
+  addEventListener('pageshow', show);
+  show();
+}";
+
+/// A planta pequena do mapa escolhido no seletor de `id` `select`. O script a preenche; sem ele, não há imagem.
+pub(super) fn plan(base: &str, select: &'static str) -> impl IntoView + use<> {
+    view! {
+        <img class="mapa-planta" alt="" loading="lazy" hidden data-planta=select data-pasta=format!("{base}assets/grid/mapas/")/>
+        <script type="module" inner_html=PLAN_SCRIPT></script>
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,13 +204,23 @@ mod tests {
     }
 
     #[test]
+    fn the_plan_follows_its_select() {
+        let h = Owner::new().with(|| plan("/centelha/", "combate-mapa").to_html());
+        assert!(h.contains("data-planta=\"combate-mapa\""));
+        assert!(h.contains("data-pasta=\"/centelha/assets/grid/mapas/\""));
+        assert!(h.contains(PLAN_SCRIPT), "{h}");
+    }
+
+    #[test]
     fn the_options_come_in_groups() {
         let h = Owner::new().with(|| options().to_html());
         assert_eq!(h.matches("<optgroup").count(), GROUPS.len());
         assert_eq!(h.matches("<option ").count(), all().count());
         let at = |s: &str| h.find(s).unwrap_or_else(|| panic!("{s}"));
         assert!(at("label=\"Natureza\"") < at("value=\"pantano\""));
-        assert!(at("value=\"pantano\"") < at("label=\"Simples\""));
+        assert!(at("value=\"pantano\"") < at("label=\"Cidade\""));
+        assert!(at("label=\"Cidade\"") < at("value=\"cemiterio\""));
+        assert!(at("value=\"cemiterio\"") < at("label=\"Simples\""));
         assert!(at("label=\"Simples\"") < at("value=\"sala-com-porta\""));
     }
 }

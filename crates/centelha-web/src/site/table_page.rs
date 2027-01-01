@@ -231,10 +231,10 @@ fn creatures_body(base: &str) -> AnyView {
 /// outras.
 fn body(tab: &str, base: &str, reference: String) -> AnyView {
     match tab {
-        "escudo" => shield_body(reference).into_any(),
+        "escudo" => shield_body(base, reference).into_any(),
         "criaturas" => creatures_body(base),
         "grupo" => group_body().into_any(),
-        "mapas" => super::maps_page::body().into_any(),
+        "mapas" => super::maps_page::body(base).into_any(),
         "diario" => view! {
             <section class="bloco">
                 <div class="bloco-cab">
@@ -281,7 +281,7 @@ fn body(tab: &str, base: &str, reference: String) -> AnyView {
 }
 
 /// O bloco dos combates: o formulário que abre um novo num dos mapas prontos, a lista e a fala dos botões.
-fn combats_block() -> impl IntoView {
+fn combats_block(base: &str) -> impl IntoView + use<> {
     view! {
         <section class="bloco">
             <div class="bloco-cab"><h2>"Combates " <small>"· no tabuleiro"</small></h2></div>
@@ -291,6 +291,7 @@ fn combats_block() -> impl IntoView {
                     {super::ready_maps::options()}
                 </select>
                 <button id="combate-abrir" class="btn mini" type="submit" disabled>"Abrir combate novo"</button>
+                {super::ready_maps::plan(base, "combate-mapa")}
             </form>
             <div id="combates"><p class="vazio">"Carregando os combates…"</p></div>
             <p id="combates-fala" class="nota-mini" role="status"></p>
@@ -302,7 +303,7 @@ fn combats_block() -> impl IntoView {
 /// veem com o painel que o ajusta (o diálogo do `MesaCab.astro`), os ganchos, as notas, o rolador compacto (a ilha
 /// do rolador) e a Referência relâmpago (`reference`, o miolo que o gerador monta de `regras.json`). As caixas
 /// nascem como no site atual e a tela do pacote da conta as escreve.
-fn shield_body(reference: String) -> impl IntoView {
+fn shield_body(base: &str, reference: String) -> impl IntoView + use<> {
     view! {
         <section class="bloco">
             <div class="bloco-cab">
@@ -314,7 +315,7 @@ fn shield_body(reference: String) -> impl IntoView {
             <div id="grupo-faixa" class="grupo-faixa"><p class="vazio">"Carregando o grupo…"</p></div>
         </section>
 
-        {combats_block()}
+        {combats_block(base)}
 
         <div class="escudo-baixo">
             <div class="eb-col">

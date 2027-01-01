@@ -120,7 +120,7 @@ fn editor() -> impl IntoView {
 
 /// O corpo: o formulário do mapa novo (escondido até a lista chegar), a lista e a fala dos botões. Os `id` são os de
 /// `centelha_telas::mapas`.
-pub(super) fn body() -> impl IntoView {
+pub(super) fn body(base: &str) -> impl IntoView + use<> {
     view! {
         <section class="bloco" id="mapas-bloco">
             <div class="bloco-cab"><h2>"Meus mapas " <small>"· só o Mestre vê"</small></h2></div>
@@ -135,6 +135,7 @@ pub(super) fn body() -> impl IntoView {
                 <button class="btn mini" type="submit">"Criar mapa"</button>
                 <button id="mapas-abrir" class="btn mini" type="button">"Abrir arquivo…"</button>
                 <input type="file" id="mapas-arquivo" accept=".json,application/json" aria-label="Arquivo do mapa" hidden/>
+                {super::ready_maps::plan(base, "mapas-origem")}
             </form>
             <p class="nota-mini"><span id="mapas-fala" role="status"></span>" "<a id="mapas-link" href="#" hidden></a></p>
             <div id="mapas-lista"><p class="vazio">"Carregando os mapas…"</p></div>

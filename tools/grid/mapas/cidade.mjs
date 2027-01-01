@@ -7,11 +7,8 @@ const gate = (em) => ({ ...door(em), largura: 200 });
 const tall = (topo, walls) => walls.map((w) => ({ ...w, topo }));
 /** O pano da barraca. */
 const THIN = 10;
-/** Um caixote: um quadrado de lado `size`, em dois muros lado a lado, para a ponta redonda sair pouco do desenho. */
-const crate = (x, y, size = 80, topo = 90) => [-1, 1].map((side) => {
-  const [half, off] = [Math.round(size / 2), side * Math.round(size / 4)];
-  return { de: [x - half, y + off], ate: [x + half, y + off], espessura: half, tapa: true, topo };
-});
+/** Um caixote de lado `size`, num muro só: com dois, a tela do jogador mostra meio caixote quando ele só viu um. */
+const crate = (x, y, size = 80, topo = 90) => ({ de: [x - Math.round(size * 0.4), y], ate: [x + Math.round(size * 0.4), y], espessura: size, tapa: true, topo });
 
 // a praça: o chafariz no meio, as barracas em volta, casas ao norte e ao sul e três ruas de saída
 function market() {
@@ -23,7 +20,9 @@ function market() {
     nome: 'Praça do mercado', largura: 3200, altura: 2600,
     regioes: [
       ALL(3200, 2600),
-      // o palanque do pregoeiro, de um degrau
+      // o tanque do chafariz, de um degrau, com água por cima
+      floor(rect(1440, 1090, 320, 320), { altura: 50 }), rough(rect(1440, 1090, 320, 320)),
+      // o palanque do pregoeiro, também de um degrau
       floor(rect(2560, 1620, 300, 260), { altura: 50 }),
       rough([[1180, 1690], [1330, 1640], [1480, 1730], [1400, 1850], [1210, 1820]]),
       rough([[2020, 560], [2210, 520], [2260, 640], [2080, 700]]),
@@ -35,20 +34,20 @@ function market() {
       // as do sul, coladas
       ...wall([250, 2600], [250, 2220]), ...corner(wall([250, 2220], [2950, 2220], [door(200), pane(450), pane(900), gate(1250), pane(1650), pane(2050), door(2350)])), ...wall([2950, 2220], [2950, 2600]),
       ...wall([1000, 2220], [1000, 2600]), ...wall([2100, 2220], [2100, 2600]),
-      // o chafariz: a borda baixa e a coluna
-      ...round(1600, 1250, 150, { topo: 60 }), ...round(1600, 1250, 40, { topo: 230, turn: 30 }),
+      // a coluna do chafariz
+      ...round(1600, 1250, 45, { topo: 230, turn: 30 }),
       ...stall(760, 860, -130), ...stall(1120, 860, -130), ...stall(2080, 900, -130), ...stall(2440, 900, -130),
       ...stall(560, 1660, 130), ...stall(920, 1660, 130), ...stall(2140, 1680, 130),
       // a carroça e as sobras da feira
       low([540, 1230], [720, 1290], 90), low([2540, 1230], [2700, 1180], 90),
-      ...crate(1330, 560), ...crate(1890, 590), ...crate(1000, 2040), ...crate(1090, 2070, 60, 60), ...crate(1800, 2040), ...crate(2900, 1900),
+      crate(1330, 560), crate(1890, 590), crate(1000, 2040), crate(1165, 2070, 60, 60), crate(1800, 2040), crate(2900, 1900),
     ],
     beiras: [],
   };
 }
 
-// o beco: duas casas de telhado a 3 m, com um vão de 1,6 m que se salta. Ao telhado da primeira se sobe pela escada de fora; do da
-// segunda se desce pelo puxado dos fundos
+// o beco sem saída entre duas casas de telhado a 3 m. Ao primeiro telhado se sobe pela escada de fora, ao segundo se passa pelo
+// passadiço que fecha o beco ao norte, e dele se desce pelo puxado dos fundos. O motor só salta para baixo: do telhado ao beco
 function alley() {
   const edge = (de, ate) => ({ de, ate, espessura: 20, tapa: true, topo: 370 });
   return {
@@ -60,27 +59,29 @@ function alley() {
       // a escada e o patamar
       floor(rect(290, 680, 160, 760), { rampa: { de: [370, 1440, 0], ate: [370, 680, 300] } }), rough(rect(290, 680, 160, 760)),
       floor(rect(290, 520, 160, 160), { altura: 300 }),
+      // o passadiço: por baixo dele não se passa
+      floor(rect(1090, 400, 160, 160), { altura: 300 }),
       // o puxado dos fundos
       floor(rect(1950, 500, 220, 420), { altura: 150 }),
       rough([[1110, 900], [1230, 880], [1230, 1120], [1120, 1160]]),
       rough([[1900, 1700], [2150, 1640], [2240, 1820], [1980, 1880]]),
     ],
     muros: [
-      // as platibandas, com a falha do salto dos dois lados do beco
-      edge([450, 410], [1080, 410]), edge([450, 1540], [1080, 1540]), edge([1080, 410], [1080, 760]), edge([1080, 1160], [1080, 1540]), edge([460, 700], [460, 1540]),
-      edge([1260, 410], [1940, 410]), edge([1260, 1540], [1940, 1540]), edge([1260, 410], [1260, 760]), edge([1260, 1160], [1260, 1540]), edge([1940, 930], [1940, 1540]),
+      // as platibandas, com uma falha de cada lado do beco, por onde se salta para dentro dele
+      edge([450, 410], [1940, 410]), edge([450, 1540], [1080, 1540]), edge([1080, 560], [1080, 760]), edge([1080, 1160], [1080, 1540]), edge([460, 700], [460, 1540]),
+      edge([1260, 1540], [1940, 1540]), edge([1260, 560], [1260, 760]), edge([1260, 1160], [1260, 1540]), edge([1940, 930], [1940, 1540]),
       // as chaminés
       ...round(780, 1200, 45, { topo: 430 }), ...round(1620, 760, 45, { topo: 430 }), ...round(1600, 1300, 45, { topo: 430 }),
       // na rua: caixotes, uma carroça e barris
-      ...crate(1130, 560, 70), ...crate(1210, 1380, 70), ...crate(700, 1680), ...crate(790, 1700, 60, 60), low([1400, 1750], [1580, 1720], 90),
-      low([600, 230], [780, 210], 90), ...crate(1700, 220), ...round(150, 1150, 35, { topo: 100 }), ...round(160, 1240, 35, { topo: 100 }), ...round(2230, 1150, 35, { topo: 100 }), ...crate(2220, 320),
+      crate(1135, 660, 70), crate(1210, 1380, 70), crate(700, 1680), crate(865, 1700, 60, 60), low([1400, 1750], [1580, 1720], 90),
+      low([600, 230], [780, 210], 90), crate(1700, 220), ...round(150, 1150, 35, { topo: 100 }), ...round(160, 1240, 35, { topo: 100 }), ...round(2230, 1150, 35, { topo: 100 }), crate(2220, 320),
     ],
     beiras: [],
   };
 }
 
 // o portão: a muralha de 3 m de grossura, com o adarve a 4 m e uma torre de cada lado. O chão tem uma altura só em cada ponto: a
-// passagem corta o adarve, e quem está em cima a salta
+// passagem corta o adarve em dois, e cada lado tem a escada dele. A portinhola fica na ponta leste
 function cityGate() {
   const merlons = (y, from, to) => {
     const out = [];
@@ -92,7 +93,7 @@ function cityGate() {
     nome: 'Portão da muralha', largura: 3000, altura: 2200,
     regioes: [
       ALL(3000, 2200),
-      floor(rect(0, 950, 1380, 300), { altura: 400 }), floor(rect(1620, 950, 980, 300), { altura: 400 }), floor(rect(2720, 950, 280, 300), { altura: 400 }),
+      floor(rect(0, 950, 1380, 300), { altura: 400 }), floor(rect(1620, 950, 1260, 300), { altura: 400 }),
       // as torres
       floor(rect(1040, 830, 340, 540), { altura: 400 }), floor(rect(1620, 830, 340, 540), { altura: 400 }),
       // as escadas do lado de dentro
@@ -105,19 +106,19 @@ function cityGate() {
     ],
     muros: [
       ...tall(380, wall([1380, 1100], [1620, 1100], [gate(20)])),
-      ...tall(380, wall([2600, 1100], [2720, 1100], [door(10)])),
-      ...merlons(965, 20, 1030), ...merlons(965, 1970, 2600), ...merlons(845, 1050, 1380), ...merlons(845, 1630, 1960),
+      ...tall(380, wall([2880, 1100], [3000, 1100], [door(10)])),
+      ...merlons(965, 20, 900), ...merlons(965, 2060, 2880), ...merlons(845, 1050, 1380), ...merlons(845, 1630, 1960),
       stand(1055, 850, 930), stand(1945, 850, 930), stand(1365, 860, 1000), stand(1635, 860, 1000), stand(1365, 1200, 1350), stand(1635, 1200, 1350),
       // fora: o que sobrou de um cerco
       low([1050, 420], [1230, 470], 80), low([1750, 430], [1930, 380], 80), low([1420, 180], [1580, 180], 60), ...round(350, 640, 45, { topo: 110 }), ...round(2780, 620, 45, { topo: 110 }),
       // dentro: o pátio
-      ...crate(1220, 1560), ...crate(1310, 1590, 60, 60), ...crate(1760, 1620), low([1380, 1860], [1620, 1860], 90), low([820, 1800], [1000, 1750], 90), ...crate(2560, 1700), ...crate(2650, 1730, 60, 60), low([420, 1750], [420, 1930], 60),
+      crate(1220, 1560), crate(1385, 1590, 60, 60), crate(1760, 1620), low([1380, 1860], [1620, 1860], 90), low([820, 1800], [1000, 1750], 90), crate(2560, 1700), crate(2725, 1730, 60, 60), low([420, 1750], [420, 1930], 60),
     ],
     beiras: [],
   };
 }
 
-// o cais: a água fica 1,5 m abaixo, com uma escada larga; cada píer tem um barco encostado
+// o cais: a água fica 1,5 m abaixo, com uma escada larga; cada píer tem um barco encostado. Os barcos ficam 50 cm abaixo do cais
 function docks() {
   const [pier1, pier2] = [[700, 1100, 260, 850], [2200, 1100, 260, 850]];
   const boats = [[960, 1420, 240, 420], [1960, 1300, 240, 460]];
@@ -137,11 +138,11 @@ function docks() {
     muros: [
       // o armazém
       ...corner(wall([1900, 150], [2950, 150], [pane(250), pane(700)])), ...wall([2950, 150], [2950, 780], [door(260)]), ...corner(wall([2950, 780], [1900, 780], [pane(150), gate(430), pane(800)])), ...wall([1900, 780], [1900, 150], [door(380)]),
-      ...crate(2080, 260, 110, 110), ...crate(2200, 260, 110, 110), ...crate(2080, 380, 110, 220), ...crate(2720, 300, 110, 220), ...crate(2840, 300, 110, 110), ...crate(2760, 620, 110, 110), low([2350, 430], [2530, 430], 80),
+      crate(2080, 260, 110, 110), crate(2190, 260, 110, 110), crate(2080, 370, 110, 220), crate(2720, 300, 110, 220), crate(2830, 300, 110, 110), crate(2760, 620, 110, 110), low([2350, 430], [2530, 430], 80),
       // a beira do cais: caixas empilhadas, fardos e os cabeços
-      ...crate(380, 760, 120, 120), ...crate(510, 760, 120, 230), ...crate(440, 890, 120, 120), ...crate(1180, 560, 120, 230), ...crate(1310, 560, 120, 120), ...crate(1240, 690, 120, 120), low([820, 520], [1000, 480], 90), low([1560, 860], [1740, 860], 90), low([320, 320], [500, 300], 90), ...crate(1600, 300, 120, 120), ...crate(3080, 940, 110, 120),
+      crate(380, 760, 120, 120), crate(500, 760, 120, 230), crate(440, 880, 120, 120), crate(1180, 560, 120, 230), crate(1300, 560, 120, 120), crate(1240, 680, 120, 120), low([820, 520], [1000, 480], 90), low([1560, 860], [1740, 860], 90), low([320, 320], [500, 300], 90), crate(1600, 300, 120, 120), crate(3080, 940, 110, 120),
       // nos píeres
-      ...crate(770, 1380, 90), ...crate(860, 1680, 90), ...crate(2390, 1350, 90), ...crate(2290, 1760, 90),
+      crate(770, 1380, 90), crate(860, 1680, 90), crate(2390, 1350, 90), crate(2330, 1760, 90),
       // a amurada dos barcos, do lado da água
       rail([1190, 1430], [1190, 1830]), rail([970, 1430], [1190, 1430]), rail([970, 1830], [1190, 1830]),
       rail([1970, 1310], [1970, 1750]), rail([1970, 1310], [2190, 1310]), rail([1970, 1750], [2190, 1750]),
@@ -175,7 +176,7 @@ function graveyard() {
       ...corner(wall([1180, 420], [1620, 420])), ...wall([1620, 420], [1620, 860]), ...corner(wall([1620, 860], [1180, 860], [door(170)])), ...wall([1180, 860], [1180, 420]),
       low([1400, 530], [1400, 640], 90),
       // as lápides: a pedra em pé e a laje
-      ...graves.flatMap(([x, y], i) => [{ de: [x - 35, y], ate: [x + 35, y], espessura: 20, tapa: true, topo: 90 + ((i * 29) % 4) * 15 }, { de: [x, y + 50], ate: [x, y + 110], espessura: 70, tapa: true, topo: 30 }]),
+      ...graves.flatMap(([x, y], i) => [{ de: [x - 35, y], ate: [x + 35, y], espessura: 20, tapa: true, topo: 90 + ((i * 29) % 4) * 15 }, { de: [x, y + 28], ate: [x, y + 110], espessura: 70, tapa: true, topo: 30 }]),
       ...trunks(trees.map(([x, y, r], i) => ({ x, y, r, turn: (i * 23) % 60, topo: 210 + ((i * 37) % 4) * 20 }))),
     ],
     beiras: [],
