@@ -13,7 +13,7 @@
 use centelha_grid::Point;
 use centelha_grid::board::wire;
 use centelha_grid::door::{DoorAction, DoorActor, Doors};
-use centelha_grid::map::{DoorState, Map, OpeningKind};
+use centelha_grid::map::{DoorState, Map, OpeningKind, RegionKind};
 use centelha_grid::path::Wall;
 use centelha_grid::path::check_path;
 use serde_json::{Value, json};
@@ -26,6 +26,10 @@ const HEIGHT: i32 = 170;
 /// O passo da sonda. Um ponto que anda de 5 em 5 cm acha todo vão reto com 5 cm livres ou mais; o mais estreito não, e nele não
 /// passa peça nenhuma que se use.
 const STEP: i32 = 5;
+/// O lado do quadrado em que a sonda guarda os muros de perto, em cm.
+const BLOCK: i32 = 200;
+/// O raio de uma criatura Grande, em cm: `radius_of(Size::Large)`, a metade da largura mediana do bestiário.
+const LARGE: i32 = 40;
 
 fn ready() -> Vec<(String, Map)> {
     let dir = concat!(
@@ -62,17 +66,48 @@ fn at(x: i32, y: i32) -> Point {
     Point::new(x, y).unwrap()
 }
 
-/// Até onde um corpo de raio `r` chega a partir de `from`, andando na grade de [`STEP`], sem olhar a altura do chão.
+/// O passo da sonda no mapa: os de mais de 20 m de lado não têm sala fechada, e a grade de 10 cm basta.
+fn step_of(map: &Map) -> i32 {
+    if map.width() > 2000 { 2 * STEP } else { STEP }
+}
+
+/// Até onde um corpo de raio `r` chega a partir de `from`, andando na grade de [`step_of`], sem olhar a altura do chão.
 fn reach(map: &Map, walls: &[Wall], r: i32, from: (i32, i32)) -> Vec<(i32, i32)> {
     walk(map, walls, r, from, |_| true)
 }
 
 /// Até onde uma pessoa chega andando, com todas as portas abertas: os muros, o degrau e a descida.
 fn on_foot(map: &Map, from: (i32, i32)) -> Vec<(i32, i32)> {
+    on_foot_of(map, PERSON, from, false)
+}
+
+/// O mesmo, para um corpo de raio `r`. Com `back`, de onde se chega andando a `from`.
+fn on_foot_of(map: &Map, r: i32, from: Spot, back: bool) -> Vec<Spot> {
     let (walls, ground) = (barriers(map, DoorState::Open), map.ground());
-    walk(map, &walls, PERSON, from, |leg| {
-        ground.check_climb(HEIGHT, leg).is_ok()
+    walk(map, &walls, r, from, |leg| {
+        let turned = [leg[1], leg[0]];
+        ground
+            .check_climb(HEIGHT, if back { &turned } else { leg })
+            .is_ok()
     })
+}
+
+/// Os muros que podem barrar um corpo de raio `r` em cada quadrado de [`BLOCK`] do mapa.
+fn blocks(map: &Map, walls: &[Wall], r: i32) -> Vec<Vec<Wall>> {
+    let across = map.width() / BLOCK + 1;
+    let mut out = vec![Vec::new(); usize::try_from(across * (map.height() / BLOCK + 1)).unwrap()];
+    for w in walls {
+        let room = r + w.thickness() + 2 * STEP + 1;
+        let range = |a: i32, b: i32, last: i32| {
+            (a.min(b) - room).max(0) / BLOCK..=(a.max(b) + room).min(last) / BLOCK
+        };
+        for y in range(w.a().y(), w.b().y(), map.height()) {
+            for x in range(w.a().x(), w.b().x(), map.width()) {
+                out[usize::try_from(y * across + x).unwrap()].push(w.clone());
+            }
+        }
+    }
+    out
 }
 
 fn walk(
@@ -82,21 +117,25 @@ fn walk(
     from: (i32, i32),
     climbs: impl Fn(&[Point]) -> bool,
 ) -> Vec<(i32, i32)> {
-    let (w, h) = (map.width() / STEP, map.height() / STEP);
-    let index = |(x, y): (i32, i32)| usize::try_from(y / STEP * (w + 1) + x / STEP).unwrap();
+    let step = step_of(map);
+    let (w, h) = (map.width() / step, map.height() / step);
+    let index = |(x, y): (i32, i32)| usize::try_from(y / step * (w + 1) + x / step).unwrap();
+    let near = blocks(map, walls, r);
+    let across = map.width() / BLOCK + 1;
     let mut seen = vec![false; usize::try_from((w + 1) * (h + 1)).unwrap()];
     let mut todo = vec![from];
     let mut out = Vec::new();
     seen[index(from)] = true;
     while let Some(p) = todo.pop() {
         out.push(p);
-        for (dx, dy) in [(STEP, 0), (-STEP, 0), (0, STEP), (0, -STEP)] {
+        for (dx, dy) in [(step, 0), (-step, 0), (0, step), (0, -step)] {
             let q = (p.0 + dx, p.1 + dy);
             if q.0 < 0 || q.1 < 0 || q.0 > map.width() || q.1 > map.height() || seen[index(q)] {
                 continue;
             }
             let leg = [at(p.0, p.1), at(q.0, q.1)];
-            if climbs(&leg) && check_path(r, &leg, walls, &[], &[]).is_ok() {
+            let walls = &near[usize::try_from(p.1 / BLOCK * across + p.0 / BLOCK).unwrap()];
+            if check_path(r, &leg, walls, &[], &[]).is_ok() && climbs(&leg) {
                 seen[index(q)] = true;
                 todo.push(q);
             }
@@ -112,12 +151,17 @@ fn every_ready_map_opens_and_says_what_it_is() {
     assert_eq!(
         names,
         [
+            "clareira-na-floresta",
             "corredor-com-duas-salas",
+            "floresta-fechada",
+            "pantano",
+            "planicie-com-colinas",
             "ponte-sobre-o-fosso",
             "sala-com-porta",
             "salao-com-galeria",
             "taverna",
-            "terreno-aberto"
+            "terreno-aberto",
+            "vau-do-rio"
         ]
     );
     for (id, m) in &maps {
@@ -525,4 +569,189 @@ fn the_bottom_of_the_moat_sees_little() {
         seen_from("ponte-sobre-o-fosso", (1000, 300), &others),
         [edge]
     );
+}
+
+/// De todo lugar aonde se chega andando se volta andando: nenhum buraco prende ninguém.
+#[test]
+fn nobody_is_trapped() {
+    for (id, m) in ready() {
+        let back: std::collections::HashSet<Spot> = on_foot_of(&m, PERSON, (100, 100), true)
+            .into_iter()
+            .collect();
+        let stuck = on_foot(&m, (100, 100))
+            .into_iter()
+            .find(|p| !back.contains(p));
+        assert_eq!(stuck, None, "{id}");
+    }
+}
+
+/// Uma criatura Grande atravessa cada campo de um lado ao outro.
+#[test]
+fn a_large_creature_crosses() {
+    for (id, from, to) in [
+        ("clareira-na-floresta", (60, 700), (2940, 500)),
+        ("floresta-fechada", (60, 1500), (2540, 820)),
+        ("floresta-fechada", (780, 60), (1820, 2140)),
+        ("planicie-com-colinas", (100, 100), (3900, 2900)),
+        ("pantano", (100, 1180), (2900, 560)),
+        ("vau-do-rio", (100, 1080), (3300, 1080)),
+    ] {
+        assert!(
+            on_foot_of(&map_of(id), LARGE, from, false).contains(&to),
+            "{id}: de {from:?} a {to:?}"
+        );
+    }
+}
+
+/// O custo do trecho reto, em cm andados; `None` se algum muro barra.
+fn cost(map: &Map, leg: [Spot; 2]) -> Option<u64> {
+    let hard: Vec<Vec<Point>> = map
+        .regions()
+        .iter()
+        .filter(|r| r.kind() == RegionKind::Difficult)
+        .map(|r| r.points().to_vec())
+        .collect();
+    let walls = barriers(map, DoorState::Open);
+    let cost = check_path(PERSON, &leg.map(|(x, y)| at(x, y)), &walls, &[], &hard).ok()?;
+    Some(cost / 1000)
+}
+
+/// Na clareira há espaço livre de verdade, e o regato custa o dobro onde quer que se passe.
+#[test]
+fn the_brook_is_slow_and_the_clearing_is_open() {
+    let map = map_of("clareira-na-floresta");
+    assert_eq!(cost(&map, [(1000, 1000), (2000, 1000)]), Some(1000));
+    let over = cost(&map, [(1560, 1650), (1560, 2050)]).unwrap();
+    assert!((520..700).contains(&over), "{over}");
+}
+
+/// O tronco caído esconde quem se deita atrás, e não quem está de pé; e as árvores tapam quem está no mato.
+#[test]
+fn the_trees_hide_and_the_clearing_shows() {
+    let seen = seen_from(
+        "clareira-na-floresta",
+        (1500, 1450),
+        &[
+            (1500, 1000),
+            (1000, 1000),
+            (2000, 1000),
+            (250, 2250),
+            (2800, 200),
+        ],
+    );
+    assert_eq!(seen, [(1500, 1000), (1000, 1000), (2000, 1000)]);
+}
+
+/// Na floresta fechada, do cruzamento das trilhas se vê quem anda nelas de perto, e não quem está no meio das árvores.
+#[test]
+fn the_thicket_is_seen_only_from_near() {
+    let seen = seen_from(
+        "floresta-fechada",
+        (1350, 1080),
+        &[(1120, 1130), (100, 1900), (2450, 1500), (600, 650)],
+    );
+    assert_eq!(seen, [(1120, 1130)]);
+}
+
+/// Na vala se desce por qualquer lado, e só se sai pela rampa ou pelo degrau; cada um basta.
+#[test]
+fn the_ditch_is_left_by_the_ramp_or_the_step() {
+    let text = map_of("floresta-fechada").to_json();
+    let ramp = r#"{"tipo":"piso","pontos":[[880,560],[1060,560],[1060,740],[880,740]],"rampa":{"de":[880,650,-100],"ate":[1060,650,0]}},"#;
+    let step =
+        r#"{"tipo":"piso","pontos":[[320,560],[400,560],[400,740],[320,740]],"altura":-50},"#;
+    let (bottom, out) = ((600, 650), (600, 850));
+    for (gone, leaves) in [
+        (&[][..], true),
+        (&[ramp], true),
+        (&[step], true),
+        (&[ramp, step], false),
+    ] {
+        let map = without(&text, gone);
+        assert_eq!(map.ground().floor_at(at(600, 650)), -100);
+        assert!(on_foot(&map, out).contains(&bottom));
+        assert_eq!(on_foot(&map, bottom).contains(&out), leaves, "{gone:?}");
+    }
+}
+
+/// Os morros se sobem de qualquer lado, e de cima se vê por cima do que protege quem está embaixo.
+#[test]
+fn the_hills_are_climbed_from_every_side() {
+    let map = map_of("planicie-com-colinas");
+    let ground = map.ground();
+    for (top, height, sides) in [
+        (
+            (1000, 900),
+            120,
+            [(300, 900), (1700, 900), (1000, 300), (1000, 1500)],
+        ),
+        (
+            (3000, 2000),
+            80,
+            [(2300, 2000), (3700, 2000), (3000, 1500), (3000, 2700)],
+        ),
+    ] {
+        assert_eq!(ground.floor_at(at(top.0, top.1)), height);
+        for from in sides {
+            let leg = [at(from.0, from.1), at(top.0, top.1)];
+            assert!(ground.check_climb(HEIGHT, &leg).is_ok(), "{from:?}");
+        }
+    }
+}
+
+/// A passarela e as ilhas são secas, e a lama em volta custa o dobro; do pântano se sobe nelas por qualquer lado.
+#[test]
+fn the_planks_are_dry_and_the_mud_is_slow() {
+    let map = map_of("pantano");
+    for leg in [
+        [(300, 1170), (1250, 1170)],
+        [(1750, 1170), (2150, 1170)],
+        [(2160, 1170), (2160, 760)],
+        [(2160, 1250), (2160, 1480)],
+        [(2380, 560), (2700, 560)],
+    ] {
+        let [(ax, ay), (bx, by)] = leg;
+        let size = u64::from((bx - ax).unsigned_abs() + (by - ay).unsigned_abs());
+        assert_eq!(cost(&map, leg), Some(size), "{leg:?}");
+        for (x, y) in leg {
+            assert!([0, 30].contains(&map.ground().floor_at(at(x, y))));
+        }
+    }
+    assert_eq!(cost(&map, [(400, 1400), (1000, 1400)]), Some(1200));
+    let up = [at(900, 1300), at(900, 1170)];
+    assert!(map.ground().check_climb(HEIGHT, &up).is_ok());
+}
+
+const FORD: &str = include_str!("../../centelha-web/art/grid/mapas/vau-do-rio.json");
+const FORD_BRIDGE: &str =
+    r#"{"tipo":"piso","pontos":[[1180,320],[2180,320],[2180,460],[1180,460]],"altura":0},"#;
+
+/// O rio se atravessa pela ponte ou pela água; sem a ponte, o vau basta. De dentro da água se sai dos dois lados da ponte.
+#[test]
+fn the_river_is_crossed_by_the_bridge_or_the_ford() {
+    let (west, east) = ((100, 1080), (3300, 1080));
+    let (north, south) = ((1680, 150), (1680, 1400));
+    let map = Map::from_json(FORD).unwrap();
+    let ground = map.ground();
+    assert_eq!(
+        [north, south, (1680, 390), west, east].map(|(x, y)| ground.floor_at(at(x, y))),
+        [-100, -100, 0, 0, 0]
+    );
+    assert_eq!(cost(&map, [(1100, 390), (2260, 390)]), Some(1160));
+    for from in [north, south] {
+        let out = on_foot(&map, from);
+        assert!(out.contains(&west) && out.contains(&east), "{from:?}");
+    }
+    assert!(on_foot(&without(FORD, &[FORD_BRIDGE]), west).contains(&east));
+}
+
+/// Atrás da margem, quem está na água não vê quem está longe da beira.
+#[test]
+fn the_bank_hides_what_is_far_from_it() {
+    let seen = seen_from(
+        "vau-do-rio",
+        (1560, 1750),
+        &[(1700, 1400), (300, 2100), (3300, 2050)],
+    );
+    assert_eq!(seen, [(1700, 1400)]);
 }
