@@ -61,6 +61,17 @@ fn difficulty_rows(rules: &Value) -> String {
         .concat()
 }
 
+/// O estado da faixa. Na de 0%, o nome sai das marcas do dano, que a tabela não sabe: diz os dois, como o livro.
+fn wound_state(rules: &Value, band: &Value) -> String {
+    let fallen = &rules["morte"];
+    match fallen["estadoQuedaNaoLetal"].as_str() {
+        Some(nonlethal) if band["estado"] == fallen["estadoQueda"] => {
+            format!("{} ou {}", escape_html(nonlethal), text(&band["estado"]))
+        }
+        _ => text(&band["estado"]),
+    }
+}
+
 fn wound_rows(rules: &Value) -> String {
     rules["ferimentos"]
         .as_array()
@@ -79,7 +90,7 @@ fn wound_rows(rules: &Value) -> String {
             };
             format!(
                 "<tr><td class=\"num\">{range}%</td><td>{}</td><td class=\"num\">{}</td><td class=\"num\">{dice}</td><td class=\"num\">{}</td></tr>",
-                text(&f["estado"]),
+                wound_state(rules, f),
                 penalty(&f["penAcao"]),
                 penalty(&f["penDefesa"])
             )
@@ -195,6 +206,10 @@ mod tests {
             );
             want = want.replacen(&old, &cell("after"), 1);
         }
+        let wound = &change["wound"];
+        let cell = |key: &str| format!("<td>{}</td>", wound[key].as_str().unwrap());
+        assert_eq!(want.matches(&cell("before")).count(), 1);
+        want = want.replacen(&cell("before"), &cell("after"), 1);
         assert_eq!(got, want);
     }
 }

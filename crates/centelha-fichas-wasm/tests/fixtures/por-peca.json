@@ -1354,7 +1354,9 @@
                 "alcance": null,
                 "teto": 1,
                 "projetil_rapido": false,
-                "no_espaco": false
+                "no_espaco": false,
+                "jogada": "1d6+2",
+                "dano": "1d6 (P)"
               }
             ],
             "avisos": [
@@ -1852,7 +1854,9 @@
             "alcance": null,
             "teto": 1,
             "projetil_rapido": false,
-            "no_espaco": false
+            "no_espaco": false,
+            "jogada": "1d6+2",
+            "dano": "1d6 (P)"
           }
         ],
         "avisos": [

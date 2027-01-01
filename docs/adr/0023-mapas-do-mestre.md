@@ -1,10 +1,10 @@
 # 0023 · Os mapas do Mestre
 
-Data: 31/12/2026. Estado: proposto. É um levantamento, sem código. As perguntas do fim são do autor.
+Data: 31/12/2026. Estado: aceito em 01/01/2027, em construção. O autor respondeu às cinco perguntas do fim com o recomendado. A parte 1 da divisão está feita.
 
 ## Contexto
 
-Hoje o Mestre abre o combate num de três mapas prontos. O autor quer que ele crie, guarde e escolha os próprios, com ou sem uma imagem de fundo.
+Quando este ADR foi escrito, o Mestre abria o combate num de três mapas prontos. O autor quer que ele crie, guarde e escolha os próprios, com ou sem uma imagem de fundo.
 
 **O autor já decidiu:**
 - O tabuleiro não tem casas, e tudo se mede em centímetros.
@@ -23,7 +23,7 @@ Hoje o Mestre abre o combate num de três mapas prontos. O autor quer que ele cr
 
 **O que falta:** o editor, um lugar para o desenho em andamento, a lista dos mapas da mesa e a imagem. O motor não tem escuro nem luz, e este ADR não os traz: pedem regras do autor antes.
 
-## Decisão proposta
+## Decisão
 
 ### 1. O desenho e o mapa são duas coisas
 
@@ -58,16 +58,17 @@ Uma página própria, aberta pela lista de combates da mesa. O pacote dela não 
 | B. A imagem em pedaços | os pedaços onde o grupo já viu o chão | o resto do pedaço, até o tamanho dele, e o que estiver pintado à vista |
 | C. A imagem inteira | a imagem, coberta onde o grupo não viu | tudo, a quem procurar |
 
-Proposta: A primeiro e B depois. No B, o navegador do Mestre corta a imagem em pedaços de 5 m ao enviá-la, cada um com nome sorteado, e o servidor só dá ao jogador o endereço dos que ele já pode ver. O tamanho do pedaço sai de uma medida: menor vaza menos e pede mais arquivos. Ao ligar, a tela avisa o Mestre de que a porta secreta pintada na imagem aparece.
+O autor escolheu A na primeira versão. O B fica para depois: nele, o navegador do Mestre corta a imagem em pedaços de 5 m ao enviá-la, cada um com nome sorteado, e o servidor só dá ao jogador o endereço dos que ele já pode ver. O tamanho do pedaço sai de uma medida: menor vaza menos e pede mais arquivos. Ao ligar, a tela avisa o Mestre de que a porta secreta pintada na imagem aparece.
 
 ### 4. Limites
 
 | | Limite | De onde vem |
 |---|---|---|
 | Texto do mapa | 4 MiB | o de hoje |
+| Texto do desenho | 1 MiB | novo |
 | Lado do mapa | 327 m no motor; 100 m no editor | o do editor é novo, para o desenho não pesar |
 | Portas e janelas | 200 | o de hoje |
-| Mapas por mesa | 50 | o de hoje |
+| Mapas por mesa | 200, com 50 MiB na soma | eram 50, sem soma |
 | Desenhos por mesa | 50 | novo |
 | Imagem | 1 por desenho, até 4.096 pontos de lado e 5 MB | novo |
 
@@ -92,10 +93,10 @@ Os novos são um ponto de partida. Antes de fixá-los, o PR do editor mede o tem
 
 O 1 não depende de nada. O 3 pede o 2; o 4 pede o 3; o 5 e o 6 pedem o 4, e podem andar juntos. O 7 vem por último e pede um plano próprio.
 
-## Perguntas ao autor
+## As respostas do autor (01/01/2027)
 
-1. **O jogador vê a imagem de fundo?** Recomendação: na primeira versão, não: ela guia o Mestre, e o grupo vê o desenho. Depois, em pedaços, conforme o grupo explora.
-2. **O mapa é da mesa ou do Mestre?** Recomendação: da mesa, como hoje. Para usar em outra, baixa-se e abre-se o arquivo.
-3. **Um ajudante do Mestre pode editar os mapas?** Recomendação: por ora, só o Mestre.
-4. **O Mestre pode mudar o mapa com o combate aberto** (derrubar um muro, abrir um buraco)? Recomendação: não nesta etapa. Portas, janelas e objetos já mudam pelo jogo, e trocar o chão debaixo das peças pede regra própria.
-5. **O escuro e a luz entram nos mapas?** Recomendação: depois do editor, com as regras decididas antes.
+1. **O jogador vê a imagem de fundo?** Na primeira versão, não: ela guia o Mestre, e o grupo vê o desenho. Depois, em pedaços, conforme o grupo explora.
+2. **O mapa é da mesa ou do Mestre?** Da mesa. Para usar em outra, baixa-se e abre-se o arquivo.
+3. **Um ajudante do Mestre pode editar os mapas?** Por ora, só o Mestre.
+4. **O Mestre pode mudar o mapa com o combate aberto** (derrubar um muro, abrir um buraco)? Não nesta etapa. Portas, janelas e objetos já mudam pelo jogo, e trocar o chão debaixo das peças pede regra própria.
+5. **O escuro e a luz entram nos mapas?** Depois do editor, com as regras decididas antes.

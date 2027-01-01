@@ -1,0 +1,228 @@
+//! Os mapas de teste e os desenhos ao acaso.
+
+#![allow(dead_code, reason = "cada arquivo de teste usa uma parte")]
+
+use centelha_grid::Point;
+use centelha_grid::ground::Slope;
+use centelha_grid::map::{
+    DoorMake, DoorState, Material, Object, ObjectKind, Opener, OpeningKind, OpeningPart,
+    RegionKind, RegionPart, Toughness,
+};
+use centelha_mapas::{Drawing, DrawnWall, Gap, Part, check};
+use proptest::prelude::*;
+
+/// Os mapas prontos da mesa e os de teste do motor, que têm feitio de porta, alturas e objetos.
+pub(crate) const MAPS: [(&str, &str); 9] = [
+    (
+        "sala",
+        include_str!("../../../centelha-web/art/grid/mapas/sala-com-porta.json"),
+    ),
+    (
+        "corredor",
+        include_str!("../../../centelha-web/art/grid/mapas/corredor-com-duas-salas.json"),
+    ),
+    (
+        "campo",
+        include_str!("../../../centelha-web/art/grid/mapas/terreno-aberto.json"),
+    ),
+    (
+        "taverna",
+        include_str!("../../../centelha-web/art/grid/mapas/taverna.json"),
+    ),
+    (
+        "galeria",
+        include_str!("../../../centelha-web/art/grid/mapas/salao-com-galeria.json"),
+    ),
+    (
+        "mesa",
+        include_str!("../../../centelha-grid/tests/fixtures/mesa/mapa.json"),
+    ),
+    (
+        "chao",
+        include_str!("../../../centelha-grid/tests/fixtures/mesa/mapa-chao.json"),
+    ),
+    (
+        "canto",
+        include_str!("../../../centelha-grid/tests/fixtures/mesa/mapa-canto.json"),
+    ),
+    (
+        "objetos",
+        include_str!("../../../centelha-grid/tests/fixtures/mesa/mapa-objetos.json"),
+    ),
+];
+/// Quantos dos primeiros são os prontos.
+pub(crate) const READY: usize = 5;
+
+pub(crate) fn p(x: i32, y: i32) -> Point {
+    Point::new(x, y).unwrap()
+}
+
+pub(crate) fn plain(kind: OpeningKind) -> OpeningPart {
+    OpeningPart {
+        kind,
+        initial: DoorState::Closed,
+        secret: false,
+        opener: Opener::Everyone,
+        make: DoorMake::usual(kind),
+    }
+}
+
+pub(crate) fn any_point() -> impl Strategy<Value = Point> {
+    (0..=3000, 0..=2000).prop_map(|(x, y)| p(x, y))
+}
+
+fn own() -> impl Strategy<Value = Option<Toughness>> {
+    prop::option::of(
+        (0..50u32, 1..200u32).prop_map(|(absorption, life)| Toughness { absorption, life }),
+    )
+}
+
+pub(crate) fn any_part() -> impl Strategy<Value = OpeningPart> {
+    let flags = (
+        any::<bool>(),
+        any::<bool>(),
+        any::<bool>(),
+        any::<bool>(),
+        any::<bool>(),
+        any::<bool>(),
+    );
+    (flags, 0..6usize, own()).prop_map(|((door, open, secret, all, locked, key), m, own)| {
+        let kind = if door {
+            OpeningKind::Door
+        } else {
+            OpeningKind::Window
+        };
+        OpeningPart {
+            kind,
+            initial: if open {
+                DoorState::Open
+            } else {
+                DoorState::Closed
+            },
+            secret: secret && door && !open,
+            opener: if all {
+                Opener::Everyone
+            } else {
+                Opener::Master
+            },
+            make: DoorMake {
+                material: Material::ALL[m],
+                own,
+                locked: locked && !open,
+                key,
+            },
+        }
+    })
+}
+
+/// Um muro com aberturas que cabem: cada par (espaço antes, largura) entra enquanto há muro.
+pub(crate) fn any_wall() -> impl Strategy<Value = DrawnWall> {
+    let gaps = prop::collection::vec((0..300i32, 2..200i32, any_part()), 0..4);
+    let heights = (prop::option::of(-300..0i32), prop::option::of(1..400i32));
+    (any_point(), any_point(), 0..60i32, heights, gaps)
+        .prop_filter("com comprimento", |(a, b, ..)| a != b)
+        .prop_map(|(a, b, thickness, (base, top), list)| {
+            let mut w = DrawnWall {
+                a,
+                b,
+                thickness,
+                base,
+                top,
+                hides: true,
+                gaps: Vec::new(),
+            };
+            let mut from = 0;
+            for (space, width, part) in list {
+                let gap = Gap {
+                    from: from + space,
+                    width,
+                    part,
+                };
+                if w.holds(&gap) {
+                    from = gap.end();
+                    w.gaps.push(gap);
+                }
+            }
+            w
+        })
+}
+
+fn any_slope() -> impl Strategy<Value = Option<Slope>> {
+    prop_oneof![
+        Just(None),
+        (-500..500i32).prop_map(|z| Some(Slope::Flat(z))),
+        (any_point(), any_point(), -500..500i32, -500..500i32).prop_map(
+            |(from, to, z_from, z_to)| Some(Slope::Ramp {
+                from,
+                z_from,
+                to,
+                z_to
+            })
+        ),
+    ]
+}
+
+/// Um desenho qualquer, também o que não passa no motor.
+pub(crate) fn any_drawing() -> impl Strategy<Value = Drawing> {
+    let region = (
+        any::<bool>(),
+        prop::collection::vec(any_point(), 0..6),
+        any_slope(),
+    )
+        .prop_map(|(floor, points, slope)| RegionPart {
+            kind: if floor {
+                RegionKind::Floor
+            } else {
+                RegionKind::Difficult
+            },
+            points,
+            slope,
+        });
+    let object = (
+        0..8usize,
+        prop::collection::vec(any_point(), 0..6),
+        1..300i32,
+        prop::option::of(1..500u32),
+        own(),
+    )
+        .prop_map(|(k, outline, height, own_weight, own)| Object {
+            kind: ObjectKind::ALL[k],
+            outline,
+            height,
+            own_weight,
+            own,
+        });
+    (
+        prop::option::of(".{0,12}"),
+        prop::option::of(".{0,12}"),
+        prop::collection::vec(region, 0..4),
+        prop::collection::vec(any_wall(), 0..5),
+        prop::collection::vec((any_point(), any_point()), 0..3),
+        prop::collection::vec(object, 0..3),
+    )
+        .prop_map(
+            |(source, license, regions, walls, edges, objects)| Drawing {
+                width: 3000,
+                height: 2000,
+                source,
+                license,
+                regions,
+                walls,
+                edges,
+                objects,
+            },
+        )
+}
+
+/// O desenho sem as partes que a conferência aponta.
+pub(crate) fn without_problems(mut d: Drawing) -> Drawing {
+    while let Some(problem) = check(&d).problems.first() {
+        match problem.part.expect("o erro tem lugar") {
+            Part::Region(i) => drop(d.regions.remove(i)),
+            Part::Wall(i) | Part::Gap(i, _) => drop(d.walls.remove(i)),
+            Part::Edge(i) => drop(d.edges.remove(i)),
+            Part::Object(i) => drop(d.objects.remove(i)),
+        }
+    }
+    d
+}
