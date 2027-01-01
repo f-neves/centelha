@@ -125,16 +125,8 @@ impl Drawing {
         }
     }
 
-    /// O que esta versão do editor guarda e mostra, mas ainda não muda: o piso com altura ou rampa, a beira, o objeto, a porta
-    /// secreta e o muro que tem uma.
+    /// O que esta versão do editor guarda e mostra, mas ainda não muda: o objeto.
     pub fn reserved(&self, part: Part) -> bool {
-        match part {
-            Part::Region(i) => self.regions.get(i).is_some_and(|r| r.slope.is_some()),
-            Part::Wall(i) | Part::Gap(i, _) => self
-                .walls
-                .get(i)
-                .is_some_and(|w| w.gaps.iter().any(|g| g.part.secret)),
-            Part::Edge(_) | Part::Object(_) => true,
-        }
+        matches!(part, Part::Object(_))
     }
 }

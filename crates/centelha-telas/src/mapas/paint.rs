@@ -1,7 +1,9 @@
 //! O desenho do mapa num canvas, visto de cima. Só pinta: o que se vê vem do [`Shown`] do quadro.
 
 use centelha_grid::Point;
+use centelha_grid::ground::Slope;
 use centelha_grid::map::{DoorState, OpeningKind, RegionKind};
+use centelha_mapas::board::metres;
 use centelha_mapas::hit;
 use centelha_mapas::snap::{GRID, To};
 use centelha_mapas::view::View;
@@ -143,7 +145,14 @@ impl Brush<'_> {
         for r in &d.regions {
             self.trace(&r.points, true);
             let (color, alpha) = match r.kind {
-                RegionKind::Floor => (&self.inks.floor, 0.3),
+                // o mais alto é mais claro, e o fosso, mais apagado
+                RegionKind::Floor => match r.slope {
+                    Some(Slope::Flat(z)) => (
+                        &self.inks.floor,
+                        (0.35 + f64::from(z) / 1000.0).clamp(0.12, 0.7),
+                    ),
+                    _ => (&self.inks.floor, 0.3),
+                },
                 RegionKind::Difficult => (&self.inks.door, 0.3),
             };
             self.ctx.set_global_alpha(alpha);
@@ -157,6 +166,66 @@ impl Brush<'_> {
                 self.dash(&[]);
             }
         }
+    }
+
+    /// As alturas por cima de tudo: a do nível no meio dele, e a da rampa nas duas pontas do caminho, com a seta para cima.
+    fn heights(&self, d: &Drawing) {
+        for r in &d.regions {
+            match r.slope {
+                Some(Slope::Flat(z)) => {
+                    let n = f64::from(u32::try_from(r.points.len()).unwrap_or(1).max(1));
+                    let (x, y) = r.points.iter().fold((0.0, 0.0), |(x, y), p| {
+                        (x + f64::from(p.x()) / n, y + f64::from(p.y()) / n)
+                    });
+                    self.tag(z, self.px((x, y)));
+                }
+                Some(Slope::Ramp {
+                    from,
+                    z_from,
+                    to,
+                    z_to,
+                }) => {
+                    self.segment(from, to, &self.inks.wall, 1.5);
+                    let (low, high) = if z_from <= z_to {
+                        (from, to)
+                    } else {
+                        (to, from)
+                    };
+                    self.arrow(self.px(whole(low)), self.px(whole(high)));
+                    self.tag(z_from, self.px(whole(from)));
+                    self.tag(z_to, self.px(whole(to)));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// A ponta da seta, um pouco antes do fim, para o número não a cobrir.
+    fn arrow(&self, a: (f64, f64), b: (f64, f64)) {
+        let size = (b.0 - a.0).hypot(b.1 - a.1).max(1.0);
+        let (ux, uy) = ((b.0 - a.0) / size, (b.1 - a.1) / size);
+        let tip = (a.0 + ux * size * 0.7, a.1 + uy * size * 0.7);
+        self.ctx.begin_path();
+        for side in [-5.0, 5.0] {
+            self.ctx
+                .move_to(tip.0 - ux * 9.0 - uy * side, tip.1 - uy * 9.0 + ux * side);
+            self.ctx.line_to(tip.0, tip.1);
+        }
+        self.stroke(&self.inks.wall, 1.5);
+    }
+
+    fn tag(&self, z: i32, at: (f64, f64)) {
+        let plus = if z > 0 { "+" } else { "" };
+        let text = format!("{plus}{}", metres(f64::from(z))).replace('-', "−");
+        self.ctx.set_font("600 12px 'EB Garamond', Georgia, serif");
+        let wide = self.ctx.measure_text(&text).map_or(30.0, |m| m.width());
+        self.ctx.set_global_alpha(0.8);
+        self.ctx.set_fill_style_str(&self.inks.paper);
+        self.ctx
+            .fill_rect(at.0 - wide / 2.0 - 3.0, at.1 - 8.0, wide + 6.0, 16.0);
+        self.ctx.set_global_alpha(1.0);
+        self.ctx.set_fill_style_str(&self.inks.wall);
+        let _ = self.ctx.fill_text(&text, at.0 - wide / 2.0, at.1 + 4.0);
     }
 
     fn things(&self, d: &Drawing) {
@@ -356,6 +425,7 @@ pub(super) fn paint(
     for w in &d.walls {
         b.wall(w);
     }
+    b.heights(d);
     for part in wrong {
         b.outline(d, *part, &b.inks.wrong);
     }

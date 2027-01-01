@@ -5,9 +5,10 @@
 //! sem resposta vai de novo antes do texto novo (o pedido repetido não faz nada, e devolve a versão). Sem isso, o texto novo
 //! iria com a versão antiga, e o banco acusaria outra aba que não existe.
 
+use centelha_grid::ground::Slope;
 use centelha_grid::map::{DoorState, Material, ObjectKind, Opener, OpeningKind, RegionKind};
 use centelha_mapas::board::metres;
-use centelha_mapas::edit::{Chosen, Refusal, WallLook};
+use centelha_mapas::edit::{self, Chosen, Refusal, WallLook};
 use centelha_mapas::{Board, Drawing, DrawnWall, Gap, Part, Problem, Warning};
 use centelha_supabase::{DrawingFault, DrawingSaved, DrawingsApi, Remote, WholeDrawing};
 
@@ -48,6 +49,12 @@ impl Sheet {
             version: whole.row.version,
             unsure: None,
         }
+    }
+
+    /// Se há o que salvar. `dirty` diz se a tela difere do último texto confirmado. Com um texto sem resposta, há sempre: o banco
+    /// pode tê-lo gravado, mesmo que a tela já tenha voltado ao de antes.
+    pub fn unsaved(&self, dirty: bool) -> bool {
+        dirty || self.unsure.is_some()
     }
 
     async fn send(&mut self, api: &impl DrawingsApi, text: &str) -> Kept {
@@ -147,7 +154,7 @@ pub fn read_part(key: &str) -> Option<Part> {
 const LINES: usize = 20;
 
 /// Os erros e os avisos do desenho. Cada um é um botão que escolhe a parte.
-pub fn notes_html(d: &Drawing, problems: &[Problem], warnings: &[Warning]) -> String {
+pub fn notes_html(problems: &[Problem], warnings: &[Warning]) -> String {
     let line = |class: &str, part: Option<Part>, text: &str| {
         let text = escape(text);
         match part {
@@ -170,18 +177,17 @@ pub fn notes_html(d: &Drawing, problems: &[Problem], warnings: &[Warning]) -> St
             Some(Part::Wall(i)),
             "Este muro está fora de todo piso.",
         ),
+        Warning::SecretShows(w, g) => line(
+            "erro",
+            Some(Part::Gap(w, g)),
+            "O grupo perceberia esta porta secreta: ela não some dentro da parede. Ponha-a no meio de um muro, longe das pontas.",
+        ),
     });
     let mut all: Vec<String> = errors.chain(hints).collect();
     let rest = all.len().saturating_sub(LINES);
     all.truncate(LINES);
     if rest > 0 {
         all.push(format!("<li>E mais {rest}.</li>"));
-    }
-    if d.walls.iter().flat_map(|w| &w.gaps).any(|g| g.part.secret) {
-        all.push(
-            "<li class=\"vazio\">Este mapa tem porta secreta. O editor ainda não confere se ela se esconde bem.</li>"
-                .to_owned(),
-        );
     }
     if problems.is_empty() {
         all.insert(0, "<li>Este mapa já serve para um combate.</li>".to_owned());
@@ -246,12 +252,61 @@ const OPENERS: [(Opener, &str, &str); 2] = [
     (Opener::Master, "mestre", "Só o Mestre"),
 ];
 
+/// A forma do piso: sem altura própria, um nível ou uma rampa.
+#[derive(Clone, Copy, PartialEq)]
+enum Shape {
+    Plain,
+    Level,
+    Ramp,
+}
+
+const SHAPES: [(Shape, &str, &str); 3] = [
+    (Shape::Plain, "plano", "A de baixo"),
+    (Shape::Level, "nivel", "Um nível"),
+    (Shape::Ramp, "rampa", "Uma rampa"),
+];
+
+fn shape_of(slope: Option<Slope>) -> Shape {
+    match slope {
+        None => Shape::Plain,
+        Some(Slope::Ramp { .. }) => Shape::Ramp,
+        Some(_) => Shape::Level,
+    }
+}
+
+fn floor_html(slope: Option<Slope>) -> String {
+    let mut out = select("forma", "Altura", &shape_of(slope), &SHAPES);
+    match slope {
+        Some(Slope::Flat(z)) => out.push_str(&number("altura", "Do nível", Some(z))),
+        Some(Slope::Ramp { z_from, z_to, .. }) => {
+            out.push_str(&number("rampa-de", "No começo", Some(z_from)));
+            out.push_str(&number("rampa-ate", "No fim", Some(z_to)));
+        }
+        _ => {}
+    }
+    out.push_str("<p class=\"nota-mini\">Um fosso tem altura negativa. Onde dois pisos se cobrem, vale o de cima.</p>");
+    out.push_str(&button("por-cima", "Pôr por cima"));
+    out
+}
+
 fn gap_html(g: &Gap) -> String {
     let (p, make) = (&g.part, &g.part.make);
+    // a porta secreta é sempre uma porta, e começa fechada
+    let open = if p.secret {
+        String::new()
+    } else {
+        let kind = select("tipo", "Tipo", &p.kind, &KINDS);
+        kind + &select("estado", "Começa", &p.initial, &STATES)
+    };
+    let secret = if p.kind == OpeningKind::Door {
+        check("secreta", "Secreta: o grupo vê um muro", p.secret)
+    } else {
+        String::new()
+    };
     [
         number("largura", "Largura", Some(g.width)),
-        select("tipo", "Tipo", &p.kind, &KINDS),
-        select("estado", "Começa", &p.initial, &STATES),
+        open,
+        secret,
         select("quem-abre", "Quem abre", &p.opener, &OPENERS),
         select("material", "Material", &make.material, &MATERIALS),
         check("trancada", "Trancada", make.locked),
@@ -289,7 +344,11 @@ fn title(d: &Drawing, part: Part) -> &'static str {
     match part {
         Part::Region(i) => match d.regions.get(i).map(|r| r.kind) {
             Some(RegionKind::Difficult) => "Terreno difícil",
-            _ => "Piso",
+            _ => match shape_of(d.regions.get(i).and_then(|r| r.slope)) {
+                Shape::Plain => "Piso",
+                Shape::Level => "Nível",
+                Shape::Ramp => "Rampa",
+            },
         },
         Part::Wall(_) => "Muro",
         Part::Gap(w, i) => match d.walls.get(w).and_then(|w| w.gaps.get(i)) {
@@ -346,7 +405,15 @@ pub fn panel_html(d: &Drawing, chosen: &Chosen, locked: bool) -> String {
             (gap.map(gap_html), false)
         }
         Part::Wall(i) => (d.walls.get(i).map(wall_html), true),
-        _ => (None, true),
+        Part::Region(i) => {
+            let floor = d.regions.get(i).filter(|r| r.kind == RegionKind::Floor);
+            (floor.map(|r| floor_html(r.slope)), true)
+        }
+        Part::Edge(_) => {
+            let about = "<p class=\"nota-mini\">A beira barra a passagem, como um parapeito, e não tapa a visão.</p>";
+            (Some(about.to_owned()), true)
+        }
+        Part::Object(_) => (None, false),
     };
     format!(
         "<h3>{name}</h3>{}{}",
@@ -385,6 +452,15 @@ pub fn read_metres(text: &str) -> Option<i32> {
     (0.0..=1e6).contains(&cm).then_some(cm as i32)
 }
 
+/// A altura, que pode ser negativa: `-1,5`.
+pub fn read_height(text: &str) -> Option<i32> {
+    let text = text.trim();
+    match text.strip_prefix(['-', '−']) {
+        Some(rest) => read_metres(rest).map(|cm| -cm),
+        None => read_metres(text),
+    }
+}
+
 /// O valor de um campo que mudou no quadro.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Change<'a> {
@@ -412,6 +488,13 @@ fn changed_gap(mut g: Gap, c: Change<'_>) -> Option<Gap> {
             p.make = centelha_grid::map::DoorMake::usual(p.kind);
         }
         "estado" => p.initial = pick(&STATES, value)?,
+        "secreta" => {
+            p.secret = c.checked;
+            // só a porta fechada se esconde
+            if c.checked {
+                p.initial = DoorState::Closed;
+            }
+        }
         "quem-abre" => p.opener = pick(&OPENERS, value)?,
         "material" => {
             p.make.material = pick(&MATERIALS, value)?;
@@ -430,6 +513,52 @@ fn changed_gap(mut g: Gap, c: Change<'_>) -> Option<Gap> {
     Some(g)
 }
 
+/// A altura do piso com o campo mudado. O nível que vira rampa sobe até a altura que tinha, e a rampa que vira nível fica na do
+/// alto.
+fn changed_slope(
+    points: &[centelha_grid::Point],
+    now: Option<Slope>,
+    c: Change<'_>,
+) -> Option<Option<Slope>> {
+    let z = match now {
+        Some(Slope::Flat(z)) => z,
+        Some(Slope::Ramp { z_from, z_to, .. }) => z_from.max(z_to),
+        _ => edit::LEVEL,
+    };
+    let to = match (c.field, now) {
+        ("forma", _) => match pick(&SHAPES, c.value)? {
+            Shape::Plain => None,
+            Shape::Level => Some(Slope::Flat(z)),
+            Shape::Ramp => Some(edit::ramp_over(points, 0, z)?),
+        },
+        ("altura", Some(Slope::Flat(_))) => Some(Slope::Flat(read_height(c.value)?)),
+        (
+            "rampa-de" | "rampa-ate",
+            Some(Slope::Ramp {
+                from,
+                z_from,
+                to,
+                z_to,
+            }),
+        ) => {
+            let z = read_height(c.value)?;
+            let (z_from, z_to) = if c.field == "rampa-de" {
+                (z, z_to)
+            } else {
+                (z_from, z)
+            };
+            Some(Slope::Ramp {
+                from,
+                z_from,
+                to,
+                z_to,
+            })
+        }
+        _ => return None,
+    };
+    Some(to)
+}
+
 fn changed_wall(w: &DrawnWall, c: Change<'_>) -> Option<WallLook> {
     let mut look = WallLook {
         thickness: w.thickness,
@@ -441,7 +570,7 @@ fn changed_wall(w: &DrawnWall, c: Change<'_>) -> Option<WallLook> {
         if text.trim().is_empty() {
             Some(None)
         } else {
-            read_metres(text).map(Some)
+            read_height(text).map(Some)
         }
     };
     match c.field {
@@ -478,6 +607,11 @@ pub fn apply(board: &mut Board, c: Change<'_>) -> Result<(), &'static str> {
         (_, Some(Part::Wall(i))) => {
             let now = d.walls.get(i).and_then(|w| changed_wall(w, c));
             board.set_wall(i, now.ok_or(BAD_NUMBER)?)
+        }
+        (_, Some(part @ Part::Region(i))) => {
+            let now = d.regions.get(i);
+            let to = now.and_then(|r| changed_slope(&r.points, r.slope, c));
+            board.set_slope(part, to.ok_or(BAD_NUMBER)?)
         }
         _ => Ok(()),
     };

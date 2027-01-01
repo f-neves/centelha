@@ -9,12 +9,14 @@
 
 mod common;
 
+use centelha_grid::Point;
+use centelha_grid::ground::Slope;
 use centelha_grid::map::{DoorState, OpeningKind, RegionKind};
 use centelha_mapas::edit::{self, Chosen, Refusal};
 use centelha_mapas::editor::STEPS;
 use centelha_mapas::file::{self, Opened};
 use centelha_mapas::snap::{To, snap};
-use centelha_mapas::{Drawing, Editor, Gap, Part, check, make};
+use centelha_mapas::{Drawing, Editor, Gap, Part, check, hit, make};
 use common::{MAPS, p};
 use proptest::prelude::*;
 
@@ -276,16 +278,19 @@ fn an_opened_door_is_unlocked_and_never_turns_secret() {
     edit::set_opening(&mut d, 0, 0, g).unwrap();
     assert!(!d.walls[0].gaps[0].part.make.locked);
     assert!(check(&d).problems.is_empty());
-    let secret = Gap {
-        part: centelha_grid::map::OpeningPart {
-            secret: true,
-            ..d.walls[0].gaps[0].part
-        },
-        ..g
-    };
+    // só a porta fechada se esconde
+    let mut secret = g;
+    secret.part.secret = true;
     assert_eq!(
         edit::set_opening(&mut d, 0, 0, secret),
-        Err(Refusal::Reserved)
+        Err(Refusal::SecretOpen)
+    );
+    secret.part.initial = DoorState::Closed;
+    edit::set_opening(&mut d.clone(), 0, 0, secret).unwrap();
+    secret.part.kind = OpeningKind::Window;
+    assert_eq!(
+        edit::set_opening(&mut d, 0, 0, secret),
+        Err(Refusal::SecretOpen)
     );
     assert_eq!(
         edit::set_opening(&mut d, 0, 0, Gap { width: 29, ..g }),
@@ -360,18 +365,9 @@ fn what_this_editor_does_not_change_is_kept() {
                 Err(Refusal::Reserved),
                 "{name}: {part:?}"
             );
-            if let Part::Wall(w) = part {
-                assert_eq!(
-                    edit::opening(&mut d, w, OpeningKind::Door, 50),
-                    Err(Refusal::Reserved)
-                );
-            }
         }
         assert_eq!(d, was, "{name}");
     }
-    // a porta secreta do corredor está num muro reservado
-    let (_, d) = make::from_map_text(MAPS[1].1).unwrap();
-    assert!(d.reserved(Part::Wall(0)) && d.reserved(Part::Gap(0, 0)) && !d.reserved(Part::Wall(1)));
 }
 
 #[test]
@@ -427,4 +423,147 @@ fn the_pointer_takes_the_corner_then_the_wall_then_the_grid() {
         To::Grid
     );
     assert!(snap(&d, (f64::NAN, 1.0), 20.0, false, &none).is_some());
+}
+
+#[test]
+fn a_ramp_runs_along_its_longer_side_from_the_first_corner() {
+    let slope = |a: Point, b: Point| {
+        let mut d = Drawing::blank(3000, 2000);
+        let made = edit::ramp(&mut d, a, b).unwrap();
+        assert_eq!((made, check(&d).problems), (Part::Region(0), vec![]));
+        match d.regions[0].slope.unwrap() {
+            Slope::Ramp {
+                from,
+                z_from,
+                to,
+                z_to,
+            } => (from, z_from, to, z_to),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(
+        slope(p(900, 300), p(500, 100)),
+        (p(900, 200), 0, p(500, 200), 100)
+    );
+    assert_eq!(
+        slope(p(100, 100), p(300, 700)),
+        (p(200, 100), 0, p(200, 700), 100)
+    );
+    // a que se faz de um piso pronto sobe do lado menor para o maior número
+    for (points, from, to) in [
+        (
+            [p(0, 0), p(400, 0), p(400, 100), p(0, 100)],
+            p(0, 50),
+            p(400, 50),
+        ),
+        (
+            [p(0, 0), p(100, 0), p(100, 400), p(0, 400)],
+            p(50, 0),
+            p(50, 400),
+        ),
+    ] {
+        let want = Slope::Ramp {
+            from,
+            z_from: 5,
+            to,
+            z_to: 9,
+        };
+        assert_eq!(edit::ramp_over(&points, 5, 9), Some(want));
+    }
+    assert_eq!(edit::ramp_over(&[], 5, 9), None);
+}
+
+#[test]
+fn the_ramp_path_goes_with_the_floor() {
+    let mut d = Drawing::blank(3000, 2000);
+    let made = edit::ramp(&mut d, p(500, 500), p(900, 700)).unwrap();
+    let one = Chosen::from([made]);
+    let path = |d: &Drawing| hit::points(d, made)[4..].to_vec();
+    assert_eq!(path(&d), [p(500, 600), p(900, 600)]);
+    edit::shift(&mut d, &one, 100, 50).unwrap();
+    assert_eq!(path(&d), [p(600, 650), p(1000, 650)]);
+    // as pontas do caminho se arrastam, e não se juntam
+    edit::vertex(&mut d, made, 4, p(700, 650)).unwrap();
+    edit::vertex(&mut d, made, 5, p(950, 650)).unwrap();
+    assert_eq!(path(&d), [p(700, 650), p(950, 650)]);
+    assert_eq!(
+        edit::vertex(&mut d.clone(), made, 5, p(700, 650)),
+        Err(Refusal::TooSmall)
+    );
+    assert_eq!(
+        edit::vertex(&mut d, made, 6, p(1, 1)),
+        Err(Refusal::Missing)
+    );
+    let was = d.clone();
+    let pivot = edit::middle(&d, &one).unwrap();
+    for _ in 0..4 {
+        edit::turn(&mut d, &one, pivot).unwrap();
+    }
+    assert_eq!(d, was);
+    let end = Slope::Ramp {
+        from: p(1, 1),
+        z_from: 0,
+        to: p(1, 1),
+        z_to: 9,
+    };
+    assert_eq!(
+        edit::set_slope(&mut d, made, Some(end)),
+        Err(Refusal::TooSmall)
+    );
+    // só o piso tem altura, e a parte tem de existir
+    let hard = edit::rect(&mut d, RegionKind::Difficult, p(0, 0), p(100, 100)).unwrap();
+    for part in [hard, Part::Region(9), Part::Wall(0)] {
+        let r = edit::set_slope(&mut d, part, Some(Slope::Flat(1)));
+        assert_eq!(r, Err(Refusal::Missing));
+    }
+}
+
+#[test]
+fn a_floor_goes_over_the_others() {
+    let mut d = Drawing::blank(3000, 2000);
+    let low = edit::level(&mut d, p(0, 0), p(500, 500)).unwrap();
+    edit::rect(&mut d, RegionKind::Floor, p(0, 0), p(600, 600)).unwrap();
+    assert_eq!(d.regions[0].slope, Some(Slope::Flat(edit::LEVEL)));
+    let was = d.regions.clone();
+    assert_eq!(edit::raise(&mut d, low), Ok(Part::Region(1)));
+    assert_eq!(d.regions, [was[1].clone(), was[0].clone()]);
+    for part in [Part::Region(2), Part::Wall(0)] {
+        assert_eq!(edit::raise(&mut d, part), Err(Refusal::Missing));
+    }
+}
+
+#[test]
+fn the_edges_change_like_the_walls() {
+    let mut d = Drawing::blank(3000, 2000);
+    let line = [p(100, 100), p(100, 100), p(400, 100), p(400, 300)];
+    let made = edit::edge(&mut d, &line).unwrap();
+    assert_eq!(made, [Part::Edge(0), Part::Edge(1)]);
+    assert_eq!(d.edges, [(line[1], line[2]), (line[2], line[3])]);
+    assert_eq!(edit::edge(&mut d, &line[..2]), Err(Refusal::TooSmall));
+    assert_eq!(
+        edit::edge(&mut d, &[p(0, 0), p(3001, 0)]),
+        Err(Refusal::OffMap)
+    );
+    assert!(check(&d).problems.is_empty());
+
+    let both: Chosen = made.into_iter().collect();
+    assert_eq!(edit::middle(&d, &both), Some(p(250, 200)));
+    let copies = edit::copy(&mut d, &both, 50, 50).unwrap();
+    assert_eq!(copies, Chosen::from([Part::Edge(2), Part::Edge(3)]));
+    assert_eq!(d.edges[2], (p(150, 150), p(450, 150)));
+    edit::vertex(&mut d, Part::Edge(2), 0, p(200, 150)).unwrap();
+    edit::vertex(&mut d, Part::Edge(2), 1, p(300, 150)).unwrap();
+    assert_eq!(d.edges[2], (p(200, 150), p(300, 150)));
+    for (which, to, why) in [
+        (1, p(200, 150), Refusal::TooSmall),
+        (2, p(1, 1), Refusal::Missing),
+    ] {
+        let r = edit::vertex(&mut d.clone(), Part::Edge(2), which, to);
+        assert_eq!(r, Err(why));
+    }
+    edit::remove(&mut d, &Chosen::from([Part::Edge(0), Part::Edge(2)])).unwrap();
+    assert_eq!(
+        d.edges,
+        [(p(400, 100), p(400, 300)), (p(450, 150), p(450, 350))]
+    );
 }

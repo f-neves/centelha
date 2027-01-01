@@ -1,6 +1,7 @@
 // O editor dos mapas do Mestre na Prova 2 (`mesa/mapas?id=<mesa>&desenho=<mapa>`, ADR 0023). Quem chama é o `p2-mapas.mjs`.
 //
 //   desenhar   uma sala com porta pelo ponteiro, o quadro da porta, o teclado, desfazer; salvar com Ctrl+S e reabrir igual;
+//   alturas    nível, rampa, beira e porta secreta, e o mapa como o grupo o recebe;
 //   o banco    a resposta perdida se pede de novo antes do texto novo; outra aba não se grava por cima, e dá para guardar como
 //              outro mapa; a sessão vencida e o mapa apagado deixam o desenho na tela;
 //   sair       com mudança por salvar, o navegador pergunta; sem mudança, não;
@@ -138,6 +139,20 @@ export async function checkEditor({ ctx, open, ev, ready, dialogOpen, press, pro
   const sent = saves().slice(count);
   if (sent.length !== 3 || sent[0].p_texto !== sent[1].p_texto || sent[2].p_versao !== sent[0].p_versao + 1) problem(`a resposta perdida: ${JSON.stringify(sent.map((s) => [s.p_versao, s.p_texto.length]))}`);
 
+  // a resposta que se perde, e a tela que volta ao texto de antes: segue por salvar, e o banco acaba com o da tela
+  const calm = rows().find((r) => r.id === d1.id).texto;
+  const tried = saves().length;
+  await drag(page, [1600, 100], [1800, 300]);
+  fail('grid_salvar_desenho', 'perde');
+  await act(page, 'salvar');
+  await page.waitFor("document.getElementById('mapa-fala').textContent.startsWith('O mapa não foi salvo.')", 8000).catch(async () => problem(`com a resposta perdida: ${await said(page)}`));
+  await act(page, 'desfazer');
+  if (!(await asks(page)) || (await ev(page, "document.querySelector('[data-faz=\"salvar\"]').getAttribute('aria-disabled')")) !== 'false') problem('desfazer depois da resposta perdida conta como salvo');
+  await act(page, 'salvar');
+  await says(page, 'Mapa salvo.');
+  if (saves().length !== tried + 3 || rows().find((r) => r.id === d1.id).texto !== calm) problem(`depois de desfazer, o banco ficou com outro mapa (${saves().length - tried} pedidos)`);
+  if (await asks(page)) problem('salvo o texto de antes, a página ainda pergunta ao sair');
+
   // outra aba salvou antes: nada por cima, e o daqui se guarda como outro
   const other = await load(d1.id);
   await tool(other, 'terreno');
@@ -156,6 +171,36 @@ export async function checkEditor({ ctx, open, ev, ready, dialogOpen, press, pro
   await says(page, 'Guardado como outro mapa: Campo (cópia).');
   const copy = rows().find((r) => r.nome === 'Campo (cópia)');
   if (rows().length !== before + 1 || (await ev(page, 'location.search')) !== `?id=${master}&desenho=${copy?.id}`) problem(`guardar como outro: ${rows().length}, ${await ev(page, 'location.search')}`);
+
+  // os níveis, a rampa, a beira e a porta secreta; e o mapa como o grupo o recebe
+  await tool(page, 'nivel');
+  await drag(page, [1200, 100], [1500, 400]);
+  if ((await title(page)) !== 'Nível') problem(`depois do nível, o quadro diz ${await title(page)}`);
+  await set(page, 'altura', '-1,5');
+  await tool(page, 'rampa');
+  await drag(page, [1900, 200], [1500, 300]);
+  await set(page, 'rampa-ate', '-1,5');
+  await tool(page, 'beira');
+  await click(page, 1200, 100);
+  await click(page, 1200, 400);
+  await key(page, 'Escape');
+  if ((await title(page)) !== 'Beira') problem(`depois da beira, o quadro diz ${await title(page)}`);
+  await tool(page, 'escolher');
+  await click(page, 700, 500);
+  await set(page, 'secreta', true);
+  const notes = () => ev(page, "document.getElementById('mapa-erros').textContent");
+  if ((await title(page)) !== 'Porta secreta' || /secreta/.test(await notes())) problem(`a porta secreta: ${await title(page)}, ${await notes()}`);
+  await shot(page, 'editor-niveis');
+  await act(page, 'grupo');
+  const pressed = () => ev(page, "document.querySelector('[data-faz=\"grupo\"]').getAttribute('aria-pressed')");
+  if ((await pressed()) !== 'true' || !(await said(page)).startsWith('Assim o mapa chega ao grupo')) problem(`ver como o grupo: ${await pressed()}, ${await said(page)}`);
+  await shot(page, 'editor-grupo');
+  await key(page, 'Delete');
+  await act(page, 'salvar');
+  await says(page, 'Mapa salvo.');
+  const high = now(copy.id);
+  const slopes = high.regioes.map((r) => r.altura ?? r.rampa).filter(Boolean);
+  if (JSON.stringify(slopes) !== JSON.stringify([-150, { de: [1900, 250, 0], ate: [1500, 250, -150] }]) || high.beiras.length !== 1 || high.muros[0].aberturas[0].secreta !== true) problem(`os níveis salvos: ${JSON.stringify([slopes, high.beiras, high.muros[0]])}`);
 
   // o combate: salva antes, e o texto que vai não traz o nome
   await tool(page, 'piso');
@@ -212,7 +257,8 @@ export async function checkEditor({ ctx, open, ev, ready, dialogOpen, press, pro
   })()`);
   await shot(wide, 'editor-grande');
   for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_(salvar|ler)_desenho/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
-  // com folga, para a máquina do CI; aqui são poucos milissegundos
-  if (times.middle > 50 || times.end > 1000) problem(`o mapa grande está lento: ${JSON.stringify(times)}`);
+  // o limite é largo: o pacote de depuração, com a máquina do CI cheia, já levou 24 ms por quadro e 1.083 ms para soltar. A conta
+  // sem o atalho dos muros longe (`neighbours`) leva umas 24 vezes mais para soltar, e passa dele
+  if (times.middle > 250 || times.end > 5000) problem(`o mapa grande está lento: ${JSON.stringify(times)}`);
   return `mapa grande (${times.chosen}): quadro ${times.middle.toFixed(1)} ms, pior ${times.worst.toFixed(1)}, soltar ${times.end.toFixed(1)}`;
 }
