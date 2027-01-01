@@ -12,6 +12,8 @@ pub enum Place {
     Earth,
     Cobbles,
     Slabs,
+    /// O chão pisado e o gelo; o terreno difícil é a neve funda.
+    Snow,
 }
 
 /// Do que é feito o nível acima de 1 m.
@@ -125,6 +127,12 @@ const MAPS: &[(&str, Place, High, Grown)] = &[
     ("Ruínas na mata", Place::Woods, High::Stone, Grown::Trunks),
     ("Passo da montanha", Place::Earth, High::Same, Grown::Stones),
     ("Torre em ruínas", Place::Grass, High::Stone, Grown::Trunks),
+    ("Salão do trono", Place::Slabs, High::Stone, Grown::None),
+    ("Biblioteca", Place::Slabs, High::Planks, Grown::None),
+    ("Aldeia", Place::Grass, High::Same, Grown::Trunks),
+    ("Oásis no deserto", Place::Sand, High::Same, Grown::Rocks),
+    ("Lago gelado", Place::Snow, High::Same, Grown::Rocks),
+    ("Labirinto", Place::Slabs, High::Stone, Grown::None),
     ("Sala com porta", Place::Slabs, High::Stone, Grown::None),
     (
         "Corredor com duas salas",
@@ -170,6 +178,7 @@ impl Soil {
             Place::Earth => ([0.38, 0.33, 0.25], [0.27, 0.21, 0.13], RIVER, Joint::None),
             Place::Cobbles => ([0.38, 0.37, 0.34], RUBBLE, RIVER, Joint::Cobbles),
             Place::Slabs => ([0.35, 0.36, 0.37], RUBBLE, SEWER, Joint::Slabs),
+            Place::Snow => ([0.34, 0.37, 0.38], [0.22, 0.23, 0.25], RIVER, Joint::None),
         };
         let high = match high {
             High::Same => ground,
