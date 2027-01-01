@@ -44,6 +44,7 @@ mod links;
 mod menu;
 mod notes;
 mod own;
+mod past;
 mod people;
 pub mod place;
 mod repeat;
@@ -118,6 +119,8 @@ pub struct Table {
     /// O que se deduz de cada Tick, pelo número do evento, e os esbarrões do último de que se perguntou ([`links`]).
     tick_facts: RefCell<BTreeMap<u64, links::TickFacts>>,
     tick_bumps: RefCell<Option<links::TickBumps>>,
+    /// O estado de antes dos últimos gestos, pelo índice do primeiro evento de cada um: só ao refazer o registro ([`past`]).
+    near: Vec<(usize, Board)>,
 }
 
 /// Os dois eventos são de um gesto só, e saem e voltam juntos: a ordem de parar e a ação na porta, ou o preço de fora de hora e o
@@ -147,6 +150,7 @@ impl Table {
             wielded: Vec::new(),
             tick_facts: RefCell::default(),
             tick_bumps: RefCell::new(None),
+            near: Vec::new(),
         })
     }
 

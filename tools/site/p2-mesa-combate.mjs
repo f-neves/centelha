@@ -14,8 +14,8 @@
 //                   o comum e o da página (o canário: o pacote não carrega em outra página, e o `checkWasm` das outras
 //                   páginas já recusa qualquer pacote a mais);
 //   passo 30        no de prova: o `?fixture=` torto, o aviso dele; o certo, a cena do `replay`: o hash do estado igual
-//                   ao da fixture, as peças e as portas do `Board`, o rótulo provisório da peça, a fita e a lista da
-//                   Iniciativa;
+//                   ao da fixture, as peças e as portas do `Board`, o rótulo provisório da peça, a fita, a lista da
+//                   Iniciativa e o registro do que aconteceu antes de a página abrir;
 //   passos 01 a 04  do passo 00: abrir a porta secreta sem peça escolhida (o clique no muro), pôr a peça 1 do
 //                   jogador 7 e a peça 3 do Mestre (o botão Pôr e o clique no chão) e a peça 2 (a intenção da
 //                   fixture, pelo `mandar`: o corpo dela não tem as chaves, e o botão põe sempre as de teste);
@@ -442,6 +442,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const doors = Object.fromEntries(s.portas.map((d) => [d.muro, d.aberta]));
     if (doors[1] !== true || doors[2] !== true || doors[4] !== false) problem(`as portas do passo 30: ${JSON.stringify(s.portas)}`);
     if (s.desfazivel !== 17) problem(`o último evento que o Desfazer desfaz é ${s.desfazivel}, e não 17`);
+    // o registro de antes de abrir: as linhas refeitas, com os nomes, sem aviso velho e sem o leitor de tela as dizer
+    const PAST = "[...document.querySelectorAll('#mesa-registro > [aria-live=off]:first-child > .mesa-linha')]";
+    if (!(await until(page, `${PAST}.length > 0`, 5000))) problem('o registro abriu sem as linhas do que já aconteceu');
+    const past = await ev(page, `${PAST}.map((e) => e.textContent)`);
+    const placed = past.filter((t) => t.endsWith(' entrou no mapa.'));
+    if (past.length < 15 || !placed.includes('Beto entrou no mapa.')) problem(`o registro refeito: ${JSON.stringify(past)}`);
+    if (await ev(page, `${PAST}.some((e) => e.classList.contains('mesa-linha-aviso') || e.textContent.startsWith('Aviso:'))`)) problem('o registro refeito repete um aviso velho');
     const fita = await ev(page, "document.querySelectorAll('#mesa-fita tbody tr').length");
     if (fita !== 4) problem(`a fita tem ${fita} linhas para 4 peças`);
     const ini = await ev(page, "[...document.querySelectorAll('#mesa-iniciativa-lista [data-peca]')].map((e) => e.dataset.peca).join(',')");
