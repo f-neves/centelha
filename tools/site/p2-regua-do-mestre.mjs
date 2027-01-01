@@ -79,7 +79,7 @@ export async function checkGauge({ page, kit, problem }) {
   const place = await box();
   const before = quiet(await state(page));
   // a peça de jogador leva o nome dele
-  const whole = (n) => `${{ 1: 'Ana', 2: 'Beto' }[n] ?? `Peça ${n}`} inteiro (1000‰ à vista)`;
+  const whole = (n) => `${{ 1: 'Ana', 2: 'Beto' }[n] ?? `Peça ${n}`} inteiro (100% à vista)`;
   const areas = [
     [0, 'explosao', [300, 520], [1, 2, 3], `explosão de 3 m: ${[1, 2, 3].map(whole).join(' · ')}`],
     [1, 'leque', [460, 300], [3], `leque de 6 m: ${whole(3)} (da frente de quem lança)`],

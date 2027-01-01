@@ -251,6 +251,21 @@ impl Table {
         self.board.clock().piece(id).is_some()
     }
 
+    /// Sem peça escolhida, o que dá para fazer agora: a linha do alto diz o próximo passo a quem chega à tela.
+    pub fn next_step(&self, closed: bool) -> &'static str {
+        if closed {
+            return "Nenhuma peça escolhida.";
+        }
+        let ids = self.ids();
+        if ids.is_empty() {
+            "O mapa está vazio. Comece por “Pôr uma peça”."
+        } else if ids.iter().any(|&id| self.in_clock(id)) {
+            "Nenhuma peça escolhida. Clique numa, ou feche o Tick."
+        } else {
+            "Nenhuma peça escolhida. Clique numa para andar ou lutar."
+        }
+    }
+
     /// O número da peça nova: um depois do maior que o combate já teve. O da peça tirada não volta: o banco apagaria o nome,
     /// a anotação e a aparência dela, e o desfazer a traria sem nada disso.
     pub fn next_number(&self) -> u32 {
@@ -831,6 +846,21 @@ pub(crate) mod tests {
         match f.as_mut().poll(&mut cx) {
             std::task::Poll::Ready(v) => v,
             std::task::Poll::Pending => panic!("o transporte falso não respondeu na hora"),
+        }
+    }
+
+    #[test]
+    fn the_bar_tells_a_newcomer_what_comes_next() {
+        let says = |upto: usize, closed: bool| {
+            Table::open(&map(), Mode::Pgr, &log_through(upto))
+                .unwrap()
+                .next_step(closed)
+        };
+        assert!(says(0, false).contains("“Pôr uma peça”"));
+        assert!(says(4, false).ends_with("Clique numa para andar ou lutar."));
+        assert!(says(14, false).ends_with("Clique numa, ou feche o Tick."));
+        for upto in [0, 4, 14] {
+            assert_eq!(says(upto, true), "Nenhuma peça escolhida.");
         }
     }
 

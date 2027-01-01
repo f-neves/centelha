@@ -968,14 +968,22 @@ impl Player {
             } else if self.seat.has_piece() {
                 ""
             } else {
-                "Você ainda não tem peça neste combate."
+                "Você ainda não tem peça neste combate. O Mestre a põe no mapa."
             },
         );
         let chosen = self.stage.selected_id();
         write(
             &self.selected_el,
             &chosen.map_or_else(
-                || "Nenhuma peça escolhida.".to_owned(),
+                || {
+                    let own = self.seat.has_piece() && !self.closed;
+                    let text = if own {
+                        "Clique na sua peça para escolhê-la."
+                    } else {
+                        "Nenhuma peça escolhida."
+                    };
+                    text.to_owned()
+                },
                 |id| match self.seat.posture(id) {
                     "" => format!("Escolhida: {}.{way}", self.seat.label(id)),
                     how => format!("Escolhida: {}, {how}.{way}", self.seat.label(id)),

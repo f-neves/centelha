@@ -349,6 +349,9 @@ pub mod ids {
         pub const ACT_CHARGE: &str = "mesa-acao-investida";
         pub const ACT_PREVIEW: &str = "mesa-acao-previa";
         pub const ACT_DECLARE: &str = "mesa-acao-mandar";
+        /// Leva à lista da Iniciativa, quando a peça escolhida está fora da luta.
+        pub const ACT_ENTER: &str = "mesa-acao-iniciativa";
+        pub const INITIATIVE_TITLE: &str = "mesa-iniciativa-titulo";
         pub const ACT_GIVE_UP: &str = "mesa-acao-desistir";
         /// O completar: o botão, e o que ele faz com a peça escolhida.
         pub const ACT_COMPLETE: &str = "mesa-acao-completar";

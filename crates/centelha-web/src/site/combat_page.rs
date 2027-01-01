@@ -286,6 +286,7 @@ fn ActionPanel(actions: Vec<String>) -> impl IntoView {
                 <ul class="mesa-rolagens" id=ids::ACT_ROLLS aria-label="O que rolar em cada ataque desta peça" hidden></ul>
                 <p class="grid-fita-aviso" id=ids::ACT_PREVIEW role="status"></p>
             </div>
+            <button type="button" class="btn" id=ids::ACT_ENTER hidden>"Dar a Iniciativa"</button>
             <button type="button" class="btn" id=ids::ACT_GIVE_UP hidden>"Desistir da ação"</button>
             <button type="button" class="btn" id=ids::ACT_COMPLETE aria-describedby=ids::ACT_COMPLETE_TEXT hidden>"Completar já"</button>
             <p class="grid-fita-aviso" id=ids::ACT_COMPLETE_TEXT></p>
@@ -585,7 +586,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
         <EndBox/>
         <CarryBox/>
         <PieceCardBox base=card_base/>
-        <Drawer name="Painéis do Mestre" goes=vec![("mesa-acao-titulo", "Ação"), (ids::ASKS_TITLE, "Pedidos"), ("mesa-fita-titulo", "Fita"), ("mesa-iniciativa-titulo", "Iniciativa")]>
+        <Drawer name="Painéis do Mestre" goes=vec![("mesa-acao-titulo", "Ação"), (ids::ASKS_TITLE, "Pedidos"), ("mesa-fita-titulo", "Fita"), (ids::INITIATIVE_TITLE, "Iniciativa")]>
             <OwnPanel conditions=conditions/>
             <ActionPanel actions=actions/>
             <PetitionPanel/>
@@ -594,7 +595,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                 <p class="muted">"Os Ticks depois do de agora mostram o que acontece se ninguém der ordem nova. A borda tracejada é a ação que você está escolhendo e ainda não declarou."</p>
                 <grid_page::FitaLetters/>
                 <div class="fita-rolagem" id=ids::FITA></div>
-                <h3 id="mesa-iniciativa-titulo">"Iniciativa"</h3>
+                <h3 id=ids::INITIATIVE_TITLE tabindex="-1">"Iniciativa"</h3>
                 <p class="muted">"As peças fora da luta. Digite a Iniciativa rolada de cada uma que entra (e o 1d6 do desempate, se houver) e mande. O botão de rolar soma o dado aos números da ficha ou do bestiário, só em quem está em branco."</p>
                 <div id=ids::INITIATIVE_LIST></div>
                 <button type="button" class="btn" id=ids::INITIATIVE_ROLL hidden>"Rolar quem falta"</button>

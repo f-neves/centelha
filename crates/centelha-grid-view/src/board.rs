@@ -866,22 +866,24 @@ impl Board {
     /// O caminho para o desenho: cortado a cada 25 cm, na altura do chão, com o tipo de cada ponto (normal,
     /// terreno difícil, além do passo ou recusado). O âmbar ("além do passo") segue o resultado do motor: com
     /// `Ok`, nenhum ponto; com `Over`, pelo menos o último. A conta do desenho, em f32 e com o terreno amostrado a
-    /// cada 25 cm, só posiciona onde ele começa.
-    pub fn drawn(&self, scene: &Scene, route: &Route) -> (Vec<Vec3>, Vec<f32>) {
+    /// cada 25 cm, só posiciona onde ele começa. Com `accepted`, a mesa aceita o gesto: a rota daqui é a do corpo de
+    /// [`TOKEN_R_CM`], e a peça menor passa onde ela não cabe, sem o vermelho de quem foi recusado.
+    pub fn drawn(&self, scene: &Scene, route: &Route, accepted: bool) -> (Vec<Vec3>, Vec<f32>) {
         let pts: Vec<(f32, f32)> = route
             .points
             .iter()
             .map(|p| (p.x() as f32 / 100.0, p.y() as f32 / 100.0))
             .collect();
         let line = crate::scene::path(&scene.regions, &pts);
-        let refused = matches!(
-            route.outcome,
-            Outcome::Refused(_)
-                | Outcome::NoRoom(_)
-                | Outcome::OnAlly
-                | Outcome::NoPath
-                | Outcome::Climb(_)
-        );
+        let refused = !accepted
+            && matches!(
+                route.outcome,
+                Outcome::Refused(_)
+                    | Outcome::NoRoom(_)
+                    | Outcome::OnAlly
+                    | Outcome::NoPath
+                    | Outcome::Climb(_)
+            );
         let k = scene
             .pieces
             .get(route.mover)
@@ -1369,6 +1371,12 @@ mod tests {
             "{r:?}"
         );
         assert!(!r.confirmable());
+        // a mesa sabe o tamanho da peça: o que ela aceita não sai em vermelho
+        let red = |accepted| {
+            let (_, kinds) = b.drawn(&s, &r, accepted);
+            kinds.contains(&KIND_REFUSED)
+        };
+        assert!(red(false) && !red(true));
     }
 
     #[test]
@@ -1437,7 +1445,7 @@ mod tests {
                 outcome,
                 jump: None,
             };
-            let (line, kinds) = b.drawn(&s, &r);
+            let (line, kinds) = b.drawn(&s, &r, false);
             assert_eq!(line.len(), kinds.len());
             match outcome {
                 Outcome::Ok => {
