@@ -34,6 +34,38 @@ pub(super) fn wire(doc: &Document) {
     }
 }
 
+/// Fora da luta, o painel da Iniciativa vem antes do da fita, que está vazia; na luta, depois. Quem muda de lugar é o que não
+/// tem o foco, que se perderia na mudança.
+pub(super) fn order_panels(doc: &Document, fighting: bool) {
+    let panels = [ids::FITA_PANEL, ids::INITIATIVE_PANEL].map(|id| by_id(doc, id));
+    let [Some(fita), Some(list)] = panels else {
+        return;
+    };
+    let after = web_sys::Node::DOCUMENT_POSITION_FOLLOWING;
+    if (fita.compare_document_position(&list) & after != 0) == fighting {
+        return;
+    }
+    let (first, last) = if fighting {
+        (&fita, &list)
+    } else {
+        (&list, &fita)
+    };
+    let Some(parent) = first.parent_node() else {
+        return;
+    };
+    // a faixa da fita volta ao começo quando sai do lugar
+    let strip = by_id(doc, ids::FITA);
+    let along = strip.as_ref().map_or(0, Element::scroll_left);
+    let _ = if first.contains(doc.active_element().as_deref()) {
+        parent.insert_before(last, first.next_sibling().as_ref())
+    } else {
+        parent.insert_before(first, Some(last))
+    };
+    if let Some(strip) = strip {
+        strip.set_scroll_left(along);
+    }
+}
+
 /// Nada escrito no campo. O texto que o navegador não lê como número (um "-" só) também dá o valor vazio, mas é do Mestre.
 fn blank(f: &HtmlInputElement) -> bool {
     f.value().trim().is_empty() && !f.validity().bad_input()

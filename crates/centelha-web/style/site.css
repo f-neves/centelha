@@ -3979,13 +3979,16 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .mesa-acao .grid-grupo { flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }
 /* Os grupos de controles da mesa quebram linha no celular (o Pôr leva o lado, o jogador e o "já escondida"). */
 .mesa-combate .grid-grupo { flex-wrap: wrap; align-items: center; }
-/* o lugar da peça escolhida tem largura e altura fixas, com duas linhas de texto: o rótulo e o "Soltar" mudam sem quebrar a
-   barra nem empurrar o tabuleiro, em qualquer largura de janela */
-.mesa-quem { display: flex; align-items: center; gap: .3rem .8rem; flex: 1 1 24rem; min-width: 0; height: 2.4rem; overflow: hidden; }
+/* A peça escolhida e os botões que mexem nela, numa linha só deles. Sem peça, os botões somem e o lugar fica, e o rótulo tem
+   sempre a altura de duas linhas: escolher e soltar não empurra o tabuleiro, em qualquer largura de janela. */
+.mesa-quem { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; flex: 1 0 100%; min-width: 0; }
+.mesa-quem::before { content: ""; height: 2.4rem; margin-right: -.8rem; }
 .mesa-quem .btn { flex: none; }
-/* a altura do botão para o toque */
-@media (max-width: 900px) { .mesa-quem { height: 2.75rem; } }
-#mesa-escolhida { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.2rem; overflow-wrap: anywhere; }
+.mesa-quem[data-vazia] > :not(#mesa-escolhida) { visibility: hidden; }
+.mesa-quem > .btn[hidden] { display: inline-block; }
+/* aqui o tabuleiro vem antes dos botões, e não há o que guardar */
+@media (max-width: 900px), (pointer: coarse) { .mesa-quem[data-vazia] > :not(#mesa-escolhida) { display: none; } }
+#mesa-escolhida { flex: 1 1 15rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.2rem; overflow-wrap: anywhere; }
 /* "Encerrando…" é mais curto que os outros textos do botão, e a barra de cima não muda de forma com ele */
 #mesa-encerrar { min-width: 11.5rem; }
 .mesa-combate .grid-ordens input[type="number"] { width: 5em; }
@@ -4143,6 +4146,8 @@ article > .grid-jogo[data-cheia] { content-visibility: visible; flex-flow: colum
   .grid-jogo[data-cheia] .mesa-fala { font-size: .95rem; margin: 0; }
   .grid-jogo[data-cheia] .grid-ordens { flex: 1 0 100%; width: 100%; min-height: 44px; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior: contain; white-space: nowrap; order: -1; }
   .grid-jogo[data-cheia] .grid-ordens > * { flex: none; }
+  .grid-jogo[data-cheia] .grid-ordens > .mesa-quem { flex-wrap: nowrap; }
+  .grid-jogo[data-cheia] #mesa-escolhida { flex: none; }
   .grid-jogo[data-cheia] :is(.grid-ordens, .grid-topo > *) .btn, .grid-jogo[data-cheia] .grid-topo > .btn { min-height: 44px; }
   .grid-jogo[data-cheia] .grid-ordens label { display: inline-flex; align-items: center; min-height: 44px; }
   .grid-jogo[data-cheia] .grid-ordens > :is(.grid-tick, .grid-tick-n, #mesa-desfazer, #mesa-refazer, .mesa-quem) { order: -1; }

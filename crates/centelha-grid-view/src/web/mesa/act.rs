@@ -461,6 +461,7 @@ impl Mesa {
             .collect();
         let fighting = self.stage.ids.iter().any(|&id| self.table.in_clock(id));
         show(doc, ids::FREE, fighting && !self.closed);
+        super::initiative::order_panels(doc, fighting);
         // o botão da gaveta conta quem falta
         let count = match free.len() {
             n if n == 0 || !fighting || self.closed => crate::ids::DRAWER_LABEL.to_owned(),

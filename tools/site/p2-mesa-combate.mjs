@@ -427,6 +427,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return 'o tabuleiro inteiro na janela do celular';
   }
 
+  /** A ordem dos painéis da fita e da Iniciativa na página. */
+  const panels = (page) => ev(page, "[...document.querySelectorAll('#mesa-fita-painel, #mesa-iniciativa-painel')].map((e) => e.id).join()");
+
   if (viewer === 'passo 30') {
     const badFixture = await open(`?id=${COMBAT_ID}&fixture=../mapa`);
     if (!(await until(badFixture, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent.startsWith('Este combate de teste não existe.'); })()"))) problem(`com o ?fixture= torto: o aviso é ${JSON.stringify(await notice(badFixture))}`);
@@ -499,13 +502,18 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await away(page);
     const filled = await begin();
     if (filled[0] !== 'Nenhuma peça escolhida. Clique numa para andar ou lutar.' || filled[1]) problem(`com peças fora da luta, a linha diz ${JSON.stringify(filled)}`);
-    // o botão que mexe numa peça, sem nenhuma escolhida, diz o que falta e não manda nada
+    // os botões que mexem numa peça só aparecem com uma escolhida; apertados por outro caminho, dizem o que falta e não mandam nada
+    const seen = () => ev(page, "[...document.querySelectorAll('#mesa-da-peca button')].filter((b) => b.checkVisibility({ visibilityProperty: true })).length");
+    if (await seen()) problem(`sem peça escolhida, aparecem ${await seen()} botões da peça`);
     const sentBefore = (await ev(page, STATE)).intencoes.length;
     for (const b of ['mesa-tirar', 'mesa-esconder', 'mesa-reposicionar']) await press(page, b);
     const idle = await ev(page, STATE);
     if (idle.intencoes.length !== sentBefore || idle.armado !== null) problem(`sem peça escolhida, os botões agiram: ${JSON.stringify([idle.intencoes.length - sentBefore, idle.armado])}`);
     if (idle.registro.filter((l) => l === 'Antes, clique na peça no tabuleiro para escolhê-la.').length !== 1) problem(`sem peça escolhida, o registro diz ${JSON.stringify(idle.registro)}`);
+    // fora da luta, a Iniciativa vem antes da fita
+    if ((await panels(page)) !== 'mesa-iniciativa-painel,mesa-fita-painel') problem(`fora da luta, os painéis: ${await panels(page)}`);
     if (await choose(page, 1)) {
+      if ((await seen()) !== 8) problem(`com uma peça escolhida, aparecem ${await seen()} dos 8 botões dela`);
       await press(page, 'mesa-acao-iniciativa');
       if ((await ev(page, 'document.activeElement.id')) !== 'mesa-iniciativa-titulo') problem('“Dar a Iniciativa” não leva à lista da Iniciativa');
       await away(page);
@@ -527,10 +535,14 @@ async function runCombatPart(env, rel, ctx, viewer) {
         }
         return true;
       })()`);
+      await focusField(page, "document.getElementById('mesa-iniciativa')");
       await press(page, 'mesa-iniciativa');
     });
     const s = await ev(page, STATE);
     if (s.pecas.some((p) => !p.naLuta)) problem('depois da Iniciativa, uma peça segue fora da luta');
+    // a luta começou: a fita passa para cima, e o foco não sai do botão
+    const now = [await panels(page), await ev(page, 'document.activeElement?.id')];
+    if (now.join() !== 'mesa-fita-painel,mesa-iniciativa-painel,mesa-iniciativa') problem(`começada a luta, os painéis e o foco: ${now}`);
     const ini = await ev(page, "document.getElementById('mesa-iniciativa-lista').textContent");
     if (ini !== 'Todas as peças já estão na luta.') problem(`a lista da Iniciativa depois da entrada: ${JSON.stringify(ini)}`);
     return `hash ${s.hash}`;
@@ -2249,8 +2261,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await free('o clique fora do tabuleiro');
     if (!(await again())) return '';
     if (await ev(page, "document.getElementById('mesa-soltar').hidden")) problem('com uma peça escolhida o botão de soltar não aparece');
+    await focusField(page, "document.getElementById('mesa-soltar')");
     await press(page, 'mesa-soltar');
     await free('o botão de soltar');
+    if ((await ev(page, 'document.activeElement?.id')) !== 'mesa-tela') problem('o foco do botão que sumiu não voltou ao tabuleiro');
     if ((await ev(page, STATE)).intencoes.length !== 1) problem('soltar a peça mandou intenção');
     // a ordem: quanto cabe no Tick
     if (!(await choose(page, 1))) return '';
@@ -2423,7 +2437,6 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await until(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !!window.centelhaMesa", 30000))) { problem('a página não reabriu'); return ''; }
     await frame(page);
     const after = JSON.parse(await where());
-    // (a barra tem outra altura sem peça escolhida, e o tabuleiro muda uns pixels de tamanho)
     if (!after || far(after, zoomed) > 8) problem(`depois de recarregar, a câmera está em ${JSON.stringify(after)}, e estava em ${JSON.stringify(zoomed)}`);
     const again2 = await span();
     if (Math.abs(again2 - near) > near * 0.04) problem(`depois de recarregar, a aproximação é ${again2}, e era ${near}`);

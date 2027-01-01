@@ -172,6 +172,13 @@ export async function checkFullScreen({ page, kit, canvas, piece, need, name, pr
   if (!(await until(page, '!!document.fullscreenElement', 5000))) problem('computador: o navegador não entrou na tela cheia dele');
   await size(DESKTOP);
   await inside('computador', was, DESKTOP);
+  // soltar a peça e escolhê-la de novo não tira o tabuleiro do lugar
+  const held = await box();
+  for (const [what, act] of [['soltar', () => ev(page, "document.querySelector('#mesa-soltar, #jogador-soltar').click()")], ['escolher', () => kit.choose(page, piece)]]) {
+    await act();
+    await steady(page);
+    if ((await box()) !== held) problem(`computador: ${what} a peça na tela cheia levou o tabuleiro de ${held} para ${await box()}`);
+  }
   await click();
   await outside('computador', was);
   await click();
