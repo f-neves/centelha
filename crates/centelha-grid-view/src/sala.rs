@@ -2260,9 +2260,18 @@ mod tests {
             let path = e.expect("arquivo").path();
             let map =
                 Map::from_json(&std::fs::read_to_string(&path).expect("texto")).expect("mapa");
-            // a rocha e a areia são de polígonos
+            // os de chão em polígonos: a rocha, a areia, o casco, a arquibancada e a torre
             let id = path.file_stem().expect("nome").to_string_lossy();
-            let rough = ["caverna", "desfiladeiro", "praia-com-rochedos"].contains(&&*id);
+            let rough = [
+                "arena",
+                "caverna",
+                "conves-de-um-navio",
+                "desfiladeiro",
+                "passo-da-montanha",
+                "praia-com-rochedos",
+                "torre-em-ruinas",
+            ]
+            .contains(&&*id);
             assert_eq!(levels::all_square(&map), !rough, "{id}");
         }
         assert!(levels::all_square(&Map::from_json(MAP_JSON).expect("mapa")));

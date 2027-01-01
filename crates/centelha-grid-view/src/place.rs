@@ -33,6 +33,8 @@ pub enum Grown {
     Trunks,
     /// Os altos são troncos, e os baixos, pedras.
     Rocks,
+    /// Todos são pedras.
+    Stones,
 }
 
 /// Uma tinta, em vermelho, verde e azul.
@@ -91,7 +93,7 @@ const MAPS: &[(&str, Place, High, Grown)] = &[
     ("Celas da prisão", Place::Slabs, High::Stone, Grown::None),
     ("Templo subterrâneo", Place::Slabs, High::Stone, Grown::None),
     ("Esgoto", Place::Slabs, High::Stone, Grown::None),
-    ("Caverna", Place::Earth, High::Same, Grown::None),
+    ("Caverna", Place::Earth, High::Same, Grown::Stones),
     (
         "Acampamento na estrada",
         Place::Grass,
@@ -105,8 +107,24 @@ const MAPS: &[(&str, Place, High, Grown)] = &[
         Grown::Trunks,
     ),
     ("Pátio do castelo", Place::Cobbles, High::Stone, Grown::None),
-    ("Desfiladeiro", Place::Earth, High::Same, Grown::None),
-    ("Praia com rochedos", Place::Sand, High::Stone, Grown::None),
+    ("Desfiladeiro", Place::Earth, High::Same, Grown::Stones),
+    (
+        "Praia com rochedos",
+        Place::Sand,
+        High::Stone,
+        Grown::Stones,
+    ),
+    (
+        "Convés de um navio",
+        Place::Cobbles,
+        High::Planks,
+        Grown::None,
+    ),
+    ("Arena", Place::Sand, High::Stone, Grown::None),
+    ("Mina abandonada", Place::Earth, High::Same, Grown::None),
+    ("Ruínas na mata", Place::Woods, High::Stone, Grown::Trunks),
+    ("Passo da montanha", Place::Earth, High::Same, Grown::Stones),
+    ("Torre em ruínas", Place::Grass, High::Stone, Grown::Trunks),
     ("Sala com porta", Place::Slabs, High::Stone, Grown::None),
     (
         "Corredor com duas salas",

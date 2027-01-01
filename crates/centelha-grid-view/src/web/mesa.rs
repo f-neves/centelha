@@ -120,6 +120,9 @@ struct Sent {
     text: String,
 }
 
+/// O que o botão que mexe numa peça responde quando não há nenhuma escolhida.
+const CHOOSE_FIRST: &str = "Antes, clique na peça no tabuleiro para escolhê-la.";
+
 /// Uma linha do registro.
 #[derive(Debug, Clone)]
 struct Line {
@@ -619,7 +622,11 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     ro.forget();
     place::wire(doc);
     click(doc, ids::FREE_MODE, Mesa::toggle_free);
-    click(doc, ids::REPOSITION, |a| a.toggle_arm(Armed::Reposition));
+    click(doc, ids::REPOSITION, |a| {
+        if a.chosen_or_say().is_some() || a.armed == Some(Armed::Reposition) {
+            a.toggle_arm(Armed::Reposition);
+        }
+    });
     click(doc, ids::REVEAL, |a| a.toggle_arm(Armed::Reveal));
     click(doc, ids::MASTER_DOOR, |a| a.toggle_arm(Armed::Door));
     gauge::wire(doc);
@@ -632,29 +639,29 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         a.cancel();
     });
     click(doc, ids::REMOVE, |a| {
-        if let Some(id) = a.stage.selected_id() {
+        if let Some(id) = a.chosen_or_say() {
             a.send(remove_intent(id), None);
         }
     });
     click(doc, ids::HIDE, |a| {
-        if let Some(id) = a.stage.selected_id() {
+        if let Some(id) = a.chosen_or_say() {
             let mark = a.checked(ids::MARK);
             a.send(hide_intent(id, mark), None);
         }
     });
     click(doc, ids::SHOW, |a| {
-        if let Some(id) = a.stage.selected_id() {
+        if let Some(id) = a.chosen_or_say() {
             a.send(show_intent(id), None);
         }
     });
     click(doc, ids::ALLY, |a| {
-        if let Some(id) = a.stage.selected_id() {
+        if let Some(id) = a.chosen_or_say() {
             let shows = a.checked(ids::ALLY_INTENTS);
             a.send(ally_intent(id, shows), None);
         }
     });
     click(doc, ids::UNALLY, |a| {
-        if let Some(id) = a.stage.selected_id() {
+        if let Some(id) = a.chosen_or_say() {
             a.send(unally_intent(id), None);
         }
     });
@@ -811,6 +818,16 @@ impl Mesa {
 
     fn say(&mut self, text: String) {
         self.lines.push(text.into());
+    }
+
+    /// A peça escolhida, para o botão que mexe nela. Sem nenhuma, a tela diz o que falta, uma vez só.
+    fn chosen_or_say(&mut self) -> Option<u32> {
+        let id = self.stage.selected_id();
+        if id.is_none() && self.lines.last().is_none_or(|l| l.text != CHOOSE_FIRST) {
+            self.say(CHOOSE_FIRST.to_owned());
+            self.refresh_panels();
+        }
+        id
     }
 
     fn toggle_arm(&mut self, what: Armed) {
@@ -1425,10 +1442,20 @@ impl Mesa {
         let way = self.stage.way().label();
         if let Some(el) = &self.selected_el {
             let text = chosen.map_or_else(
-                || "Nenhuma peça escolhida.".to_owned(),
+                || self.table.next_step(self.closed).to_owned(),
                 |id| format!("Escolhida: {}.{way}", self.table.full_label(id)),
             );
             el.set_text_content(Some(&text));
+        }
+        // no mapa vazio, o botão por onde se começa fica em destaque
+        if let Some(el) = self
+            .stage
+            .win
+            .document()
+            .and_then(|d| by_id(&d, ids::PLACE))
+        {
+            let first = self.table.ids().is_empty() && !self.closed;
+            let _ = el.toggle_attribute_with_force("data-proximo", first);
         }
         if let Some(el) = &self.tick_el {
             el.set_text_content(Some(&self.table.board().clock().tick().to_string()));

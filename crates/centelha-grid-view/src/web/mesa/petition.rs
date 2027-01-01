@@ -76,17 +76,21 @@ pub(super) fn wire(doc: &Document) {
         with(Mesa::read_petitions);
     });
     click(doc, ids::ASKS_GO, |a| {
-        let Some(doc) = a.stage.win.document() else {
-            return;
-        };
-        if let Some(t) = by_id(&doc, ids::ASKS_TITLE).and_then(|t| t.dyn_into().ok()) {
-            let t: HtmlElement = t;
-            if !drawer::show(&doc, ids::ASKS_TITLE) {
-                t.scroll_into_view();
-            }
-            rest_on(&t);
+        if let Some(doc) = a.stage.win.document() {
+            go_to(&doc, ids::ASKS_TITLE);
         }
     });
+}
+
+/// Leva a tela e o foco ao título `title` dos painéis, na página ou na gaveta da tela cheia.
+pub(super) fn go_to(doc: &Document, title: &str) {
+    if let Some(t) = by_id(doc, title).and_then(|t| t.dyn_into().ok()) {
+        let t: HtmlElement = t;
+        if !drawer::show(doc, title) {
+            t.scroll_into_view();
+        }
+        rest_on(&t);
+    }
 }
 
 impl Row {
