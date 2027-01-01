@@ -24,14 +24,15 @@ $$;
 select t.guarda(:m, :mesa, 'Covil', '{"v":4}') as a \gset
 select t.ok((select mesa_id = :mesa and nome = 'Covil' and texto = '{"v":4}' and criado_por = :m from public.grid_mapa where id = :'a'),
   'o texto novo entra, com quem gravou');
-select t.ok(t.guarda(:m, :mesa, 'Covil', '{"v":4}') = :'a' and t.guarda(:m, :mesa, 'Outro nome', '{"v":4}') = :'a'
-  and (select count(*) = 1 and min(nome) = 'Covil' from public.grid_mapa where mesa_id = :mesa), 'o mesmo texto é o mesmo mapa, com o nome que tinha');
+select t.ok(t.guarda(:m, :mesa, 'Covil', '{"v":4}') = :'a' and (select count(*) = 1 from public.grid_mapa where mesa_id = :mesa),
+  'o mesmo nome e texto é o mesmo mapa');
+select t.guarda(:m, :mesa, 'Outro nome', '{"v":4}') as o \gset
+select t.ok(:'o' <> :'a' and t.guarda(:m, :mesa, 'Outro nome', '{"v":4}') = :'o', 'com outro nome é outro mapa');
 select t.ok(t.guarda(:m, :mesa, 'Covil', '{"v":5}') <> :'a' and t.guarda(:m, :mesa, 'Covil', '{"v":4} ') <> :'a', 'um byte de diferença é outro');
 select t.ok(t.guarda(:mo, :outra, 'Covil', '{"v":4}') <> :'a', 'e a cópia de outra mesa não serve');
--- Duas iguais, gravadas direto: a do mesmo nome.
-insert into public.grid_mapa (mesa_id, nome, texto, criado_por, criado_em) values (:mesa, 'Ponte', '{"v":4}', :m, '2030-01-01') returning id as b \gset
-select t.ok(t.guarda(:m, :mesa, 'Ponte', '{"v":4}') = :'b' and t.guarda(:m, :mesa, 'Sem par', '{"v":4}') = :'a',
-  'com mais de uma igual, a do mesmo nome, ou a mais antiga');
+-- Outra igual, gravada direto.
+insert into public.grid_mapa (mesa_id, nome, texto, criado_por, criado_em) values (:mesa, 'Covil', '{"v":4}', :m, '2030-01-01');
+select t.ok(t.guarda(:m, :mesa, 'Covil', '{"v":4}') = :'a', 'com mais de uma igual, a mais antiga');
 select t.ok(bool_and(t.como(p.papel, p.quem, format('public.grid_guardar_mapa(%L, ''x'', ''{"v":4}'')', p.mesa)) like p.esperado), 'só o Mestre da mesa')
   from (values ('authenticated', :ja::uuid, :mesa::uuid, 'P0002: mesa_inexistente'), ('authenticated', :mo, :mesa, 'P0002: mesa_inexistente'),
     ('authenticated', :m, 'bbbbbbbb-1531-0000-0000-0000000000ff', 'P0002: mesa_inexistente'), ('authenticated', null, :mesa, 'P0002: mesa_inexistente'),
@@ -44,7 +45,7 @@ delete from public.grid_mapa where mesa_id in (:mesa, :outra);
 select t.guarda(:m, :mesa, 'Covil', '{"v":4}') as a \gset
 select t.ok(t.poe_mapas(198, :mesa, :m) = 'entrou' and t.guarda(:m, :mesa, 'n', '{"n":200}') like '________-%'
   and t.guarda(:m, :mesa, 'n', '{"n":201}') = 'PT413: mapas_demais' and t.poe_mapas(1, :mesa, :m) = 'PT413: mapas_demais', 'o mapa 200 entra, o 201 não');
-select t.ok(t.guarda(:m, :mesa, 'n', '{"v":4}') = :'a', 'na mesa cheia, a cópia que existe ainda serve');
+select t.ok(t.guarda(:m, :mesa, 'Covil', '{"v":4}') = :'a', 'na mesa cheia, a cópia que existe ainda serve');
 
 -- --------------------------------------------------------------- a soma de 50 MiB
 delete from public.grid_mapa where mesa_id = :mesa;

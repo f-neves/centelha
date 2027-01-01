@@ -4,7 +4,7 @@ with
 -- `rodar.sh` acusa).
 funcoes(assinatura, quem, corpo) as (values
   ('public.grid_teto_dos_mapas()', '', 'bd41aa8685483b943f8110fc58e0b5af'),
-  ('public.grid_guardar_mapa(uuid,text,text)', 'authenticated', '53b7be21fca88908039173cd8eab01ca'))
+  ('public.grid_guardar_mapa(uuid,text,text)', 'authenticated', '5d23692415493413926cee49a9ce6e14'))
 select 'função ' || f.assinatura || ': ' || case f.quem when '' then 'ninguém executa direto' else 'só ' || f.quem || ' executa' end as item,
        to_regprocedure(f.assinatura) is not null and coalesce((
          select string_agg(a.grantee::regrole::text, ',')

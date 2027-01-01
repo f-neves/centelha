@@ -1,7 +1,7 @@
 -- A cópia do desenho que o combate usa (ADR 0023, item 1), e o teto novo dos mapas da mesa.
 --
---   grid_guardar_mapa    o id do mapa da mesa com este texto: o que já existe, ou um novo. Dois pedidos juntos com o
---                        mesmo texto dão um id só. Nenhum mapa se apaga sozinho.
+--   grid_guardar_mapa    o id do mapa da mesa com este nome e este texto: o que já existe, ou um novo. Dois pedidos
+--                        iguais juntos dão um id só. Nenhum mapa se apaga sozinho.
 --   o teto               de 50 para 200 mapas por mesa, com a soma dos textos até 50 MiB. Vale para toda gravação em
 --                        `grid_mapa`, também a direta. A mesa que já passa da soma não perde nada: só não grava mapa
 --                        novo, e ainda reaproveita os que tem.
@@ -38,8 +38,8 @@ create trigger grid_mapa_teto
   after insert on public.grid_mapa referencing new table as novas
   for each statement execute function public.grid_teto_dos_mapas();
 
--- Só do Mestre da mesa. Compara o texto inteiro: o banco olha o tamanho antes, e só abre os textos do mesmo tamanho. Com
--- mais de um igual, prefere o do mesmo nome, e depois o mais antigo. O reaproveitado segue com o nome que tinha.
+-- Só do Mestre da mesa. Compara o nome e o texto inteiro: o banco olha o tamanho antes, e só abre os textos do mesmo
+-- tamanho. Com mais de um igual, o mais antigo. O nome é o da linha, que só o Mestre lê, e pode não ser o de dentro do texto.
 create or replace function public.grid_guardar_mapa(p_mesa uuid, p_nome text, p_texto text)
 returns uuid language plpgsql security definer set search_path = '' as $$
 declare r uuid;
@@ -51,8 +51,8 @@ begin
     raise exception 'mapa_grande' using errcode = 'PT413';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('grid_mapa:' || p_mesa::text, 0));
-  select g.id into r from public.grid_mapa g where g.mesa_id = p_mesa and g.texto = p_texto
-   order by (g.nome = p_nome) is true desc, g.criado_em, g.id limit 1;
+  select g.id into r from public.grid_mapa g where g.mesa_id = p_mesa and g.nome = p_nome and g.texto = p_texto
+   order by g.criado_em, g.id limit 1;
   if r is null then
     insert into public.grid_mapa (mesa_id, nome, texto, criado_por) values (p_mesa, p_nome, p_texto, auth.uid())
       returning id into r;

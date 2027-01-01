@@ -876,7 +876,7 @@ A escolha sobre peça à vista muda a linha, anda o `nseq` e manda `{"n": nseq}`
 | `grid_salvar_desenho(p_desenho, p_versao, p_texto)` | `{"ok": true, "versao", "mudado_em"}`, ou `{"ok": false, "recusa": "versao_velha", "versao", "mudado_em"}` com a de agora, sem gravar. O texto igual ao guardado é aceito em qualquer versão, sem gravar |
 | `grid_renomear_desenho(p_desenho, p_nome)` | nada (204); não muda a versão nem o `mudado_em` |
 | `grid_apagar_desenho(p_desenho)` | nada (204); não toca em combate nem em mapa |
-| `grid_guardar_mapa(p_mesa, p_nome, p_texto)` | o id do mapa da mesa com este texto, o que já existe ou um novo. O reaproveitado segue com o nome que tinha |
+| `grid_guardar_mapa(p_mesa, p_nome, p_texto)` | o id do mapa da mesa com este nome e este texto, o que já existe ou um novo. O nome é o da linha, que só o Mestre lê |
 
 As recusas, pelo código e pela mensagem:
 
@@ -889,7 +889,7 @@ As recusas, pelo código e pela mensagem:
 | `mapas_demais`, `mapas_sem_espaco`, `mapa_grande` | `PT413` | 413 | 200 mapas; 50 MiB na soma; texto acima de 4 MiB |
 | a do banco, com `grid_desenho_nome_check` | `23514` | 400 | nome vazio, só de espaço, com mais de 120 letras ou com caractere de controle |
 
-O texto do desenho é opaco: o banco só confere o tamanho. Cada texto diferente que se abre ocupa um dos 200 lugares, e mapa com combate não se apaga.
+O texto do desenho é opaco: o banco só confere o tamanho. Cada nome ou texto diferente que se abre ocupa um dos 200 lugares, e mapa com combate não se apaga.
 
 **O evento versão 2** (`supabase/migracoes/grid-evento-v2.sql`, com volta e confere): o CHECK de `grid_evento` de `grid-mesa.sql` só aceitava `"v":1`; a fatia d do Grid trouxe eventos de versão 2 (`escondida`, `mostrada`, `aliado`, `sem_aliado`). A migração o troca por um que aceita a versão como inteiro 1 ou 2, as versões que o motor conhece (a palavra final é do motor); cada versão nova pede uma migração, e os testes da função, que passam a partida inteira das fixtures, quebram no CI no dia em que o motor trouxer uma que o banco não aceita. Só relaxa uma tabela do Grid.
 

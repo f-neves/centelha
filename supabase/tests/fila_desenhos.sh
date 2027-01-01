@@ -105,7 +105,7 @@ corrida apagado "delete from public.grid_desenho where id = '$D'" "public.grid_s
 tem apagado desenho_inexistente 1
 
 # O mesmo texto guardado junto dá um mapa só.
-mapfile -t pedidos < <(vezes "'id ' || public.grid_guardar_mapa('$MESA', 'nome @', '{\"junto\":1}')")
+mapfile -t pedidos < <(vezes "'id ' || public.grid_guardar_mapa('$MESA', 'junto', '{\"junto\":1}')")
 corrida copia "$(trava grid_mapa)" "${pedidos[@]}"
 tem copia "id $(SQL -c "select id from public.grid_mapa where mesa_id = '$MESA'")" "$JUNTOS"
 
