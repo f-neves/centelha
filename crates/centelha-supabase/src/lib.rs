@@ -75,6 +75,7 @@ mod storage;
 mod strain;
 mod table_combats;
 mod table_creatures;
+mod table_drawings;
 mod table_files_page;
 mod table_open;
 mod table_rpc;
@@ -216,6 +217,12 @@ pub use table_creatures::{
     add_creature_mutation, creature_tables_query, game_master_tables, game_master_tables_query,
     is_duplicate_error, load_tables_error_text, no_tables_notice, order_table_refs, order_tables,
     remove_creature_mutation, sign_in_prompt, sign_in_url,
+};
+pub use table_drawings::{
+    DRAWING_NAME_MAX, DrawingError, DrawingFault, DrawingSaved, DrawingsApi, TableDrawing,
+    WholeDrawing, create_drawing_mutation, delete_drawing_mutation, drawing_name,
+    keep_map_mutation, read_drawing_mutation, rename_drawing_mutation, save_drawing_mutation,
+    table_drawings_mutation,
 };
 pub use table_files_page::{
     EMPTY_FILES_MASTER, EMPTY_FILES_PLAYER, HANDOUT_CATEGORY, LINK_COLUMN_MISSING_TEXT, LinkResult,
