@@ -501,6 +501,49 @@ fn a_file_with_something_unknown_does_not_enter() {
     assert!(bank.asked.borrow().is_empty());
 }
 
+/// A imagem do Mestre é da mesa: a cópia a leva, e o arquivo não, nem na ida nem na volta. O combate também não.
+#[test]
+fn the_guide_stays_at_the_table() {
+    const ID: &str = "0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4d";
+    let image = |text: &str| {
+        let field = format!(r#"{{"imagem":{{"arquivo":"{ID}","x":0,"y":0,"escala":1000}},"#);
+        text.replacen('{', &field, 1)
+    };
+    for (text, start) in [
+        (tavern(), "Mapa baixado: Torre."),
+        (broken_in(1), "Mapa baixado como desenho"),
+    ] {
+        let (page, bank) = (
+            Paper::default(),
+            Bank::with(&[("a", "Torre", &image(&text))]),
+        );
+        click(&page, &bank, Act::Download);
+        assert!(!page.files.borrow()[0].1.contains(ID));
+        let said = page.last();
+        assert!(said.starts_with(start), "{said}");
+        assert!(
+            said.ends_with(" A imagem de fundo não vai no arquivo."),
+            "{said}"
+        );
+        click(&page, &bank, Act::Copy).unwrap();
+        assert!(bank.maps.borrow()[0].1.contains(ID));
+    }
+    let (page, bank) = (Paper::default(), Bank::default());
+    open_file(&page, &bank, "x.json", Some(&image(&tavern()))).unwrap();
+    assert_eq!(bank.maps.borrow()[0].1, tavern());
+    assert_eq!(
+        page.last(),
+        "Mapa guardado: x. A imagem de fundo não vem no arquivo."
+    );
+    // o endereço no lugar do uuid: o arquivo não entra
+    let strange = image(&tavern()).replace(ID, "https://exemplo.com/a.webp");
+    assert_eq!(open_file(&page, &bank, "x.json", Some(&strange)), None);
+    assert!(
+        page.last()
+            .starts_with("Este arquivo tem algo que esta versão")
+    );
+}
+
 #[test]
 fn the_copy_keeps_the_text_as_it_is_even_when_locked() {
     for text in [tavern(), newer()] {

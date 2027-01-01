@@ -12,6 +12,10 @@
 //! As palavras são as do `mapa.json`. Opcionais: `nome` (só no arquivo baixado), `fonte` e `licenca`; `altura` ou `rampa` no
 //! piso; `base` e `topo` no muro; `absorcao` e `vida` na abertura e no objeto; `peso` no objeto.
 //!
+//! A imagem do Mestre ([`Guide`]), se há uma: `"imagem":{"arquivo":"<uuid>","x":0,"y":0,"escala":2540}`, com `x` e `y` em cm e a
+//! escala em milésimos de cm por ponto. Só vale o uuid exato e os números dentro dos limites: o resto tranca o desenho. Ela não
+//! vai no arquivo baixado.
+//!
 //! **Nada se perde calado.** A leitura é larga: o que ela não entende, pula. Depois ela escreve o que entendeu e compara com
 //! o que veio. Se falta alguma coisa (uma versão mais nova, um campo, um tipo), o desenho abre trancado, só para ver.
 
@@ -24,12 +28,16 @@ use centelha_grid::map::{
 use serde_json::{Map as Fields, Value, json};
 
 use crate::drawing::{Drawing, DrawnWall, Gap};
+use crate::guide::{FileId, Guide};
 
 /// A versão que este editor escreve.
 pub const VERSION: i64 = 1;
 
 /// O maior texto de desenho, em bytes (o teto do banco).
 pub const MAX_BYTES: usize = 1024 * 1024;
+
+/// O campo da imagem do Mestre.
+const IMAGE: &str = "imagem";
 
 const MATERIALS: [(Material, &str); 6] = [
     (Material::Light, "leve"),
@@ -174,7 +182,12 @@ fn object_value(o: &Object) -> Value {
     Value::Object(out)
 }
 
-fn value(d: &Drawing, name: Option<&str>) -> Value {
+fn guide_value(g: &Guide) -> Value {
+    let (x, y) = g.corner();
+    json!({ "arquivo": g.file().to_string(), "x": x, "y": y, "escala": g.scale() })
+}
+
+fn value(d: &Drawing, name: Option<&str>, guide: Option<&Guide>) -> Value {
     let mut out = Fields::new();
     out.insert("desenho".to_owned(), VERSION.into());
     for (key, text) in [
@@ -199,14 +212,18 @@ fn value(d: &Drawing, name: Option<&str>) -> Value {
         "objetos".to_owned(),
         d.objects.iter().map(object_value).collect(),
     );
+    if let Some(g) = guide {
+        out.insert(IMAGE.to_owned(), guide_value(g));
+    }
     Value::Object(out)
 }
 
-/// O texto do desenho. Com nome, é o arquivo que se baixa; sem nome, é o que o banco guarda.
+/// O texto do desenho. Com nome, é o arquivo que se baixa, sem a imagem do Mestre; sem nome, é o que o banco guarda.
 ///
 /// Quem salva passa pelo [`crate::Editor::text`], que não o dá no desenho trancado.
 pub fn write(d: &Drawing, name: Option<&str>) -> String {
-    value(d, name).to_string()
+    let guide = d.guide.as_ref().filter(|_| name.is_none());
+    value(d, name, guide).to_string()
 }
 
 fn int(v: Option<&Value>) -> Option<i32> {
@@ -306,6 +323,12 @@ fn read_object(v: &Value) -> Option<Object> {
     })
 }
 
+fn read_guide(v: &Value) -> Option<Guide> {
+    let corner = (int(v.get("x"))?, int(v.get("y"))?);
+    let file = FileId::read(v.get("arquivo")?.as_str()?)?;
+    Guide::new(file, corner, int(v.get("escala"))?)
+}
+
 /// Lê o texto de um desenho. O que não se conhece o tranca.
 ///
 /// # Errors
@@ -332,8 +355,9 @@ pub fn read(text: &str) -> Result<Opened, Unreadable> {
             Some((point(e.get("de"))?, point(e.get("ate"))?))
         }),
         objects: list(v.get("objetos"), read_object),
+        guide: v.get(IMAGE).and_then(read_guide),
     };
-    let locked = value(&drawing, name.as_deref()) != v;
+    let locked = value(&drawing, name.as_deref(), drawing.guide.as_ref()) != v;
     Ok(Opened {
         name,
         drawing,

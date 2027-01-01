@@ -199,6 +199,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | encaixe do ponteiro | `snap` | | o vértice, depois o muro, depois a grade de 50 cm, que só ajuda a desenhar |
 | quadro do editor (a ferramenta na mão, o gesto pela metade e a escolha) | `Board` (`centelha_mapas::board`), `Tool`, `Shown` | | não é o `Board` do combate; o que se vê no meio do gesto sai da mesma conta que o grava |
 | nível, rampa e beira do desenho | `Tool::Level`, `Tool::Ramp`, `Tool::Edge` | | o nível é um piso com altura; a beira barra a passagem e não tapa a visão |
+| imagem do Mestre, ou imagem-guia (por baixo do desenho) | `Guide`, `FileId` (`centelha_mapas::guide`) | | só do Mestre; campo `imagem` do desenho |
 | ver como o grupo | `group_view` (`centelha_mapas::make`) | | o mapa pela conta do servidor (`Map::for_players`); só se olha |
 | porta secreta à vista (aviso do editor) | `Warning::SecretShows` | | na versão dos jogadores ela não some dentro da parede |
 | câmera do editor | `View` (`centelha_mapas::view`) | | em pixels por cm |
