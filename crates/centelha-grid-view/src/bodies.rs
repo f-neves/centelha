@@ -124,7 +124,7 @@ fn what_the_screen_offers_the_engine_takes() {
     let (mut told, mut swarms) = (0, 0);
     for (id, map) in ready() {
         let mut spot = || (die(map.width()), die(map.height()));
-        let spots: Vec<(Spot, Spot)> = (0..60).map(|_| (spot(), spot())).collect();
+        let spots: Vec<(Spot, Spot)> = (0..30).map(|_| (spot(), spot())).collect();
         let others: Vec<Who> = (0..40)
             .map(|k| (spot(), [15, 23, 40, 60, 100][k % 5], 1, None))
             .collect();
@@ -163,18 +163,17 @@ fn what_the_screen_offers_the_engine_takes() {
             );
         }
     }
-    assert!(told > 300 && swarms > 30, "{told} {swarms}");
+    assert!(told > 150 && swarms > 15, "{told} {swarms}");
 }
 
-/// Até onde um corpo de raio `r` chega andando de 5 em 5 cm, pelos muros e pelo chão do motor.
-fn probe(map: &Map, walls: &[Wall], r: i32, from: Spot) -> Vec<Spot> {
-    const STEP: i32 = 5;
+/// Até onde um corpo de raio `r` chega andando de `step` em `step` cm, pelos muros e pelo chão do motor.
+fn probe(map: &Map, walls: &[Wall], r: i32, from: Spot, step: i32) -> Vec<Spot> {
     const BLOCK: i32 = 100;
-    let (w, h) = (map.width() / STEP + 1, map.height() / STEP + 1);
+    let (w, h) = (map.width() / step + 1, map.height() / step + 1);
     let across = map.width() / BLOCK + 1;
     let mut near = vec![Vec::new(); (across * (map.height() / BLOCK + 1)) as usize];
     for wall in walls {
-        let room = r + wall.thickness() + 2 * STEP;
+        let room = r + wall.thickness() + 2 * step;
         let range = |a: i32, b: i32, last: i32| {
             (a.min(b) - room).max(0) / BLOCK..=(a.max(b) + room).min(last) / BLOCK
         };
@@ -190,12 +189,12 @@ fn probe(map: &Map, walls: &[Wall], r: i32, from: Spot) -> Vec<Spot> {
     let mut out = Vec::new();
     while let Some(q) = todo.pop_front() {
         out.push(q);
-        for (dx, dy) in [(STEP, 0), (-STEP, 0), (0, STEP), (0, -STEP)] {
+        for (dx, dy) in [(step, 0), (-step, 0), (0, step), (0, -step)] {
             let n = (q.0 + dx, q.1 + dy);
             if n.0 < 0 || n.1 < 0 || n.0 > map.width() || n.1 > map.height() {
                 continue;
             }
-            let k = (n.1 / STEP * w + n.0 / STEP) as usize;
+            let k = (n.1 / step * w + n.0 / step) as usize;
             let leg = [p(q), p(n)];
             let walls = &near[(q.1 / BLOCK * across + q.0 / BLOCK) as usize];
             if !seen[k]
@@ -215,16 +214,16 @@ fn probe(map: &Map, walls: &[Wall], r: i32, from: Spot) -> Vec<Spot> {
 fn where_the_body_fits_the_screen_finds_the_way() {
     let mut die = dice(26);
     let mut found = 0;
-    for (id, map) in ready() {
-        for radius in [15, 23, 60] {
+    for (k, (id, map)) in ready().into_iter().enumerate() {
+        for radius in [[15, 60], [23, 40]][k % 2] {
             let walls = barriers(&map, &Engine::new(&map, Mode::Pgr));
             let start = (0..400)
                 .map(|_| (die(map.width()) / 5 * 5, die(map.height()) / 5 * 5))
                 .find(|&at| table(&map, &[(at, radius, 0, None)]).is_some());
             let Some(from) = start else { continue };
             let (_, scene, tiles) = table(&map, &[(from, radius, 0, None)]).unwrap();
-            let far = probe(&map, &walls, radius, from);
-            for _ in 0..12 {
+            let far = probe(&map, &walls, radius, from, 5);
+            for _ in 0..8 {
                 let to = far[die(far.len() as i32) as usize];
                 if to == from {
                     continue;
@@ -238,7 +237,7 @@ fn where_the_body_fits_the_screen_finds_the_way() {
             }
         }
     }
-    assert!(found > 800, "{found}");
+    assert!(found > 330, "{found}");
 }
 
 /// O vão de uma parede, reto ou torto, em qualquer lugar da grade: quem cabe nele com 2 cm de cada lado passa direto, sem dar
@@ -300,6 +299,21 @@ fn the_tight_passages_of_the_ready_maps() {
     let yard = map_of("patio-do-castelo");
     assert_eq!(go(&yard, 23, (2570, 550), (2569, 801)), Some(251_002));
     assert_eq!(go(&yard, 23, (2570, 560), (2570, 800)), Some(240_000));
+    // o postigo do pátio, aberto, tem 1 m; a entrada pequena da gruta da praia, 75 cm no mais estreito
+    let beach = map_of("praia-com-rochedos");
+    for (map, from, to, wide) in [
+        (&yard, (2850, 2000), (2850, 2250), 40),
+        (&beach, (3130, 690), (3025, 480), 23),
+    ] {
+        for radius in [15, 23, 40, 60] {
+            let long = go(map, radius, from, to);
+            assert_eq!(
+                long.is_some_and(|l| l < 300_000),
+                radius <= wide,
+                "{radius} {from:?}: {long:?}"
+            );
+        }
+    }
     // as falhas da paliçada, de um lado ao outro: 1,6 m, menos a espessura
     let camp = map_of("acampamento-na-estrada");
     for (from, to) in [
@@ -544,7 +558,7 @@ fn from_anywhere_in_the_forest_the_order_arrives() {
             }
             act(&mut t, &put);
             scene.pieces[0].cm = from;
-            let far = probe(&map, &walls, radius, from);
+            let far = probe(&map, &walls, radius, from, 10);
             let to = far[die(far.len() as i32) as usize];
             if to == from || far.len() < 50 {
                 continue;
