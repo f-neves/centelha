@@ -18,6 +18,7 @@ use super::mesas_page::CARD_LOADER;
 use super::roller::RollerPanel;
 use super::{
     CONTA_PKG_NAME, CRIATURAS_PKG_NAME, ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRUPO_PKG_NAME,
+    MAPAS_PKG_NAME,
 };
 use crate::roller::DiceRoller;
 
@@ -102,7 +103,7 @@ pub const PACKAGE_FAILED_TEXT: &str =
 /// O que o corpo mostra enquanto a aba não tem a sua fatia.
 pub const SOON_TEXT: &str = "O conteúdo desta aba chega numa próxima etapa.";
 
-/// O pacote que a aba carrega e a entrada que ele exporta: o Escudo, as Criaturas e o Grupo têm o seu (ADR 0010);
+/// O pacote que a aba carrega e a entrada que ele exporta: o Escudo, as Criaturas, o Grupo e os Mapas têm o seu (ADR 0010);
 /// as outras abas, o da conta.
 #[must_use]
 pub fn package_of(tab: &str) -> (&'static str, &'static str) {
@@ -110,6 +111,7 @@ pub fn package_of(tab: &str) -> (&'static str, &'static str) {
         "criaturas" => (CRIATURAS_PKG_NAME, "criaturas_montar_mesa"),
         "grupo" => (GRUPO_PKG_NAME, "grupo_montar_mesa"),
         "escudo" => (ESCUDO_PKG_NAME, "escudo_montar_mesa"),
+        "mapas" => (MAPAS_PKG_NAME, "mapas_montar_mesa"),
         _ => (CONTA_PKG_NAME, "conta_montar_mesa"),
     }
 }
@@ -232,6 +234,7 @@ fn body(tab: &str, base: &str, reference: String) -> AnyView {
         "escudo" => shield_body(reference).into_any(),
         "criaturas" => creatures_body(base),
         "grupo" => group_body().into_any(),
+        "mapas" => super::maps_page::body().into_any(),
         "diario" => view! {
             <section class="bloco">
                 <div class="bloco-cab">
@@ -281,8 +284,8 @@ fn body(tab: &str, base: &str, reference: String) -> AnyView {
 pub(super) struct ReadyMap {
     pub(super) id: &'static str,
     /// O nome do arquivo (`nome`), que o combate usa.
-    name: &'static str,
-    about: &'static str,
+    pub(super) name: &'static str,
+    pub(super) about: &'static str,
     pub(super) text: &'static str,
 }
 
@@ -749,6 +752,29 @@ mod tests {
         assert!(!h.contains("centelha_conta.js"));
         let d = html(page("diario"), true);
         assert!(d.contains("/centelha/pkg/centelha_conta.js") && d.contains("conta_montar_mesa"));
+    }
+
+    /// A página dos mapas tem a casca e o pacote dela, nasce sem o formulário, e nenhuma aba leva a ela.
+    #[test]
+    fn the_maps_page_has_its_own_package_and_no_tab_leads_to_it() {
+        let h = html(super::super::maps_page::PAGE, true);
+        assert!(
+            h.contains("/centelha/pkg/centelha_meus_mapas.js") && h.contains("mapas_montar_mesa")
+        );
+        assert!(!h.contains("centelha_conta.js") && !h.contains(SOON_TEXT));
+        let form = &h[h.find("id=\"mapas-novo\"").unwrap()..];
+        assert!(form[..form.find('>').unwrap()].contains("hidden"));
+        for id in [
+            "nome", "origem", "abrir", "arquivo", "lista", "fala", "link",
+        ] {
+            assert!(h.contains(&format!("id=\"mapas-{id}\"")), "{id}");
+        }
+        for m in READY_MAPS {
+            assert!(h.contains(&format!("value=\"{}\"", m.id)), "{}", m.id);
+        }
+        for p in PAGES {
+            assert!(!html(p, true).contains("mesa/mapas"), "{}", p.tab);
+        }
     }
 
     #[test]

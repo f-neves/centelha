@@ -25,6 +25,7 @@ pub mod fita_page;
 pub mod grid_page;
 pub mod heading_ids;
 pub mod links;
+pub mod maps_page;
 pub mod markdown;
 pub mod marker_data;
 pub mod markers_page;
@@ -78,9 +79,9 @@ pub const DEFAULT_BASE: &str = "/centelha/";
 mod pkg_names;
 pub use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
-    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, MESA_COMBATE_PKG_NAME,
-    MESA_JOGADOR_PKG_NAME, PKG_NAME, PKG_VERSION_MARK, PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME,
-    SHEET_PKG_NAME,
+    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, MAPAS_PKG_NAME,
+    MESA_COMBATE_PKG_NAME, MESA_JOGADOR_PKG_NAME, PKG_NAME, PKG_VERSION_MARK,
+    PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
 };
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
@@ -186,6 +187,7 @@ pub const LOGIN_REQUIRED: &[&str] = &[
     table_page::PAGES[4].path,
     combat_page::PATH,
     player_page::PATH,
+    maps_page::PAGE.path,
 ];
 
 /// O caminho base com `/` no começo e no fim (`centelha` vira `/centelha/`;
@@ -888,8 +890,9 @@ impl Site {
                 move || view! { <account_pages::AdminPage base=base.clone() accounts/> }.into_any(),
             ),
         });
-        // As páginas da mesa (F5): o cabeçalho e as abas; o pacote da conta abre a mesa e liga os botões.
-        for page in table_page::PAGES {
+        // As páginas da mesa (F5): o cabeçalho e as abas; o pacote da conta abre a mesa e liga os botões. A dos mapas do Mestre
+        // (ADR 0023) tem a mesma casca, sem aba que leve a ela.
+        for page in table_page::PAGES.into_iter().chain([maps_page::PAGE]) {
             let (base, accounts) = (self.base.clone(), !supabase_meta_from_env().is_empty());
             let reference = self.shield_reference.clone();
             pages.push(Page {
@@ -1580,6 +1583,7 @@ pub(crate) fn out_of_search(path: &str) -> bool {
         table_page::PAGES[4].path,
         combat_page::PATH,
         player_page::PATH,
+        maps_page::PAGE.path,
     ]
     .contains(&path)
 }

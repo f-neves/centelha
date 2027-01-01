@@ -149,6 +149,27 @@ fn a_field_this_editor_does_not_know_locks_the_drawing_wherever_it_is() {
 }
 
 #[test]
+fn a_field_the_engine_does_not_know_is_refused_wherever_it_is_in_the_map() {
+    for (name, text) in MAPS {
+        let v: Value = serde_json::from_str(text).unwrap();
+        let mut all = Vec::new();
+        places(&v, String::new(), &mut all);
+        for at in all {
+            let mut more = v.clone();
+            more.pointer_mut(&at).unwrap()["novidade"] = json!(1);
+            let refused = make::from_map_text(&more.to_string());
+            assert!(
+                matches!(refused, Err(make::MapRefused::Engine(_))),
+                "{name}: {at}"
+            );
+        }
+        let mut newer = v;
+        newer["version"] = json!(7);
+        assert!(make::from_map_text(&newer.to_string()).is_err(), "{name}");
+    }
+}
+
+#[test]
 fn a_newer_version_an_unknown_kind_and_a_lost_field_lock_it() {
     let v: Value = serde_json::from_str(&file::write(&ready("objetos"), None)).unwrap();
     assert!(!file::read(&v.to_string()).unwrap().locked);
