@@ -143,6 +143,7 @@ impl Form {
                     flurry_cap: 1,
                     ranged: self.ranged,
                     reload: false,
+                    effective: None,
                 },
                 // os golpes já vêm digitados
                 Declaration {
@@ -476,6 +477,7 @@ mod tests {
             flurry_cap,
             ranged,
             reload: false,
+            effective: None,
         };
         vec![
             one("Adaga", (2, 1, 1), 3, false),

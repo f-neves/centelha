@@ -21,3 +21,5 @@ O teste do índice confere que todo arquivo listado existe, que nenhuma imagem d
 **31/12/2026.** O segundo lote traz mais 18 armas. O aríete ganha a imagem comum que faltava e entra no índice.
 
 **01/01/2027.** O terceiro lote refaz sete armas: adaga, bastão, bordão, espada curta, espada-gancho, espada longa e espada serrilhada. O índice não muda.
+
+**01/01/2027.** O quarto lote refaz a kusarigama, com a corrente longa, em voltas. O índice não muda.

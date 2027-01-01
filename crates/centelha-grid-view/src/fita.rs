@@ -42,6 +42,8 @@ pub struct Weapon {
     pub ranged: bool,
     /// Arma com recarga (a besta, do `BookLine::reload`): o Preparo não anda (L10).
     pub reload: bool,
+    /// A Efetiva da arma a distância, em cm, quando o livro a diz.
+    pub effective: Option<i32>,
 }
 
 /// A ação de teste, a primeira da lista: uma linha curta inventada (Preparo 3, Golpe 1, Recuperação 2) com
@@ -53,6 +55,7 @@ pub fn test_action() -> Weapon {
         flurry_cap: 3,
         ranged: false,
         reload: false,
+        effective: None,
     }
 }
 
@@ -75,28 +78,33 @@ pub fn catalog(
     weapons: &[CatalogWeapon],
     extras: &serde_json::Value,
 ) -> Vec<Weapon> {
-    let entry = |name: String, book: Result<BookLine, TickError>, class: TimeClass| {
-        let (ranged, reload) = book
-            .as_ref()
-            .map_or((false, false), |l| (l.ranged, l.reload));
-        Weapon {
-            name,
-            line: book
-                .map(|l| (l.windup, l.blow, l.recovery))
-                .map_err(|e| e.to_string()),
-            flurry_cap: flurry_cap_ticks(rules, class).unwrap_or(1).max(1),
-            ranged,
-            reload,
-        }
-    };
+    let entry =
+        |name: String, book: Result<BookLine, TickError>, class: TimeClass, meters: Option<f64>| {
+            let (ranged, reload) = book
+                .as_ref()
+                .map_or((false, false), |l| (l.ranged, l.reload));
+            Weapon {
+                name,
+                line: book
+                    .map(|l| (l.windup, l.blow, l.recovery))
+                    .map_err(|e| e.to_string()),
+                flurry_cap: flurry_cap_ticks(rules, class).unwrap_or(1).max(1),
+                ranged,
+                reload,
+                effective: meters
+                    .filter(|_| ranged)
+                    .map(|m| libm::round(m * 100.0) as i32),
+            }
+        };
     let mut list = Vec::new();
     for w in weapons.iter().filter(|w| w.stats.is_some()) {
         let ticks = w.stats.as_ref().and_then(|s| s.ticks);
+        let far = w.stats.as_ref().and_then(|s| s.effective);
         let item = serde_json::json!({ "id": w.id, "nome": w.name, "ticks": ticks });
         let class = weapon_class(weapons, Some(&w.id));
         let book = weapon_line(rules, weapons, &item);
-        list.push(entry(w.name.clone(), book, class));
-        if let Some((other, _)) = other_use(rules, &item) {
+        list.push(entry(w.name.clone(), book, class, far));
+        if let Some((other, said)) = other_use(rules, &item) {
             let class = sheet_time_class(weapons, &other);
             let how = if class == TimeClass::Thrown {
                 "no arremesso"
@@ -104,7 +112,12 @@ pub fn catalog(
                 "na mão"
             };
             let book = weapon_line(rules, weapons, &other);
-            list.push(entry(format!("{} ({how})", w.name), book, class));
+            list.push(entry(
+                format!("{} ({how})", w.name),
+                book,
+                class,
+                said.effective,
+            ));
         }
         for e in extra_lines(rules, extras, &item) {
             let book = book.and_then(|l| {
@@ -117,7 +130,8 @@ pub fn catalog(
                 })
             });
             let name = format!("{} com {}", w.name, e.name.to_lowercase());
-            list.push(entry(name, book, class));
+            // o item extra não muda a Efetiva
+            list.push(entry(name, book, class, far));
         }
     }
     list
@@ -766,6 +780,7 @@ mod tests {
             flurry_cap: 1,
             ranged: true,
             reload: true,
+            effective: None,
         }
     }
 
@@ -777,6 +792,7 @@ mod tests {
             flurry_cap: 3,
             ranged: false,
             reload: false,
+            effective: None,
         }
     }
 
@@ -870,6 +886,7 @@ mod tests {
             flurry_cap: 1,
             ranged: false,
             reload: false,
+            effective: None,
         };
         let mut g = Fita::new(Mode::Pgr, 1);
         assert_eq!(g.declare(0, &ram, PLAIN), Err("sem linha no livro".into()));
@@ -1210,6 +1227,7 @@ mod tests {
             flurry_cap: 3,
             ranged: false,
             reload: false,
+            effective: None,
         };
         let mut f = Fita::new(Mode::Pgr, 1);
         assert!(f.declare(0, &light, FLURRY3).is_ok());
@@ -1583,6 +1601,12 @@ mod catalog_tests {
                 flags("Adaga")
             ],
             [(true, true), (true, false), (true, false), (false, false)]
+        );
+        // a Efetiva, só na arma de longe: a do arco, e a do arremesso da arma de mão
+        let far = |name: &str| named(&list, name).effective;
+        assert_eq!(
+            ["Arco Curto", "Besta Média", "Adaga (no arremesso)", "Adaga"].map(far),
+            [Some(3000), Some(6000), Some(600), None]
         );
         let mut f = Fita::new(Mode::Pgr, 1);
         assert!(

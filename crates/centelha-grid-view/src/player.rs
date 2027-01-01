@@ -548,6 +548,11 @@ pub(super) mod tests {
 
     /// A cena na tela de quem está no ponto `at` do mapa `map`, no combate que guarda o chão visto.
     fn scene_from(map: &Value, at: Point) -> Scene {
+        seat_from(map, at).scene(&[]).0
+    }
+
+    /// Quem joga a peça 1, posta em `at`, no combate que guarda o chão visto.
+    fn seat_from(map: &Value, at: Point) -> Seat {
         use centelha_grid::board::view::{Audience, Memory, project_with};
         use centelha_grid::board::{Intent, Owner, Role, apply, validate, wire};
         use centelha_grid::clock::Mode;
@@ -571,9 +576,8 @@ pub(super) mod tests {
             Vec::new(),
         )
         .unwrap();
-        let (scene, _) = seat.scene(&[]);
-        assert!(scene.known.is_some());
-        scene
+        assert!(seat.scene(&[]).0.known.is_some());
+        seat
     }
 
     /// Tudo o que a placa recebe do chão e dos muros dela.
@@ -652,6 +656,33 @@ pub(super) mod tests {
         assert!(s.crosses_unseen(&dark));
     }
 
+    /// Ninguém salta para o chão que o grupo não viu, e a frase não diz o que há lá.
+    #[test]
+    fn the_jump_to_the_unseen_floor_is_not_offered() {
+        let s = with_floor("01");
+        let me = s.ids()[0];
+        let p = |x, y| Point::new(x, y).unwrap();
+        let from = s.piece(me).unwrap().pos;
+        let (scene, _) = s.scene(&[]);
+        let tiles = crate::board::Board::new(&scene);
+        let mut way = tiles.route_with(&scene, 0, p(250, 300), true).unwrap();
+        assert_ne!(s.jump(me, Some(&way)), Err(act::DARK_JUMP));
+        way.points = vec![from, p(550, 200)];
+        assert_eq!(s.jump(me, Some(&way)), Err(act::DARK_JUMP));
+        assert_eq!(s.jump(99, Some(&way)), Err(combat::NO_JUMP));
+        // na passarela do pátio, o chão logo abaixo só se vê da beira
+        let map: Value = serde_json::from_str(include_str!(
+            "../../centelha-web/art/grid/mapas/patio-do-castelo.json"
+        ))
+        .unwrap();
+        for (y, dark) in [(2100, true), (2030, false)] {
+            let s = seat_from(&map, p(1000, y));
+            let (scene, _) = s.scene(&[]);
+            let way = crate::board::Board::new(&scene).route_with(&scene, 0, p(1000, 1700), true);
+            assert_eq!(s.jump(1, way.as_ref()) == Err(act::DARK_JUMP), dark, "{y}");
+        }
+    }
+
     /// O que o jogador recebe num combate com o chão na vista: o mapa de 10 m por 8 m com `regions` e `walls`, e as peças dele
     /// (1, 2...) postas ou mudadas de lugar na ordem de `at`.
     fn seen_from(regions: &str, walls: &str, at: &[(u32, i32, i32)]) -> Seat {
@@ -660,6 +691,16 @@ pub(super) mod tests {
 
     /// Como [`seen_from`], e no fim a intenção `last` do Mestre.
     fn seen_then(regions: &str, walls: &str, at: &[(u32, i32, i32)], last: Option<&str>) -> Seat {
+        seen_as(25, (regions, walls), at, last)
+    }
+
+    /// Como [`seen_then`], com as peças do raio `radius`.
+    fn seen_as(
+        radius: i32,
+        (regions, walls): (&str, &str),
+        at: &[(u32, i32, i32)],
+        last: Option<&str>,
+    ) -> Seat {
         use centelha_grid::board::view::{Audience, Memory, project_with};
         use centelha_grid::board::{Role, apply, validate};
         let text = format!(
@@ -675,7 +716,7 @@ pub(super) mod tests {
                     format!(r#"{{"v":1,"tipo":"reposicionar","peca":{id},"destino":[{x},{y}]}}"#)
                 }
                 Ok(&(id, x, y)) => format!(
-                    r#"{{"v":1,"tipo":"por","peca":{id},"corpo":{{"pos":[{x},{y}],"raio":25,"direcao":[1,0],"de_pe":true,"lado":0,"fah":10,"alcance":100,"altura":170,"apoio":"bipede","dono":7,"passos":{{"batalha":250,"arranque":600,"corrida":900}},"chaves":{{"iniciativa":0,"raciocinio":3,"prontidao":2,"destreza":4,"d6":0}}}}}}"#
+                    r#"{{"v":1,"tipo":"por","peca":{id},"corpo":{{"pos":[{x},{y}],"raio":{radius},"direcao":[1,0],"de_pe":true,"lado":0,"fah":10,"alcance":100,"altura":170,"apoio":"bipede","dono":7,"passos":{{"batalha":250,"arranque":600,"corrida":900}},"chaves":{{"iniciativa":0,"raciocinio":3,"prontidao":2,"destreza":4,"d6":0}}}}}}"#
                 ),
             };
             let step = wire::intent_from_json(&step).unwrap();
@@ -794,7 +835,15 @@ pub(super) mod tests {
         let board = crate::board::Board::new(&scene);
         let known = scene.known.as_ref().unwrap();
         let (mut out, mut dark, mut plain) = (Vec::new(), 0, 0);
+        let mut wide = scene.clone();
         for (i, &id) in ids.iter().enumerate() {
+            // a volta até a outra peça, de onde quer que ela se veja
+            for k in 0..10 * 8 {
+                let j = (i + 1) % ids.len();
+                wide.pieces[j].cm = (k % 10 * 100 + 50, k / 10 * 100 + 50);
+                out.push(format!("{:?}", board.around(&wide, i, j, 100)));
+            }
+            wide.pieces = scene.pieces.clone();
             for k in 0..20 * 16 {
                 let to = Point::new(k % 20 * 50 + 26, k / 20 * 50 + 26).unwrap();
                 let Some(r) = board.route_on(&scene, i, &[], to, true) else {
@@ -847,7 +896,13 @@ pub(super) mod tests {
     #[test]
     fn the_unseen_floor_never_has_a_price() {
         // o grupo num estrado de 60 cm ou de 3 m, ou no chão; atrás do muro, o canto de cima à direita
-        for (high, base) in [(0, true), (60, true), (300, false)] {
+        for (radius, high, base) in [
+            (25, 0, true),
+            (25, 60, true),
+            (25, 300, false),
+            (90, 0, true),
+            (90, 60, true),
+        ] {
             let here = format!(
                 r#"{{"tipo":"piso","pontos":[[0,0],[500,0],[500,800],[0,800]],"altura":{high}}}"#
             );
@@ -864,11 +919,8 @@ pub(super) mod tests {
             let seats: Vec<Seat> = worlds
                 .iter()
                 .map(|w| {
-                    seen_from(
-                        &format!("{here}{w}"),
-                        WALLS,
-                        &[(1, 150, 300), (2, 150, 500)],
-                    )
+                    let at = [(1, 150, 300), (2, 150, 500)];
+                    seen_as(radius, (&format!("{here}{w}"), WALLS), &at, None)
                 })
                 .collect();
             let (first, (dark, plain)) = answers(&seats[0]);

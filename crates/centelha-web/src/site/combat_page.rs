@@ -203,6 +203,7 @@ fn HowToUse() -> impl IntoView {
                 <li><b>"Andar: "</b>"com uma peça escolhida, clique no chão. Fora da luta ela anda na hora. Na luta, o clique dá a ordem, e ela anda quando você fecha o Tick."</li>
                 <li><b>"Perseguir: "</b>"na luta, com uma peça escolhida, abra o menu da outra peça e escolha “Seguir” ou “Ir ao encontro”."</li>
                 <li><b>"Escolher por onde a peça passa: "</b>"O botão “Traçar caminho”, no canto do tabuleiro, faz cada clique no chão pôr um ponto. “Ir” manda a peça por todos eles, e “Limpar caminho” os tira. Arraste um ponto para mudá-lo de lugar, ou clique nele, com o botão ligado, para tirá-lo. Sem o botão, Shift e clique no chão põe um ponto. Com um ponto posto, Shift também o põe sobre uma porta. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
+                <li><b>"Saltar para baixo: "</b>"na luta, num mapa com alturas, aperte o botão, no canto do tabuleiro, e clique no chão abaixo da beira. Até 2 m, a peça desce andando, sem o botão. A régua e o registro dizem a altura, o teste do Aterrissar e o dano, para um corpo Médio e antes da Centelha: quem rola e anota é você."</li>
                 <li><b>"A ordem continua: "</b>"se a peça não chegou, ela segue no Tick seguinte, até chegar, parar ou receber outra ordem. A régua diz quanto o caminho custa e quanto ela gasta por Tick."</li>
                 <li><b>"Peça que ainda não entrou na luta: "</b>"o rótulo diz em que Tick ela entra. Feche o Tick até chegar lá."</li>
                 <li><b>"Declarar: "</b>"com uma peça da luta escolhida, o painel “Ação”, abaixo do tabuleiro, declara o ataque, a Corrida ou o Salto dela. Os ataques da ficha ou do bestiário vêm primeiro na lista. A linha “Livres neste Tick” lembra quem falta, mas você pode fechar o Tick mesmo assim."</li>
@@ -449,6 +450,7 @@ fn Board(base: String) -> impl IntoView {
                 <button type="button" class="btn" id=ids::WAY[1] aria-pressed="false" title="Cada clique no chão põe um ponto por onde a peça passa">"Traçar caminho"</button>
                 <button type="button" class="btn" id=ids::WAY[2] aria-disabled="true" title="Manda a peça até o último ponto">"Ir"</button>
                 <button type="button" class="btn" id=ids::WAY[3] aria-disabled="true">"Limpar caminho"</button>
+                <button type="button" class="btn" id=ids::WAY[4] aria-pressed="false" title="O próximo clique no chão é um salto da beira" hidden>"Saltar para baixo"</button>
             </div>
             <button type="button" class="btn grid-cheia" disabled>{centelha_grid_view::ids::FULL_ENTER}</button>
             <DrawerButton label=centelha_grid_view::ids::DRAWER_LABEL/>
@@ -520,7 +522,6 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                 <h1>{TITLE}</h1>
                 <p class="grid-aviso" id=ids::MODE_NOTE role="note" hidden></p>
                 <HowToUse/>
-                // fora da barra: ela enche a última linha com a peça escolhida, e um botão a mais ali a quebraria, tirando o tabuleiro do lugar
                 <button type="button" class="btn mini" id=ids::END>"Encerrar o combate"</button>
                 <button type="button" class="btn mini" id=ids::CARRY hidden>"Passar o dano para a ficha"</button>
                 <button type="button" class="btn mini mesa-livre" id=ids::FREE_MODE aria-pressed="false" title="Mudar o mapa sem gastar Tick">"Modo livre"</button>
@@ -533,19 +534,6 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                 <p class="mesa-aviso" id=ids::NOTICE role="status">"Abrindo o combate…"</p>
                 <div class="grid-ordens" role="group" aria-label="Ações do Mestre">
                     <button type="button" class="btn" id=ids::PLACE aria-expanded="false" aria-controls=ids::PLACE_PANEL>"Pôr uma peça"</button>
-                    <button type="button" class="btn" id=ids::REMOVE>"Tirar"</button>
-                    <button type="button" class="btn" id=ids::REPOSITION aria-pressed="false">"Reposicionar"</button>
-                    <span class="grid-grupo" role="group" aria-label="Esconder e mostrar">
-                        <button type="button" class="btn" id=ids::HIDE>"Esconder"</button>
-                        <label><input type="checkbox" id=ids::MARK checked/>" com a marca"</label>
-                        <button type="button" class="btn" id=ids::SHOW>"Mostrar"</button>
-                    </span>
-                    <span class="grid-grupo" role="group" aria-label="Aliado do grupo">
-                        <button type="button" class="btn" id=ids::ALLY>"Aliar"</button>
-                        <label><input type="checkbox" id=ids::ALLY_INTENTS/>" o grupo vê as intenções"</label>
-                        <button type="button" class="btn" id=ids::UNALLY>"Desaliar"</button>
-                    </span>
-                    <button type="button" class="btn" id=ids::NOTE_OPEN aria-expanded="false" aria-controls=ids::NOTE_PANEL disabled>"Nome e anotação"</button>
                     <button type="button" class="btn" id=ids::REVEAL aria-pressed="false">"Revelar uma porta"</button>
                     <button type="button" class="btn" id=ids::MASTER_DOOR aria-pressed="false">"Porta pelo Mestre"</button>
                     <button type="button" class="btn grid-tick" id=ids::TICK>"Fechar o Tick"</button>
@@ -555,10 +543,25 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                     <span class="grid-tick-n" id=ids::UNDO_PREVIEW role="status"></span>
                     <span class="grid-tick-n" id=ids::REDO_PREVIEW></span>
                     <button type="button" class="btn" id=ids::ASKS_GO title="Os pedidos de “Outra coisa…” dos jogadores">"Pedidos: " <span id=ids::ASKS_COUNT>"0"</span></button>
-                    <span class="mesa-quem">
+                    // sem peça escolhida, os botões somem e o lugar deles fica: o tabuleiro não pula
+                    <span class="mesa-quebra"></span>
+                    <div class="mesa-quem" id=ids::CHOSEN_BAR role="group" aria-label="A peça escolhida" data-vazia="">
                         <span class="grid-tick-n" id=ids::SELECTED role="status"></span>
                         <button type="button" class="btn" id=ids::RELEASE title="Ou aperte Esc, ou clique fora do tabuleiro" hidden>"Soltar a peça"</button>
-                    </span>
+                        <button type="button" class="btn" id=ids::REMOVE>"Tirar"</button>
+                        <button type="button" class="btn" id=ids::REPOSITION aria-pressed="false">"Reposicionar"</button>
+                        <button type="button" class="btn" id=ids::NOTE_OPEN aria-expanded="false" aria-controls=ids::NOTE_PANEL disabled>"Nome e anotação"</button>
+                        <span class="grid-grupo" role="group" aria-label="Esconder e mostrar">
+                            <button type="button" class="btn" id=ids::HIDE>"Esconder"</button>
+                            <label><input type="checkbox" id=ids::MARK checked/>" com a marca"</label>
+                            <button type="button" class="btn" id=ids::SHOW>"Mostrar"</button>
+                        </span>
+                        <span class="grid-grupo" role="group" aria-label="Aliado do grupo">
+                            <button type="button" class="btn" id=ids::ALLY>"Aliar"</button>
+                            <label><input type="checkbox" id=ids::ALLY_INTENTS/>" o grupo vê as intenções"</label>
+                            <button type="button" class="btn" id=ids::UNALLY>"Desaliar"</button>
+                        </span>
+                    </div>
                     <span class="grid-tick-n grid-registro" id=ids::LOG role="log"></span>
                 </div>
                 <PlacePanel base=base.clone()/>
@@ -588,17 +591,21 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
             <OwnPanel conditions=conditions/>
             <ActionPanel actions=actions/>
             <PetitionPanel/>
-            <section class="grid-fita" aria-labelledby="mesa-fita-titulo">
+            <section class="grid-fita" id=ids::FITA_PANEL aria-labelledby="mesa-fita-titulo">
                 <h2 id="mesa-fita-titulo">"A fita do tempo"</h2>
                 <p class="muted">"Os Ticks depois do de agora mostram o que acontece se ninguém der ordem nova. A borda tracejada é a ação que você está escolhendo e ainda não declarou."</p>
                 <grid_page::FitaLetters/>
                 <div class="fita-rolagem" id=ids::FITA></div>
-                <h3 id=ids::INITIATIVE_TITLE tabindex="-1">"Iniciativa"</h3>
+            </section>
+            <section class="grid-fita" id=ids::INITIATIVE_PANEL aria-labelledby=ids::INITIATIVE_TITLE>
+                <h2 id=ids::INITIATIVE_TITLE tabindex="-1">"Iniciativa"</h2>
                 <p class="muted">"As peças fora da luta. Digite a Iniciativa rolada de cada uma que entra (e o 1d6 do desempate, se houver) e mande. O botão de rolar soma o dado aos números da ficha ou do bestiário, só em quem está em branco."</p>
                 <div id=ids::INITIATIVE_LIST></div>
                 <button type="button" class="btn" id=ids::INITIATIVE_ROLL hidden>"Rolar quem falta"</button>
                 <button type="button" class="btn" id=ids::INITIATIVE>"Entrar na luta"</button>
-                <h3>"Jogadores"</h3>
+            </section>
+            <section class="grid-fita" aria-labelledby="mesa-jogadores-titulo">
+                <h2 id="mesa-jogadores-titulo">"Jogadores"</h2>
                 <p class="muted">"Cada jogador vê o combate pelo link dele: é o mesmo para todos, e pede a conta de quem está na mesa."</p>
                 <button type="button" class="btn" id=ids::PLAYER_LINK>"Copiar o link do jogador"</button>
             </section>

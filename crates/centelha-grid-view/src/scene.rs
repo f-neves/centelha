@@ -220,8 +220,8 @@ pub struct Piece {
     pub size_cm: (i32, i32),
     /// O raio da base, em cm.
     pub radius: i32,
-    /// A peça é um enxame.
-    pub swarm: bool,
+    /// O raio do indivíduo, em cm, se a peça é um enxame: é com ele que o enxame passa pelos lugares.
+    pub swarm: Option<i32>,
     /// O apoio (`corpo.apoio`): quanto custa subir (R75).
     pub support: Support,
     /// Quanto o pé fica acima do chão, em cm: 0 no chão; a peça que voa (G011) fica com o pé aí, parada. Privado:
@@ -271,6 +271,16 @@ impl Piece {
     /// O pé desenhado sobre o chão `floor` (em metros): o chão mais o quanto a peça voa.
     pub fn lifted(&self, floor: Vec3) -> Vec3 {
         floor + Vec3::new(0.0, self.fly_cm as f32 / 100.0, 0.0)
+    }
+
+    /// O raio com que a peça passa por muro e vão, em cm: o do indivíduo no enxame, o da base nas outras.
+    pub fn pass_radius(&self) -> i32 {
+        self.swarm.unwrap_or(self.radius)
+    }
+
+    /// A peça barra as outras e é barrada por elas: de pé, e não é enxame.
+    pub fn solid(&self) -> bool {
+        self.standing && self.swarm.is_none()
     }
 
     /// A altura da peça para a visão, em cm: de pé, a do corpo; caída, a menor medida da ficha (R73, A2).
@@ -902,7 +912,7 @@ pub(crate) fn piece(
         tall_cm: 170,
         size_cm: (50, 50),
         radius: TOKEN_R_CM,
-        swarm: false,
+        swarm: None,
         support: Support::Biped,
         fly_cm: 0,
         size: Size::Medium,

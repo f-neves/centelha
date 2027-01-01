@@ -402,6 +402,7 @@ fn wire_buttons(win: &Window, doc: &web_sys::Document) {
     });
     click(ids::RELEASE, |a| {
         a.stage.set_tracing(false);
+        a.stage.set_jumping(false);
         a.stage.way().clear();
         a.cancel();
     });
@@ -584,6 +585,8 @@ impl Player {
         let mut had = true;
         if self.turning {
             self.turning = false;
+        } else if self.stage.jumping() {
+            self.stage.set_jumping(false);
         } else if self.stage.way().back() {
             // só o último ponto
         } else if self.stage.tracing() {
@@ -661,8 +664,21 @@ impl Player {
         // a rota se acha agora, até onde se clicou: a da régua pode ser a de antes
         let route = self.stage.scene.selected;
         let route = route.and_then(|i| self.stage.route_by_way(i, to, true));
-        let intent = route.and_then(|r| self.seat.go(id, &r.points));
-        self.walk_way(intent);
+        if self.stage.jumping() {
+            return match self.seat.jump(id, route.as_ref()) {
+                Ok(intent) => {
+                    self.stage.set_jumping(false);
+                    self.walk_way(Some(intent));
+                }
+                Err(why) => self.say(Some(why)),
+            };
+        }
+        let walk = route.and_then(|r| Some((self.seat.go(id, &r.points)?, r)));
+        // o que a prévia recusou, o clique não manda
+        if let Some(why) = walk.as_ref().and_then(|(i, r)| way::barred(i, r)) {
+            return self.say(Some(why));
+        }
+        self.walk_way(walk.map(|(i, _)| i));
     }
 
     /// Manda a peça pelo caminho posto, que sai do tabuleiro.
@@ -883,7 +899,6 @@ impl Player {
         let piece = self.stage.scene.selected;
         self.stage
             .find_route(piece.filter(|_| mine.is_some() && !self.turning));
-        let cost = self.stage.route.as_ref().and_then(|r| r.cost);
         // com o caminho começado, o Shift é sempre ponto de passagem
         let fresh = self.stage.way().path().is_empty();
         let hurry = fresh && self.stage.shift;
@@ -891,6 +906,12 @@ impl Player {
         self.stage.preview = match &self.stage.route {
             _ if told.is_some() => told,
             Some(r) if self.stage.passing() => Some(way::tell(r)),
+            route if self.stage.jumping() && self.stage.goal.is_some() => {
+                mine.map(|id| match self.seat.jump(id, route.as_ref()) {
+                    Ok(_) => (crate::combat::jump_text(route.as_ref()), true),
+                    Err(why) => (why.to_owned(), false),
+                })
+            }
             route => mine
                 .and_then(|id| match (route, self.stage.goal) {
                     (Some(r), _) => self.seat.go(id, &r.points),
@@ -898,7 +919,10 @@ impl Player {
                     _ => self.stage.wall.and_then(|w| self.door(id, w, hurry)),
                 })
                 .map(|i| {
-                    let (mut text, fits) = self.seat.tell(&i, cost);
+                    let (mut text, fits) = match route {
+                        Some(r) => self.seat.tell_walk(&i, r),
+                        None => self.seat.tell(&i, None),
+                    };
                     if fits && fresh {
                         text.push_str(shift_hint(&i));
                     }
@@ -1102,6 +1126,10 @@ impl Player {
             Act::Toggle => {
                 let on = !self.stage.tracing();
                 self.stage.set_tracing(on);
+            }
+            Act::Jump => {
+                let on = !self.stage.jumping();
+                self.stage.set_jumping(on);
             }
             Act::Go => return self.go_way(),
             Act::Clear => {

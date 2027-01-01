@@ -451,7 +451,7 @@ impl Table {
             ) => {
                 let struck = self.tick_facts(c, seq).struck;
                 let moved = positions.iter().map(|p| p.0);
-                self.tick_line(*tick, moved, refused, &struck)
+                self.tick_line(*tick, moved, &self.fresh_refusals(seq, refused), &struck)
             }
             (
                 EventKind::Ordered {

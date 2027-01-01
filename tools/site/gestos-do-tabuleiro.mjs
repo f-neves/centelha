@@ -204,7 +204,8 @@ function board({ problem, proof, canvas, api, read }) {
   /** Clica na linha `text` do menu aberto. Diz se ela estava lá e à mão. */
   const pickLine = async (page, text) => {
     const menu = await readMenu(page);
-    const row = menu?.rows.find((l) => l.text === text);
+    // com algo no meio da reta, a linha diz que dá a volta
+    const row = menu?.rows.find((l) => l.text === text || l.text === `${text}, dando a volta`);
     if (row?.hand && !row.off) { await tap(page, { x: row.x, y: row.y }); return true; }
     problem(`a linha ${text} do menu: ${!menu ? 'nenhum menu abriu' : !row ? 'ela não está nele' : row.off ? `apagada (${row.price})` : 'ela não está à mão'}`);
     if (menu) await escape(page);
