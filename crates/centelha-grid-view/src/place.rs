@@ -24,6 +24,17 @@ pub enum High {
     Tiles,
 }
 
+/// O que são os muros curtos e grossos.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Grown {
+    /// Muros, como em todo lugar.
+    None,
+    /// Os altos são troncos.
+    Trunks,
+    /// Os altos são troncos, e os baixos, pedras.
+    Rocks,
+}
+
 /// Uma tinta, em vermelho, verde e azul.
 type Tint = [f32; 3];
 
@@ -38,6 +49,7 @@ pub struct Soil {
     /// O terreno difícil fundo: água.
     pub water: Tint,
     pub joint: Joint,
+    pub grown: Grown,
 }
 
 /// O desenho das juntas do chão.
@@ -54,34 +66,62 @@ pub const GRAIN: f32 = 0.08;
 pub const JOINT: f32 = 0.14;
 
 /// Os mapas prontos, pelo `nome` do arquivo.
-const MAPS: &[(&str, Place, High)] = &[
-    ("Clareira na floresta", Place::Woods, High::Same),
-    ("Floresta fechada", Place::Woods, High::Same),
-    ("Planície com colinas", Place::Grass, High::Same),
-    ("Pântano", Place::Mud, High::Same),
-    ("Vau do rio", Place::Grass, High::Planks),
-    ("Praça do mercado", Place::Cobbles, High::Stone),
-    ("Beco e telhados", Place::Cobbles, High::Tiles),
-    ("Portão da muralha", Place::Earth, High::Stone),
-    ("Cais do porto", Place::Cobbles, High::Planks),
-    ("Cemitério", Place::Grass, High::Stone),
-    ("Cripta", Place::Slabs, High::Stone),
-    ("Celas da prisão", Place::Slabs, High::Stone),
-    ("Templo subterrâneo", Place::Slabs, High::Stone),
-    ("Esgoto", Place::Slabs, High::Stone),
-    ("Caverna", Place::Earth, High::Same),
-    ("Sala com porta", Place::Slabs, High::Stone),
-    ("Corredor com duas salas", Place::Slabs, High::Stone),
-    ("Salão com galeria", Place::Slabs, High::Planks),
-    ("Terreno aberto com cobertura", Place::Grass, High::Same),
-    ("Ponte sobre o fosso", Place::Earth, High::Planks),
-    ("Taverna", Place::Slabs, High::Planks),
+const MAPS: &[(&str, Place, High, Grown)] = &[
+    (
+        "Clareira na floresta",
+        Place::Woods,
+        High::Same,
+        Grown::Rocks,
+    ),
+    ("Floresta fechada", Place::Woods, High::Same, Grown::Rocks),
+    (
+        "Planície com colinas",
+        Place::Grass,
+        High::Same,
+        Grown::Rocks,
+    ),
+    ("Pântano", Place::Mud, High::Same, Grown::Rocks),
+    ("Vau do rio", Place::Grass, High::Planks, Grown::Rocks),
+    ("Praça do mercado", Place::Cobbles, High::Stone, Grown::None),
+    ("Beco e telhados", Place::Cobbles, High::Tiles, Grown::None),
+    ("Portão da muralha", Place::Earth, High::Stone, Grown::None),
+    ("Cais do porto", Place::Cobbles, High::Planks, Grown::None),
+    ("Cemitério", Place::Grass, High::Stone, Grown::Trunks),
+    ("Cripta", Place::Slabs, High::Stone, Grown::None),
+    ("Celas da prisão", Place::Slabs, High::Stone, Grown::None),
+    ("Templo subterrâneo", Place::Slabs, High::Stone, Grown::None),
+    ("Esgoto", Place::Slabs, High::Stone, Grown::None),
+    ("Caverna", Place::Earth, High::Same, Grown::None),
+    ("Sala com porta", Place::Slabs, High::Stone, Grown::None),
+    (
+        "Corredor com duas salas",
+        Place::Slabs,
+        High::Stone,
+        Grown::None,
+    ),
+    ("Salão com galeria", Place::Slabs, High::Planks, Grown::None),
+    (
+        "Terreno aberto com cobertura",
+        Place::Grass,
+        High::Same,
+        Grown::Rocks,
+    ),
+    (
+        "Ponte sobre o fosso",
+        Place::Earth,
+        High::Planks,
+        Grown::None,
+    ),
+    ("Taverna", Place::Slabs, High::Planks, Grown::None),
 ];
 
 /// O chão do mapa de nome `name`. Nada, para o que não é um mapa pronto.
 pub fn soil(name: &str) -> Option<Soil> {
-    let (_, place, high) = MAPS.iter().find(|(n, ..)| *n == name)?;
-    Some(Soil::new(*place, *high))
+    let (_, place, high, grown) = MAPS.iter().find(|(n, ..)| *n == name)?;
+    Some(Soil {
+        grown: *grown,
+        ..Soil::new(*place, *high)
+    })
 }
 
 impl Soil {
@@ -110,6 +150,7 @@ impl Soil {
             high,
             water,
             joint,
+            grown: Grown::None,
         }
     }
 
@@ -236,10 +277,10 @@ mod tests {
             .into_iter()
             .flat_map(levels)
             .collect();
-        for (name, place, high) in MAPS
-            .iter()
-            .copied()
-            .chain([("areia", Place::Sand, High::Same)])
+        for (name, place, high) in
+            MAPS.iter()
+                .map(|m| (m.0, m.1, m.2))
+                .chain([("areia", Place::Sand, High::Same)])
         {
             let s = Soil::new(place, high);
             // a junta só escurece o chão limpo
@@ -279,7 +320,7 @@ mod tests {
             [apart(c, out), apart(out, line)]
         };
         let today = gap(TODAY, mud(TODAY));
-        for (name, place, high) in MAPS {
+        for (name, place, high, _) in MAPS {
             let s = Soil::new(*place, *high);
             for (c, hard) in [(s.ground, s.hard), (s.ground, s.water), (s.high, s.hard)] {
                 let now = gap(c, hard);

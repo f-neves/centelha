@@ -127,6 +127,8 @@ void main() {
     if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;
     c = vec3(0.55, 0.53, 0.50);
   }
+  // a casca do tronco, com os sulcos, e o corte claro em cima
+  else if (v_look == 9) c = v_light > 0.99 ? vec3(0.60, 0.47, 0.31) : mix(vec3(0.46, 0.35, 0.24), vec3(0.33, 0.24, 0.16), step(0.6, fract((v_w.x * 1.7 + v_w.z) * 4.0)));
   // a moldura da porta que recebe o clique: a cor do contorno da peça, sem luz nem névoa
   o = vec4(v_look == 5 ? vec3(0.96, 0.96, 0.92) : c * v_light * fogv(v_w.xz), 1.0);
 }
