@@ -8,13 +8,14 @@
 #      grid-anotacao.sql, grid-mapa-jogadores.sql, grid-jogador.sql, grid-jogador-abrir.sql,
 #      grid-combates.sql, grid-encerrar.sql, grid-dono.sql, grid-nome-jogador.sql e
 #      grid-aviso-encerrar.sql, grid-balde.sql, grid-orfas.sql, grid-peca-origem.sql, grid-eventos-teto.sql,
-#      grid-refazer-peca.sql, grid-pedido.sql e grid-ficha-do-dono.sql), e o resumo DEPOIS: igual (só acrescenta);
+#      grid-refazer-peca.sql, grid-pedido.sql, grid-ficha-do-dono.sql, grid-desenhos.sql e
+#      grid-mapa-copia.sql), e o resumo DEPOIS: igual (só acrescenta);
 #   4. as migrações de novo (idempotentes) e a conferência de cada uma;
 #   5. as provas (banco.sql, vista.sql, aparencia.sql, nome_jogador.sql, anotacao.sql, mapa_jogadores.sql,
 #      jogador.sql, abrir_jogador.sql, combates.sql, encerrar.sql, aviso_encerrar.sql, dono.sql, balde.sql, orfas.sql,
-#      por_peca.sql, eventos_teto.sql, refazer.sql, pedido.sql, ficha_do_dono.sql), cada uma sobre a definição final de toda função, e a fila com sessões de
+#      por_peca.sql, eventos_teto.sql, refazer.sql, pedido.sql, ficha_do_dono.sql, desenhos.sql, mapa_copia.sql), cada uma sobre a definição final de toda função, e a fila com sessões de
 #      verdade (fila.sh, fila_vista.sh, fila_jogador.sh, fila_abrir.sh, fila_teto.sh,
-#      fila_encerrar.sh, fila_nome.sh, fila_por_peca.sh, fila_refazer.sh, fila_pedido.sh);
+#      fila_encerrar.sh, fila_nome.sh, fila_por_peca.sh, fila_refazer.sh, fila_pedido.sh, fila_desenhos.sh);
 #   6. o desfazer (os `*-volta.sql`, na ordem inversa): nada do Grid
 #      sobra e o catálogo do site volta a ser o mesmo; e as migrações entram
 #      de novo;
@@ -76,6 +77,8 @@ P -f "$mig/grid-eventos-teto.sql"
 P -f "$mig/grid-refazer-peca.sql"
 P -f "$mig/grid-pedido.sql"
 P -f "$mig/grid-ficha-do-dono.sql"
+P -f "$mig/grid-desenhos.sql"
+P -f "$mig/grid-mapa-copia.sql"
 resumo > "$depois"
 diff "$antes" "$depois" && echo "o catálogo do site é o mesmo antes e depois ($(wc -l < "$antes") itens)"
 
@@ -100,6 +103,8 @@ P -f "$mig/grid-eventos-teto.sql"
 P -f "$mig/grid-refazer-peca.sql"
 P -f "$mig/grid-pedido.sql"
 P -f "$mig/grid-ficha-do-dono.sql"
+P -f "$mig/grid-desenhos.sql"
+P -f "$mig/grid-mapa-copia.sql"
 resumo > "$depois"
 diff "$antes" "$depois"
 
@@ -265,6 +270,31 @@ for errado in \
   [ "$ruins" = 1 ] || { echo "FALHOU: a conferência da ficha do dono deu $ruins itens ruins com: $errado"; exit 1; }
 done
 echo "conferência da ficha do dono: pega os cinco estados errados"
+for par in desenhos:23 mapa-copia:7; do
+  nome=${par%:*}
+  P -At -F '|' -f "$mig/grid-$nome-confere.sql" > "$aqui/../../target/confere-$nome.txt"
+  total=$(wc -l < "$aqui/../../target/confere-$nome.txt")
+  ruins=$(grep -c '|f$' "$aqui/../../target/confere-$nome.txt" || true)
+  grep '|f$' "$aqui/../../target/confere-$nome.txt" || true
+  echo "conferência de grid-$nome: $total itens, $ruins ruins"
+  [ "$total" = "${par#*:}" ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência de grid-$nome"; exit 1; }
+done
+# $1: a migração; $2: o estado errado, desfeito no fim. Tem de dar um item ruim.
+pega() {
+  ruins=$(P -At -F '|' -c "begin" -c "$2" -f "$mig/grid-$1-confere.sql" -c "rollback" | grep -c '|f$' || true)
+  [ "$ruins" = 1 ] || { echo "FALHOU: a conferência de grid-$1 deu $ruins itens ruins com: $2"; exit 1; }
+}
+pega desenhos "grant select (nome) on public.grid_desenho to authenticated;"
+pega desenhos "alter table public.grid_desenho disable row level security;"
+pega desenhos "alter table public.grid_desenho drop constraint grid_desenho_texto_check;"
+pega desenhos "alter table public.grid_desenho drop constraint grid_desenho_mesa_id_fkey;"
+pega desenhos "alter table public.grid_desenho add column resumo text;"
+pega desenhos "grant execute on function public.grid_ler_desenho(uuid) to anon;"
+pega desenhos "$(troca grid_apagar_desenho " and public.grid_sou_mestre(d.mesa_id)" "")"
+pega mapa-copia "grant execute on function public.grid_guardar_mapa(uuid, text, text) to public;"
+pega mapa-copia "alter table public.grid_mapa disable trigger grid_mapa_teto;"
+pega mapa-copia "$(troca grid_teto_dos_mapas "52428800" "524288000")"
+echo "conferência dos desenhos e da cópia: pega os dez estados errados"
 v2=$(P -At -F '|' -f "$mig/grid-evento-v2-confere.sql")
 echo "conferência do evento v2: $v2"
 [ "$(echo "$v2" | grep -c '|t$')" = "1" ] || { echo "FALHOU: a conferência do evento v2"; exit 1; }
@@ -275,7 +305,7 @@ echo "== as provas"
 # e tudo tem de ser igual ao que ficou depois das migrações. Quem precisa delas no meio usa `\i :finais`.
 finais="$aqui/../../target/finais.sql"
 cat "$mig/grid-aparencia.sql" "$mig/grid-jogador-abrir.sql" "$mig/grid-encerrar.sql" "$mig/grid-nome-jogador.sql" \
-  "$mig/grid-aviso-encerrar.sql" "$mig/grid-eventos-teto.sql" > "$finais"
+  "$mig/grid-aviso-encerrar.sql" "$mig/grid-eventos-teto.sql" "$mig/grid-mapa-copia.sql" > "$finais"
 definicoes() {
   P -At -c "select p.oid::regprocedure, md5(pg_get_functiondef(p.oid)),
       (select string_agg(a::text, ',' order by a::text) from unnest(p.proacl) a)
@@ -312,6 +342,9 @@ bateria -v refazer_sql="$mig/grid-refazer-peca.sql" -v volta_sql="$mig/grid-refa
 bateria -v pedido_sql="$mig/grid-pedido.sql" -v volta_sql="$mig/grid-pedido-volta.sql" -f "$aqui/pedido.sql"
 bateria -v ficha_sql="$mig/grid-ficha-do-dono.sql" -v volta_sql="$mig/grid-ficha-do-dono-volta.sql" \
   -v vetor="$(cat "$aqui/../../crates/centelha-grid/tests/fixtures/mesa/numero/vetor.json")" -f "$aqui/ficha_do_dono.sql"
+bateria -v desenhos_sql="$mig/grid-desenhos.sql" -v volta_sql="$mig/grid-desenhos-volta.sql" -f "$aqui/desenhos.sql"
+bateria -v copia_sql="$mig/grid-mapa-copia.sql" -v volta_sql="$mig/grid-mapa-copia-volta.sql" -f "$aqui/mapa_copia.sql"
+P -o /dev/null -f "$mig/grid-desenhos-contar.sql"
 P -f "$finais"
 bash "$aqui/fila.sh"
 bash "$aqui/fila_vista.sh"
@@ -323,8 +356,11 @@ bash "$aqui/fila_nome.sh"
 bash "$aqui/fila_por_peca.sh"
 bash "$aqui/fila_refazer.sh"
 bash "$aqui/fila_pedido.sh"
+bash "$aqui/fila_desenhos.sh"
 
 echo "== o desfazer"
+P -f "$mig/grid-mapa-copia-volta.sql"
+P -f "$mig/grid-desenhos-volta.sql"
 P -f "$mig/grid-ficha-do-dono-volta.sql"
 P -f "$mig/grid-pedido-volta.sql"
 P -f "$mig/grid-refazer-peca-volta.sql"
@@ -374,6 +410,8 @@ P -f "$mig/grid-eventos-teto.sql"
 P -f "$mig/grid-refazer-peca.sql"
 P -f "$mig/grid-pedido.sql"
 P -f "$mig/grid-ficha-do-dono.sql"
+P -f "$mig/grid-desenhos.sql"
+P -f "$mig/grid-mapa-copia.sql"
 # As que tocam no site, num banco à parte.
 bash "$aqui/site.sh"
 echo "rodar.sh: tudo passou"
