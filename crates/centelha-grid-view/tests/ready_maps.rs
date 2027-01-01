@@ -739,6 +739,14 @@ fn the_river_is_crossed_by_the_bridge_or_the_ford() {
         [-100, -100, 0, 0, 0]
     );
     assert_eq!(cost(&map, [(1100, 390), (2260, 390)]), Some(1160));
+    // as rampas do vau sobem para fora, uma em cada margem
+    for xs in [[1340, 1200, 1030], [2000, 2150, 2310]] {
+        let [low, mid, high] = xs.map(|x| ground.floor_at(at(x, 1080)));
+        assert!(
+            low < -80 && (-60..-40).contains(&mid) && high > -10,
+            "{xs:?}"
+        );
+    }
     for from in [north, south] {
         let out = on_foot(&map, from);
         assert!(out.contains(&west) && out.contains(&east), "{from:?}");
