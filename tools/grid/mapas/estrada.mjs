@@ -51,10 +51,10 @@ function camp() {
       // a fogueira e os troncos em volta dela
       ...round(1440, 590, 35, { topo: 30 }), low([1380, 480], [1500, 480], 40), low([1330, 540], [1330, 650], 40), low([1550, 540], [1550, 650], 40),
       // o que se guarda no acampamento
-      block(560, 720, 90, 80), block(660, 735, 60, 60, 60), block(1190, 760, 160, 70), block(2300, 640, 100, 90), block(2410, 655, 70, 70), ...round(1900, 620, 35, { topo: 100 }), ...round(900, 620, 35, { topo: 100 }),
+      block(560, 720, 90, 80), block(735, 735, 60, 60, 60), block(1190, 760, 160, 70), block(2260, 640, 100, 90), block(2405, 655, 70, 70), ...round(1900, 620, 35, { topo: 100 }), ...round(900, 620, 35, { topo: 100 }),
       // as carroças tombadas na estrada, cada uma com a carga caída
-      { de: [1060, 1080], ate: [1250, 1150], espessura: 110, tapa: true, topo: 150 }, block(1390, 1210, 80, 70), block(1330, 1085, 60, 60, 60),
-      { de: [1900, 1150], ate: [2070, 1060], espessura: 110, tapa: true, topo: 150 }, block(1780, 1080, 80, 70), block(2200, 1130, 60, 60, 60),
+      { de: [1060, 1080], ate: [1250, 1150], espessura: 110, tapa: true, topo: 150 }, block(1390, 1210, 80, 70), block(1400, 1080, 60, 60, 60),
+      { de: [1900, 1150], ate: [2070, 1060], espessura: 110, tapa: true, topo: 150 }, block(1745, 1080, 80, 70), block(2200, 1130, 60, 60, 60),
       low([340, 1130], [450, 1160], 70), low([2640, 1070], [2760, 1090], 70),
       // no arvoredo: um tronco caído e duas pedras
       low([1380, 1680], [1580, 1730], 60), ...round(1750, 1530, 50, { topo: 120 }), ...round(1180, 1480, 50, { topo: 110, turn: 20 }),
@@ -90,7 +90,7 @@ function farm() {
       { de: [loft, 480], ate: [loft, 650], espessura: 20, tapa: true, topo: 340 }, { de: [loft, 800], ate: [loft, 950], espessura: 20, tapa: true, topo: 340 },
       // fardos em cima e embaixo, e a carroça
       block(2760, 480, 120, 90, 340), block(2950, 960, 130, 100, 340), block(2800, 760, 100, 80, 340),
-      block(2200, 640, 130, 90), block(2420, 780, 120, 90), block(2030, 860, 110, 90), block(2450, 600, 70, 70, 60),
+      block(2200, 640, 130, 90), block(2420, 780, 120, 90), block(2065, 860, 110, 90), block(2450, 600, 70, 70, 60),
       // a casa, com dois cômodos
       ...wall([300, 950], [300, 300], [pane(250)]), ...corner(wall([300, 300], [1100, 300], [door(560)])), ...wall([1100, 300], [1100, 950], [door(400)]), ...corner(wall([1100, 950], [300, 950], [pane(130), door(520)])),
       ...wall([700, 300], [700, 950], [door(280)]), block(480, 620, 160, 80, 80), block(900, 600, 120, 70, 80),
@@ -143,7 +143,7 @@ function courtyard() {
       ...merlons(560, 1400, 2185), ...merlons(20, 560, 2185), ...merlons(200, 560, 1615),
       // o pátio: o chafariz, a carroça, o depósito e os bonecos de treino
       ...round(1600, 1420, 80, { topo: 110 }), low([1180, 1560], [1360, 1600], 90), low([1950, 1560], [2120, 1520], 90),
-      block(640, 1180, 110, 90), block(760, 1195, 70, 70, 60), block(560, 1420, 150, 80), block(2700, 1500, 110, 90), block(2580, 1515, 70, 70, 60), block(2300, 1850, 160, 80), block(1150, 1860, 130, 80),
+      block(640, 1180, 110, 90), block(785, 1195, 70, 70, 60), block(560, 1420, 150, 80), block(2700, 1500, 110, 90), block(2555, 1515, 70, 70, 60), block(2300, 1850, 160, 80), block(1150, 1860, 130, 80),
       ...round(500, 480, 25, { topo: 180 }), ...round(700, 620, 25, { topo: 180 }), ...round(400, 720, 25, { topo: 180 }), low([560, 250], [720, 250], 50), { ...low([2560, 220], [2760, 220], 60), topo: 290 }, ...round(3000, 200, 35, { topo: 300 }),
       // fora
       low([1180, 2420], [1330, 2460], 70), low([2000, 2440], [2150, 2400], 70), ...round(2600, 2400, 45, { topo: 110 }), ...round(300, 2400, 45, { topo: 110 }),

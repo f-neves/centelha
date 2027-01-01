@@ -1323,7 +1323,7 @@ fn the_tents_hide_and_the_road_is_clear() {
         assert_eq!(seen_from(id, eye, &[inside, corner]), [], "{eye:?}");
     }
     // por cima da paliçada se vê
-    assert_eq!(seen_from(id, (1440, 820), &[(1440, 1050)]), [(1440, 1050)]);
+    assert_eq!(seen_from(id, (1600, 820), &[(1600, 1060)]), [(1600, 1060)]);
 }
 
 /// Ao mezanino se sobe pela escada ou pelos fardos, e por nenhum outro lugar; pela falha do peitoril se salta.
