@@ -390,6 +390,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "centelha-meus-mapas"
+version = "0.1.0"
+dependencies = [
+ "centelha-conta-api",
+ "centelha-supabase",
+ "centelha-telas",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "centelha-preferencias"
 version = "0.1.0"
 dependencies = [
@@ -429,6 +440,7 @@ dependencies = [
  "centelha-engine",
  "centelha-ficha-card",
  "centelha-grid",
+ "centelha-mapas",
  "centelha-supabase",
  "js-sys",
  "serde_json",

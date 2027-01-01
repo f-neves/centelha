@@ -23,6 +23,8 @@
 //                criatura inteira, o equipamento trocado e guardado, o ✕, o fundo e o Esc, o foco e o Tab preso, nada abre o bestiário); remover (cancelado
 //                não apaga). O jogador: a view, sem busca, sem notas, sem controles.
 //
+//   nos Mapas    `p2-mapas.mjs` (a página do Mestre que ainda não tem aba).
+//
 //   sem sessão   a página manda para `entrar/?proximo=<caminho com a consulta>` e não lê as tabelas;
 //   com sessão   no Escudo, o mestre: a página aberta por `mesa?id=` (sem barra, como `mesas/` escreve), o
 //                cabeçalho (nome, papel, descrição, código), as abas com o `?id=`, a trilha e o título; o novo
@@ -31,10 +33,11 @@
 //                para o Grupo; sem a aba do mestre, sem o código, com "Sair", que pergunta, apaga o vínculo e
 //                volta para `mesas/`.
 import { readFileSync } from 'node:fs';
+import { addMapRoutes, checkMaps, drawnCombat } from './p2-mapas.mjs';
 import { addRoutes as addMesasRoutes } from './p2-mesas.mjs';
 import { fakeUser } from './p2-sessao.mjs';
 
-export const MESA_RELS = ['mesa/', 'mesa/grupo/', 'mesa/criaturas/', 'mesa/diario/', 'mesa/arquivos/'];
+export const MESA_RELS = ['mesa/', 'mesa/grupo/', 'mesa/criaturas/', 'mesa/diario/', 'mesa/arquivos/', 'mesa/mapas/'];
 export const MESA_ENTRIES = MESA_RELS.flatMap((rel) => [
   { rel, part: null, viewer: 'sem sessão' },
   { rel, part: null, viewer: 'com sessão' },
@@ -307,6 +310,7 @@ function addRoutes(fakeAuth) {
     c.encerrado_em = end ? '2026-12-23T12:00:00+00:00' : null;
     return { json: { encerrado_em: c.encerrado_em } };
   });
+  addMapRoutes(fakeAuth, MASTER_TABLE, denied);
   // abrir um combate (F6c): o mapa guardado na mesa e a função `mesa-intencao`
   fakeAuth.route('GET', (p) => p === '/rest/v1/grid_mapa', ({ entry, session }) => (session ? { json: MAPS.filter((m) => ['mesa_id', 'nome'].every((k) => !entry.query[k] || m[k] === eq(entry.query[k]))).map(({ id, texto }) => ({ id, texto })) } : denied));
   fakeAuth.route('POST', (p) => p === '/rest/v1/grid_mapa', ({ entry, session }) => {
@@ -316,6 +320,8 @@ function addRoutes(fakeAuth) {
   });
   fakeAuth.route('POST', (p) => p === '/functions/v1/mesa-intencao', ({ entry, session }) => {
     if (!session) return denied;
+    const drawn = drawnCombat(entry.query);
+    if (drawn) return drawn;
     const map = MAPS.find((m) => m.id === entry.query.mapa && m.mesa_id === MASTER_TABLE);
     if (entry.query.acao !== 'novo_combate' || entry.query.mesa !== MASTER_TABLE || entry.query.sistema !== 'pgr' || !map) return { status: 404, json: { erro: 'mapa_inexistente' } };
     if (combatsFull) return { status: 413, json: { erro: 'combates_demais' } };
@@ -450,6 +456,9 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     };
   })()`;
 
+  if (rel === 'mesa/mapas/') {
+    return checkMaps({ ctx, wasmAsked, base, open, ev, ready, dialogOpen, press, problem, calls, tables: { master: MASTER_TABLE, player: PLAYER_TABLE } });
+  }
   if (rel === 'mesa/criaturas/') {
     return checkCreatures({ wasmAsked, fakeAuth, base, open, ev, ready, dialogOpen, press, problem, calls });
   }

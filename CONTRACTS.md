@@ -10,12 +10,13 @@ centelha-data      <- centelha-engine <- centelha-grid (o motor do tabuleiro, AD
        |                  |
        +---- centelha-web (site)
 centelha-supabase  <- centelha-conta-api, centelha-conta, centelha-app, centelha-telas
-centelha-conta-api <- centelha-conta, centelha-criaturas, centelha-grupo, centelha-escudo, centelha-preferencias (a sessão e os passos, rlib; ADR 0010)
-centelha-telas     <- centelha-conta, centelha-criaturas, centelha-grupo, centelha-escudo, centelha-preferencias (só no wasm32)
+centelha-conta-api <- centelha-conta, centelha-criaturas, centelha-grupo, centelha-escudo, centelha-meus-mapas, centelha-preferencias (a sessão e os passos, rlib; ADR 0010)
+centelha-telas     <- centelha-conta, centelha-criaturas, centelha-grupo, centelha-escudo, centelha-meus-mapas, centelha-preferencias (só no wasm32)
 centelha-conta     (o segundo pacote do site, ADR 0009; o centelha-web só o usa em teste)
 centelha-criaturas (o pacote da aba Criaturas da mesa, ADR 0010)
 centelha-grupo     (o pacote da aba Grupo da mesa, ADR 0010)
 centelha-escudo    (o pacote do Escudo do mestre, na página mesa/, ADR 0010)
+centelha-meus-mapas (o pacote dos mapas do Mestre, na página mesa/mapas/, ADR 0023)
 centelha-preferencias (o pacote da página configuracoes/, de todo leitor; tarefa 105)
 centelha-mesa-wasm (o motor da mesa em WebAssembly para a função do servidor, ADR 0017; depende do centelha-grid só no wasm32)
 centelha-fichas-wasm (os números de uma peça, da ficha ou do bestiário, em WebAssembly para a função do servidor; depende de centelha-data e centelha-engine)
