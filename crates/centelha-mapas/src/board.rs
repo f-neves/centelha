@@ -173,10 +173,11 @@ impl Board {
         self.group.is_some()
     }
 
-    /// Mostra o mapa do grupo, ou volta ao desenho. A escolha se solta, para nenhuma tecla mexer no que não se vê.
+    /// Mostra o mapa do grupo, ou volta ao desenho. A escolha e a linha pela metade se soltam, para nenhuma tecla mexer no que não se vê.
     pub fn show_group(&mut self, group: Option<Drawing>) {
         self.drag = None;
         if group.is_some() {
+            self.line.clear();
             self.chosen.clear();
         }
         self.group = group;
@@ -674,8 +675,6 @@ impl Board {
         };
         if let Some(group) = &self.group {
             out.drawing = group.clone();
-            out.chosen.clear();
-            out.line.clear();
             return out;
         }
         let now = self.at.map(|at| self.view.map(at));

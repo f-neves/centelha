@@ -455,6 +455,18 @@ fn the_levels_the_ramps_and_the_edges_have_their_tools() {
     b.escape().unwrap();
     assert_eq!(*b.chosen(), Chosen::from([Part::Edge(0), Part::Edge(1)]));
 
+    // voltar ao começo fecha a volta, como no muro, e dois pontos já são uma beira
+    for (x, y) in [(1000, 1000), (1300, 1000), (1300, 1300), (1000, 1000)] {
+        click(&mut b, x, y).unwrap();
+    }
+    assert!(!b.busy());
+    assert_eq!(b.editor().drawing().edges.len(), 5);
+    click(&mut b, 1500, 1000).unwrap();
+    click(&mut b, 1800, 1000).unwrap();
+    b.finish().unwrap();
+    assert_eq!(b.editor().drawing().edges.len(), 6);
+    assert!(b.undo() && b.undo());
+
     // a beira se escolhe pela linha, e a ponta se arrasta
     b.take(Tool::Choose).unwrap();
     click(&mut b, 250, 1003).unwrap();
@@ -495,7 +507,10 @@ fn the_group_view_is_only_seen_and_any_change_leaves_it() {
     assert_eq!(b.editor().drawing(), &was);
     assert!(!b.as_group());
 
+    b.take(Tool::Wall).unwrap();
+    click(&mut b, 100, 100).unwrap();
     show(&mut b);
+    assert!(b.shown().line.is_empty() && !b.busy());
     b.press(px(700, 650), false, false).unwrap();
     b.point(px(900, 900), false);
     let shown = b.shown();
