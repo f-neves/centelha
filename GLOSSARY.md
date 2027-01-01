@@ -194,6 +194,10 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | o passo de quem corre no Tick | `Stride` (`Dash`, `Run`), `Clock::stride` | | Arranque ou Corrida (L12) |
 | a régua da Corrida e do Salto | `MOVEMENT_TIMING` | | Velocidade 3: Preparo 2, Golpe 1, Recuperação 0 (leitura do Grid) |
 | mapa por partes (o editor monta o mapa) | `Map::from_parts`, `Parts` (`RegionPart`, `WallPart`, `OpeningPart`), `Map::parts` | | sai sempre na versão 4, com as conferências da leitura do `mapa.json` |
+| desenho (o mapa que o Mestre edita, ADR 0023) | `Drawing`, `DrawnWall`, `Gap` (`centelha-mapas`) | | o texto guardado tem `"desenho": 1`; a porta é um vão dentro do muro inteiro, e o `mapa.json` sai dele (`combat_text`) |
+| desenho trancado (só para ver) | `Opened::locked`, `Refusal::Locked` | | tem algo que este editor não conhece: nunca se salva por cima |
+| encaixe do ponteiro | `snap` | | o vértice, depois o muro, depois a grade de 50 cm, que só ajuda a desenhar |
+| fresta (aviso do editor) | `Warning::Chink` | | a ponta de um muro a até 30 cm do outro, sem encostar |
 | teto da queda | `FALL_DAMAGE_CEILING` | | o "teto em 355" do livro |
 | altura da queda | `fall_height` | | só a medida; o dano é do motor de regras |
 | apoio (bípede, quadrúpede, outro) | `Support` (`Biped`, `Quadruped`, `Other`) | | `corpo.apoio` da ficha de criatura |
