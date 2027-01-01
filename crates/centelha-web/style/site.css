@@ -3982,13 +3982,25 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 /* A peça escolhida e os botões que mexem nela, numa linha só deles. Sem peça, os botões somem e o lugar fica, e o rótulo tem
    sempre a altura de duas linhas: escolher e soltar não empurra o tabuleiro, em qualquer largura de janela. */
 .mesa-quem { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; flex: 1 0 100%; min-width: 0; }
-.mesa-quem::before { content: ""; height: 2.4rem; margin-right: -.8rem; }
+.mesa-quem::before { content: ""; height: 2.5rem; margin-right: -.8rem; }
 .mesa-quem .btn { flex: none; }
 .mesa-quem[data-vazia] > :not(#mesa-escolhida) { visibility: hidden; }
-.mesa-quem > .btn[hidden] { display: inline-block; }
 /* aqui o tabuleiro vem antes dos botões, e não há o que guardar */
 @media (max-width: 900px), (pointer: coarse) { .mesa-quem[data-vazia] > :not(#mesa-escolhida) { display: none; } }
-#mesa-escolhida { flex: 1 1 15rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.2rem; overflow-wrap: anywhere; }
+/* No computador, o registro fica ao lado deles, e o tabuleiro sobe. A quebra antes da linha é fixa: a prévia do Desfazer, que
+   muda de tamanho, não a divide com eles. */
+.mesa-quebra { display: none; }
+@media (min-width: 901px) and (not (pointer: coarse)) {
+  .mesa-quebra { display: block; flex: 1 0 100%; }
+  .mesa-quem { flex: 3 1 32rem; gap: .3rem .5rem; }
+  .mesa-quem::before { margin-right: -.5rem; }
+  .mesa-quem .btn { padding-inline: .55rem; }
+  /* o Soltar some com `hidden`, e o lugar dele também fica: sem o !important, a regra geral de [hidden] vence */
+  .mesa-quem > .btn[hidden] { display: inline-block !important; }
+  /* tem a altura da linha dos botões, ou quatro linhas quando cai embaixo: o texto dele não a estica */
+  .mesa-combate .grid-ordens .grid-registro { flex: 1 1 18rem; align-self: stretch; height: auto; contain: size; contain-intrinsic-height: 5.2em; }
+}
+#mesa-escolhida { flex: 1 1 12rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.2rem; overflow-wrap: anywhere; }
 /* "Encerrando…" é mais curto que os outros textos do botão, e a barra de cima não muda de forma com ele */
 #mesa-encerrar { min-width: 11.5rem; }
 .mesa-combate .grid-ordens input[type="number"] { width: 5em; }
