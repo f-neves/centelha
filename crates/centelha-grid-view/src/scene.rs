@@ -1073,7 +1073,7 @@ mod tests {
     #[test]
     fn a_trunk_covers_the_wall_that_stops_the_piece() {
         let maps = wild();
-        assert_eq!(maps.len(), 12);
+        assert_eq!(maps.len(), 15);
         let (mut trees, mut blocks) = (0, 0);
         for (name, scene, all) in &maps {
             // os três muros cruzados no mesmo ponto são uma pedra só, e só eles
@@ -1148,7 +1148,12 @@ mod tests {
     fn only_the_short_wall_of_known_height_is_round() {
         for (name, mut scene, all) in wild() {
             let stones = scene.soil.unwrap().grown == Grown::Stones;
-            let rocky = ["Caverna", "Desfiladeiro", "Praia com rochedos"];
+            let rocky = [
+                "Caverna",
+                "Desfiladeiro",
+                "Praia com rochedos",
+                "Passo da montanha",
+            ];
             assert_eq!(stones, rocky.contains(&name.as_str()), "{name}");
             assert!(
                 all.iter()

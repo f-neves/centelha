@@ -12,10 +12,11 @@ import { CITY } from './mapas/cidade.mjs';
 import { DUNGEON } from './mapas/masmorra.mjs';
 import { NATURE } from './mapas/natureza.mjs';
 import { ROAD } from './mapas/estrada.mjs';
+import { RUINS } from './mapas/ruinas.mjs';
 import { SIMPLE } from './mapas/simples.mjs';
 
 const DIR = new URL('../../crates/centelha-web/art/grid/mapas/', import.meta.url);
-const MAPS = { ...SIMPLE, ...NATURE, ...CITY, ...DUNGEON, ...ROAD };
+const MAPS = { ...SIMPLE, ...NATURE, ...CITY, ...DUNGEON, ...ROAD, ...RUINS };
 
 let wrong = 0;
 for (const [id, m] of Object.entries(MAPS)) {
