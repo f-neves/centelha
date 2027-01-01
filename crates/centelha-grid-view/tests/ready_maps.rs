@@ -11,14 +11,18 @@
 )]
 
 use centelha_grid::Point;
+use centelha_grid::board::wire;
 use centelha_grid::door::{DoorAction, DoorActor, Doors};
 use centelha_grid::map::{DoorState, Map, OpeningKind};
 use centelha_grid::path::Wall;
 use centelha_grid::path::check_path;
+use serde_json::{Value, json};
 
 /// O raio de quem procura fresta (um ponto) e o de uma pessoa, em cm.
 const PROBE: i32 = 0;
 const PERSON: i32 = 25;
+/// A altura de quem anda, em cm: é dela que saem o degrau e a descida.
+const HEIGHT: i32 = 170;
 /// O passo da sonda. Um ponto que anda de 5 em 5 cm acha todo vão reto com 5 cm livres ou mais; o mais estreito não, e nele não
 /// passa peça nenhuma que se use.
 const STEP: i32 = 5;
@@ -58,8 +62,26 @@ fn at(x: i32, y: i32) -> Point {
     Point::new(x, y).unwrap()
 }
 
-/// Até onde um corpo de raio `r` chega a partir de `from`, andando na grade de [`STEP`].
+/// Até onde um corpo de raio `r` chega a partir de `from`, andando na grade de [`STEP`], sem olhar a altura do chão.
 fn reach(map: &Map, walls: &[Wall], r: i32, from: (i32, i32)) -> Vec<(i32, i32)> {
+    walk(map, walls, r, from, |_| true)
+}
+
+/// Até onde uma pessoa chega andando, com todas as portas abertas: os muros, o degrau e a descida.
+fn on_foot(map: &Map, from: (i32, i32)) -> Vec<(i32, i32)> {
+    let (walls, ground) = (barriers(map, DoorState::Open), map.ground());
+    walk(map, &walls, PERSON, from, |leg| {
+        ground.check_climb(HEIGHT, leg).is_ok()
+    })
+}
+
+fn walk(
+    map: &Map,
+    walls: &[Wall],
+    r: i32,
+    from: (i32, i32),
+    climbs: impl Fn(&[Point]) -> bool,
+) -> Vec<(i32, i32)> {
     let (w, h) = (map.width() / STEP, map.height() / STEP);
     let index = |(x, y): (i32, i32)| usize::try_from(y / STEP * (w + 1) + x / STEP).unwrap();
     let mut seen = vec![false; usize::try_from((w + 1) * (h + 1)).unwrap()];
@@ -73,7 +95,8 @@ fn reach(map: &Map, walls: &[Wall], r: i32, from: (i32, i32)) -> Vec<(i32, i32)>
             if q.0 < 0 || q.1 < 0 || q.0 > map.width() || q.1 > map.height() || seen[index(q)] {
                 continue;
             }
-            if check_path(r, &[at(p.0, p.1), at(q.0, q.1)], walls, &[], &[]).is_ok() {
+            let leg = [at(p.0, p.1), at(q.0, q.1)];
+            if climbs(&leg) && check_path(r, &leg, walls, &[], &[]).is_ok() {
                 seen[index(q)] = true;
                 todo.push(q);
             }
@@ -91,6 +114,8 @@ fn every_ready_map_opens_and_says_what_it_is() {
         [
             "corredor-com-duas-salas",
             "sala-com-porta",
+            "salao-com-galeria",
+            "taverna",
             "terreno-aberto"
         ]
     );
@@ -163,6 +188,12 @@ fn closed_places(id: &str) -> &'static [(Spot, Spot)] {
     match id {
         "sala-com-porta" => &[((700, 300), (200, 300))],
         "corredor-com-duas-salas" => &[((300, 200), (300, 550)), ((1000, 900), (300, 550))],
+        "taverna" => &[
+            ((700, 800), (100, 100)),
+            ((1200, 900), (100, 100)),
+            ((1200, 900), (700, 800)),
+        ],
+        "salao-com-galeria" => &[((1000, 1100), (100, 100))],
         _ => &[],
     }
 }
@@ -264,7 +295,7 @@ fn ten_people_fit_and_reach_each_other() {
     for (id, m) in ready() {
         let walls = barriers(&m, DoorState::Open);
         let mut free: Vec<(i32, i32)> = Vec::new();
-        for p in reach(&m, &walls, PERSON, (200, 300)) {
+        for p in reach(&m, &walls, PERSON, (100, 100)) {
             if p.0 >= PERSON
                 && p.1 >= PERSON
                 && free
@@ -297,4 +328,154 @@ fn the_probe_finds_a_gap_between_two_plain_walls() {
             "a sonda não viu o vão que começa em {from}"
         );
     }
+}
+
+fn map_of(id: &str) -> Map {
+    ready().into_iter().find(|(name, _)| name == id).unwrap().1
+}
+
+/// O texto sem os pedaços dados, cada um achado uma vez só.
+fn without(text: &str, parts: &[&str]) -> Map {
+    let mut text = text.to_owned();
+    for part in parts {
+        assert_eq!(text.matches(part).count(), 1, "{part}");
+        text = text.replace(part, "");
+    }
+    Map::from_json(&text).unwrap()
+}
+
+const HALL: &str = include_str!("../../centelha-web/art/grid/mapas/salao-com-galeria.json");
+const WEST_STAIRS: &str = r#"{"tipo":"piso","pontos":[[200,500],[350,500],[350,1000],[200,1000]],"rampa":{"de":[275,1000,0],"ate":[275,500,250]}},"#;
+const EAST_STAIRS: &str = r#"{"tipo":"piso","pontos":[[1650,500],[1800,500],[1800,1000],[1650,1000]],"rampa":{"de":[1725,1000,0],"ate":[1725,500,250]}},"#;
+
+/// À galeria se sobe por qualquer das duas escadas, e por nenhum outro lugar.
+#[test]
+fn the_gallery_is_reached_by_either_staircase_and_nowhere_else() {
+    for (gone, climbs) in [
+        (&[][..], true),
+        (&[WEST_STAIRS], true),
+        (&[EAST_STAIRS], true),
+        (&[WEST_STAIRS, EAST_STAIRS], false),
+    ] {
+        let map = without(HALL, gone);
+        assert_eq!(map.ground().floor_at(at(1000, 300)), 250);
+        assert_eq!(
+            on_foot(&map, (1000, 1100)).contains(&(1000, 300)),
+            climbs,
+            "{} escadas a menos",
+            gone.len()
+        );
+    }
+}
+
+/// Pela falha do peitoril se desce saltando, e andando não; o peitoril barra os dois.
+#[test]
+fn the_gap_in_the_parapet_is_for_jumping() {
+    let map = map_of("salao-com-galeria");
+    let (walls, ground) = (barriers(&map, DoorState::Open), map.ground());
+    let down = |x: i32| [at(x, 400), at(x, 650)];
+    for x in [940, 1000, 1060] {
+        assert!(
+            check_path(PERSON, &down(x), &walls, &[], &[]).is_ok(),
+            "{x}"
+        );
+        assert!(ground.check_climb(HEIGHT, &down(x)).is_err(), "{x}");
+        let jump = ground.check_climb_jump(HEIGHT, &down(x)).unwrap();
+        assert!(jump.is_some(), "{x}");
+    }
+    for x in [500, 850, 1150, 1500] {
+        assert!(
+            check_path(PERSON, &down(x), &walls, &[], &[]).is_err(),
+            "{x}"
+        );
+    }
+}
+
+/// Ao palco da taverna se sobe andando, por qualquer lado livre.
+#[test]
+fn the_stage_is_a_single_step() {
+    let map = map_of("taverna");
+    let ground = map.ground();
+    assert_eq!(ground.floor_at(at(350, 350)), 50);
+    for from in [at(700, 350), at(350, 700)] {
+        assert!(ground.check_climb(HEIGHT, &[from, at(350, 350)]).is_ok());
+    }
+}
+
+/// O corpo de uma peça no formato da mesa.
+const BODY: &str =
+    include_str!("../../centelha-grid/tests/fixtures/mesa/cenario/02-por-a-peca-1.json");
+const KEY: &str = "000102030405060708090a0b0c0d0e0f";
+
+fn bytes_of(base64: &str) -> Vec<u8> {
+    const LETTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let (mut out, mut acc, mut bits) = (Vec::new(), 0_u32, 0);
+    for c in base64.bytes().filter(|&c| c != b'=') {
+        let six = LETTERS.iter().position(|&l| l == c).unwrap();
+        acc = (acc << 6) | u32::try_from(six).unwrap();
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(u8::try_from((acc >> bits) & 0xff).unwrap());
+        }
+    }
+    out
+}
+
+/// O que o grupo vê, pelas chamadas do servidor: o combate abre no mapa, a peça de um jogador entra em `mine` e as do Mestre em
+/// `others`. Devolve quais das outras estão na vista.
+fn seen_from(id: &str, mine: Spot, others: &[Spot]) -> Vec<Spot> {
+    let text = map_of(id).to_json();
+    let read = |reply: &str| -> Value { serde_json::from_str(reply).unwrap() };
+    let snapshot = |v: &Value| bytes_of(v["instantaneo"].as_str().unwrap_or_else(|| panic!("{v}")));
+    let mut now = snapshot(&read(&wire::new_combat(&text, "pgr")));
+    for (k, &(x, y)) in std::iter::once(&mine).chain(others).enumerate() {
+        let mut body = read(BODY)["intencao"]["corpo"].take();
+        body["pos"] = json!([x, y]);
+        body["lado"] = json!(usize::from(k > 0));
+        body["dono"] = if k == 0 { json!(7) } else { json!("mestre") };
+        let place = json!({"v": 1, "tipo": "por", "peca": k + 1, "corpo": body});
+        now = snapshot(&read(&wire::intent(
+            &now,
+            &text,
+            "mestre",
+            &place.to_string(),
+        )));
+    }
+    let view = read(&wire::view(&now, &text, "jogadores", "chao", KEY));
+    let pieces = view["vista"]["pecas"].as_array().unwrap();
+    let spots: Vec<Value> = pieces.iter().map(|p| p["pos"].clone()).collect();
+    assert!(spots.contains(&json!([mine.0, mine.1])));
+    others
+        .iter()
+        .copied()
+        .filter(|o| spots.contains(&json!([o.0, o.1])))
+        .collect()
+}
+
+/// O peitoril esconde quem está atrás dele, dos dois lados, e quem está na falha aparece a quem olha de frente.
+#[test]
+fn the_parapet_hides_who_is_behind_it() {
+    let hall = "salao-com-galeria";
+    let (above, in_the_gap, outside) = ((600, 300), (1000, 350), (100, 100));
+    assert_eq!(
+        seen_from(hall, (600, 850), &[above, in_the_gap, outside]),
+        []
+    );
+    assert_eq!(
+        seen_from(hall, (1000, 850), &[above, in_the_gap]),
+        [in_the_gap]
+    );
+    let (at_its_foot, far) = ((600, 600), (600, 1100));
+    assert_eq!(seen_from(hall, above, &[at_its_foot, far, outside]), [far]);
+}
+
+/// Do salão da taverna não se vê o depósito nem a rua.
+#[test]
+fn the_storeroom_is_not_seen_from_the_hall() {
+    let (on_stage, stored, street) = ((350, 350), (1200, 800), (1500, 1200));
+    assert_eq!(
+        seen_from("taverna", (700, 800), &[on_stage, stored, street]),
+        [on_stage]
+    );
 }
