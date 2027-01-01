@@ -345,15 +345,15 @@ const TRUNK_LONG: f32 = 2.0;
 /// Um muro desenhado redondo.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Trunk {
-    /// Os oito cantos, em volta.
-    pub outline: [(f32, f32); 8],
+    /// Os cantos, em volta. Nenhum, no muro que outro já desenha: o bloco grande é feito de três cruzados.
+    pub outline: Vec<(f32, f32)>,
     /// Um tronco; senão, uma pedra.
     pub tree: bool,
 }
 
 /// Oito lados rentes, por fora, ao muro como o motor o barra: o eixo com a espessura em volta, de pontas redondas. Por dentro
 /// dele, o jogador acharia que cabe onde não cabe.
-fn round(w: &Wall) -> [(f32, f32); 8] {
+fn round(w: &Wall) -> Vec<(f32, f32)> {
     /// A tangente de 22,5°: o meio lado do octógono de raio 1.
     const HALF: f32 = 0.414_213_57;
     let (dx, dz) = (w.b.0 - w.a.0, w.b.1 - w.a.1);
@@ -366,7 +366,7 @@ fn round(w: &Wall) -> [(f32, f32); 8] {
             p.1 + (uz * along + ux * side) * r,
         )
     };
-    [
+    vec![
         at(w.b, 1.0, -HALF),
         at(w.b, 1.0, HALF),
         at(w.b, HALF, 1.0),
@@ -376,6 +376,30 @@ fn round(w: &Wall) -> [(f32, f32); 8] {
         at(w.a, -HALF, -1.0),
         at(w.b, HALF, -1.0),
     ]
+}
+
+/// O bloco de três muros iguais cruzados no meio, a 60° um do outro: doze lados por fora dos três, um rente a cada ponta e um
+/// entre cada duas.
+fn block(w: &Wall) -> Vec<(f32, f32)> {
+    let (dx, dz) = (w.b.0 - w.a.0, w.b.1 - w.a.1);
+    let len = sqrt(dx * dx + dz * dz).max(1e-6);
+    let middle = ((w.a.0 + w.b.0) * 0.5, (w.a.1 + w.b.1) * 0.5);
+    let (c30, r) = (sqrt(0.75), w.thickness * 0.5);
+    // a distância do meio a cada lado
+    let (tip, gap) = (len * 0.5 + r, len * 0.5 * c30 + r);
+    let (mut ux, mut uz) = (dx / len, dz / len);
+    let mut out = Vec::with_capacity(12);
+    for i in 0..12 {
+        let (here, next) = if i % 2 == 0 { (tip, gap) } else { (gap, tip) };
+        // o canto entre este lado e o seguinte, 30° adiante
+        let along = (next - here * c30) * 2.0;
+        out.push((
+            middle.0 + ux * here - uz * along,
+            middle.1 + uz * here + ux * along,
+        ));
+        (ux, uz) = (ux * c30 - uz * 0.5, uz * c30 + ux * 0.5);
+    }
+    out
 }
 
 /// A que distância da porta o ponto do teclado está nela, em metros.
@@ -398,20 +422,40 @@ impl Scene {
     /// O tronco ou a pedra que o muro `i` é, nos mapas de natureza: o curto, grosso e de altura conhecida. Na tela do jogador a
     /// altura só chega com o muro visto de perto, e até lá ele se desenha como qualquer outro (ADR 0018).
     pub fn grown(&self, i: usize) -> Option<Trunk> {
-        let w = self.walls.get(i)?;
         let kind = self.soil.as_ref().map_or(Grown::None, |s| s.grown);
+        let w = self.short(i).filter(|_| kind != Grown::None)?;
+        let tree = w.height >= TREE_M && kind != Grown::Stones;
+        if !tree && kind == Grown::Trunks {
+            return None;
+        }
+        // os outros dois do bloco: o mesmo meio, a mesma espessura e a mesma altura
+        let middle = |w: &Wall| (w.a.0 + w.b.0, w.a.1 + w.b.1);
+        let same = |o: &Wall| {
+            let (p, q) = (middle(w), middle(o));
+            (p.0 - q.0).abs() < 0.05
+                && (p.1 - q.1).abs() < 0.05
+                && o.thickness == w.thickness
+                && o.heights_cm == w.heights_cm
+        };
+        let all: Vec<usize> = (0..self.walls.len())
+            .filter(|&k| self.short(k).is_some_and(same))
+            .collect();
+        let outline = match all[..] {
+            [first, _, _] if first == i => block(w),
+            [_, _, _] => Vec::new(),
+            _ => round(w),
+        };
+        Some(Trunk { outline, tree })
+    }
+
+    /// O muro `i`, se é curto, grosso, inteiro e de altura sabida.
+    fn short(&self, i: usize) -> Option<&Wall> {
+        let w = self.walls.get(i)?;
         let known = w.heights_cm.is_some_and(|(_, top)| top != i32::MAX);
         let (dx, dz) = (w.b.0 - w.a.0, w.b.1 - w.a.1);
         let short = sqrt(dx * dx + dz * dz) <= TRUNK_LONG * w.thickness;
         let plain = self.look(i) == Look::Stone;
-        if kind == Grown::None || !(known && short && plain && w.hides) {
-            return None;
-        }
-        let tree = w.height >= TREE_M;
-        (tree || kind == Grown::Rocks).then(|| Trunk {
-            outline: round(w),
-            tree,
-        })
+        (known && short && plain && w.hides).then_some(w)
     }
 
     /// O muro `i` da cena como o desenho e o clique o veem: a porta aberta é a folha girada na dobradiça (a ponta
@@ -1029,18 +1073,26 @@ mod tests {
     #[test]
     fn a_trunk_covers_the_wall_that_stops_the_piece() {
         let maps = wild();
-        assert_eq!(maps.len(), 9);
-        let mut trees = 0;
+        assert_eq!(maps.len(), 12);
+        let (mut trees, mut blocks) = (0, 0);
         for (name, scene, all) in &maps {
             trees += all.iter().filter(|(_, t)| t.tree).count();
             for (i, t) in all {
                 let w = scene.walls[*i];
                 let r = w.thickness * 0.5;
+                // o muro que outro desenha: o contorno é o dele
+                let t = all[..=all.iter().position(|(k, _)| k == i).unwrap()]
+                    .iter()
+                    .rfind(|(_, t)| !t.outline.is_empty())
+                    .map_or(t, |(_, t)| t);
+                let n = t.outline.len();
+                blocks += usize::from(n == 12);
                 // o canto: de que lado de cada face está o ponto
                 let inside = |p: (f32, f32)| {
-                    (0..8).all(|k| {
-                        let (a, b) = (t.outline[k], t.outline[(k + 1) % 8]);
-                        (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0) >= -1e-3
+                    (0..n).all(|k| {
+                        let (a, b) = (t.outline[k], t.outline[(k + 1) % n]);
+                        let size = (b.0 - a.0).hypot(b.1 - a.1);
+                        ((b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0)) / size >= -0.015
                     })
                 };
                 for turn in 0..72u8 {
@@ -1050,25 +1102,31 @@ mod tests {
                         assert!(inside((end.0 + out.0, end.1 + out.1)), "{name}: {i}");
                     }
                 }
-                let (dx, dz) = (w.b.0 - w.a.0, w.b.1 - w.a.1);
-                for c in t.outline {
+                // o bloco tapa o vão entre as pontas dele, e mais nada
+                let over = if n == 12 { r * 0.5 + 0.02 } else { r * 0.09 };
+                let near = |c: (f32, f32), w: &Wall| {
+                    let (dx, dz) = (w.b.0 - w.a.0, w.b.1 - w.a.1);
                     let along = ((c.0 - w.a.0) * dx + (c.1 - w.a.1) * dz) / (dx * dx + dz * dz);
                     let k = along.clamp(0.0, 1.0);
-                    let far = (c.0 - w.a.0 - dx * k).hypot(c.1 - w.a.1 - dz * k);
-                    assert!(far <= r * 1.09, "{name}: {i}");
+                    (c.0 - w.a.0 - dx * k).hypot(c.1 - w.a.1 - dz * k)
+                };
+                for &c in &t.outline {
+                    let far = all.iter().map(|(k, _)| near(c, &scene.walls[*k]));
+                    assert!(far.fold(f32::MAX, f32::min) <= r + over, "{name}: {i}");
                 }
             }
         }
-        assert!(trees > 150, "{trees}");
+        assert!(trees > 150 && blocks > 30, "{trees}, {blocks}");
     }
 
     /// O muro de altura não sabida, o comprido e a porta continuam como sempre; o baixo é pedra, menos no cemitério, onde é túmulo.
     #[test]
     fn only_the_short_wall_of_known_height_is_round() {
         for (name, mut scene, all) in wild() {
+            let stones = scene.soil.unwrap().grown == Grown::Stones;
             assert!(
                 all.iter()
-                    .all(|(i, t)| t.tree == (scene.walls[*i].height >= TREE_M))
+                    .all(|(i, t)| t.tree == (!stones && scene.walls[*i].height >= TREE_M))
             );
             let rocks = all.iter().any(|(_, t)| !t.tree);
             assert!(name != "Cemitério" || !rocks);
