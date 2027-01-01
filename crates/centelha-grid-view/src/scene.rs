@@ -1029,7 +1029,7 @@ mod tests {
     #[test]
     fn a_trunk_covers_the_wall_that_stops_the_piece() {
         let maps = wild();
-        assert_eq!(maps.len(), 9);
+        assert_eq!(maps.len(), 11);
         let mut trees = 0;
         for (name, scene, all) in &maps {
             trees += all.iter().filter(|(_, t)| t.tree).count();
