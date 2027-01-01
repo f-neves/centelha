@@ -207,12 +207,21 @@ fn own(i: usize, w: &DrawnWall) -> Vec<Problem> {
 /// A fresta que ainda parece engano, em cm. Mais larga que isto, é passagem.
 const CHINK_MAX: f64 = 30.0;
 
+/// Se os dois muros podem se encostar ou deixar uma fresta: a conta rápida, que poupa a de verdade num mapa grande.
+fn neighbours(w: &DrawnWall, o: &DrawnWall) -> bool {
+    let room = f64::from(w.thickness) / 2.0 + f64::from(o.thickness) / 2.0 + CHINK_MAX;
+    let apart = |a: i32, b: i32, c: i32, d: i32| f64::from(a.min(b)) - f64::from(c.max(d)) > room;
+    let off = |a: i32, b: i32, c: i32, d: i32| apart(a, b, c, d) || apart(c, d, a, b);
+    !off(w.a.x(), w.b.x(), o.a.x(), o.b.x()) && !off(w.a.y(), w.b.y(), o.a.y(), o.b.y())
+}
+
 /// Os avisos do desenho.
 pub fn warnings(d: &Drawing) -> Vec<Warning> {
     let mut out = Vec::new();
     for (i, w) in d.walls.iter().enumerate() {
         for end in [w.a, w.b] {
-            let near = d.walls.iter().enumerate().filter(|&(j, _)| j != i);
+            let near = d.walls.iter().enumerate();
+            let near = near.filter(|&(j, o)| j != i && neighbours(w, o));
             let gap = |o: &DrawnWall| {
                 let body = f64::from(w.thickness) / 2.0 + f64::from(o.thickness) / 2.0;
                 far(end, o.a, o.b) - body
@@ -234,7 +243,8 @@ pub fn warnings(d: &Drawing) -> Vec<Warning> {
                 && g <= CHINK_MAX
             {
                 let chink = Warning::Chink { wall: i, near };
-                if !out.contains(&chink) {
+                // as duas pontas podem dar com o mesmo muro
+                if out.last() != Some(&chink) {
                     out.push(chink);
                 }
             }

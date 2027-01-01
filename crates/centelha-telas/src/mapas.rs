@@ -1,5 +1,6 @@
 //! "Meus mapas" (ADR 0023): a lista dos mapas que o Mestre desenhou nesta mesa, em `mesa/mapas/`. Novo, partir de um mapa
-//! pronto, abrir um arquivo, baixar, duplicar, renomear, apagar e abrir um combate. O editor entra nesta página depois.
+//! pronto, abrir um arquivo, baixar, duplicar, renomear, apagar e abrir um combate. Com `&desenho=` no endereço, a mesma página
+//! abre o mapa no editor ([`editor`]).
 //!
 //! Aqui estão o desenho e a ordem dos passos; o que se pede ao banco é do `centelha-supabase` ([`DrawingsApi`]), e o que se faz
 //! com o texto do mapa, do `centelha-mapas`.
@@ -12,6 +13,11 @@
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
+pub mod editor;
+#[cfg(target_arch = "wasm32")]
+mod paint;
+#[cfg(target_arch = "wasm32")]
+mod studio;
 #[cfg(target_arch = "wasm32")]
 pub use browser::montar;
 
@@ -44,6 +50,22 @@ pub mod ids {
     /// A fala dos botões, e o link que às vezes vem com ela.
     pub const SAID: &str = "mapas-fala";
     pub const LINK: &str = "mapas-link";
+    /// A parte da lista e a do editor: uma por vez.
+    pub const LISTING: &str = "mapas-bloco";
+    pub const EDITOR: &str = "mapa-editor";
+    /// O nome do mapa aberto, a volta à lista, a fala e o link dela.
+    pub const TITLE: &str = "mapa-nome";
+    pub const BACK: &str = "mapa-voltar";
+    pub const EDITOR_SAID: &str = "mapa-fala";
+    pub const EDITOR_LINK: &str = "mapa-link";
+    /// O que aparece quando outra aba salvou antes, e o botão que abre o que está lá.
+    pub const CLASH: &str = "mapa-conflito";
+    pub const REOPEN: &str = "mapa-reabrir";
+    /// As ferramentas, o desenho, o quadro ao lado e a lista de erros.
+    pub const WORK: &str = "mapa-trabalho";
+    pub const CANVAS: &str = "mapa-tela";
+    pub const PANEL: &str = "mapa-quadro";
+    pub const NOTES: &str = "mapa-erros";
 }
 
 /// O maior arquivo que a página lê, em bytes. O `mapa.json` é mais comprido que o desenho dele, que tem o teto do banco.
@@ -102,7 +124,7 @@ pub trait Page {
         value: &str,
         ok: &str,
     ) -> impl Future<Output = Option<String>>;
-    /// O foco no botão Baixar do mapa, que não muda nada; sem o mapa na lista, no nome do mapa novo.
+    /// O foco no Editar do mapa, que não muda nada; sem o mapa na lista, no nome do mapa novo.
     fn focus(&self, drawing: &str);
     /// O texto de um arquivo do site.
     fn file_text(&self, url: &str) -> impl Future<Output = Option<String>>;
@@ -121,6 +143,20 @@ pub struct Table {
     pub id: String,
 }
 
+/// A lista da mesa.
+pub fn list_href(table: &Table) -> String {
+    format!(
+        "{}mesa/mapas?id={}",
+        table.base,
+        encode_component(&table.id)
+    )
+}
+
+/// O editor, com o mapa aberto.
+pub fn edit_href(table: &Table, drawing: &str) -> String {
+    format!("{}&desenho={}", list_href(table), encode_component(drawing))
+}
+
 /// O que os botões usam.
 #[derive(Debug)]
 pub struct Desk<'a, P, A> {
@@ -134,7 +170,7 @@ fn size_text(bytes: u64) -> String {
     format!("{} KB", bytes.div_ceil(1024).max(1))
 }
 
-fn row_html(d: &TableDrawing, date: &dyn Fn(&str) -> String) -> String {
+fn row_html(d: &TableDrawing, date: &dyn Fn(&str) -> String, table: &Table) -> String {
     let (id, name) = (escape(&d.id), escape(&d.name));
     let when = format!(
         "mudado em {}, {}",
@@ -150,18 +186,19 @@ fn row_html(d: &TableDrawing, date: &dyn Fn(&str) -> String) -> String {
             )
         })
         .collect();
+    let edit = escape(&edit_href(table, &d.id));
     format!(
-        "<li class=\"cb-combate\" data-mapa=\"{id}\"><span class=\"cb-quem\"><b>{name}</b> <span class=\"cb-quando\">{when}</span></span><span class=\"bloco-acoes\">{acts}</span></li>"
+        "<li class=\"cb-combate\" data-mapa=\"{id}\"><span class=\"cb-quem\"><b>{name}</b> <span class=\"cb-quando\">{when}</span></span><span class=\"bloco-acoes\"><a class=\"btn mini\" href=\"{edit}\" aria-label=\"Editar: {name}\">Editar</a>{acts}</span></li>"
     )
 }
 
 /// A lista, na ordem do banco: o último salvo primeiro.
-pub fn list_html(rows: &[TableDrawing], date: &dyn Fn(&str) -> String) -> String {
+pub fn list_html(rows: &[TableDrawing], date: &dyn Fn(&str) -> String, table: &Table) -> String {
     if rows.is_empty() {
         return "<p class=\"vazio\">Você ainda não tem mapas nesta mesa. Crie um acima, a partir de um mapa pronto ou em branco.</p>"
             .to_owned();
     }
-    let all: String = rows.iter().map(|d| row_html(d, date)).collect();
+    let all: String = rows.iter().map(|d| row_html(d, date, table)).collect();
     format!("<ul class=\"cb-lista\">{all}</ul>")
 }
 
@@ -239,7 +276,8 @@ impl<P: Page, A: DrawingsApi> Desk<'_, P, A> {
     }
 
     fn draw(&self, rows: &[TableDrawing]) {
-        self.page.html(&list_html(rows, &|iso| self.page.date(iso)));
+        self.page
+            .html(&list_html(rows, &|iso| self.page.date(iso), self.table));
     }
 
     /// Lê a lista na abertura da página. Sem ela (outra pessoa, o banco ainda sem os mapas, a rede), fica a frase, e nada que

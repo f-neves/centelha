@@ -197,6 +197,9 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | desenho (o mapa que o Mestre edita, ADR 0023) | `Drawing`, `DrawnWall`, `Gap` (`centelha-mapas`) | | o texto guardado tem `"desenho": 1`; a porta é um vão dentro do muro inteiro, e o `mapa.json` sai dele (`combat_text`) |
 | desenho trancado (só para ver) | `Opened::locked`, `Refusal::Locked` | | tem algo que este editor não conhece: nunca se salva por cima |
 | encaixe do ponteiro | `snap` | | o vértice, depois o muro, depois a grade de 50 cm, que só ajuda a desenhar |
+| quadro do editor (a ferramenta na mão, o gesto pela metade e a escolha) | `Board` (`centelha_mapas::board`), `Tool`, `Shown` | | não é o `Board` do combate; o que se vê no meio do gesto sai da mesma conta que o grava |
+| câmera do editor | `View` (`centelha_mapas::view`) | | em pixels por cm |
+| folha (o mapa aberto, com a versão que se conhece) | `Sheet` (`centelha_telas::mapas::editor`) | | o texto sem resposta vai de novo antes do novo |
 | fresta (aviso do editor) | `Warning::Chink` | | a ponta de um muro a até 30 cm do outro, sem encostar |
 | teto da queda | `FALL_DAMAGE_CEILING` | | o "teto em 355" do livro |
 | altura da queda | `fall_height` | | só a medida; o dano é do motor de regras |
