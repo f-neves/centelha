@@ -864,7 +864,32 @@ A escolha sobre peça à vista muda a linha, anda o `nseq` e manda `{"n": nseq}`
 - **O combate encerrado** se lê como antes, e nada se grava nele: o lance, o desfazer, a jogada, o nome, a arte, a anotação, o `grid_peca` (que a tela grava direto) e o mostrar dão **409 `combate_encerrado`** (`PT409` no banco), o mesmo com ele na lista ou fora dela. Quem não podia gravar recebe a recusa de antes, sem saber do encerramento. A repetição de um lance já gravado devolve o mesmo resultado. O que não chegaria a gravar responde como no aberto: a intenção que o motor recusa, e apagar a anotação que não existe. A ficha se apaga no site mesmo com a peça num combate encerrado: só solta o `ficha_id`. Quem recusa são gatilhos, sob a trava do combate: o lance que chega junto com o encerrar ou entra antes dele, ou é recusado.
 - **O aviso de encerrar e reabrir:** o evento `combate` no tópico privado `combate:<id>:jogadores`, que o Mestre também ouve, com `{"e", "a", "n"}`: `e` se encerrou (falso, se reabriu), `a` o último lote e `n` o `nseq`, que anda junto. Não leva nome, hora nem autor. A tela que está atrás de `a` busca os lotes antes de se fechar; entre dois avisos vale o de `n` maior. Pedir o que já está, ou ter o reabrir recusado, não avisa. Quem perdeu a mensagem lê `encerrado`, verdadeiro ou falso, em `grid_abrir_do_jogador`, `grid_lotes_do_jogador`, `grid_visao_atual` e `grid_eventos_com_avisos`: o canal avisa, e quem diz é o banco. Pela leitura sabe também quem está com um combate fora da lista aberto.
 - Quem não pode recebe `P0002`, `mesa_inexistente` ou `combate_inexistente`, igual ao que não existe. **A lista não é trava de acesso:** o link de um combate segue valendo para qualquer membro da mesa.
-- **O teto por mesa:** 50 mapas e 100 combates, **números sem medida**. Quem confere é um gatilho depois do insert em `grid_mapa` e em `grid_combate`, com uma trava por mesa: pedidos juntos não passam do teto, e quem não é Mestre da mesa recebe a recusa de sempre, sem saber se ela está cheia. A recusa do mapa é 413, com o código `PT413` e a mensagem `mapas_demais`, do PostgREST; a do combate é 413 `combates_demais`, da função `mesa-intencao` (no banco, `54000`). Apagar um mapa abre lugar. **Os 100 combates são os abertos:** encerrar um abre lugar, e reabrir com 100 abertos é recusado (413, código `PT413`, mensagem `combates_demais`). **Com os encerrados, o total é de 1000 por mesa**, também sem medida: no total, encerrar não abre lugar, a recusa ao abrir é a mesma, e reabrir ainda vale. A recusa não diz qual dos dois foi: a tela sabe contando os abertos na lista do Mestre. Combate não se apaga sozinho, só com a mesa.
+- **O teto por mesa:** 200 mapas, com 50 MiB de texto na soma (`grid-mapa-copia.sql`; sem ela, 50 mapas e nenhuma soma), e 100 combates, **números sem medida**. Quem confere é um gatilho depois do insert em `grid_mapa` e em `grid_combate`, com uma trava por mesa: pedidos juntos não passam do teto, e quem não é Mestre da mesa recebe a recusa de sempre, sem saber se ela está cheia. A recusa do mapa é 413, com o código `PT413` e a mensagem `mapas_demais` ou, pela soma, `mapas_sem_espaco`, do PostgREST; a do combate é 413 `combates_demais`, da função `mesa-intencao` (no banco, `54000`). Apagar um mapa abre lugar. **Os 100 combates são os abertos:** encerrar um abre lugar, e reabrir com 100 abertos é recusado (413, código `PT413`, mensagem `combates_demais`). **Com os encerrados, o total é de 1000 por mesa**, também sem medida: no total, encerrar não abre lugar, a recusa ao abrir é a mesma, e reabrir ainda vale. A recusa não diz qual dos dois foi: a tela sabe contando os abertos na lista do Mestre. Combate não se apaga sozinho, só com a mesa.
+
+**Os desenhos de mapa** (ADR 0023; `supabase/migracoes/grid-desenhos.sql` e `grid-mapa-copia.sql`, cada um com volta e confere): o desenho é o que o Mestre edita, e o mapa do combate é uma cópia dele em `grid_mapa`. Nada no banco liga os dois. Tudo por `rpc`, de qualquer Mestre da mesa (`grid_sou_mestre`); a tabela `grid_desenho` não tem concessão nenhuma. O jogador, o Mestre de outra mesa e quem é de fora recebem a mesma recusa do que não existe.
+
+| chamada | devolve |
+|---|---|
+| `grid_desenhos_da_mesa(p_mesa)` | `[{"id", "nome", "versao", "criado_em", "mudado_em", "tamanho"}]`, do último salvo ao mais antigo; `tamanho` em bytes |
+| `grid_ler_desenho(p_desenho)` | o mesmo, com `mesa` e `texto` |
+| `grid_criar_desenho(p_mesa, p_id, p_nome, p_texto)` | a linha como na lista; o `p_id` é do navegador, e o pedido repetido devolve a que existe |
+| `grid_salvar_desenho(p_desenho, p_versao, p_texto)` | `{"ok": true, "versao", "mudado_em"}`, ou `{"ok": false, "recusa": "versao_velha", "versao", "mudado_em"}` com a de agora, sem gravar. O texto igual ao guardado é aceito em qualquer versão, sem gravar |
+| `grid_renomear_desenho(p_desenho, p_nome)` | nada (204); não muda a versão nem o `mudado_em` |
+| `grid_apagar_desenho(p_desenho)` | nada (204); não toca em combate nem em mapa |
+| `grid_guardar_mapa(p_mesa, p_nome, p_texto)` | o id do mapa da mesa com este texto, o que já existe ou um novo. O reaproveitado segue com o nome que tinha |
+
+As recusas, pelo código e pela mensagem:
+
+| mensagem | código | HTTP | quando |
+|---|---|---|---|
+| `mesa_inexistente`, `desenho_inexistente` | `P0002` | 500 | não existe, foi apagado, é de outra mesa, ou quem pede não é Mestre dela |
+| `desenhos_demais` | `PT413` | 413 | a mesa já tem 50 desenhos |
+| `desenho_grande` | `PT413` | 413 | o texto passa de 1 MiB |
+| `id_recusado` | `PT409` | 409 | o id já é de outro desenho, desta mesa ou não: crie com outro |
+| `mapas_demais`, `mapas_sem_espaco`, `mapa_grande` | `PT413` | 413 | 200 mapas; 50 MiB na soma; texto acima de 4 MiB |
+| a do banco, com `grid_desenho_nome_check` | `23514` | 400 | nome vazio, só de espaço, com mais de 120 letras ou com caractere de controle |
+
+O texto do desenho é opaco: o banco só confere o tamanho. Cada texto diferente que se abre ocupa um dos 200 lugares, e mapa com combate não se apaga.
 
 **O evento versão 2** (`supabase/migracoes/grid-evento-v2.sql`, com volta e confere): o CHECK de `grid_evento` de `grid-mesa.sql` só aceitava `"v":1`; a fatia d do Grid trouxe eventos de versão 2 (`escondida`, `mostrada`, `aliado`, `sem_aliado`). A migração o troca por um que aceita a versão como inteiro 1 ou 2, as versões que o motor conhece (a palavra final é do motor); cada versão nova pede uma migração, e os testes da função, que passam a partida inteira das fixtures, quebram no CI no dia em que o motor trouxer uma que o banco não aceita. Só relaxa uma tabela do Grid.
 
