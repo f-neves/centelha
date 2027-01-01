@@ -304,6 +304,11 @@ impl Board {
         }
     }
 
+    /// Larga o arrasto sem fazer nada: o navegador tomou o ponteiro.
+    pub fn drop_drag(&mut self) {
+        self.drag = None;
+    }
+
     /// O que o arrasto faz no desenho, e o que fica escolhido. É a mesma conta no meio do gesto e no fim dele.
     fn gesture(&self, drag: Drag, d: &mut Drawing) -> Done<Chosen> {
         if self.editor.locked() && drag != Drag::Box {

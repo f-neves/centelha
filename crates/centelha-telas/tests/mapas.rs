@@ -343,7 +343,7 @@ fn broken() -> String {
 fn the_list_shows_each_map_escaped_with_its_five_buttons() {
     let mut d = row("a\"", "A <b>torre</b>", "");
     d.size = 1025;
-    let html = list_html(&[d], &|iso| format!("<{iso}>"));
+    let html = list_html(&[d], &|iso| format!("<{iso}>"), &table());
     assert!(html.contains("data-mapa=\"a&quot;\""));
     assert!(html.contains("<b>A &lt;b&gt;torre&lt;/b&gt;</b>"));
     assert!(html.contains("mudado em &lt;m&gt;, 2 KB<"));
@@ -351,9 +351,10 @@ fn the_list_shows_each_map_escaped_with_its_five_buttons() {
         assert!(html.contains(&format!("data-ato=\"{act}\"")), "{act}");
         assert!(Act::read(act).is_some());
     }
+    assert!(html.contains("href=\"/centelha/mesa/mapas?id=m1&amp;desenho=a%22\""));
     assert!(html.contains("aria-label=\"Apagar: A &lt;b&gt;torre&lt;/b&gt;\""));
     assert_eq!(Act::read("outro"), None);
-    assert!(list_html(&[], &str::to_owned).contains("ainda não tem mapas"));
+    assert!(list_html(&[], &str::to_owned, &table()).contains("ainda não tem mapas"));
 }
 
 #[test]

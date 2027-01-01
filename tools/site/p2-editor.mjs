@@ -1,0 +1,185 @@
+// O editor dos mapas do Mestre na Prova 2 (`mesa/mapas?id=<mesa>&desenho=<mapa>`, ADR 0023). Quem chama é o `p2-mapas.mjs`.
+//
+//   desenhar   uma sala com porta pelo ponteiro, o quadro da porta, o teclado, desfazer; salvar com Ctrl+S e reabrir igual;
+//   o banco    a resposta perdida se pede de novo antes do texto novo; outra aba não se grava por cima, e dá para guardar como
+//              outro mapa; a sessão vencida e o mapa apagado deixam o desenho na tela;
+//   sair       com mudança por salvar, o navegador pergunta; sem mudança, não;
+//   de outra versão   abre só para ver, e nada se salva;
+//   o combate  salva antes, e o texto que o jogador recebe não traz o nome do mapa;
+//   o tamanho  um mapa de 100 m com 2.000 muros e 200 aberturas: o tempo de um quadro com a sala toda sendo arrastada.
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+/** Um mapa de 100 × 100 m: 2.000 muros de 2 m, 200 deles com porta. */
+function huge() {
+  const walls = [];
+  for (let y = 0; y < 50; y++) {
+    for (let x = 0; x < 40; x++) {
+      const [ax, ay] = [x * 250 + 20, y * 200 + 100];
+      const gaps = (x + y * 40) % 10 ? [] : [{ em: 50, largura: 100, tipo: 'porta', estado: 'fechada', secreta: false, quem_abre: 'todos', material: 'tabuas', trancada: false, chave: false }];
+      walls.push({ de: [ax, ay], ate: [ax + 200, ay], espessura: 20, tapa: true, aberturas: gaps });
+    }
+  }
+  const floor = { tipo: 'piso', pontos: [[0, 0], [10000, 0], [10000, 10000], [0, 10000]] };
+  return JSON.stringify({ desenho: 1, largura: 10000, altura: 10000, regioes: [floor], muros: walls, beiras: [], objetos: [] });
+}
+
+/** `bank` é o banco de mentira do `p2-mapas.mjs`: as linhas, as falhas a dar e os pedidos. */
+export async function checkEditor({ ctx, open, ev, ready, dialogOpen, press, problem, bank, master }) {
+  const { rows, fail, bodies } = bank;
+  const d1 = rows().find((r) => r.nome === 'Campo');
+  const at = (id) => `mesa/mapas?id=${master}&desenho=${id}`;
+  const saves = () => bodies('grid_salvar_desenho');
+  const load = async (id) => {
+    const { page } = await open(at(id));
+    await ready(page);
+    await page.waitFor("!!document.getElementById('mapa-tela')?.dataset.vista", 15000).catch(() => problem('o editor não abriu'));
+    return page;
+  };
+  const page = await load(d1.id);
+
+  const frame = (p) => p.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+  const where = (p, x, y) => ev(p, `(() => { const c = document.getElementById('mapa-tela'); const r = c.getBoundingClientRect(); const [s, ox, oy] = c.dataset.vista.split(' ').map(Number); return { x: r.left + c.clientLeft + ${x} * s + ox, y: r.top + c.clientTop + ${y} * s + oy }; })()`);
+  const mouse = async (p, type, x, y, more = {}) => p.send('Input.dispatchMouseEvent', { type, ...(await where(p, x, y)), button: 'left', clickCount: 1, ...more });
+  const drag = async (p, a, b) => { await mouse(p, 'mouseMoved', ...a); await mouse(p, 'mousePressed', ...a); await mouse(p, 'mouseMoved', ...b); await mouse(p, 'mouseReleased', ...b); await frame(p); };
+  const click = async (p, ...a) => { await mouse(p, 'mouseMoved', ...a); await mouse(p, 'mousePressed', ...a); await mouse(p, 'mouseReleased', ...a); await frame(p); };
+  const key = async (p, k, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) await p.send('Input.dispatchKeyEvent', { type, key: k, code: k.length === 1 ? `Key${k.toUpperCase()}` : k, modifiers }); await frame(p); };
+  const tool = async (p, t) => { await press(p, `[data-ferramenta="${t}"]`); await frame(p); };
+  const act = async (p, a) => { await press(p, `#mapa-editor [data-faz="${a}"]`); await frame(p); };
+  const set = async (p, field, value) => {
+    await ev(p, `(() => { const f = document.querySelector('[data-campo="${field}"]'); if (f.type === 'checkbox') f.checked = ${JSON.stringify(value)}; else f.value = ${JSON.stringify(value)}; f.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await frame(p);
+  };
+  const said = (p) => ev(p, "document.getElementById('mapa-fala').textContent");
+  const says = async (p, want) => { if (!(await p.waitFor(`document.getElementById('mapa-fala').textContent === ${JSON.stringify(want)}`, 8000).then(() => true, () => false))) problem(`a fala do editor é ${JSON.stringify(await said(p))}, e não ${JSON.stringify(want)}`); };
+  const title = (p) => ev(p, "document.querySelector('#mapa-quadro h3')?.textContent");
+  const now = (id) => JSON.parse(rows().find((r) => r.id === id).texto);
+  const shot = async (p, name) => { if (process.env.FOTOS) writeFileSync(join(process.env.FOTOS, `${name}.png`), Buffer.from((await p.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
+  // o navegador pergunta ao sair só quando o `beforeunload` é recusado
+  const asks = (p) => ev(p, "(() => { const e = new Event('beforeunload', { cancelable: true }); dispatchEvent(e); return e.defaultPrevented; })()");
+
+  if (await ev(page, "document.getElementById('mapa-nome').textContent") !== 'Campo') problem('o editor não diz o nome do mapa');
+  if (!(await ev(page, "document.getElementById('mapas-bloco').hidden && !document.getElementById('mapa-trabalho').hidden"))) problem('a lista não deu lugar ao editor');
+  if (await asks(page)) problem('sem mudança, a página pergunta ao sair');
+
+  // desenhar: a sala arrastada, a porta num clique, e o quadro dela
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await frame(page);
+  await tool(page, 'sala');
+  await drag(page, [500, 500], [900, 800]);
+  if ((await title(page)) !== '5 partes escolhidas') problem(`depois da sala, o quadro diz ${await title(page)}`);
+  await tool(page, 'porta');
+  await click(page, 700, 500);
+  if ((await title(page)) !== 'Porta') problem(`depois da porta, o quadro diz ${await title(page)}`);
+  await click(page, 1500, 1200);
+  await says(page, 'Clique num muro: a porta e a janela ficam nele.');
+  await set(page, 'material', 'carvalho');
+  await set(page, 'trancada', true);
+  await shot(page, 'editor-1280');
+  // um muro clique a clique, que o Esc termina, e que o teclado apaga e desfaz
+  await tool(page, 'muro');
+  await click(page, 1200, 300);
+  await click(page, 1500, 300);
+  await key(page, 'Escape');
+  if ((await title(page)) !== 'Muro') problem(`depois do muro, o quadro diz ${await title(page)}`);
+  await key(page, 'Delete');
+  await key(page, 'z', 2);
+  await key(page, 'z', 2);
+  if (!(await asks(page))) problem('com mudança por salvar, a página não pergunta ao sair');
+  if (saves().length) problem('o editor salvou sem ninguém pedir');
+  await key(page, 's', 2);
+  await says(page, 'Mapa salvo.');
+  const kept = now(d1.id);
+  const door = kept.muros[0]?.aberturas?.[0];
+  if (kept.muros.length !== 4 || kept.regioes.length !== 1 || door?.material !== 'carvalho' || door?.trancada !== true) problem(`o mapa salvo: ${JSON.stringify(kept).slice(0, 500)}`);
+  if (await asks(page)) problem('depois de salvar, a página pergunta ao sair');
+
+  // a resposta que se perde: o texto antigo vai de novo, e só então o novo
+  const count = saves().length;
+  await tool(page, 'piso');
+  await drag(page, [1200, 900], [1500, 1200]);
+  fail('grid_salvar_desenho', 'perde');
+  await act(page, 'salvar');
+  await page.waitFor("document.getElementById('mapa-fala').textContent.startsWith('O mapa não foi salvo.')", 8000).catch(async () => problem(`com a resposta perdida: ${await said(page)}`));
+  await drag(page, [1600, 900], [1800, 1200]);
+  await act(page, 'salvar');
+  await says(page, 'Mapa salvo.');
+  const sent = saves().slice(count);
+  if (sent.length !== 3 || sent[0].p_texto !== sent[1].p_texto || sent[2].p_versao !== sent[0].p_versao + 1) problem(`a resposta perdida: ${JSON.stringify(sent.map((s) => [s.p_versao, s.p_texto.length]))}`);
+
+  // outra aba salvou antes: nada por cima, e o daqui se guarda como outro
+  const other = await load(d1.id);
+  await tool(other, 'terreno');
+  await drag(other, [100, 100], [300, 300]);
+  await act(other, 'salvar');
+  await says(other, 'Mapa salvo.');
+  const theirs = rows().find((r) => r.id === d1.id).texto;
+  await tool(page, 'piso');
+  await drag(page, [100, 1200], [300, 1400]);
+  await act(page, 'salvar');
+  await says(page, 'Outra aba salvou este mapa antes desta. Nada foi gravado por cima.');
+  if (rows().find((r) => r.id === d1.id).texto !== theirs) problem('uma aba gravou por cima da outra');
+  await shot(page, 'editor-conflito');
+  const before = rows().length;
+  await act(page, 'outro');
+  await says(page, 'Guardado como outro mapa: Campo (cópia).');
+  const copy = rows().find((r) => r.nome === 'Campo (cópia)');
+  if (rows().length !== before + 1 || (await ev(page, 'location.search')) !== `?id=${master}&desenho=${copy?.id}`) problem(`guardar como outro: ${rows().length}, ${await ev(page, 'location.search')}`);
+
+  // o combate: salva antes, e o texto que vai não traz o nome
+  await tool(page, 'piso');
+  await drag(page, [400, 1200], [600, 1400]);
+  await act(page, 'combate');
+  await says(page, 'Combate aberto: Campo (cópia). Os jogadores ainda não o veem na lista deles.');
+  const fight = bodies('grid_guardar_mapa').at(-1);
+  if (now(copy.id).regioes.length !== JSON.parse(fight.p_texto).regioes.length || fight.p_texto.includes('Campo')) problem(`o mapa do combate: ${JSON.stringify(fight).slice(0, 300)}`);
+
+  // a sessão que vence e o mapa apagado noutra aba: o desenho continua aqui
+  await drag(other, [400, 100], [600, 300]);
+  rows().splice(rows().findIndex((r) => r.id === d1.id), 1);
+  await act(other, 'salvar');
+  await says(other, 'Este mapa foi apagado noutra aba. O desenho ainda está aqui.');
+  if (!(await asks(other))) problem('com o mapa apagado, a página deixa sair sem perguntar');
+  if (!(await ev(other, "document.getElementById('mapa-reabrir').hidden"))) problem('com o mapa apagado, ainda se oferece abrir o que está guardado');
+
+  // de uma versão que o editor não conhece: só para ver
+  rows().push({ ...copy, id: '60000000-0000-4000-8000-0000000000d9', nome: 'Do futuro', texto: copy.texto.replace('"desenho":1', '"desenho":2,"luzes":[1]') });
+  const future = await load('60000000-0000-4000-8000-0000000000d9');
+  const tries = saves().length;
+  await tool(future, 'sala');
+  await drag(future, [500, 500], [900, 800]);
+  await key(future, 's', 2);
+  if (saves().length !== tries || (await ev(future, "!!document.querySelector('#mapa-quadro [data-campo]')"))) problem('o mapa de outra versão se mudou');
+
+  // o mapa que não existe
+  const { page: lost } = await open(at('60000000-0000-4000-8000-0000000000ff'));
+  await ready(lost);
+  await lost.waitFor("document.getElementById('mapa-fala').textContent !== 'Abrindo o mapa…'", 8000).catch(() => problem('o mapa que não existe ficou abrindo'));
+  if (!(await ev(lost, "document.getElementById('mapa-trabalho').hidden"))) problem('o mapa que não existe abriu o editor');
+
+  // o mapa grande: cada quadro com tudo sendo arrastado
+  rows().push({ ...copy, id: '60000000-0000-4000-8000-0000000000da', nome: 'Grande', texto: huge() });
+  const wide = await load('60000000-0000-4000-8000-0000000000da');
+  if (await ev(wide, "document.getElementById('mapa-fala').textContent")) problem(`o mapa grande diz ${await said(wide)}`);
+  const count2 = await ev(wide, "document.querySelector('#mapa-quadro .nota-mini')?.textContent");
+  if (!/Muros: 2000\. Portas e janelas: 200\./.test(count2)) problem(`o mapa grande: ${count2}`);
+  const times = await wide.eval(`(async () => {
+    const c = document.getElementById('mapa-tela'), r = c.getBoundingClientRect();
+    const send = (type, x, y) => c.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: r.left + x, clientY: r.top + y, button: 0, pointerId: 1 }));
+    c.setPointerCapture = () => {};
+    const [s, ox, oy] = c.dataset.vista.split(' ').map(Number);
+    send('pointerdown', 2, 2); send('pointermove', c.clientWidth - 2, c.clientHeight - 2); send('pointerup', c.clientWidth - 2, c.clientHeight - 2);
+    await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    const real = window.requestAnimationFrame; let job = null; window.requestAnimationFrame = (f) => { job = f; return 1; };
+    const out = [];
+    send('pointerdown', ox + 120 * s, oy + 100 * s);
+    for (let i = 1; i <= 20; i++) { const t = performance.now(); send('pointermove', ox + 120 * s + i, oy + 100 * s + i / 2); job?.(0); job = null; out.push(performance.now() - t); }
+    const t = performance.now(); send('pointerup', ox + 120 * s + 20, oy + 100 * s + 10); job?.(0); const end = performance.now() - t;
+    window.requestAnimationFrame = real;
+    out.sort((a, b) => a - b);
+    return { middle: out[10], worst: out[19], end, chosen: document.querySelector('#mapa-quadro h3').textContent };
+  })()`);
+  await shot(wide, 'editor-grande');
+  for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_(salvar|ler)_desenho/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
+  return `mapa grande (${times.chosen}): quadro ${times.middle.toFixed(1)} ms, pior ${times.worst.toFixed(1)}, soltar ${times.end.toFixed(1)}`;
+}
