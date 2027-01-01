@@ -4270,6 +4270,9 @@
      "batalha": 3,
      "arranque": 6,
      "corrida": 7
+    },
+    "escalada": {
+     "batalha": 2
     }
    },
    "equipamento": {
@@ -4728,7 +4731,8 @@
   "formas": [],
   "poderes": [],
   "locomocao": {
-   "terra": 3
+   "terra": 3,
+   "escalada": 2
   },
   "tecnicas": [],
   "artes": [],
@@ -33563,6 +33567,9 @@
      "batalha": 3,
      "arranque": 5,
      "corrida": 7
+    },
+    "escalada": {
+     "batalha": 2
     }
    },
    "equipamento": {
@@ -33911,7 +33918,8 @@
   "formas": [],
   "poderes": [],
   "locomocao": {
-   "terra": 3
+   "terra": 3,
+   "escalada": 2
   },
   "tecnicas": [],
   "artes": [],
@@ -70027,6 +70035,9 @@
      "batalha": 1,
      "arranque": 2,
      "corrida": 3
+    },
+    "escalada": {
+     "batalha": 1
     }
    },
    "equipamento": {
@@ -70403,7 +70414,8 @@
   "formas": [],
   "poderes": [],
   "locomocao": {
-   "terra": 1
+   "terra": 1,
+   "escalada": 1
   },
   "tecnicas": [],
   "artes": [],
@@ -70924,6 +70936,9 @@
      "batalha": 1,
      "arranque": 2,
      "corrida": 3
+    },
+    "escalada": {
+     "batalha": 1
     }
    },
    "equipamento": {
@@ -71302,7 +71317,8 @@
   "formas": [],
   "poderes": [],
   "locomocao": {
-   "terra": 1
+   "terra": 1,
+   "escalada": 1
   },
   "tecnicas": [],
   "artes": [],
@@ -71407,6 +71423,9 @@
      "batalha": 1,
      "arranque": 2,
      "corrida": 3
+    },
+    "escalada": {
+     "batalha": 1
     }
    },
    "equipamento": {
@@ -71810,7 +71829,8 @@
   "formas": [],
   "poderes": [],
   "locomocao": {
-   "terra": 1
+   "terra": 1,
+   "escalada": 1
   },
   "tecnicas": [],
   "artes": [],
@@ -126546,6 +126566,9 @@
     },
     "voo": {
      "batalha": 3
+    },
+    "escalada": {
+     "batalha": 1
     }
    },
    "equipamento": {
@@ -126897,7 +126920,8 @@
   "poderes": [],
   "locomocao": {
    "terra": 2,
-   "voo": 3
+   "voo": 3,
+   "escalada": 1
   },
   "tecnicas": [],
   "artes": [],
