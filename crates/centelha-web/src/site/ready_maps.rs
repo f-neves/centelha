@@ -160,6 +160,47 @@ const GROUPS: &[Group] = &[
         ],
     },
     Group {
+        label: "Ruínas e lugares raros",
+        maps: &[
+            ReadyMap {
+                id: "conves-de-um-navio",
+                name: "Convés de um navio",
+                about: "36 × 21 m, os castelos de popa e de proa, e duas pranchas para o barco ao lado",
+                text: include_str!("../../art/grid/mapas/conves-de-um-navio.json"),
+            },
+            ReadyMap {
+                id: "arena",
+                name: "Arena",
+                about: "34 × 28 m, a areia no fundo, a arquibancada em degraus e dois portões",
+                text: include_str!("../../art/grid/mapas/arena.json"),
+            },
+            ReadyMap {
+                id: "mina-abandonada",
+                name: "Mina abandonada",
+                about: "32 × 24 m, galerias em volta de um salão, trilhos e um poço de 4 m com saída",
+                text: include_str!("../../art/grid/mapas/mina-abandonada.json"),
+            },
+            ReadyMap {
+                id: "ruinas-na-mata",
+                name: "Ruínas na mata",
+                about: "32 × 26 m, paredes quebradas, um altar e árvores em volta",
+                text: include_str!("../../art/grid/mapas/ruinas-na-mata.json"),
+            },
+            ReadyMap {
+                id: "passo-da-montanha",
+                name: "Passo da montanha",
+                about: "36 × 20 m, uma trilha estreita à beira de uma queda de 4 m e outra por cima",
+                text: include_str!("../../art/grid/mapas/passo-da-montanha.json"),
+            },
+            ReadyMap {
+                id: "torre-em-ruinas",
+                name: "Torre em ruínas",
+                about: "26 × 20 m, meio andar a 3 m, a escada, o entulho e um rombo na parede",
+                text: include_str!("../../art/grid/mapas/torre-em-ruinas.json"),
+            },
+        ],
+    },
+    Group {
         label: "Simples",
         maps: &[
             ReadyMap {
@@ -295,7 +336,10 @@ mod tests {
         let road = at("label=\"Estrada, costa e fortaleza\"");
         assert!(at("value=\"caverna\"") < road);
         assert!(road < at("value=\"desfiladeiro\""));
-        assert!(at("value=\"praia-com-rochedos\"") < at("label=\"Simples\""));
+        let ruins = at("label=\"Ruínas e lugares raros\"");
+        assert!(at("value=\"praia-com-rochedos\"") < ruins);
+        assert!(ruins < at("value=\"conves-de-um-navio\""));
+        assert!(at("value=\"torre-em-ruinas\"") < at("label=\"Simples\""));
         assert!(at("label=\"Simples\"") < at("value=\"sala-com-porta\""));
     }
 }

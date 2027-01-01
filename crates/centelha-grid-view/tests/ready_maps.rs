@@ -87,6 +87,9 @@ fn entrance(id: &str) -> Spot {
         "templo-subterraneo" => (50, 1200),
         "esgoto" => (100, 750),
         "caverna" => (100, 1230),
+        "arena" => (100, 1400),
+        "mina-abandonada" => (100, 1150),
+        "passo-da-montanha" => (100, 900),
         "desfiladeiro" => (100, 950),
         "patio-do-castelo" => (100, 2500),
         "praia-com-rochedos" => (100, 1250),
@@ -170,30 +173,36 @@ fn every_ready_map_opens_and_says_what_it_is() {
         names,
         [
             "acampamento-na-estrada",
+            "arena",
             "beco-e-telhados",
             "cais-do-porto",
             "caverna",
             "celas-da-prisao",
             "cemiterio",
             "clareira-na-floresta",
+            "conves-de-um-navio",
             "corredor-com-duas-salas",
             "cripta",
             "desfiladeiro",
             "esgoto",
             "fazenda-com-celeiro",
             "floresta-fechada",
+            "mina-abandonada",
             "pantano",
+            "passo-da-montanha",
             "patio-do-castelo",
             "planicie-com-colinas",
             "ponte-sobre-o-fosso",
             "portao-da-muralha",
             "praca-do-mercado",
             "praia-com-rochedos",
+            "ruinas-na-mata",
             "sala-com-porta",
             "salao-com-galeria",
             "taverna",
             "templo-subterraneo",
             "terreno-aberto",
+            "torre-em-ruinas",
             "vau-do-rio"
         ]
     );
@@ -329,14 +338,15 @@ fn closed_places(id: &str) -> &'static [(Spot, Spot)] {
             ((480, 450), (900, 450)),
             ((2100, 700), (100, 100)),
         ],
+        "arena" => &[((1700, 1600), (100, 1400))],
         "patio-do-castelo" => &[((1300, 150), (1300, 500)), ((1600, 1600), (1600, 2400))],
         _ => &[],
     }
 }
 
-/// O [`reach`], com o degrau e a descida no mapa em que é um piso alto que fecha o lugar: a muralha e o pátio.
+/// O [`reach`], com o degrau e a descida no mapa em que é um piso alto que fecha o lugar: a muralha, o pátio e a arena.
 fn reach_in(id: &str, map: &Map, walls: &[Wall], r: i32, from: Spot) -> Vec<Spot> {
-    if !["portao-da-muralha", "patio-do-castelo"].contains(&id) {
+    if !["portao-da-muralha", "patio-do-castelo", "arena"].contains(&id) {
         return reach(map, walls, r, from);
     }
     let ground = map.ground();
@@ -418,8 +428,10 @@ fn every_door_alone_joins_its_two_sides() {
         for wall in doors_of(&m) {
             let (a, b) = (m.walls()[wall].a(), m.walls()[wall].b());
             let middle = ((a.x() + b.x()) / 2, (a.y() + b.y()) / 2);
-            // as do muro do cemitério têm prova própria
-            if id == "cemiterio" && [(1400, 1950), (300, 1100)].contains(&middle) {
+            // as do muro do cemitério e as da torre, que têm uma falha ao lado, têm prova própria
+            if id == "cemiterio" && [(1400, 1950), (300, 1100)].contains(&middle)
+                || id == "torre-em-ruinas"
+            {
                 continue;
             }
             let walls = only_open(&m, wall);
@@ -798,6 +810,21 @@ fn a_large_creature_crosses() {
         ("praia-com-rochedos", (100, 1250), (3500, 1250)),
         ("praia-com-rochedos", (100, 1250), (2080, 1200)),
         ("praia-com-rochedos", (100, 1250), (2850, 300)),
+        ("conves-de-um-navio", (100, 100), (500, 870)),
+        ("conves-de-um-navio", (100, 100), (3000, 870)),
+        ("conves-de-um-navio", (1600, 700), (1500, 1600)),
+        ("arena", (100, 1400), (3300, 1400)),
+        ("arena", (100, 1400), (1700, 150)),
+        ("arena", (100, 1400), (1700, 2420)),
+        ("mina-abandonada", (100, 1150), (3100, 1790)),
+        ("mina-abandonada", (100, 1150), (2150, 790)),
+        ("ruinas-na-mata", (60, 1380), (3100, 1240)),
+        ("ruinas-na-mata", (1500, 60), (1440, 2540)),
+        ("ruinas-na-mata", (60, 1380), (2060, 1300)),
+        ("passo-da-montanha", (100, 900), (3500, 950)),
+        ("passo-da-montanha", (100, 900), (2200, 500)),
+        ("torre-em-ruinas", (100, 100), (1500, 900)),
+        ("torre-em-ruinas", (100, 100), (900, 1150)),
     ] {
         assert!(
             on_foot_of(&map_of(id), LARGE, from, false).contains(&to),
@@ -1204,7 +1231,7 @@ fn without_ramps(text: &str, starts: &[Spot]) -> Map {
     regions.retain(|r| {
         !starts
             .iter()
-            .any(|s| r["rampa"]["de"] == json!([s.0, s.1, 0]))
+            .any(|s| [&r["rampa"]["de"][0], &r["rampa"]["de"][1]] == [&json!(s.0), &json!(s.1)])
     });
     assert_eq!(regions.len() + starts.len(), before);
     Map::from_json(&v.to_string()).unwrap()
@@ -1476,4 +1503,239 @@ fn the_rocks_are_climbed_and_the_sea_is_slow() {
     assert!(flat.contains(&(1550, 2040)) && flat.contains(&(900, 2300)));
     assert_eq!(cost(&map, [(800, 1950), (1100, 1950)]), Some(600));
     assert_eq!(cost(&map, [(1450, 2040), (1650, 2040)]), Some(200));
+}
+
+/// Cada prancha basta para passar de um barco ao outro. A cada castelo se sobe por qualquer das duas escadas dele.
+#[test]
+fn the_ships_are_joined_by_two_planks_and_each_castle_has_two_stairs() {
+    let text = map_of("conves-de-um-navio").to_json();
+    let (deck, other, aft, fore) = ((1600, 700), (1500, 1600), (500, 870), (3000, 870));
+    let planks = [((1250, 1210), (1400, 1210)), ((2050, 1210), (2200, 1210))];
+    each_way_is_enough(&text, &planks, [deck, other]);
+    for (castle, stairs, height) in [
+        (aft, [(1250, 635), (1250, 1105)], 320),
+        (fore, [(2250, 635), (2250, 1105)], 270),
+    ] {
+        for (gone, climbs) in [(&stairs[..1], true), (&stairs[1..], true), (&stairs, false)] {
+            let map = without_ramps(&text, gone);
+            assert_eq!(map.ground().floor_at(at(castle.0, castle.1)), height);
+            let out = on_foot(&map, deck);
+            assert_eq!(out.contains(&castle), climbs, "{gone:?}");
+        }
+    }
+}
+
+/// Da água só se sai pelo bote e pela escada de costado, e nadar custa o dobro. A amurada barra, e por cima dela se vê.
+#[test]
+fn the_sea_is_left_by_the_skiff() {
+    let id = "conves-de-um-navio";
+    let map = map_of(id);
+    let (sea, deck) = ((100, 100), (1600, 700));
+    assert_eq!(map.ground().floor_at(at(sea.0, sea.1)), -80);
+    assert!(on_foot(&map, sea).contains(&deck) && on_foot(&map, deck).contains(&sea));
+    let skiff = r#"[1480,400]],"altura":-30}"#;
+    let text = map.to_json();
+    assert_eq!(text.matches(skiff).count(), 1);
+    let adrift = text.replace(skiff, r#"[1480,400]],"altura":-80}"#);
+    let out = on_foot(&Map::from_json(&adrift).unwrap(), sea);
+    assert!(out.len() > 1000 && !out.contains(&deck));
+    assert_eq!(cost(&map, [(200, 200), (500, 200)]), Some(600));
+    assert_eq!(cost(&map, [(1650, 1150), (1650, 1300)]), None);
+    assert_eq!(seen_from(id, (1650, 1150), &[(1650, 1500)]), [(1650, 1500)]);
+}
+
+/// A cada metade da arquibancada se sobe por qualquer das duas escadas dela, e da areia não se sobe. Pela falha do parapeito se
+/// salta para a areia.
+#[test]
+fn each_half_of_the_stands_has_two_stairs() {
+    let id = "arena";
+    let text = map_of(id).to_json();
+    let (mouth, north, south, sand) = ((100, 1400), (1700, 500), (1700, 2300), (1700, 1600));
+    let (up, down) = ([(200, 1250), (3200, 1250)], [(200, 1550), (3200, 1550)]);
+    for (gone, want) in [
+        (&up[..1], [true, true]),
+        (&up[1..], [true, true]),
+        (&up, [false, true]),
+        (&down[..1], [true, true]),
+        (&down[1..], [true, true]),
+        (&down, [true, false]),
+    ] {
+        let out = on_foot(&without_ramps(&text, gone), mouth);
+        assert_eq!([north, south].map(|p| out.contains(&p)), want, "{gone:?}");
+        assert!(out.contains(&sand));
+    }
+    let map = map_of(id);
+    let (walls, ground) = (barriers(&map, DoorState::Open), map.ground());
+    for [x, from, to] in [[1700, 560, 650], [1700, 2240, 2150]] {
+        let leg = [at(x, from), at(x, to)];
+        assert!(check_path(PERSON, &leg, &walls, &[], &[]).is_ok());
+        assert!(ground.check_climb(HEIGHT, &leg).is_err());
+        assert!(ground.check_climb_jump(HEIGHT, &leg).unwrap().is_some());
+    }
+    assert!(check_path(PERSON, &[at(1400, 540), at(1400, 660)], &walls, &[], &[]).is_err());
+}
+
+/// Da arquibancada se vê a areia, e o portão fechado esconde quem espera no túnel.
+#[test]
+fn the_stands_see_the_sand_and_the_gate_hides_the_tunnel() {
+    let id = "arena";
+    let (sand, tunnel) = ((1700, 1600), (400, 1400));
+    assert_eq!(seen_from(id, (1700, 540), &[sand]), [sand]);
+    assert_eq!(seen_from(id, sand, &[(1700, 1700), tunnel]), [(1700, 1700)]);
+}
+
+/// De uma boca da mina à outra se vai por três galerias, e cada uma basta.
+#[test]
+fn the_mine_has_three_ways_through() {
+    let galleries = [
+        ((820, 700), (1000, 700)),
+        ((1450, 1300), (1450, 1480)),
+        ((640, 1700), (820, 1700)),
+    ];
+    let text = map_of("mina-abandonada").to_json();
+    each_way_is_enough(&text, &galleries, [(100, 1150), (3100, 1790)]);
+}
+
+/// No poço se entra saltando pela falha da beira, e do fundo só se sai pela rampa da galeria baixa. Os trilhos custam o dobro.
+#[test]
+fn the_shaft_is_left_by_the_low_gallery() {
+    let map = map_of("mina-abandonada");
+    let (bottom, hall) = ((2150, 790), (600, 1150));
+    assert_eq!(map.ground().floor_at(at(bottom.0, bottom.1)), -400);
+    assert!(on_foot(&map, bottom).contains(&hall));
+    let out = on_foot(&without_ramps(&map.to_json(), &[(2100, 1410)]), bottom);
+    assert!(out.len() > 1000 && !out.contains(&hall));
+    let (walls, ground) = (barriers(&map, DoorState::Open), map.ground());
+    let leg = [at(1950, 790), at(2050, 790)];
+    assert!(check_path(PERSON, &leg, &walls, &[], &[]).is_ok());
+    assert!(ground.check_climb(HEIGHT, &leg).is_err());
+    assert!(ground.check_climb_jump(HEIGHT, &leg).unwrap().is_some());
+    assert!(check_path(PERSON, &[at(2150, 590), at(2150, 690)], &walls, &[], &[]).is_err());
+    assert_eq!(cost(&map, [(100, 1150), (400, 1150)]), Some(600));
+    assert!(
+        seen_from(
+            "mina-abandonada",
+            hall,
+            &[bottom, (1300, 390), (1900, 1680)]
+        )
+        .is_empty()
+    );
+}
+
+/// Ao templo se entra por sete falhas das paredes, e cada uma basta. O altar se sobe a pé, e a parede alta esconde.
+#[test]
+fn the_shrine_is_open_on_seven_gaps() {
+    let id = "ruinas-na-mata";
+    let gaps = [
+        ((950, 880), (950, 1120)),
+        ((950, 1180), (950, 1420)),
+        ((1500, 750), (1740, 750)),
+        ((2250, 1130), (2250, 1390)),
+        ((2250, 1560), (2250, 1800)),
+        ((2060, 1850), (1740, 1850)),
+        ((1560, 1850), (1280, 1850)),
+    ];
+    let map = map_of(id);
+    each_way_is_enough(&map.to_json(), &gaps, [(100, 100), (1500, 1300)]);
+    let steps = [(1950, 1300), (2060, 1300)].map(|(x, y)| map.ground().floor_at(at(x, y)));
+    assert_eq!(steps, [50, 100]);
+    let leg = [at(1700, 1300), at(2060, 1300)];
+    assert!(map.ground().check_climb(HEIGHT, &leg).is_ok());
+    assert_eq!(
+        seen_from(id, (1100, 1750), &[(1100, 1960), (1400, 1750)]),
+        [(1400, 1750)]
+    );
+}
+
+/// Da trilha de baixo ou da de cima se atravessa o passo, e cada uma basta.
+#[test]
+fn the_mountain_pass_has_two_trails() {
+    let text = map_of("passo-da-montanha").to_json();
+    let trails = [((1350, 810), (1350, 1060)), ((1350, 290), (1350, 830))];
+    each_way_is_enough(&text, &trails, [(100, 900), (3500, 950)]);
+}
+
+/// Quem cai volta pela rampa do leste, e só por ela. À laje de cima se sobe por qualquer das duas rampas, e da trilha não se vê
+/// quem está longe da beira dela.
+#[test]
+fn the_fall_is_left_by_the_east_ramp() {
+    let id = "passo-da-montanha";
+    let text = map_of(id).to_json();
+    let (bottom, trail, shelf) = ((1200, 1400), (100, 900), (1600, 500));
+    let (west, east, back) = ((280, 595), (3320, 595), (3100, 1660));
+    for (gone, leaves, climbs) in [
+        (&[][..], true, true),
+        (&[back], false, true),
+        (&[west], true, true),
+        (&[east], true, true),
+        (&[west, east], true, false),
+    ] {
+        let map = without_ramps(&text, gone);
+        let heights = [bottom, trail, shelf].map(|(x, y)| map.ground().floor_at(at(x, y)));
+        assert_eq!(heights, [-400, 0, 250]);
+        assert_eq!(on_foot(&map, bottom).contains(&trail), leaves, "{gone:?}");
+        assert_eq!(on_foot(&map, trail).contains(&shelf), climbs, "{gone:?}");
+    }
+    let map = map_of(id);
+    let (walls, ground) = (barriers(&map, DoorState::Open), map.ground());
+    let fall = [at(1000, 1050), at(1000, 1250)];
+    assert!(check_path(PERSON, &fall, &walls, &[], &[]).is_ok());
+    assert!(ground.check_climb(HEIGHT, &fall).is_err());
+    // a corda da passarela barra e deixa ver
+    let roped = [at(2200, 1070), at(2200, 1250)];
+    assert!(check_path(PERSON, &roped, &walls, &[], &[]).is_err());
+    assert_eq!(
+        seen_from(id, (1500, 1000), &[shelf, (1100, 1000)]),
+        [(1100, 1000)]
+    );
+}
+
+/// Ao andar da torre se sobe pela escada ou pelo entulho, e por nenhum outro lugar; da falha da beira se salta.
+#[test]
+fn the_broken_floor_has_the_stairs_and_the_rubble() {
+    let text = map_of("torre-em-ruinas").to_json();
+    let (wood, upper) = ((100, 100), (1500, 900));
+    let (stairs, rubble) = ((880, 505), (2320, 910));
+    for (gone, climbs) in [
+        (&[stairs][..], true),
+        (&[rubble], true),
+        (&[stairs, rubble], false),
+    ] {
+        let map = without_ramps(&text, gone);
+        assert_eq!(map.ground().floor_at(at(upper.0, upper.1)), 300);
+        assert_eq!(on_foot(&map, wood).contains(&upper), climbs, "{gone:?}");
+    }
+    let map = Map::from_json(&text).unwrap();
+    let (walls, ground) = (barriers(&map, DoorState::Open), map.ground());
+    let leg = [at(1350, 930), at(1260, 930)];
+    assert!(check_path(PERSON, &leg, &walls, &[], &[]).is_ok());
+    assert!(ground.check_climb(HEIGHT, &leg).is_err());
+    assert!(ground.check_climb_jump(HEIGHT, &leg).unwrap().is_some());
+}
+
+/// Na torre se entra pelo portão, pela porta ou pelo rombo: cada um basta, e sem eles só se entra por cima.
+#[test]
+fn the_tower_has_two_doors_and_a_breach() {
+    let id = "torre-em-ruinas";
+    let map = map_of(id);
+    let (wood, inside) = ((100, 100), (900, 1150));
+    let breach = ((690, 560), (860, 390));
+    // sem a escada de dentro, pelo andar não se desce
+    let text = without_ramps(&map.to_json(), &[(880, 505)]).to_json();
+    let enters = |map: &Map, doors: &[Wall]| {
+        let ground = map.ground();
+        let out = walk(map, doors, PERSON, wood, |leg| {
+            ground.check_climb(HEIGHT, leg).is_ok()
+        });
+        out.contains(&inside)
+    };
+    let open = Map::from_json(&text).unwrap();
+    assert!(enters(&open, &barriers(&open, DoorState::Closed)));
+    let whole = walled(&text, &[breach]);
+    assert!(!enters(&whole, &barriers(&whole, DoorState::Closed)));
+    let doors = doors_of(&whole);
+    assert_eq!(doors.len(), 2);
+    for door in doors {
+        assert!(enters(&whole, &only_open(&whole, door)), "{door}");
+    }
 }
