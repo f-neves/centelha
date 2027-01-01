@@ -138,6 +138,33 @@ pub fn download_text(d: &Drawing, name: &str) -> Result<String, Vec<Problem>> {
         .map_err(|_| Vec::new())
 }
 
+/// O mapa como chega ao grupo, com a conta do servidor ([`Map::for_players`]): a porta secreta é muro, e os objetos não vão.
+pub fn group_view(map: &Map) -> Drawing {
+    from_map(&map.for_players())
+}
+
+/// As portas secretas que o grupo perceberia: na versão dos jogadores, a porta não some dentro da parede, e fica um pedaço de muro
+/// que começa ou acaba onde ela está.
+pub(crate) fn showing(d: &Drawing, map: &Map) -> Vec<(usize, usize)> {
+    let (_, origin) = parts(d, COMBAT, |_| true);
+    let (group, from) = map.for_players_with_origin();
+    let mut out = Vec::new();
+    for (wall, pieces) in group.walls().iter().zip(&from) {
+        for &i in pieces {
+            let secret = map.openings().iter().any(|o| o.wall() == i && o.secret());
+            let (Some(&Part::Gap(w, g)), Some(own)) = (origin.get(i), map.walls().get(i)) else {
+                continue;
+            };
+            let ends = [wall.a(), wall.b()];
+            if secret && (ends.contains(&own.a()) || ends.contains(&own.b())) {
+                out.push((w, g));
+            }
+        }
+    }
+    out.sort_unstable();
+    out
+}
+
 /// Por que um `mapa.json` não abriu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MapRefused {

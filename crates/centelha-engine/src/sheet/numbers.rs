@@ -6,6 +6,8 @@
 
 use serde_json::{Map, Value, json};
 
+use centelha_data::rules::PgrOtherUse;
+
 use super::SheetTables;
 use super::equip::{CUSTOM_SHIELD, ItemKind, piece_kind};
 use super::format::for_reading;
@@ -585,18 +587,19 @@ fn attack_roll(
     )
 }
 
-/// A arma de mão em uso, arremessada (decisão do autor, 01/01/2027): a Habilidade passa a ser Arremesso. O acerto, o dado
-/// de dano e a Força são os do golpe de mão. `sheet` é a ficha já lida. Só no Rust.
-pub fn thrown_hands(sheet: &Value, hands: &HandSet) -> HandSet {
-    let skill = Value::from("arremesso");
+/// A arma em uso no outro uso dela (decisões do autor, 01/01/2027): a de mão arremessada, a azagaia na mão. A Habilidade
+/// da jogada é a que o dado diz; o acerto, o dado de dano e a Força são os da arma. `None` se o dado não diz a Habilidade.
+/// `sheet` é a ficha já lida. Só no Rust.
+pub fn other_use_hands(sheet: &Value, hands: &HandSet, other: &PgrOtherUse) -> Option<HandSet> {
+    let skill = Value::from(other.skill.as_deref()?);
     let weapon = Some(&hands.attack_weapon);
     let (dice, roll_bonus, flat) = attack_roll(sheet, weapon, Some(&skill), hands.armor_penalty);
-    HandSet {
+    Some(HandSet {
         dice,
         roll_bonus,
         flat,
         ..hands.clone()
-    }
+    })
 }
 
 /// `conjuntoPersonagem(S, cj)`: o ataque, o dano e o Bloqueio das mãos.

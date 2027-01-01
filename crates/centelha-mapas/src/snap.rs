@@ -52,6 +52,7 @@ pub fn snap(d: &Drawing, p: (f64, f64), reach: f64, off: bool, skip: &Chosen) ->
         all.filter(|(i, _)| !skip.contains(&Part::Wall(*i)))
     };
     let regions = d.regions.iter().enumerate();
+    let edges = d.edges.iter().enumerate();
     let vertices = walls()
         .flat_map(|(_, w)| [w.a, w.b])
         .chain(
@@ -59,7 +60,11 @@ pub fn snap(d: &Drawing, p: (f64, f64), reach: f64, off: bool, skip: &Chosen) ->
                 .filter(|(i, _)| !skip.contains(&Part::Region(*i)))
                 .flat_map(|(_, r)| r.points.iter().copied()),
         )
-        .chain(d.edges.iter().flat_map(|&(a, b)| [a, b]));
+        .chain(
+            edges
+                .filter(|(i, _)| !skip.contains(&Part::Edge(*i)))
+                .flat_map(|(_, &(a, b))| [a, b]),
+        );
     let best = vertices
         .map(|q| (far(whole(q)), q))
         .filter(|(f, _)| *f <= reach)

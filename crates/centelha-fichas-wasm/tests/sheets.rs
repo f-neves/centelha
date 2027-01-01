@@ -10,7 +10,9 @@
 use std::collections::BTreeMap;
 
 use centelha_engine::body::{DEFAULT_HEIGHT_CM, height_of};
-use centelha_engine::sheet::overhead_lift;
+use centelha_engine::sheet::{
+    Catalog, SheetTables, combat_panel_from_catalog, lit_sheet, overhead_lift,
+};
 use centelha_fichas_wasm::piece::{MAX_SHEET_BYTES, Tables, from_sheet_json};
 use centelha_grid::wounds::{Wounds, half};
 use serde_json::{Value, json};
@@ -732,9 +734,11 @@ fn a_weapon_with_two_uses_gives_two_attacks() {
     assert_eq!(hand["nome"], "Azagaia (na mão)", "{n}");
     assert_eq!(hand["distancia"], false, "{n}");
     assert_eq!(hand["teto"], 2, "{n}");
-    // nenhuma regra diz com que Habilidade ela golpeia na mão: os campos faltam, e não saem nulos
-    assert!(thrown["jogada"].is_string(), "{n}");
-    assert_eq!((hand.get("jogada"), hand.get("dano")), (None, None), "{n}");
+    assert!(
+        thrown["jogada"].is_string() && hand["jogada"].is_string(),
+        "{n}"
+    );
+    assert_eq!(hand["dano"], thrown["dano"], "{n}");
     // o alcance da peça é o da azagaia na mão, e não mais o do corpo
     assert_eq!(n["alcance"], hand["alcance"], "{n}");
     assert!(hand["alcance"].as_u64().unwrap() > 68, "{n}");
@@ -769,9 +773,10 @@ fn a_weapon_with_two_uses_gives_two_attacks() {
     assert_eq!(edited.count(), 1, "{n}");
 }
 
-/// Arremessada, a arma de mão usa a Habilidade Arremesso, com o dado, o acerto e a Força do golpe de mão. Contas à mão.
+/// Arremessada, a arma de mão usa a Habilidade Arremesso; na mão, a azagaia usa Armas. O dado, o acerto e a Força são os
+/// da arma. Contas à mão.
 #[test]
-fn the_thrown_hand_weapon_uses_the_throwing_skill() {
+fn the_other_use_has_its_own_skill() {
     let rolls = |sheet: &Value, weapon: &str| {
         let mut v = sheet.clone();
         v["conjuntos"] = json!([{"ativo": true, "habil": {"ref": format!("a:{weapon}")}}]);
@@ -814,6 +819,15 @@ fn the_thrown_hand_weapon_uses_the_throwing_skill() {
             "{weapon}"
         );
     }
+    // A azagaia acerta com +1 e soma a Força uma vez, e o primeiro ataque dela é o arremessado.
+    assert_eq!(
+        rolls(&quick, "azagaia"),
+        ["3d6 +1", "1d6 +3 (P)", "3d6+2 +1", "1d6 +3 (P)"]
+    );
+    assert_eq!(
+        rolls(&strong, "azagaia"),
+        ["4d6 +3", "1d6 +7 (P)", "3d6 +1", "1d6 +7 (P)"]
+    );
     // Sem Arremesso, só o Atributo.
     let mut without = quick.clone();
     without["skills"] = json!({"armas": 3});
@@ -831,6 +845,48 @@ fn the_thrown_hand_weapon_uses_the_throwing_skill() {
         (None, None),
         "{n}"
     );
+}
+
+/// O painel de combate da ficha e os números da peça (o painel do Mestre) dizem o mesmo texto no outro uso da arma.
+#[test]
+fn the_sheet_and_the_piece_say_the_same_other_use() {
+    let content = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+    let tables = SheetTables::new(
+        centelha_data::load_rules(content).unwrap(),
+        centelha_data::load_ancestries(content).unwrap(),
+        Catalog::from_data(
+            &centelha_data::load_weapons(content).unwrap(),
+            &centelha_data::load_armors(content).unwrap(),
+            &centelha_data::load_shields(content).unwrap(),
+        )
+        .unwrap(),
+    );
+    let mut seen = 0;
+    for s in sheets() {
+        let mut v = s["leitura"].clone();
+        for weapon in ["adaga", "lanca", "tridente", "arpao", "azagaia"] {
+            v["conjuntos"] =
+                json!([{"ativo": true, "habil": {"ref": format!("a:{weapon}")}, "inabil": null}]);
+            let n = ask(&v);
+            let piece = &n["ataques"][1];
+            let Some(roll) = piece["jogada"].as_str() else {
+                continue;
+            };
+            // a ilha da ficha também o pede com os tetos aplicados
+            let sheet = combat_panel_from_catalog(&tables, &json!([]), &lit_sheet(&tables, &v));
+            let sheet = sheet.other_use.unwrap();
+            assert_eq!(sheet.roll, roll, "{weapon}: {n}");
+            assert_eq!(sheet.damage, piece["dano"], "{weapon}: {n}");
+            seen += 1;
+        }
+        v["conjuntos"] =
+            json!([{"ativo": true, "habil": {"ref": "a:espada-longa"}, "inabil": null}]);
+        assert_eq!(
+            combat_panel_from_catalog(&tables, &json!([]), &v).other_use,
+            None
+        );
+    }
+    assert!(seen >= 100, "{seen}");
 }
 
 /// O que a ficha não disse, ou disse quebrado, não vira rolagem: o campo falta. E nenhum texto do jogador passa por ele.

@@ -46,7 +46,12 @@ pub const STATE_SELECTED: f32 = 2.0;
 
 fn corners(r: &Region) -> [Vec3; 4] {
     let p = |x: f32, z: f32| Vec3::new(x, r.height_at(x, z), z);
-    [p(r.x0, r.z0), p(r.x1, r.z0), p(r.x1, r.z1), p(r.x0, r.z1)]
+    [
+        p(r.x0, r.z0),
+        p(r.x1, r.z0),
+        p(r.x1 + r.lean[1], r.z1),
+        p(r.x0 + r.lean[0], r.z1),
+    ]
 }
 
 /// O chão: dois triângulos por região. Devolve os bytes e o número de vértices.

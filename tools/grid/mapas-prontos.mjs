@@ -8,11 +8,13 @@
 // muros, nenhuma fresta entre muros vizinhos e lugar para dez peças.
 
 import { readFileSync, writeFileSync } from 'node:fs';
+import { CITY } from './mapas/cidade.mjs';
+import { DUNGEON } from './mapas/masmorra.mjs';
 import { NATURE } from './mapas/natureza.mjs';
 import { SIMPLE } from './mapas/simples.mjs';
 
 const DIR = new URL('../../crates/centelha-web/art/grid/mapas/', import.meta.url);
-const MAPS = { ...SIMPLE, ...NATURE };
+const MAPS = { ...SIMPLE, ...NATURE, ...CITY, ...DUNGEON };
 
 let wrong = 0;
 for (const [id, m] of Object.entries(MAPS)) {

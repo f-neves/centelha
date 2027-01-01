@@ -5,6 +5,7 @@
 //! que se vê enquanto se arrasta é o que fica.
 
 use centelha_grid::Point;
+use centelha_grid::ground::Slope;
 use centelha_grid::map::{OpeningKind, RegionKind};
 
 use crate::drawing::{Drawing, Gap, Part};
@@ -34,6 +35,24 @@ pub enum Tool {
     /// Arrastar dá o retângulo; clicar dá o polígono, ponto a ponto.
     Floor,
     Difficult,
+    /// O piso com altura própria, como o Piso.
+    Level,
+    /// Arrastar de baixo para o alto.
+    Ramp,
+    /// Clique a clique, como o muro.
+    Edge,
+}
+
+impl Tool {
+    /// Se ela traça uma linha aberta, e não um polígono.
+    fn open_line(self) -> bool {
+        matches!(self, Self::Wall | Self::Edge)
+    }
+
+    /// Se o clique sem arrasto começa um polígono.
+    fn polygon(self) -> bool {
+        matches!(self, Self::Floor | Self::Difficult | Self::Level)
+    }
 }
 
 /// O que se arrasta.
@@ -90,6 +109,8 @@ pub struct Board {
     moved: bool,
     /// O encaixe desligado (Alt).
     off: bool,
+    /// O mapa como chega ao grupo, enquanto se olha para ele. Aí nada se muda.
+    group: Option<Drawing>,
 }
 
 type Done<T = ()> = Result<T, Refusal>;
@@ -121,6 +142,7 @@ impl Board {
             at: None,
             moved: false,
             off: false,
+            group: None,
         }
     }
 
@@ -146,6 +168,21 @@ impl Board {
         self.drag.is_some() || !self.line.is_empty()
     }
 
+    /// Se o que está na tela é o mapa do grupo.
+    pub fn as_group(&self) -> bool {
+        self.group.is_some()
+    }
+
+    /// Mostra o mapa do grupo, ou volta ao desenho. A escolha e a linha pela metade se soltam, para nenhuma tecla mexer no que não se vê.
+    pub fn show_group(&mut self, group: Option<Drawing>) {
+        self.drag = None;
+        if group.is_some() {
+            self.line.clear();
+            self.chosen.clear();
+        }
+        self.group = group;
+    }
+
     /// Troca a ferramenta. A linha pela metade acaba antes, como no Esc.
     ///
     /// # Errors
@@ -153,7 +190,7 @@ impl Board {
     /// A recusa da linha que acabou. A ferramenta se troca mesmo assim.
     pub fn take(&mut self, tool: Tool) -> Done {
         let end = self.finish();
-        self.drag = None;
+        self.show_group(None);
         self.tool = tool;
         end
     }
@@ -179,6 +216,9 @@ impl Board {
     /// A recusa do que o clique fez.
     pub fn press(&mut self, at: (f64, f64), more: bool, off: bool) -> Done {
         (self.at, self.down, self.moved, self.off) = (Some(at), at, false, off);
+        if self.as_group() {
+            return Ok(());
+        }
         if self.tool == Tool::Choose {
             self.grab(more);
             return Ok(());
@@ -191,11 +231,13 @@ impl Board {
         };
         match self.tool {
             Tool::Choose => {}
-            Tool::Room => self.drag = Some(Drag::New(mark.at)),
-            Tool::Floor | Tool::Difficult if self.line.is_empty() => {
+            Tool::Room | Tool::Ramp => self.drag = Some(Drag::New(mark.at)),
+            tool if tool.polygon() && self.line.is_empty() => {
                 self.drag = Some(Drag::New(mark.at));
             }
-            Tool::Wall | Tool::Floor | Tool::Difficult => return self.corner(mark.at),
+            Tool::Wall | Tool::Edge | Tool::Floor | Tool::Difficult | Tool::Level => {
+                return self.corner(mark.at);
+            }
             Tool::Door | Tool::Window => {
                 let (wall, cm) = self.on_wall().ok_or(Refusal::NoWall)?;
                 let kind = self.opening();
@@ -237,11 +279,11 @@ impl Board {
         let start = self.line.first() == Some(&at);
         let close = start && self.line.len() > 2;
         // com dois pontos ainda não há o que fechar
-        if start && !close && self.tool != Tool::Wall {
+        if start && !close && !self.tool.open_line() {
             return Ok(());
         }
         // o muro fechado volta ao começo; o polígono se fecha sozinho
-        if !close || self.tool == Tool::Wall {
+        if !close || self.tool.open_line() {
             self.line.push(at);
         }
         if close { self.finish() } else { Ok(()) }
@@ -287,7 +329,7 @@ impl Board {
             }
             return;
         }
-        // a beira e o objeto não têm ponto que se pegue: só se escolhem
+        // o objeto não tem ponto que se pegue: só se escolhe
         self.drag = hit::anchor(d, &self.chosen, p).map(|anchor| Drag::Move {
             anchor,
             click: was.then_some(part),
@@ -328,6 +370,8 @@ impl Board {
                 let to = self.mark().ok_or(Refusal::OffMap)?.at;
                 match self.tool {
                     Tool::Room => edit::room(d, from, to).map(|made| made.into_iter().collect()),
+                    Tool::Level => edit::level(d, from, to).map(|made| Chosen::from([made])),
+                    Tool::Ramp => edit::ramp(d, from, to).map(|made| Chosen::from([made])),
                     tool => edit::rect(d, kind_of(tool), from, to).map(|made| Chosen::from([made])),
                 }
             }
@@ -379,7 +423,7 @@ impl Board {
         if !self.moved {
             match drag {
                 // o clique no chão começa o polígono; o da sala não faz nada
-                Drag::New(from) if self.tool != Tool::Room => self.line = vec![from],
+                Drag::New(from) if self.tool.polygon() => self.line = vec![from],
                 Drag::Move {
                     click: Some(part), ..
                 } => self.chosen = Chosen::from([part]),
@@ -405,13 +449,19 @@ impl Board {
     /// A recusa da ferramenta. A linha some.
     pub fn finish(&mut self) -> Done {
         let line = std::mem::take(&mut self.line);
-        let need = if self.tool == Tool::Wall { 2 } else { 3 };
+        let need = if self.tool.open_line() { 2 } else { 3 };
         if line.len() < need {
             return Ok(());
         }
         let tool = self.tool;
         self.chosen = self.editor.edit(|d| match tool {
             Tool::Wall => edit::wall(d, &line).map(|made| made.into_iter().collect()),
+            Tool::Edge => edit::edge(d, &line).map(|made| made.into_iter().collect()),
+            Tool::Level => {
+                let made = edit::region(d, RegionKind::Floor, &line)?;
+                edit::set_slope(d, made, Some(Slope::Flat(edit::LEVEL)))?;
+                Ok(Chosen::from([made]))
+            }
             tool => edit::region(d, kind_of(tool), &line).map(|made| Chosen::from([made])),
         })?;
         Ok(())
@@ -423,6 +473,10 @@ impl Board {
     ///
     /// As de [`Board::finish`].
     pub fn escape(&mut self) -> Done {
+        if self.as_group() {
+            self.show_group(None);
+            return Ok(());
+        }
         if self.drag.take().is_some() {
             return Ok(());
         }
@@ -438,7 +492,7 @@ impl Board {
 
     /// Desfaz: o último ponto da linha, se há uma; senão, o último passo.
     pub fn undo(&mut self) -> bool {
-        self.drag = None;
+        self.show_group(None);
         if self.line.pop().is_some() {
             return true;
         }
@@ -449,7 +503,7 @@ impl Board {
 
     /// Refaz.
     pub fn redo(&mut self) -> bool {
-        self.drag = None;
+        self.show_group(None);
         let done = self.line.is_empty() && self.editor.redo();
         self.prune();
         done
@@ -463,7 +517,7 @@ impl Board {
 
     /// Uma mudança no que está escolhido, feita de uma vez. O que ela devolve passa a ser a escolha.
     fn change(&mut self, work: impl FnOnce(&mut Drawing, &Chosen) -> Done<Chosen>) -> Done {
-        self.drag = None;
+        self.show_group(None);
         let chosen = self.chosen.clone();
         self.chosen = self.editor.edit(|d| work(d, &chosen))?;
         Ok(())
@@ -549,6 +603,7 @@ impl Board {
         let all: Vec<Part> = (0..d.regions.len())
             .map(Part::Region)
             .chain(walls)
+            .chain((0..d.edges.len()).map(Part::Edge))
             .collect();
         let now = self.chosen.last();
         let at = all.iter().position(|p| Some(p) == now);
@@ -560,6 +615,24 @@ impl Board {
     pub fn choose(&mut self, part: Part) {
         self.chosen = Chosen::from([part]);
         self.prune();
+    }
+
+    /// Dá ao piso escolhido uma altura, uma rampa, ou nada.
+    ///
+    /// # Errors
+    ///
+    /// As de [`edit::set_slope`].
+    pub fn set_slope(&mut self, part: Part, slope: Option<Slope>) -> Done {
+        self.change(|d, chosen| edit::set_slope(d, part, slope).map(|()| chosen.clone()))
+    }
+
+    /// Põe o piso por cima dos outros.
+    ///
+    /// # Errors
+    ///
+    /// As de [`edit::raise`].
+    pub fn raise(&mut self, part: Part) -> Done {
+        self.change(|d, _| edit::raise(d, part).map(|made| Chosen::from([made])))
     }
 
     /// Troca a abertura escolhida.
@@ -600,6 +673,10 @@ impl Board {
             size: None,
             refused: None,
         };
+        if let Some(group) = &self.group {
+            out.drawing = group.clone();
+            return out;
+        }
         let now = self.at.map(|at| self.view.map(at));
         if self.tool != Tool::Choose && !self.editor.locked() {
             out.mark = self.mark();
@@ -622,7 +699,7 @@ impl Board {
                         )
                     });
                 }
-                Drag::Vertex(part @ Part::Wall(_), _) => {
+                Drag::Vertex(part @ (Part::Wall(_) | Part::Edge(_)), _) => {
                     let ends = hit::points(&out.drawing, part);
                     if let [a, b] = ends.as_slice() {
                         out.size = Some(metres(apart(*a, *b)));

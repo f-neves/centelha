@@ -895,6 +895,11 @@ async function checkCombats({ page, ev, press: tap, problem, calls, waitUntil, b
   if (!(await page.waitFor(`!document.querySelector('[data-combate="${COMBAT(1)}"] [data-ato="tirar"]')`, 5000).then(() => true, () => false))) problem('tirar da lista não mudou a linha');
   if (JSON.stringify(shows()) !== JSON.stringify(['A <i>travessia</i>', LONG_NAME, null])) problem(`os pedidos de mostrar: ${JSON.stringify(shows())}`);
   // abrir um combate novo: o texto do arquivo, byte a byte, e o foco no link dele
+  // a planta acompanha o mapa escolhido
+  const planned = (id) => page.waitFor(`(() => { const i = document.querySelector('img[data-planta="combate-mapa"]'); return !i.hidden && i.getAttribute('src').endsWith('/${id}.svg') && i.naturalWidth > 0 && i.alt.startsWith('Planta de '); })()`, 5000).then(() => true, () => false);
+  if (!(await planned(await ev(page, "document.getElementById('combate-mapa').value")))) problem('a planta do primeiro mapa não apareceu');
+  await ev(page, "(() => { const s = document.getElementById('combate-mapa'); s.value = 'taverna'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+  if (!(await planned('taverna'))) problem('a planta não trocou com o mapa');
   const opens = () => calls.filter((c) => c.path === '/functions/v1/mesa-intencao');
   const stores = () => calls.filter((c) => c.method === 'POST' && c.path === '/rest/v1/grid_mapa').map((c) => JSON.parse(c.body));
   await free();

@@ -15,6 +15,7 @@ use std::future::Future;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
+use centelha_grid::ground::Slope;
 use centelha_grid::map::{DoorState, Material, Opener, OpeningKind, Toughness};
 use centelha_mapas::check::{check, warnings};
 use centelha_mapas::edit::{self, Chosen};
@@ -26,7 +27,8 @@ use centelha_supabase::{
 };
 use centelha_telas::UNREACHABLE_TEXT;
 use centelha_telas::mapas::editor::{
-    Change, Kept, Sheet, apply, notes_html, panel_html, part_key, read_metres, read_part,
+    Change, Kept, Sheet, apply, notes_html, panel_html, part_key, read_height, read_metres,
+    read_part,
 };
 
 const OBJECTS: &str = include_str!("../../centelha-grid/tests/fixtures/mesa/mapa-objetos.json");
@@ -201,6 +203,25 @@ fn a_lost_answer_is_asked_again_before_the_new_text() {
     assert_eq!(block_on(s.save(&b, "um")), failed());
     assert_eq!(block_on(s.save(&b, "dois")), failed());
     assert_eq!(*b.asked.borrow(), ["d1 3 um", "d1 3 um"]);
+}
+
+/// Desfazer até o texto de antes não apaga a dúvida: o banco pode ter gravado o que ficou sem resposta.
+#[test]
+fn going_back_after_a_lost_answer_is_still_something_to_save() {
+    let (b, mut s) = (bank(&[Fate::Lost]), sheet());
+    assert!(!s.unsaved(false) && s.unsaved(true));
+    assert_eq!(block_on(s.save(&b, "um")), failed());
+    assert_eq!(b.now(), (4, "um".to_owned()));
+    assert!(s.unsaved(false));
+    assert_eq!(block_on(s.save(&b, "velho")), Kept::Saved);
+    assert_eq!(*b.asked.borrow(), ["d1 3 um", "d1 3 um", "d1 4 velho"]);
+    assert_eq!(b.now(), (5, "velho".to_owned()));
+    assert!(!s.unsaved(false));
+    // guardar como outro mapa também acaba com a dúvida: a folha passa a ser a nova
+    let (b, mut s) = (bank(&[Fate::Lost]), sheet());
+    assert_eq!(block_on(s.save(&b, "um")), failed());
+    let new = block_on(s.save_as(&b, "m1", "novo", "x", "um"));
+    assert!(new == Kept::Saved && !s.unsaved(false));
 }
 
 #[test]
@@ -379,6 +400,76 @@ fn the_panel_writes_the_wall_and_the_map() {
 }
 
 #[test]
+fn the_panel_hides_a_door_and_gives_heights() {
+    let mut b = board();
+    b.choose(Part::Gap(0, 0));
+    let part = |b: &Board| b.editor().drawing().walls[0].gaps[0].part;
+    change(&mut b, "estado", "aberta", false).unwrap();
+    change(&mut b, "secreta", "", true).unwrap();
+    assert!(part(&b).secret && part(&b).initial == DoorState::Closed);
+    // a secreta é sempre uma porta fechada: o quadro não oferece outra coisa, e o editor recusa
+    let html = panel_html(b.editor().drawing(), b.chosen(), false);
+    assert!(
+        html.contains("<h3>Porta secreta</h3>") && html.contains("data-campo=\"secreta\" checked")
+    );
+    assert!(!html.contains("\"tipo\"") && !html.contains("\"estado\""));
+    for (field, value) in [("estado", "aberta"), ("tipo", "janela")] {
+        let why = change(&mut b, field, value, false);
+        assert_eq!(why, Err(edit::Refusal::SecretOpen.text()));
+    }
+    change(&mut b, "secreta", "", false).unwrap();
+    assert!(!part(&b).secret);
+    change(&mut b, "tipo", "janela", false).unwrap();
+    assert!(!panel_html(b.editor().drawing(), b.chosen(), false).contains("\"secreta\""));
+
+    let slope = |b: &Board| b.editor().drawing().regions[0].slope;
+    b.choose(Part::Region(0));
+    assert!(change(&mut b, "altura", "1", false).is_err());
+    change(&mut b, "forma", "nivel", false).unwrap();
+    assert_eq!(slope(&b), Some(Slope::Flat(100)));
+    change(&mut b, "altura", "-1,5", false).unwrap();
+    assert_eq!(slope(&b), Some(Slope::Flat(-150)));
+    change(&mut b, "altura", "3", false).unwrap();
+    // a sala tem 4 por 3 m: a rampa corre pelo lado maior, e sobe até onde o nível estava
+    change(&mut b, "forma", "rampa", false).unwrap();
+    let ramp = |z_from, z_to| {
+        let p = |x, y| centelha_grid::Point::new(x, y).unwrap();
+        Some(Slope::Ramp {
+            from: p(500, 650),
+            z_from,
+            to: p(900, 650),
+            z_to,
+        })
+    };
+    assert_eq!(slope(&b), ramp(0, 300));
+    change(&mut b, "rampa-de", "-1", false).unwrap();
+    change(&mut b, "rampa-ate", "0,5", false).unwrap();
+    assert_eq!(slope(&b), ramp(-100, 50));
+    let html = panel_html(b.editor().drawing(), b.chosen(), false);
+    assert!(html.contains("<h3>Rampa</h3>") && html.contains("value=\"-1\""));
+    assert!(change(&mut b, "altura", "1", false).is_err());
+    change(&mut b, "forma", "nivel", false).unwrap();
+    assert_eq!(slope(&b), Some(Slope::Flat(50)));
+    assert!(change(&mut b, "forma", "morro", false).is_err());
+    change(&mut b, "forma", "plano", false).unwrap();
+    assert_eq!(slope(&b), None);
+
+    for (text, cm) in [
+        ("-1,5", Some(-150)),
+        ("−2 m", Some(-200)),
+        ("1", Some(100)),
+        ("--1", None),
+        ("-", None),
+    ] {
+        assert_eq!(read_height(text), cm, "{text}");
+    }
+    // o muro também desce abaixo do chão
+    b.choose(Part::Wall(1));
+    change(&mut b, "base", "-2", false).unwrap();
+    assert_eq!(b.editor().drawing().walls[1].base, Some(-200));
+}
+
+#[test]
 fn the_panel_says_what_is_chosen() {
     let b = board();
     let d = b.editor().drawing();
@@ -407,7 +498,10 @@ fn the_panel_says_what_is_chosen() {
         assert!(!html.contains("data-campo") && !html.contains("data-faz"));
     }
     // o que o editor ainda não muda diz isso
-    let with = from_map_text(OBJECTS).unwrap().1;
+    let mut with = from_map_text(OBJECTS).unwrap().1;
+    with.edges.push((with.walls[0].a, with.walls[0].b));
+    let html = panel_html(&with, &Chosen::from([Part::Edge(0)]), false);
+    assert!(html.contains("parapeito") && html.contains("\"girar\""));
     let html = panel_html(&with, &Chosen::from([Part::Object(0)]), false);
     assert!(html.contains(edit::Refusal::Reserved.text()) && !html.contains("data-faz"));
 }
@@ -416,7 +510,10 @@ fn the_panel_says_what_is_chosen() {
 fn the_notes_point_at_the_part() {
     let b = board();
     let mut d = b.editor().drawing().clone();
-    let notes = |d: &Drawing| notes_html(d, &check(d).problems, &warnings(d));
+    let notes = |d: &Drawing| {
+        let found = check(d);
+        notes_html(&found.problems, &warnings(d, found.map.as_ref()))
+    };
     assert_eq!(
         notes(&d),
         "<ul><li>Este mapa já serve para um combate.</li></ul>"
@@ -428,8 +525,13 @@ fn the_notes_point_at_the_part() {
     d.walls[0].gaps[0].from = 100;
     d.regions.clear();
     assert!(notes(&d).contains("data-parte=\"muro-3\">Este muro está fora de todo piso."));
+    // a porta secreta no meio do muro some; na ponta, o grupo a perceberia
     d.walls[0].gaps[0].part.secret = true;
-    assert!(notes(&d).contains("porta secreta"));
+    assert!(!notes(&d).contains("porta secreta"));
+    d.walls[0].gaps[0].from = 0;
+    assert!(
+        notes(&d).contains("data-parte=\"abertura-0-0\">O grupo perceberia esta porta secreta")
+    );
     // muitos erros não enchem a tela
     let one = d.walls[0].clone();
     d.walls.extend(vec![one; 40]);

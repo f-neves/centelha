@@ -199,17 +199,20 @@ proptest! {
 #[test]
 fn a_chink_and_a_wall_off_the_floor_are_warned() {
     let mut d = good();
-    assert_eq!(warnings(&d), []);
+    assert_eq!(warnings(&d, check(&d).map.as_ref()), []);
     // a ponta a 15 cm do corpo do muro de cima: 15 mais as duas meias espessuras
     edit::wall(&mut d, &[p(400, 135), p(400, 300)]).unwrap();
-    assert_eq!(warnings(&d), [Warning::Chink { wall: 8, near: 0 }]);
+    assert_eq!(
+        warnings(&d, check(&d).map.as_ref()),
+        [Warning::Chink { wall: 8, near: 0 }]
+    );
     // encostada, não; e a 31 cm já é passagem
     for y in [100, 120, 151] {
         d.walls[8].a = p(400, y);
-        assert_eq!(warnings(&d), [], "{y}");
+        assert_eq!(warnings(&d, check(&d).map.as_ref()), [], "{y}");
     }
     d.walls[8].a = p(400, 150);
-    assert_eq!(warnings(&d).len(), 1);
+    assert_eq!(warnings(&d, check(&d).map.as_ref()).len(), 1);
     // dos quatro lados da sala, a fresta de 30 cm avisa, e a de 31 não
     for (from, to) in [
         ((400, 150), (400, 300)),
@@ -219,15 +222,18 @@ fn a_chink_and_a_wall_off_the_floor_are_warned() {
     ] {
         let (a, b) = (p(from.0, from.1), p(to.0, to.1));
         (d.walls[8].a, d.walls[8].b) = (a, b);
-        assert_eq!(warnings(&d).len(), 1, "{a:?}");
+        assert_eq!(warnings(&d, check(&d).map.as_ref()).len(), 1, "{a:?}");
         let inner = |v: i32, to: i32| v + (to - v).signum();
         d.walls[8].a = p(inner(from.0, to.0), inner(from.1, to.1));
-        assert_eq!(warnings(&d), [], "{a:?}");
+        assert_eq!(warnings(&d, check(&d).map.as_ref()), [], "{a:?}");
     }
     // as duas pontas junto do mesmo muro são um aviso só
     (d.walls[8].a, d.walls[8].b) = (p(300, 140), p(500, 140));
-    assert_eq!(warnings(&d), [Warning::Chink { wall: 8, near: 0 }]);
+    assert_eq!(
+        warnings(&d, check(&d).map.as_ref()),
+        [Warning::Chink { wall: 8, near: 0 }]
+    );
     d.walls.pop();
     edit::wall(&mut d, &[p(2000, 1500), p(2500, 1500)]).unwrap();
-    assert_eq!(warnings(&d), [Warning::OffFloor(8)]);
+    assert_eq!(warnings(&d, check(&d).map.as_ref()), [Warning::OffFloor(8)]);
 }

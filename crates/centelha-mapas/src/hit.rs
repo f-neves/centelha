@@ -2,6 +2,7 @@
 
 use centelha_grid::Point;
 use centelha_grid::geometry::point_in_polygon;
+use centelha_grid::ground::Slope;
 
 use crate::check::{far, nearest};
 use crate::drawing::{Drawing, DrawnWall, Part};
@@ -70,11 +71,19 @@ pub fn part(d: &Drawing, p: (f64, f64), reach: f64) -> Option<Part> {
         .or_else(|| region().map(Part::Region))
 }
 
-/// Os pontos que se arrastam de uma parte: os vértices do piso ou as pontas do muro.
+/// Os pontos que se arrastam de uma parte, na ordem do [`crate::edit::vertex`]: os vértices do piso, e o começo e o fim da
+/// rampa; ou as pontas do muro ou da beira.
 pub fn points(d: &Drawing, part: Part) -> Vec<Point> {
     match part {
-        Part::Region(i) => d.regions.get(i).map(|r| r.points.clone()),
+        Part::Region(i) => d.regions.get(i).map(|r| {
+            let mut all = r.points.clone();
+            if let Some(Slope::Ramp { from, to, .. }) = r.slope {
+                all.extend([from, to]);
+            }
+            all
+        }),
         Part::Wall(i) => d.walls.get(i).map(|w| vec![w.a, w.b]),
+        Part::Edge(i) => d.edges.get(i).map(|&(a, b)| vec![a, b]),
         _ => None,
     }
     .unwrap_or_default()
@@ -100,7 +109,7 @@ pub fn anchor(d: &Drawing, chosen: &Chosen, p: (f64, f64)) -> Option<Point> {
         .min_by(|a, b| off(a).total_cmp(&off(b)))
 }
 
-/// Os pisos e os muros que cabem inteiros no retângulo, sem o que o editor ainda não muda.
+/// Os pisos, os muros e as beiras que cabem inteiros no retângulo.
 pub fn boxed(d: &Drawing, a: (f64, f64), b: (f64, f64)) -> Chosen {
     let on = |v: f64, x: f64, y: f64| x.min(y) <= v && v <= x.max(y);
     let inside = |part: &Part| {
@@ -112,6 +121,7 @@ pub fn boxed(d: &Drawing, a: (f64, f64), b: (f64, f64)) -> Chosen {
     let regions = (0..d.regions.len()).map(Part::Region);
     regions
         .chain((0..d.walls.len()).map(Part::Wall))
-        .filter(|p| !d.reserved(*p) && inside(p))
+        .chain((0..d.edges.len()).map(Part::Edge))
+        .filter(inside)
         .collect()
 }

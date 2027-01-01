@@ -20,7 +20,7 @@ pub const PAGE: TablePage = TablePage {
 };
 
 /// As ferramentas do editor: o `data-ferramenta`, o nome, a tecla e o que fazer com ela.
-const TOOLS: [(&str, &str, &str, &str); 7] = [
+const TOOLS: [(&str, &str, &str, &str); 10] = [
     (
         "escolher",
         "Escolher",
@@ -53,13 +53,27 @@ const TOOLS: [(&str, &str, &str, &str); 7] = [
         "T",
         "Arraste um retângulo, ou clique ponto a ponto e feche no primeiro",
     ),
+    (
+        "nivel",
+        "Nível",
+        "V",
+        "Um piso com altura: arraste um retângulo, ou clique ponto a ponto e feche no primeiro",
+    ),
+    ("rampa", "Rampa", "R", "Arraste de baixo para o alto"),
+    (
+        "beira",
+        "Beira",
+        "B",
+        "Barra a passagem e não tapa a visão. Clique ponto a ponto; Esc ou duplo clique termina",
+    ),
 ];
 
 /// Os botões do alto do editor: o `data-faz` e o nome.
-const ACTS: [(&str, &str); 6] = [
+const ACTS: [(&str, &str); 7] = [
     ("desfazer", "Desfazer"),
     ("refazer", "Refazer"),
     ("ver-tudo", "Ver tudo"),
+    ("grupo", "Ver como o grupo"),
     ("salvar", "Salvar"),
     ("baixar", "Baixar"),
     ("combate", "Abrir combate"),
@@ -120,7 +134,7 @@ fn editor() -> impl IntoView {
 
 /// O corpo: o formulário do mapa novo (escondido até a lista chegar), a lista e a fala dos botões. Os `id` são os de
 /// `centelha_telas::mapas`.
-pub(super) fn body() -> impl IntoView {
+pub(super) fn body(base: &str) -> impl IntoView + use<> {
     view! {
         <section class="bloco" id="mapas-bloco">
             <div class="bloco-cab"><h2>"Meus mapas " <small>"· só o Mestre vê"</small></h2></div>
@@ -135,6 +149,7 @@ pub(super) fn body() -> impl IntoView {
                 <button class="btn mini" type="submit">"Criar mapa"</button>
                 <button id="mapas-abrir" class="btn mini" type="button">"Abrir arquivo…"</button>
                 <input type="file" id="mapas-arquivo" accept=".json,application/json" aria-label="Arquivo do mapa" hidden/>
+                {super::ready_maps::plan(base, "mapas-origem")}
             </form>
             <p class="nota-mini"><span id="mapas-fala" role="status"></span>" "<a id="mapas-link" href="#" hidden></a></p>
             <div id="mapas-lista"><p class="vazio">"Carregando os mapas…"</p></div>

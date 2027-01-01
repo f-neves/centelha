@@ -12,6 +12,7 @@ pub mod elevation;
 pub mod fita;
 pub mod fog;
 pub mod json;
+mod levels;
 pub mod math;
 pub mod mesh;
 pub mod num;
