@@ -166,10 +166,10 @@ begin
 end $$;
 select t.poe_mapas(1, :mesa, :outro) as nao \gset
 select t.ok(:'nao' like '42501: %' and t.poe_mapas(1, :mesa, :ja) = :'nao', 'só o Mestre põe mapa');
-select t.ok(t.poe_mapas(50, :mesa, :mestre) = 'PT413: mapas_demais', 'o comando que passaria do teto não entra');
+select t.ok(t.poe_mapas(200, :mesa, :mestre) = 'PT413: mapas_demais', 'o comando que passaria do teto não entra');
 select t.ok((select count(*) from public.grid_mapa where mesa_id = :mesa) = 1, 'e não grava nada');
-select t.ok(t.poe_mapas(48, :mesa, :mestre) = 'entrou' and t.poe_mapas(1, :mesa, :mestre2) = 'entrou'
-  and t.poe_mapas(1, :mesa, :mestre) = 'PT413: mapas_demais', 'o mapa 50 entra, o 51 não');
+select t.ok(t.poe_mapas(198, :mesa, :mestre) = 'entrou' and t.poe_mapas(1, :mesa, :mestre2) = 'entrou'
+  and t.poe_mapas(1, :mesa, :mestre) = 'PT413: mapas_demais', 'o mapa 200 entra, o 201 não');
 select t.ok(t.poe_mapas(1, :mesa, :outro) = :'nao', 'quem não é da mesa recebe a mesma recusa com ela cheia');
 select t.ok(t.poe_mapas(1, :mesab, :outro) = 'entrou', 'a mesa cheia não atrapalha a outra');
 delete from public.grid_mapa where id in (select id from public.grid_mapa where mesa_id = :mesa and id <> :mapa limit 1);

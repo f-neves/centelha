@@ -10,7 +10,7 @@
 //! gerador grava os arquivos dele fora do site ([`write_fixtures`]).
 
 use centelha_grid_view::fita;
-use centelha_grid_view::ids::mesa as ids;
+use centelha_grid_view::ids::{card as card_ids, mesa as ids};
 use centelha_grid_view::mesa::wound::{Button, CURES, FOES_OFF, HARMS, MEASURED};
 use centelha_grid_view::mesa::{ALLY_TELLS, step_log};
 use leptos::prelude::*;
@@ -104,27 +104,43 @@ pub fn write_fixtures(dir: &std::path::Path) -> Result<(), String> {
     Ok(())
 }
 
-/// O módulo da página: carrega o pacote e monta a tela. Deixa em [`ids::CARD_LOADER`] como desenhar o cartão de uma peça: os dois
-/// pacotes dele só se baixam no primeiro clique, com a versão deste.
+/// O trecho do módulo da página que deixa em [`card_ids::LOADER`] como desenhar o cartão de uma peça: cada pacote só se baixa no
+/// primeiro clique, com a versão do da página, `wasm`. `creatures`: também o do bestiário, que é só do Mestre.
 #[must_use]
-pub fn mount_script(base: &str) -> String {
-    let url = format!("{base}pkg/{MESA_COMBATE_PKG_NAME}.js?v={PKG_VERSION_MARK}");
-    let wasm = format!("{base}pkg/{MESA_COMBATE_PKG_NAME}_bg.wasm?v={PKG_VERSION_MARK}");
-    let notice = ids::NOTICE;
-    let cards = ids::CARD_LOADER;
+pub fn card_loader(base: &str, wasm: &str, creatures: bool) -> String {
+    let cards = card_ids::LOADER;
+    let creature = if creatures {
+        format!(
+            "
+    criatura: async (id, imagem) => (await pacote(\"{CRIATURAS_PKG_NAME}\")).criatura_card_html(\"{base}\", id, imagem),"
+        )
+    } else {
+        String::new()
+    };
     format!(
-        "try {{
-  const {{ default: init, mesa_combate_montar }} = await import(\"{url}\");
-  const wasm = \"{wasm}\";
+        "const wasm = \"{wasm}\";
   const pacotes = {{}};
   const pacote = (nome) => (pacotes[nome] ||= import(`{base}pkg/${{nome}}.js${{wasm.slice(wasm.indexOf(\"?\"))}}`).then(async (m) => {{
     await m.default({{ module_or_path: `{base}pkg/${{nome}}_bg.wasm${{wasm.slice(wasm.indexOf(\"?\"))}}` }});
     return m;
   }}).catch((e) => {{ delete pacotes[nome]; throw e; }}));
   globalThis.{cards} = {{
-    ficha: async (ficha, opcoes) => (await pacote(\"{FICHA_CARD_PKG_NAME}\")).ficha_card_html(\"{base}\", ficha, opcoes),
-    criatura: async (id, imagem) => (await pacote(\"{CRIATURAS_PKG_NAME}\")).criatura_card_html(\"{base}\", id, imagem),
-  }};
+    ficha: async (ficha, opcoes) => (await pacote(\"{FICHA_CARD_PKG_NAME}\")).ficha_card_html(\"{base}\", ficha, opcoes),{creature}
+  }};"
+    )
+}
+
+/// O módulo da página: carrega o pacote e monta a tela.
+#[must_use]
+pub fn mount_script(base: &str) -> String {
+    let url = format!("{base}pkg/{MESA_COMBATE_PKG_NAME}.js?v={PKG_VERSION_MARK}");
+    let wasm = format!("{base}pkg/{MESA_COMBATE_PKG_NAME}_bg.wasm?v={PKG_VERSION_MARK}");
+    let notice = ids::NOTICE;
+    let cards = card_loader(base, &wasm, true);
+    format!(
+        "try {{
+  const {{ default: init, mesa_combate_montar }} = await import(\"{url}\");
+  {cards}
   await init({{ module_or_path: wasm }});
   await mesa_combate_montar(\"{base}\");
 }} catch (e) {{
@@ -264,6 +280,7 @@ fn ActionPanel(actions: Vec<String>) -> impl IntoView {
                     </span>
                     <button type="button" class="btn" id=ids::ACT_DECLARE disabled>"Declarar"</button>
                 </div>
+                <ul class="mesa-rolagens" id=ids::ACT_ROLLS aria-label="O que rolar em cada ataque desta peça" hidden></ul>
                 <p class="grid-fita-aviso" id=ids::ACT_PREVIEW role="status"></p>
             </div>
             <button type="button" class="btn" id=ids::ACT_GIVE_UP hidden>"Desistir da ação"</button>
@@ -470,19 +487,19 @@ fn CarryBox() -> impl IntoView {
     }
 }
 
-/// A caixa com a ficha resumida, ou com o cartão do bestiário, da peça que o Mestre abriu (ADR 0022).
+/// A caixa com a ficha resumida da peça, ou com o cartão do bestiário, que só o Mestre abre (ADR 0022).
 #[component]
-fn PieceCardBox(base: String) -> impl IntoView {
+pub(super) fn PieceCardBox(base: String) -> impl IntoView {
     view! {
-        <dialog class="ui-dlg mesa-cartao" id=ids::CARD_BOX aria-labelledby=ids::CARD_TITLE>
+        <dialog class="ui-dlg mesa-cartao" id=card_ids::BOX aria-labelledby=card_ids::TITLE>
             <div class="ui-dlg-head">
-                <h2 class="ui-dlg-tit" id=ids::CARD_TITLE></h2>
-                <button type="button" class="ui-dlg-x" id=ids::CARD_SHUT aria-label="Fechar">"✕"</button>
+                <h2 class="ui-dlg-tit" id=card_ids::TITLE></h2>
+                <button type="button" class="ui-dlg-x" id=card_ids::SHUT aria-label="Fechar">"✕"</button>
             </div>
             <div class="ui-dlg-corpo">
-                <p class="ui-dlg-msg"><span id=ids::CARD_NOTE></span>" "<a id=ids::CARD_PAGE data-base=base target="_blank" rel="noopener"></a></p>
-                <p class="mesa-cartao-fala" id=ids::CARD_SAID role="status"></p>
-                <div class="card-modal" id=ids::CARD_BODY tabindex="0" role="group" aria-labelledby=ids::CARD_TITLE></div>
+                <p class="ui-dlg-msg"><span id=card_ids::NOTE></span>" "<a id=card_ids::PAGE data-base=base target="_blank" rel="noopener"></a></p>
+                <p class="mesa-cartao-fala" id=card_ids::SAID role="status"></p>
+                <div class="card-modal" id=card_ids::BODY tabindex="0" role="group" aria-labelledby=card_ids::TITLE></div>
             </div>
         </dialog>
     }

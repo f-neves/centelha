@@ -67,6 +67,10 @@ impl Seat {
                 let stop = stop.filter(|_| self.is_mine(id));
                 lines.extend(stop.map(|i| ask("Parar", i, None)));
                 lines.extend(self.rise_line(id));
+                // se a peça tem ficha, só o banco sabe: a vista não diz de onde ela veio
+                if self.is_mine(id) {
+                    lines.push(Line::here(crate::card::SEE, Does::See(id)));
+                }
                 Menu::new(self.label(id), lines)
             }
             Under::Wall(wall) => {
@@ -299,7 +303,12 @@ mod tests {
         let t = fight(&map());
         let s = seat(&t);
         let see = |me, what| said(menu(&s, me, what));
-        assert_eq!(see(None, Under::Piece(1)), ["Sua peça", "Escolher"]);
+        assert_eq!(
+            see(None, Under::Piece(1)),
+            ["Sua peça", "Escolher", "Ver a ficha"]
+        );
+        // a de outro não tem a linha
+        assert!(!see(None, Under::Piece(3)).contains(&"Ver a ficha".to_owned()));
         assert_eq!(
             see(Some(1), Under::Piece(3)),
             ["Desconhecido", "Seguir", "Ir ao encontro"]
@@ -343,11 +352,11 @@ mod tests {
             said(menu(&seat(&shut), Some(1), floor(p(700, 200)))),
             barred
         );
-        // sem nada a fazer não há menu: o muro, a própria peça parada, a dos outros sem peça escolhida, e a que não se vê
+        assert_eq!(see(Some(1), Under::Piece(1)), ["Sua peça", "Ver a ficha"]);
+        // sem nada a fazer não há menu: o muro, a peça dos outros sem peça escolhida, e a que não se vê
         for (me, what) in [
             (Some(1), Under::Wall(0)),
             (Some(1), Under::Wall(2)),
-            (Some(1), Under::Piece(1)),
             (Some(1), Under::Piece(99)),
             (None, Under::Piece(3)),
             (None, Under::Wall(1)),
@@ -371,7 +380,7 @@ mod tests {
         let s = seat(&t);
         assert_eq!(
             said(menu(&s, Some(1), Under::Piece(1))),
-            ["Sua peça", "Parar"]
+            ["Sua peça", "Parar", "Ver a ficha"]
         );
         assert!(s.board().orders().get(2).is_some());
         assert_eq!(
@@ -560,7 +569,7 @@ mod tests {
     #[test]
     fn my_fallen_piece_stands_up() {
         let on = |t: &Table, id| said(menu(&seat(t), Some(1), Under::Piece(id)));
-        assert_eq!(on(&fight(&map()), 1), [""; 0]);
+        assert_eq!(on(&fight(&map()), 1), ["Sua peça", "Ver a ficha"]);
         for (how, want) in [
             ((false, false), "Levantar-se | 3 Ticks"),
             ((true, false), "Levantar-se ao lado | 3 Ticks"),
@@ -568,7 +577,7 @@ mod tests {
         ] {
             let mut t = fight(&map());
             fell(&mut t, how);
-            assert_eq!(on(&t, 1)[1..], [want]);
+            assert_eq!(on(&t, 1)[1..], [want, "Ver a ficha"]);
         }
         // fora da luta, vale na hora
         let mut t = fight(&map());
@@ -610,7 +619,7 @@ mod tests {
         let now = Intent::Stand { piece: 1, how };
         assert!(flat.preview(&now).is_ok() && deep.preview(&now).is_err());
         assert_eq!(on(&deep, 1), on(&flat, 1));
-        assert_eq!(on(&deep, 1)[1..], ["Levantar-se ao lado"]);
+        assert_eq!(on(&deep, 1)[1..], ["Levantar-se ao lado", "Ver a ficha"]);
         // a de outro, só o que já havia
         let mut t = fight(&map());
         act(&mut t, &Intent::Down { piece: 3 });
@@ -624,7 +633,10 @@ mod tests {
         assert!(s.is_faint(1) && !s.is_faint(2) && !s.is_faint(99));
         assert_eq!(
             on(&t, 1)[1..],
-            ["Levantar-se | 3 Ticks x A peça está desmaiada"]
+            [
+                "Levantar-se | 3 Ticks x A peça está desmaiada",
+                "Ver a ficha"
+            ]
         );
         let walk = said(menu(&s, Some(1), floor(p(300, 420))));
         assert!(walk[1].ends_with(" x A peça está desmaiada"), "{walk:?}");

@@ -54,7 +54,9 @@
   }
 })();
 // A barra do navegador no celular leva a cor da barra do topo (`--bg-soft`) da paleta e do tema em uso. O primeiro quadro
-// só corre com a folha de estilo pronta, antes da pintura; depois, segue cada troca de tema ou de paleta.
+// costuma correr com a folha de estilo pronta, antes da pintura. A aba aberta em segundo plano não desenha quadro nenhum:
+// o `load`, que espera a folha, pinta também. Depois, segue cada troca de tema ou de paleta, e as preferências da conta:
+// o `data-fundo`, que o `applyConfig` do `account.js` grava sempre, avisa das cores editadas que chegam sem tema.
 (function () {
   var d = document.documentElement;
   function paint() {
@@ -63,5 +65,6 @@
     if (color && meta && meta.content !== color) meta.content = color;
   }
   requestAnimationFrame(paint);
-  new MutationObserver(paint).observe(d, { attributes: true, attributeFilter: ['data-theme', 'data-paleta'] });
+  addEventListener('load', paint);
+  new MutationObserver(paint).observe(d, { attributes: true, attributeFilter: ['data-theme', 'data-paleta', 'data-fundo'] });
 })();

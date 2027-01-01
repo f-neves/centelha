@@ -14,9 +14,10 @@ use centelha_grid::clock::{Action, Clock};
 use super::{Mesa, by_id, click, ids, listen, with};
 use crate::fita::{Declaration, Weapon, action_label};
 use crate::mesa::{
-    Choice, Declared, Form, complete_intent, declare_intent, give_up_intent, redo_one_intent,
-    undo_one_intent,
+    Choice, Declared, Form, attack_form, complete_intent, declare_intent, give_up_intent,
+    redo_one_intent, undo_one_intent,
 };
+use crate::web::drawer;
 
 /// Os campos do formulário: qualquer um que mude refaz a prévia.
 const FIELDS: [&str; 8] = [
@@ -260,6 +261,25 @@ impl Mesa {
         }
     }
 
+    /// Escolhe a peça e mostra o painel com o ataque `with` dela posto. O foco vai para a lista de ações, e não para o Declarar.
+    pub(super) fn attack_with(&mut self, piece: u32, with: usize) {
+        let at = self.stage.index_of(piece);
+        if at.is_none() {
+            return;
+        }
+        let form = attack_form(self.acts.form(piece), with);
+        self.acts.keep(piece, form);
+        // o formulário da peça que já estava escolhida se preenche de novo
+        self.acts.shown = None;
+        self.select(at);
+        self.refresh_panels();
+        let Some(doc) = self.stage.win.document() else {
+            return;
+        };
+        drawer::show(&doc, ids::ACT_STATE);
+        focus(by_id(&doc, ids::ACT_WHAT));
+    }
+
     fn declare(&mut self) {
         let Some((id, Ok(action))) = self.planned() else {
             return;
@@ -273,6 +293,10 @@ impl Mesa {
                 piece: id,
                 action,
                 weapon: w.to_owned(),
+                own: match self.acts.form(id).choice {
+                    Choice::Own(i) => Some(i),
+                    _ => None,
+                },
             });
         if self.send(declare_intent(id, action), None) {
             self.acts.sent = sent;
@@ -357,6 +381,7 @@ impl Mesa {
             self.acts.own = own;
             fill(doc, &form);
         }
+        self.refresh_rolls(doc, id, form.choice);
         show(doc, ids::ACT_TYPED, form.choice == Choice::Other);
         show(doc, ids::ACT_FLURRY_ROW, form.choice.named());
         show(doc, ids::ACT_STRIKE, form.choice.strikes());
@@ -373,6 +398,26 @@ impl Mesa {
             by_id(doc, ids::ACT_DECLARE).and_then(|e| e.dyn_into::<HtmlButtonElement>().ok())
         {
             b.set_disabled(!ok);
+        }
+    }
+
+    /// O que rolar em cada ataque da peça, com o escolhido marcado. Os textos são de quem escreveu a ficha: vão como texto.
+    fn refresh_rolls(&self, doc: &Document, id: u32, choice: Choice) {
+        let Some(list) = by_id(doc, ids::ACT_ROLLS) else {
+            return;
+        };
+        let lines = self.table.attack_lines(id);
+        show(doc, ids::ACT_ROLLS, !lines.is_empty());
+        list.set_inner_html("");
+        for (i, line) in lines.iter().enumerate() {
+            let Ok(row) = doc.create_element("li") else {
+                return;
+            };
+            row.set_text_content(Some(line));
+            if choice == Choice::Own(i) {
+                let _ = row.set_attribute("aria-current", "true");
+            }
+            let _ = list.append_child(&row);
         }
     }
 

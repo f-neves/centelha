@@ -113,6 +113,7 @@ fn every_ready_map_opens_and_says_what_it_is() {
         names,
         [
             "corredor-com-duas-salas",
+            "ponte-sobre-o-fosso",
             "sala-com-porta",
             "salao-com-galeria",
             "taverna",
@@ -193,6 +194,7 @@ fn closed_places(id: &str) -> &'static [(Spot, Spot)] {
             ((1200, 900), (100, 100)),
             ((1200, 900), (700, 800)),
         ],
+        "ponte-sobre-o-fosso" => &[((1600, 700), (700, 700))],
         "salao-com-galeria" => &[((1000, 1100), (100, 100))],
         _ => &[],
     }
@@ -334,6 +336,10 @@ fn map_of(id: &str) -> Map {
     ready().into_iter().find(|(name, _)| name == id).unwrap().1
 }
 
+const MOAT: &str = include_str!("../../centelha-web/art/grid/mapas/ponte-sobre-o-fosso.json");
+const WEST_RAMP: &str = r#"{"tipo":"piso","pontos":[[200,1100],[800,1100],[800,1300],[200,1300]],"rampa":{"de":[200,1200,0],"ate":[800,1200,-300]}},"#;
+const EAST_RAMP: &str = r#"{"tipo":"piso","pontos":[[1200,100],[1800,100],[1800,300],[1200,300]],"rampa":{"de":[1200,200,-300],"ate":[1800,200,0]}},"#;
+
 /// O texto sem os pedaços dados, cada um achado uma vez só.
 fn without(text: &str, parts: &[&str]) -> Map {
     let mut text = text.to_owned();
@@ -342,6 +348,36 @@ fn without(text: &str, parts: &[&str]) -> Map {
         text = text.replace(part, "");
     }
     Map::from_json(&text).unwrap()
+}
+
+/// O chão tem uma altura só em cada ponto, e a ponte corta o fosso em dois: por baixo dela não se passa. De cada metade se sai
+/// pela rampa dela, e por nenhum outro lugar.
+#[test]
+fn each_half_of_the_moat_is_left_by_its_own_ramp_and_nowhere_else() {
+    let (north, south, near, far) = ((1000, 300), (1000, 1200), (100, 700), (1900, 700));
+    let moat = map_of("ponte-sobre-o-fosso");
+    let heights = [north, south, (1000, 700), near, far];
+    assert_eq!(
+        heights.map(|(x, y)| moat.ground().floor_at(at(x, y))),
+        [-300, -300, 0, 0, 0]
+    );
+    for (gone, from_north, from_south) in [
+        (&[][..], true, true),
+        (&[WEST_RAMP], true, false),
+        (&[EAST_RAMP], false, true),
+    ] {
+        let map = without(MOAT, gone);
+        for (bottom, leaves) in [(north, from_north), (south, from_south)] {
+            let out = on_foot(&map, bottom);
+            assert_eq!(out.contains(&near), leaves, "{bottom:?} sem {gone:?}");
+            assert_eq!(out.contains(&far), leaves, "{bottom:?} sem {gone:?}");
+        }
+        // a ponte liga as margens, e só pela rampa se desce andando
+        let over = on_foot(&map, near);
+        assert!(over.contains(&far), "a ponte não liga as margens");
+        assert_eq!(over.contains(&north), from_north, "sem {gone:?}");
+        assert_eq!(over.contains(&south), from_south, "sem {gone:?}");
+    }
 }
 
 const HALL: &str = include_str!("../../centelha-web/art/grid/mapas/salao-com-galeria.json");
@@ -477,5 +513,16 @@ fn the_storeroom_is_not_seen_from_the_hall() {
     assert_eq!(
         seen_from("taverna", (700, 800), &[on_stage, stored, street]),
         [on_stage]
+    );
+}
+
+/// Do fundo do fosso se vê quem está perto da beira, e não a casa da guarda, o fundo da margem nem a outra metade.
+#[test]
+fn the_bottom_of_the_moat_sees_little() {
+    let (guard, edge, bank, half) = ((1600, 700), (700, 300), (300, 500), (1000, 1200));
+    let others = [guard, edge, bank, half];
+    assert_eq!(
+        seen_from("ponte-sobre-o-fosso", (1000, 300), &others),
+        [edge]
     );
 }

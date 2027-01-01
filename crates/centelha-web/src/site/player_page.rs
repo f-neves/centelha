@@ -8,6 +8,7 @@
 use centelha_grid_view::ids::player as ids;
 use leptos::prelude::*;
 
+use super::combat_page::{PieceCardBox, card_loader};
 use super::creature_art::PIECE_ART_FILE;
 use super::drawer::{Drawer, DrawerButton};
 use super::{MESA_JOGADOR_PKG_NAME, PKG_VERSION_MARK};
@@ -23,16 +24,18 @@ pub const DESCRIPTION: &str =
 /// O texto do aviso quando o pacote não carrega.
 pub const PACKAGE_FAILED_TEXT: &str = super::mesas_page::PACKAGE_FAILED_TEXT;
 
-/// O módulo da página: carrega o pacote e monta a tela.
+/// O módulo da página: carrega o pacote e monta a tela. O da ficha resumida só se baixa no primeiro clique em "Ver a ficha".
 #[must_use]
 pub fn mount_script(base: &str) -> String {
     let url = format!("{base}pkg/{MESA_JOGADOR_PKG_NAME}.js?v={PKG_VERSION_MARK}");
     let wasm = format!("{base}pkg/{MESA_JOGADOR_PKG_NAME}_bg.wasm?v={PKG_VERSION_MARK}");
     let notice = ids::NOTICE;
+    let cards = card_loader(base, &wasm, false);
     format!(
         "try {{
   const {{ default: init, mesa_jogador_montar }} = await import(\"{url}\");
-  await init({{ module_or_path: \"{wasm}\" }});
+  {cards}
+  await init({{ module_or_path: wasm }});
   mesa_jogador_montar();
 }} catch (e) {{
   const s = document.getElementById(\"{notice}\");
@@ -100,6 +103,7 @@ pub fn PlayerPage(base: String) -> impl IntoView {
                 <div class="fita-rolagem" id=ids::FITA></div>
             </section>
         </Drawer>
+        <PieceCardBox base=base.clone()/>
         <ul class="muted">
             <li>"Clique na sua peça para escolhê-la. Depois, clique no chão para andar, ou numa porta para abrir ou fechar. Fora da luta, a peça precisa alcançar a porta."</li>
             <li>"Na luta, a peça vai até a porta e gasta 2 Ticks para abrir ou fechar. Fechar depressa, com Shift e clique (sem caminho começado) ou pelo menu da porta, gasta 1 Tick e faz barulho."</li>
@@ -107,6 +111,7 @@ pub fn PlayerPage(base: String) -> impl IntoView {
             <li>"Para escolher por onde a peça passa: o botão “Traçar caminho”, no canto do tabuleiro, faz cada clique no chão pôr um ponto. “Ir” manda a peça por todos eles, e “Limpar caminho” os tira. Arraste um ponto para mudá-lo de lugar, ou clique nele, com o botão ligado, para tirá-lo. Sem o botão, Shift e clique no chão põe um ponto. Com um ponto posto, Shift também o põe sobre uma porta. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
             <li>"Clique com o botão da direita numa peça, numa porta ou no chão, ou segure o dedo ali, e o menu mostra o que a sua peça pode fazer e quanto custa. O que não dá agora fica apagado, com o motivo. Na luta, o clique comum na peça de outro também abre o menu, para segui-la ou ir ao encontro dela."</li>
             <li>"Para tentar o que o menu não tem, escolha nele “Outra coisa…” e escreva ao Mestre. Ele pode recusar, deixar de graça ou pôr um preço em Ticks. O preço só se gasta quando você confirma, embaixo do tabuleiro."</li>
+            <li>"Para ver a ficha da sua peça, clique nela com o botão da direita e escolha “Ver a ficha”. A Vida que vale no combate é a do tabuleiro."</li>
             <li>"A régua conta só o que o grupo vê: a peça pode parar antes."</li>
             <li>"Arraste para girar o tabuleiro, com a tecla Shift para mover, e use a roda do mouse para aproximar. No toque, dois dedos movem e aproximam. O botão Tela cheia, no canto do tabuleiro, faz ele ocupar a tela toda, e o mesmo botão sai. Nela, o botão Fita mostra a fita do tempo."</li>
             <li>"Pelo teclado, com o foco no tabuleiro: N escolhe a sua peça, as setas levam o ponto de chegada pelo chão (com Shift, ele anda mais), Enter fecha o caminho, e Shift e Enter põe um ponto de passagem. A tecla de menu, ou Shift e F10, abre o menu do que o ponto alcançou, ou da sua peça; nele, as setas andam, Enter escolhe e Esc fecha."</li>
@@ -129,5 +134,9 @@ mod tests {
         assert!(s.contains("mesa_jogador_montar()"));
         assert!(s.contains(PACKAGE_FAILED_TEXT));
         assert!(!s.contains("mesa_combate"));
+        assert!(s.contains(
+            "pacote(\"centelha_ficha_card\")).ficha_card_html(\"/centelha/\", ficha, opcoes)"
+        ));
+        assert!(!s.contains("criatura"), "o cartão do bestiário é do Mestre");
     }
 }

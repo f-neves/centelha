@@ -3948,6 +3948,8 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .mesa-livres { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: 0 0 .5rem; }
 .mesa-livres .btn { padding-block: .2rem; }
 .mesa-livres[hidden], .mesa-acao .grid-grupo[hidden] { display: none; }
+.mesa-rolagens { margin: .5rem 0 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
+.mesa-rolagens [aria-current] { font-weight: 700; }
 .mesa-acao .grid-grupo { flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }
 /* Os grupos de controles da mesa quebram linha no celular (o Pôr leva o lado, o jogador e o "já escondida"). */
 .mesa-combate .grid-grupo { flex-wrap: wrap; align-items: center; }
