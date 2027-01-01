@@ -1,10 +1,13 @@
 //! Ficar em dia (tarefa 145, fatia 3): a tela do jogador guarda a vista e o mapa, recebe o que chega do canal ou do
 //! banco, em qualquer ordem, e diz o que fazer. Não abre socket nem espera nada: quem o faz é o pacote da página.
 //!
-//! - O lote só entra na vez dele e com o hash conferido. O repetido não faz nada; o buraco pede os que faltam.
+//! - O lote só entra na vez dele e com o hash conferido. O repetido não faz nada; o buraco pede os que faltam, e o lote
+//!   que chegou à frente espera por eles ([`MOST_AHEAD`]).
 //! - O mapa novo vale a partir de um lote: fica guardado e entra junto com ele.
 //! - As aberturas do mapa e as portas da vista são sempre as mesmas. Se não casam, falta uma mensagem de mapa: a tela
 //!   fica no desenho de antes e pede o mapa. Assim ela nunca mostra as portas de um mapa sobre os muros de outro.
+
+use std::collections::BTreeMap;
 
 use centelha_grid::board::batch::apply_batch;
 use centelha_grid::board::view::View;
@@ -84,6 +87,9 @@ pub struct Ask {
     pub map: u64,
 }
 
+/// Quantos lotes à frente da tela se guardam. O que não cabe vem do banco, com os que faltam.
+const MOST_AHEAD: usize = 32;
+
 /// O que falta fazer depois de uma novidade.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Need {
@@ -114,6 +120,8 @@ pub struct Keeper {
     map: Map,
     /// O mapa que espera o lote dele.
     next_map: Option<(u64, Map)>,
+    /// Os lotes do canal que chegaram antes da vez, com a versão dos nomes de cada um.
+    ahead: BTreeMap<u64, (BatchText, u64)>,
     at: Ask,
     /// Mudou algo desde o último desenho; e, se foi um lote só, por onde andaram as peças dele.
     changed: bool,
@@ -141,6 +149,7 @@ impl Keeper {
             map: seat.sent.clone(),
             seat,
             next_map: None,
+            ahead: BTreeMap::new(),
             at,
             changed: true,
             batches: 0,
@@ -220,8 +229,15 @@ impl Keeper {
                 text: Some(text),
             } => {
                 let batch = BatchText { number, text, hash };
+                if number > self.at.batch + 1 {
+                    if self.ahead.len() < MOST_AHEAD {
+                        self.ahead.insert(number, (batch, names));
+                    }
+                    return Need::Ask;
+                }
                 match self.apply(&batch) {
                     Need::Nothing if names > self.at.names => Need::Ask,
+                    Need::Nothing => self.catch_ahead(),
                     need => need,
                 }
             }
@@ -305,7 +321,28 @@ impl Keeper {
         match self.settle() {
             // o banco acabou de dizer tudo, e ainda não casa
             Need::Ask => hopeless,
-            need => need,
+            Need::Nothing => {
+                let need = self.catch_ahead();
+                // o banco disse tudo o que tinha: o que ainda falta vem dele, e um número errado não pede para sempre
+                self.ahead.clear();
+                need
+            }
+            need @ Need::Reopen => need,
+        }
+    }
+
+    /// Os lotes guardados cuja vez chegou entram. O que não serve sai, e o banco o diz de novo.
+    fn catch_ahead(&mut self) -> Need {
+        self.ahead = self.ahead.split_off(&(self.at.batch + 1));
+        while let Some((batch, names)) = self.ahead.remove(&(self.at.batch + 1)) {
+            if self.apply(&batch) != Need::Nothing || names > self.at.names {
+                return Need::Ask;
+            }
+        }
+        if self.ahead.is_empty() {
+            Need::Nothing
+        } else {
+            Need::Ask
         }
     }
 
@@ -791,6 +828,75 @@ mod tests {
         assert!(!k.closed());
         assert_eq!(reply(&mut k, &page(true, 6)), Need::Nothing);
         assert_eq!((k.closed(), k.ask().names), (true, 6));
+    }
+
+    /// O lote que chega à frente entra assim que os que faltavam chegam, sem outra ida ao banco, e uma vez só.
+    #[test]
+    fn the_batches_that_came_ahead_wait_for_the_missing_ones() {
+        let all = party();
+        let news = |i: usize| News::Batch {
+            number: all[i].number,
+            hash: all[i].hash.clone(),
+            names: 0,
+            text: Some(all[i].text.clone()),
+        };
+        let page = |batches: &[BatchText]| Page {
+            batches: batches.to_vec(),
+            ..Page::default()
+        };
+        let mut whole = first();
+        for i in 0..5 {
+            assert_eq!(whole.hear(news(i)), Need::Nothing);
+        }
+        // pelo banco: a pergunta saiu antes do 4 e do 5, e a resposta traz até o 3
+        let mut k = first();
+        let asked = k.ask();
+        for i in [3, 1, 4, 3] {
+            assert_eq!(k.hear(news(i)), Need::Ask);
+            assert_eq!(k.ask().batch, 0, "nada à frente da vez");
+        }
+        assert_eq!(k.answer(asked, &page(&all[..3])), Need::Nothing);
+        assert_eq!((k.ask().batch, &k.seat().view), (5, &whole.seat().view));
+        // pelo canal, em ordem trocada
+        let mut k = first();
+        for i in [2, 1, 4, 3] {
+            assert_eq!(k.hear(news(i)), Need::Ask);
+        }
+        assert_eq!(k.hear(news(0)), Need::Nothing);
+        assert_eq!((k.ask().batch, &k.seat().view), (5, &whole.seat().view));
+        // o guardado que não serve sai, e o banco o diz de novo
+        let mut k = first();
+        let wrong = News::Batch {
+            number: 2,
+            hash: "x".to_owned(),
+            names: 0,
+            text: Some(all[1].text.clone()),
+        };
+        k.hear(wrong);
+        assert_eq!(k.hear(news(0)), Need::Ask);
+        assert_eq!(k.ask().batch, 1);
+        assert_eq!(k.answer(k.ask(), &page(&all[1..5])), Need::Nothing);
+        assert_eq!(k.ask().batch, 5);
+        // o guardado que fala de nomes novos ainda pede os nomes
+        let mut k = first();
+        let named = News::Batch {
+            number: 2,
+            hash: all[1].hash.clone(),
+            names: 3,
+            text: Some(all[1].text.clone()),
+        };
+        k.hear(named);
+        assert_eq!((k.hear(news(0)), k.ask().batch), (Need::Ask, 2));
+        // um número que o banco não tem pede mais uma vez, e só
+        let mut k = first();
+        k.hear(News::Batch {
+            number: 99,
+            hash: all[0].hash.clone(),
+            names: 0,
+            text: Some(all[0].text.clone()),
+        });
+        assert_eq!(k.answer(k.ask(), &page(&[])), Need::Ask);
+        assert_eq!(k.answer(k.ask(), &page(&[])), Need::Nothing);
     }
 
     /// A resposta que diz "encerrado" com lotes ainda por vir não fecha a tela: só a última página fecha.

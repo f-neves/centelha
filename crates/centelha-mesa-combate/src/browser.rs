@@ -159,6 +159,7 @@ impl Host for Master {
                 return;
             }
             screen::closed(self.remote.closed());
+            screen::checked();
             let how = match &out {
                 Outcome::Offline(why) if why == NO_CONNECTION => Check::Lost,
                 _ => Check::Answered,
