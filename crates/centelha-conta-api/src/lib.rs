@@ -26,6 +26,7 @@
 pub mod account;
 pub mod combats;
 pub mod diary;
+pub mod drawings;
 pub mod files;
 pub mod group;
 pub mod ids;

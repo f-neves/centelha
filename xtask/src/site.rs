@@ -44,9 +44,9 @@ const PAGEFIND_VERSION: &str = "1.6.0";
 mod pkg_names;
 use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
-    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, MESA_COMBATE_PKG_NAME,
-    MESA_JOGADOR_PKG_NAME, PKG_NAME, PKG_VERSION_MARK, PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME,
-    SHEET_PKG_NAME,
+    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, MAPAS_PKG_NAME,
+    MESA_COMBATE_PKG_NAME, MESA_JOGADOR_PKG_NAME, PKG_NAME, PKG_VERSION_MARK,
+    PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
 };
 
 /// As páginas cujo pacote leva a versão no endereço, e o pacote de cada uma.
@@ -136,6 +136,13 @@ const PACKAGES: &[Package] = &[
         feature: None,
         stem: "centelha_escudo",
         name: ESCUDO_PKG_NAME,
+    },
+    // Os mapas do Mestre (ADR 0023): só `mesa/mapas/` o carrega.
+    Package {
+        krate: "centelha-meus-mapas",
+        feature: None,
+        stem: "centelha_meus_mapas",
+        name: MAPAS_PKG_NAME,
     },
     Package {
         krate: "centelha-preferencias",

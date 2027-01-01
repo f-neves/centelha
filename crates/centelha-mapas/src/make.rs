@@ -138,19 +138,52 @@ pub fn download_text(d: &Drawing, name: &str) -> Result<String, Vec<Problem>> {
         .map_err(|_| Vec::new())
 }
 
+/// Por que um `mapa.json` não abriu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MapRefused {
+    /// A recusa do motor. O campo, o tipo e a versão que ele não conhece caem aqui: a leitura dele é estrita.
+    Engine(GridError),
+    /// O desenho não devolveria o mesmo mapa.
+    Lossy,
+}
+
+impl MapRefused {
+    /// A recusa em palavras.
+    pub fn text(&self) -> String {
+        match self {
+            Self::Engine(e) => format!("Este arquivo não abre como mapa: {e}."),
+            Self::Lossy => {
+                "Este mapa tem algo que o editor não guardaria. Ele não foi aberto, para nada se perder."
+                    .to_owned()
+            }
+        }
+    }
+}
+
 /// Abre um `mapa.json`: o nome dele e o desenho.
 ///
 /// # Errors
 ///
-/// A recusa do motor.
-pub fn from_map_text(text: &str) -> Result<(String, Drawing), GridError> {
-    let map = Map::from_json(text)?;
-    Ok((map.name().to_owned(), from_map(&map)))
+/// A recusa do motor, ou o desenho que não devolve o mesmo mapa.
+pub fn from_map_text(text: &str) -> Result<(String, Drawing), MapRefused> {
+    let map = Map::from_json(text).map_err(MapRefused::Engine)?;
+    let d = from_map(&map);
+    if gives_back(&d, &map) {
+        Ok((map.name().to_owned(), d))
+    } else {
+        Err(MapRefused::Lossy)
+    }
+}
+
+/// Se o desenho devolve o mapa inteiro: cada parte dele, na mesma ordem.
+fn gives_back(d: &Drawing, map: &Map) -> bool {
+    let named = [map.name(), map.source(), map.license()];
+    Map::from_parts(parts(d, named, |_| true).0).is_ok_and(|back| back.parts() == map.parts())
 }
 
 /// O desenho de um mapa. Os pedaços seguidos da mesma parede voltam a ser um muro, mas só quando o corte dele dá de novo os
-/// mesmos pedaços: o desenho sem mudança devolve o mesmo mapa.
-pub fn from_map(map: &Map) -> Drawing {
+/// mesmos pedaços. Quem abre um arquivo passa pelo [`from_map_text`], que confere se nada se perdeu.
+fn from_map(map: &Map) -> Drawing {
     let p = map.parts();
     let mut walls = Vec::new();
     let mut rest = p.walls.as_slice();
@@ -228,4 +261,50 @@ fn join(pieces: &[WallPart]) -> Option<DrawnWall> {
     };
     let back = cut(&wall);
     (back.len() == pieces.len() && back.iter().zip(pieces).all(|(a, b)| same(a, b))).then_some(wall)
+}
+
+#[cfg(test)]
+#[allow(
+    clippy::unwrap_used,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
+mod tests {
+    use super::*;
+
+    /// O desenho que perdeu, trocou ou mudou qualquer parte não passa por igual ao mapa.
+    #[test]
+    fn a_drawing_that_lost_anything_does_not_give_the_map_back() {
+        let spoils: [fn(&mut Drawing); 7] = [
+            |d| drop(d.walls.pop()),
+            |d| d.walls.reverse(),
+            |d| d.walls[0].thickness += 1,
+            |d| drop(d.regions.pop()),
+            |d| drop(d.objects.pop()),
+            |d| d.width += 1,
+            |d| {
+                let gap = d.walls.iter_mut().flat_map(|w| &mut w.gaps).next();
+                if let Some(g) = gap {
+                    g.part.make.key ^= true;
+                }
+            },
+        ];
+        let mut seen = [false; 7];
+        for text in [
+            include_str!("../../centelha-grid/tests/fixtures/mesa/mapa-objetos.json"),
+            include_str!("../../centelha-web/art/grid/mapas/taverna.json"),
+        ] {
+            let map = Map::from_json(text).unwrap();
+            let whole = from_map(&map);
+            assert!(gives_back(&whole, &map));
+            for (spoil, seen) in spoils.iter().zip(&mut seen) {
+                let mut d = whole.clone();
+                spoil(&mut d);
+                if d != whole {
+                    assert!(!gives_back(&d, &map));
+                    *seen = true;
+                }
+            }
+        }
+        assert_eq!(seen, [true; 7]);
+    }
 }
