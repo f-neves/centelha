@@ -66,6 +66,7 @@ mod initiative;
 mod menu;
 mod notes;
 mod own;
+mod past;
 mod petition;
 mod place;
 #[cfg(feature = "prova")]
@@ -184,6 +185,24 @@ fn line_el(doc: &Document, l: &Line) -> Option<Element> {
     Some(el)
 }
 
+/// A linha pronta para a página, com a classe dela e o botão do golpe, que vai também para `blows`.
+fn row_el(doc: &Document, l: &Line, blows: &mut Vec<(u64, Element)>) -> Option<Element> {
+    let row = line_el(doc, l)?;
+    let class = match l.kind {
+        LineKind::Plain => "mesa-linha",
+        LineKind::Because => "mesa-linha mesa-por-causa",
+        LineKind::Notice => "mesa-linha mesa-linha-aviso",
+    };
+    row.set_attribute("class", class).ok()?;
+    if let Some(seq) = l.blow
+        && let Some(b) = undo_button(doc, seq)
+    {
+        row.append_child(&b).ok()?;
+        blows.push((seq, b));
+    }
+    Some(row)
+}
+
 const UNDO_BLOW: &str = "mesa-desfaz-golpe";
 
 /// O botão da linha de um golpe, que o desfaz.
@@ -213,6 +232,7 @@ struct Mesa {
     log_el: Option<Element>,
     /// Os botões das linhas dos golpes, com o evento de cada um.
     blows: Vec<(u64, Element)>,
+    past: past::Past,
     fita_el: Option<Element>,
     selected_el: Option<Element>,
     tick_el: Option<Element>,
@@ -428,7 +448,9 @@ fn open(
         },
         (scene, piece_ids),
     );
+    let log_el = by_id(doc, ids::LOG);
     let app = Mesa {
+        past: past::Past::new(doc, log_el.as_ref(), table.seq()),
         orders: Orders::new(&stage, |act| {
             with(|a| match act {
                 Act::Stop(id) => a.stop(id),
@@ -438,7 +460,7 @@ fn open(
         }),
         stage,
         tags,
-        log_el: by_id(doc, ids::LOG),
+        log_el,
         blows: Vec::new(),
         fita_el: by_id(doc, ids::FITA),
         selected_el: by_id(doc, ids::SELECTED),
@@ -1257,15 +1279,16 @@ impl Mesa {
             return false;
         }
         let Some(i) = self.lines.iter().rposition(|l| l.seqs == seqs) else {
-            return false;
+            return self.past.take(seqs);
         };
         let was = self.lines.remove(i);
         if i >= self.drawn {
             return was.open;
         }
-        // as linhas já desenhadas são os filhos do registro, na mesma ordem
+        // as linhas já desenhadas são os filhos do registro, na mesma ordem, depois do lugar das de antes
         self.drawn -= 1;
-        let nth = format!(":scope > :nth-child({})", i + 1);
+        let nth = i + 1 + usize::from(self.past.placed());
+        let nth = format!(":scope > :nth-child({nth})");
         let old = |el: &Element| el.query_selector(&nth).ok().flatten();
         let Some(el) = self.log_el.as_ref().and_then(old) else {
             return false;
@@ -1489,19 +1512,9 @@ impl Mesa {
         };
         let mut first: Option<(bool, HtmlElement)> = None;
         for l in self.lines.get(self.drawn..).unwrap_or_default() {
-            let Some(row) = line_el(&doc, l) else {
+            let Some(row) = row_el(&doc, l, &mut self.blows) else {
                 return;
             };
-            let class = match l.kind {
-                LineKind::Plain => "mesa-linha",
-                LineKind::Because => "mesa-linha mesa-por-causa",
-                LineKind::Notice => "mesa-linha mesa-linha-aviso",
-            };
-            let _ = row.set_attribute("class", class);
-            if let Some(b) = l.blow.and_then(|seq| undo_button(&doc, seq)) {
-                let _ = row.append_child(&b);
-                self.blows.extend(l.blow.map(|seq| (seq, b)));
-            }
             let _ = el.append_child(&row);
             let notice = l.kind == LineKind::Notice;
             if first.as_ref().is_none_or(|(n, _)| notice && !n)

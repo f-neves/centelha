@@ -186,6 +186,9 @@ fn closed_by(id: u32, before: &Board, after: &Board, map: &Map) -> Vec<usize> {
 impl Table {
     /// O estado logo antes do evento de índice `i` do histórico.
     fn before(&self, i: usize) -> Option<Board> {
+        if let Some((_, b)) = self.near.iter().find(|(at, _)| *at == i) {
+            return Some(b.clone());
+        }
         replay(&self.base, &self.map, self.log.get(..i)?).ok()
     }
 
