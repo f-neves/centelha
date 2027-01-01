@@ -3,6 +3,8 @@
 use centelha_grid::Point;
 use centelha_grid::map::{Object, OpeningPart, RegionPart};
 
+use crate::guide::Guide;
+
 /// Uma abertura num muro do desenho.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Gap {
@@ -97,6 +99,8 @@ pub struct Drawing {
     pub walls: Vec<DrawnWall>,
     pub edges: Vec<(Point, Point)>,
     pub objects: Vec<Object>,
+    /// A imagem por baixo do desenho. É só do Mestre: não vai ao combate nem ao arquivo que se baixa.
+    pub guide: Option<Guide>,
 }
 
 impl Drawing {
@@ -111,6 +115,7 @@ impl Drawing {
             walls: Vec::new(),
             edges: Vec::new(),
             objects: Vec::new(),
+            guide: None,
         }
     }
 

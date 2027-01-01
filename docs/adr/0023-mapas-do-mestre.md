@@ -47,7 +47,8 @@ Uma página própria, aberta pela lista de combates da mesa. O pacote dela não 
 
 ### 3. A imagem de fundo
 
-- **Acertar a escala:** o Mestre marca dois pontos da imagem e diz a distância entre eles.
+- **Acertar a escala:** o Mestre marca dois pontos da imagem e diz a distância entre eles. O primeiro fica onde está.
+- **Onde fica a posição:** no texto do desenho, no campo `imagem` (o arquivo, o lugar e a escala). Assim ela entra no desfazer, no salvar e na cópia do mapa. O combate e o arquivo que se baixa não a levam.
 - **A regra vem do desenho.** A imagem é só o que se vê. Muro que está nela e não foi desenhado não barra ninguém.
 - **Onde se guarda:** num balde privado novo. O das peças é público por endereço, e o mapa conta mais do que o rosto de uma criatura. No envio, o navegador a converte para webp e tira os dados do arquivo.
 

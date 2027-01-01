@@ -66,6 +66,7 @@ mod initiative;
 mod menu;
 mod notes;
 mod own;
+mod past;
 mod petition;
 mod place;
 #[cfg(feature = "prova")]
@@ -118,6 +119,9 @@ struct Sent {
     placing: bool,
     text: String,
 }
+
+/// O que o botão que mexe numa peça responde quando não há nenhuma escolhida.
+const CHOOSE_FIRST: &str = "Antes, clique na peça no tabuleiro para escolhê-la.";
 
 /// Uma linha do registro.
 #[derive(Debug, Clone)]
@@ -184,6 +188,24 @@ fn line_el(doc: &Document, l: &Line) -> Option<Element> {
     Some(el)
 }
 
+/// A linha pronta para a página, com a classe dela e o botão do golpe, que vai também para `blows`.
+fn row_el(doc: &Document, l: &Line, blows: &mut Vec<(u64, Element)>) -> Option<Element> {
+    let row = line_el(doc, l)?;
+    let class = match l.kind {
+        LineKind::Plain => "mesa-linha",
+        LineKind::Because => "mesa-linha mesa-por-causa",
+        LineKind::Notice => "mesa-linha mesa-linha-aviso",
+    };
+    row.set_attribute("class", class).ok()?;
+    if let Some(seq) = l.blow
+        && let Some(b) = undo_button(doc, seq)
+    {
+        row.append_child(&b).ok()?;
+        blows.push((seq, b));
+    }
+    Some(row)
+}
+
 const UNDO_BLOW: &str = "mesa-desfaz-golpe";
 
 /// O botão da linha de um golpe, que o desfaz.
@@ -213,6 +235,7 @@ struct Mesa {
     log_el: Option<Element>,
     /// Os botões das linhas dos golpes, com o evento de cada um.
     blows: Vec<(u64, Element)>,
+    past: past::Past,
     fita_el: Option<Element>,
     selected_el: Option<Element>,
     tick_el: Option<Element>,
@@ -428,7 +451,9 @@ fn open(
         },
         (scene, piece_ids),
     );
+    let log_el = by_id(doc, ids::LOG);
     let app = Mesa {
+        past: past::Past::new(doc, log_el.as_ref(), table.seq()),
         orders: Orders::new(&stage, |act| {
             with(|a| match act {
                 Act::Stop(id) => a.stop(id),
@@ -438,7 +463,7 @@ fn open(
         }),
         stage,
         tags,
-        log_el: by_id(doc, ids::LOG),
+        log_el,
         blows: Vec::new(),
         fita_el: by_id(doc, ids::FITA),
         selected_el: by_id(doc, ids::SELECTED),
@@ -597,7 +622,11 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     ro.forget();
     place::wire(doc);
     click(doc, ids::FREE_MODE, Mesa::toggle_free);
-    click(doc, ids::REPOSITION, |a| a.toggle_arm(Armed::Reposition));
+    click(doc, ids::REPOSITION, |a| {
+        if a.chosen_or_say().is_some() || a.armed == Some(Armed::Reposition) {
+            a.toggle_arm(Armed::Reposition);
+        }
+    });
     click(doc, ids::REVEAL, |a| a.toggle_arm(Armed::Reveal));
     click(doc, ids::MASTER_DOOR, |a| a.toggle_arm(Armed::Door));
     gauge::wire(doc);
@@ -610,29 +639,29 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         a.cancel();
     });
     click(doc, ids::REMOVE, |a| {
-        if let Some(id) = a.stage.selected_id() {
+        if let Some(id) = a.chosen_or_say() {
             a.send(remove_intent(id), None);
         }
     });
     click(doc, ids::HIDE, |a| {
-        if let Some(id) = a.stage.selected_id() {
+        if let Some(id) = a.chosen_or_say() {
             let mark = a.checked(ids::MARK);
             a.send(hide_intent(id, mark), None);
         }
     });
     click(doc, ids::SHOW, |a| {
-        if let Some(id) = a.stage.selected_id() {
+        if let Some(id) = a.chosen_or_say() {
             a.send(show_intent(id), None);
         }
     });
     click(doc, ids::ALLY, |a| {
-        if let Some(id) = a.stage.selected_id() {
+        if let Some(id) = a.chosen_or_say() {
             let shows = a.checked(ids::ALLY_INTENTS);
             a.send(ally_intent(id, shows), None);
         }
     });
     click(doc, ids::UNALLY, |a| {
-        if let Some(id) = a.stage.selected_id() {
+        if let Some(id) = a.chosen_or_say() {
             a.send(unally_intent(id), None);
         }
     });
@@ -789,6 +818,16 @@ impl Mesa {
 
     fn say(&mut self, text: String) {
         self.lines.push(text.into());
+    }
+
+    /// A peça escolhida, para o botão que mexe nela. Sem nenhuma, a tela diz o que falta, uma vez só.
+    fn chosen_or_say(&mut self) -> Option<u32> {
+        let id = self.stage.selected_id();
+        if id.is_none() && self.lines.last().is_none_or(|l| l.text != CHOOSE_FIRST) {
+            self.say(CHOOSE_FIRST.to_owned());
+            self.refresh_panels();
+        }
+        id
     }
 
     fn toggle_arm(&mut self, what: Armed) {
@@ -1132,7 +1171,7 @@ impl Mesa {
                 // depois das consequências: o "por causa disso" delas fala do Tick
                 let mut doors = Vec::new();
                 for e in &fresh {
-                    let going = self.table.going_lines(&e.kind);
+                    let going = self.table.going_told(e);
                     self.lines.extend(going.into_iter().map(Line::from));
                     let lines = self.table.door_lines(&e.kind);
                     self.lines.extend(lines.into_iter().map(Line::from));
@@ -1257,15 +1296,16 @@ impl Mesa {
             return false;
         }
         let Some(i) = self.lines.iter().rposition(|l| l.seqs == seqs) else {
-            return false;
+            return self.past.take(seqs);
         };
         let was = self.lines.remove(i);
         if i >= self.drawn {
             return was.open;
         }
-        // as linhas já desenhadas são os filhos do registro, na mesma ordem
+        // as linhas já desenhadas são os filhos do registro, na mesma ordem, depois do lugar das de antes
         self.drawn -= 1;
-        let nth = format!(":scope > :nth-child({})", i + 1);
+        let nth = i + 1 + usize::from(self.past.placed());
+        let nth = format!(":scope > :nth-child({nth})");
         let old = |el: &Element| el.query_selector(&nth).ok().flatten();
         let Some(el) = self.log_el.as_ref().and_then(old) else {
             return false;
@@ -1402,10 +1442,20 @@ impl Mesa {
         let way = self.stage.way().label();
         if let Some(el) = &self.selected_el {
             let text = chosen.map_or_else(
-                || "Nenhuma peça escolhida.".to_owned(),
+                || self.table.next_step(self.closed).to_owned(),
                 |id| format!("Escolhida: {}.{way}", self.table.full_label(id)),
             );
             el.set_text_content(Some(&text));
+        }
+        // no mapa vazio, o botão por onde se começa fica em destaque
+        if let Some(el) = self
+            .stage
+            .win
+            .document()
+            .and_then(|d| by_id(&d, ids::PLACE))
+        {
+            let first = self.table.ids().is_empty() && !self.closed;
+            let _ = el.toggle_attribute_with_force("data-proximo", first);
         }
         if let Some(el) = &self.tick_el {
             el.set_text_content(Some(&self.table.board().clock().tick().to_string()));
@@ -1489,19 +1539,9 @@ impl Mesa {
         };
         let mut first: Option<(bool, HtmlElement)> = None;
         for l in self.lines.get(self.drawn..).unwrap_or_default() {
-            let Some(row) = line_el(&doc, l) else {
+            let Some(row) = row_el(&doc, l, &mut self.blows) else {
                 return;
             };
-            let class = match l.kind {
-                LineKind::Plain => "mesa-linha",
-                LineKind::Because => "mesa-linha mesa-por-causa",
-                LineKind::Notice => "mesa-linha mesa-linha-aviso",
-            };
-            let _ = row.set_attribute("class", class);
-            if let Some(b) = l.blow.and_then(|seq| undo_button(&doc, seq)) {
-                let _ = row.append_child(&b);
-                self.blows.extend(l.blow.map(|seq| (seq, b)));
-            }
             let _ = el.append_child(&row);
             let notice = l.kind == LineKind::Notice;
             if first.as_ref().is_none_or(|(n, _)| notice && !n)

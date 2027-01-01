@@ -4,6 +4,7 @@
 use centelha_grid::board::{Event, EventKind};
 use centelha_grid::wounds::Harm;
 
+use super::act::{Choice, Form};
 use super::{Roll, Rolls, Table, array_items, comma, json_string, object_fields};
 use crate::art::Gallery;
 use crate::combat::shown_name;
@@ -232,6 +233,15 @@ impl Table {
         self.own(piece).map_or_else(Vec::new, |p| {
             p.numbers.attacks.iter().map(|a| a.weapon.clone()).collect()
         })
+    }
+
+    /// Se a lista de ações da peça mostra as armas do livro atrás de um item só: a criatura luta com os ataques dela. Abertas pelo
+    /// Mestre, ou com uma delas escolhida, aparecem todas.
+    pub fn folds_book(&self, piece: u32, form: &Form) -> bool {
+        let creature = self
+            .own(piece)
+            .is_some_and(|p| p.source == Source::Creature && !p.numbers.attacks.is_empty());
+        creature && !form.book && !matches!(form.choice, Choice::Weapon(_))
     }
 
     /// O que se soma ao 1d6 da Iniciativa da peça, se o banco o diz.
@@ -471,6 +481,36 @@ mod tests {
             [20, 22, 25, 1].map(|p| t.ally_tells(p)),
             [true, true, false, false]
         );
+    }
+
+    /// Na criatura as armas do livro ficam fechadas, até o Mestre as abrir ou uma delas estar escolhida. Na ficha e em quem não
+    /// tem ataque seu, a lista é inteira.
+    #[test]
+    fn the_book_is_folded_only_for_the_creature() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        t.read_own(recorded());
+        let new = Form::default();
+        let creature = |id: u32| t.own(id).unwrap().source == Source::Creature;
+        let armed = |id: u32| !t.own_weapons(id).is_empty();
+        let (mut shut, mut open) = (0, 0);
+        for id in t.own.iter().map(|p| p.piece) {
+            assert_eq!(t.folds_book(id, &new), creature(id) && armed(id), "{id}");
+            if t.folds_book(id, &new) {
+                shut += 1
+            } else {
+                open += 1
+            }
+        }
+        assert!(shut > 0 && open > 0);
+        assert!(t.folds_book(22, &new) && !t.folds_book(1, &new));
+        let pick = |choice, was: Form| Form { choice, ..new }.after(was);
+        let opened = pick(Choice::Book, new);
+        assert_eq!((opened.choice, opened.book), (Choice::Nothing, true));
+        assert!(!t.folds_book(22, &opened));
+        // aberta, fica aberta
+        assert!(!t.folds_book(22, &pick(Choice::Own(0), opened)));
+        assert!(t.folds_book(22, &pick(Choice::Own(0), new)));
+        assert!(!t.folds_book(22, &pick(Choice::Weapon(3), new)));
     }
 
     /// Os ataques da ficha se declaram como as armas do livro, e o que não tem régua diz o que fazer.

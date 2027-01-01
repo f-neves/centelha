@@ -91,14 +91,19 @@ pub struct Want {
 /// O lugar de cada nome num canvas do tamanho `stage`. Os `first` primeiros escolhem antes; dos outros, escolhe antes quem
 /// está mais embaixo na tela. O nome que cairia sobre outro sobe até caber ou, sem espaço em cima, desce; o que passaria do
 /// lado da tela fica encostado nele. Fica sem lugar o da peça fora da tela e o que não cabe.
-pub fn stack(wants: &[Want], first: usize, stage: (f64, f64)) -> Vec<Option<Area>> {
+///
+/// O nome também não cobre o que está em `solid`: os cartões das peças e a régua. Se assim não há lugar, os `first` primeiros
+/// só não cobrem os outros nomes.
+pub fn stack(wants: &[Want], first: usize, solid: &[Area], stage: (f64, f64)) -> Vec<Option<Area>> {
     let mut order: Vec<usize> = (0..wants.len()).collect();
     if let Some(rest) = order.get_mut(first..) {
         let y = |i: &usize| wants.get(*i).map_or(0.0, |w| w.at.1);
         rest.sort_by(|a, b| y(b).total_cmp(&y(a)));
     }
     let mut spots = vec![None; wants.len()];
-    let mut placed: Vec<Area> = Vec::with_capacity(wants.len());
+    let mut names: Vec<Area> = Vec::with_capacity(wants.len());
+    let mut all: Vec<Area> = Vec::with_capacity(wants.len() + solid.len());
+    all.extend(solid);
     for i in order {
         let (Some(w), Some(spot)) = (wants.get(i), spots.get_mut(i)) else {
             continue;
@@ -117,10 +122,27 @@ pub fn stack(wants: &[Want], first: usize, stage: (f64, f64)) -> Vec<Option<Area
             x1: x0 + wide,
             y1: y,
         };
-        *spot = slide(a, &placed, stage.1, true).or_else(|| slide(a, &placed, stage.1, false));
-        placed.extend(*spot);
+        let free = |placed: &[Area]| {
+            slide(a, placed, stage.1, true).or_else(|| slide(a, placed, stage.1, false))
+        };
+        *spot = free(&all).or_else(|| free(&names).filter(|_| i < first));
+        names.extend(*spot);
+        all.extend(*spot);
     }
     spots
+}
+
+/// O lugar da régua `a`, que desce até não cobrir nenhuma das peças `cards`. Sem espaço embaixo, fica onde estava, ou
+/// sobe o bastante para caber inteira no tabuleiro.
+pub fn sink(a: Area, cards: &[Area], bottom: f64) -> Area {
+    slide(a, cards, bottom, false).unwrap_or_else(|| {
+        let up = (a.y1 - bottom).max(0.0);
+        Area {
+            y0: a.y0 - up,
+            y1: a.y1 - up,
+            ..a
+        }
+    })
 }
 
 /// O lugar da marca que sobe do ponto dela até não cobrir nenhum dos `placed`. Nada, se sai da tela antes.
@@ -216,19 +238,19 @@ mod tests {
     fn close_names_go_up_and_the_chosen_one_keeps_its_place() {
         let y1 = |a: &Option<Area>| a.map(|a| a.y1);
         // longe uma da outra, cada nome no lugar dele
-        let s = stack(&[want(100.0, 200.0), want(300.0, 200.0)], 0, STAGE);
+        let s = stack(&[want(100.0, 200.0), want(300.0, 200.0)], 0, &[], STAGE);
         assert_eq!(s.iter().map(y1).collect::<Vec<_>>(), [Some(200.0); 2]);
         // juntas, sobe a de cima
         let close = [want(100.0, 190.0), want(130.0, 200.0)];
-        let s = stack(&close, 0, STAGE);
+        let s = stack(&close, 0, &[], STAGE);
         assert_eq!((y1(&s[0]), y1(&s[1])), (Some(178.0), Some(200.0)));
         // a escolhida fica, e a outra é que sai do caminho
-        let s = stack(&close, 1, STAGE);
+        let s = stack(&close, 1, &[], STAGE);
         assert_eq!((y1(&s[0]), y1(&s[1])), (Some(190.0), Some(168.0)));
         // sem espaço em cima, desce; fora da tela, some
-        let s = stack(&[want(100.0, 5.0), want(100.0, 10.0)], 0, STAGE);
+        let s = stack(&[want(100.0, 5.0), want(100.0, 10.0)], 0, &[], STAGE);
         assert_eq!((y1(&s[0]), y1(&s[1])), (Some(42.0), Some(20.0)));
-        let s = stack(&[want(-1.0, 50.0), want(50.0, 501.0)], 0, STAGE);
+        let s = stack(&[want(-1.0, 50.0), want(50.0, 501.0)], 0, &[], STAGE);
         assert!(s.iter().all(Option::is_none));
     }
 
@@ -253,13 +275,71 @@ mod tests {
     #[test]
     fn a_name_stays_whole_at_the_side_of_the_stage() {
         let across = |a: &Option<Area>| a.map(|a| (a.x0, a.x1));
-        let s = stack(&[want(5.0, 100.0), want(898.0, 100.0)], 0, STAGE);
+        let s = stack(&[want(5.0, 100.0), want(898.0, 100.0)], 0, &[], STAGE);
         let got: Vec<_> = s.iter().map(across).collect();
         assert_eq!(got, [Some((0.0, 70.0)), Some((830.0, 900.0))]);
         // a apontada com o meio fora da tela tem nome; outra, não
         let edge = [want(-10.0, 100.0), want(-10.0, 200.0)];
-        let got: Vec<_> = stack(&edge, 1, STAGE).iter().map(across).collect();
+        let got: Vec<_> = stack(&edge, 1, &[], STAGE).iter().map(across).collect();
         assert_eq!(got, [Some((0.0, 70.0)), None]);
+    }
+
+    /// O nome não cobre o cartão de outra peça nem a régua: sobe por cima deles. A escolhida, sem outro lugar, cobre o cartão.
+    #[test]
+    fn a_name_covers_no_card_and_no_ruler() {
+        let card = |x: f64, y: f64| Area {
+            x0: x - 20.0,
+            y0: y,
+            x1: x + 20.0,
+            y1: y + 40.0,
+        };
+        // a de trás, um pouco acima, tem o cartão atrás do nome da que está na frente
+        let wants = [want(300.0, 200.0), want(310.0, 175.0)];
+        let cards = [card(300.0, 202.0), card(310.0, 177.0)];
+        for first in [0, 1] {
+            let s = stack(&wants, first, &cards, STAGE);
+            let all: Vec<Area> = s.iter().copied().flatten().collect();
+            assert_eq!(all.len(), 2);
+            for n in &all {
+                assert!(cards.iter().all(|c| c.over(n) <= 0.0), "{n:?}");
+            }
+            assert!(all[0].over(&all[1]) <= 0.0);
+        }
+        let ruler = Area {
+            x0: 250.0,
+            y0: 170.0,
+            x1: 350.0,
+            y1: 190.0,
+        };
+        let s = stack(&wants[..1], 0, &[ruler], STAGE);
+        assert_eq!(s[0].map(|a| a.y1), Some(168.0));
+        // o palco inteiro tomado: só a escolhida tem nome
+        let full = [Area {
+            x0: 0.0,
+            y0: 0.0,
+            x1: STAGE.0,
+            y1: STAGE.1,
+        }];
+        let s = stack(&wants, 1, &full, STAGE);
+        assert_eq!((s[0].map(|a| a.y1), s[1]), (Some(200.0), None));
+    }
+
+    /// A régua desce do cartão que cobriria; embaixo de tudo, fica onde estava.
+    #[test]
+    fn the_ruler_goes_below_the_cards() {
+        let area = |y0: f64| Area {
+            x0: 100.0,
+            y0,
+            x1: 200.0,
+            y1: y0 + 20.0,
+        };
+        let cards = [area(110.0), area(300.0)];
+        assert_eq!(sink(area(100.0), &cards, 500.0), area(132.0));
+        assert_eq!(sink(area(200.0), &cards, 500.0), area(200.0));
+        assert_eq!(sink(area(290.0), &cards, 330.0), area(290.0));
+        // o ponto perto da beira de baixo: a régua sobe até caber
+        assert_eq!(sink(area(290.0), &cards, 305.0), area(285.0));
+        assert_eq!(sink(area(495.0), &cards, 500.0), area(480.0));
     }
 
     /// Numa multidão, a escolhida e a apontada têm sempre o nome.
@@ -277,7 +357,7 @@ mod tests {
             let mut wants = crowd.clone();
             wants.rotate_left(i);
             // o menor tabuleiro: o celular deitado
-            let s = stack(&wants, 2, (328.0, 170.0));
+            let s = stack(&wants, 2, &[], (328.0, 170.0));
             assert!(s.iter().take(2).all(Option::is_some));
             assert!(s.iter().any(Option::is_none));
         }
@@ -299,7 +379,7 @@ mod tests {
                     want(450.0 + x * c - z * s, 300.0 + (x * s + z * c) * 0.6)
                 })
                 .collect();
-            let spots = stack(&wants, 1, STAGE);
+            let spots = stack(&wants, 1, &[], STAGE);
             let all: Vec<Area> = spots.into_iter().flatten().collect();
             assert!(all.len() > 50, "{turn}: {}", all.len());
             for (i, a) in all.iter().enumerate() {
@@ -329,7 +409,7 @@ mod tests {
                 .collect();
             let started = std::time::Instant::now();
             for _ in 0..1000 {
-                std::hint::black_box(stack(std::hint::black_box(&wants), 1, STAGE));
+                std::hint::black_box(stack(std::hint::black_box(&wants), 1, &[], STAGE));
             }
             println!("{n} nomes: {:?} por quadro", started.elapsed() / 1000);
         }

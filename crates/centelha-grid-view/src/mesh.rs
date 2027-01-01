@@ -129,34 +129,32 @@ const BOARD_M: f32 = 0.07;
 /// Quanto o objeto sob o ponteiro clareia.
 const LIT: f32 = 1.35;
 
-/// Um objeto: o contorno dele em pé, com a tampa e sem o fundo. A mesa de pé é o tampo e uma perna em cada canto.
-fn thing(b: &mut Bytes, t: &Thing, lit: bool) {
-    let look = 2.0 * t.look.code();
-    let shine = if lit { LIT } else { 1.0 };
-    let n = t.outline.len();
-    let bottom = if t.legs {
-        (t.top - BOARD_M).max(t.base)
-    } else {
-        t.base
-    };
+/// O código da casca do tronco, depois dos de [`crate::things`].
+const LOOK_BARK: f32 = 9.0;
+
+/// Um contorno em pé, com a tampa e sem o fundo. Devolve o meio dele.
+fn prism(
+    b: &mut Bytes,
+    outline: &[(f32, f32)],
+    (bottom, top): (f32, f32),
+    look: f32,
+    shine: f32,
+) -> Option<(f32, f32)> {
     let at = |(x, z): (f32, f32), y: f32| Vec3::new(x, y, z);
-    let Some(&first) = t.outline.first() else {
-        return;
-    };
+    let (&first, n) = (outline.first()?, outline.len() as f32);
     let mut put = |q: Vec3, light: f32| {
-        b.v3(q).f((light * shine).min(1.9) + look);
+        b.v3(q).f((light * shine).min(1.9) + 2.0 * look);
     };
-    for i in 1..n.saturating_sub(1) {
-        for p in [first, t.outline[i], t.outline[i + 1]] {
-            put(at(p, t.top), 1.0);
+    for two in outline.windows(2).skip(1) {
+        for p in [first, two[0], two[1]] {
+            put(at(p, top), 1.0);
         }
     }
-    let middle = t
-        .outline
+    let middle = outline
         .iter()
         .fold((0.0, 0.0), |a, p| (a.0 + p.0, a.1 + p.1));
-    let middle = (middle.0 / n as f32, middle.1 / n as f32);
-    for (&p, &q) in t.outline.iter().zip(t.outline.iter().cycle().skip(1)) {
+    let middle = (middle.0 / n, middle.1 / n);
+    for (&p, &q) in outline.iter().zip(outline.iter().cycle().skip(1)) {
         // a luz da face, pelo lado para onde ela olha
         let (mut nx, mut nz) = (q.1 - p.1, p.0 - q.0);
         if nx * (p.0 - middle.0) + nz * (p.1 - middle.1) < 0.0 {
@@ -164,11 +162,25 @@ fn thing(b: &mut Bytes, t: &Thing, lit: bool) {
         }
         let len = crate::math::sqrt(nx * nx + nz * nz).max(1e-6);
         let light = 0.62 + 0.25 * (nx * 0.6 - nz * 0.8) / len;
-        let face = [at(p, bottom), at(q, bottom), at(q, t.top), at(p, t.top)];
+        let face = [at(p, bottom), at(q, bottom), at(q, top), at(p, top)];
         for i in [0, 1, 2, 0, 2, 3] {
             put(face[i], light);
         }
     }
+    Some(middle)
+}
+
+/// Um objeto: o contorno dele em pé. A mesa de pé é o tampo e uma perna em cada canto.
+fn thing(b: &mut Bytes, t: &Thing, lit: bool) {
+    let shine = if lit { LIT } else { 1.0 };
+    let bottom = if t.legs {
+        (t.top - BOARD_M).max(t.base)
+    } else {
+        t.base
+    };
+    let Some(middle) = prism(b, &t.outline, (bottom, t.top), t.look.code(), shine) else {
+        return;
+    };
     for &(x, z) in t.outline.iter().filter(|_| t.legs) {
         // um pouco para dentro do canto
         let (x, z) = (x + (middle.0 - x) * 0.12, z + (middle.1 - z) * 0.12);
@@ -193,7 +205,10 @@ pub fn walls(scene: &Scene) -> (Bytes, i32) {
     let count = scene.walls.len() + scene.sides.len() + frames.len();
     let mut b = Bytes::with_capacity(count * 30 * 16);
     for i in 0..scene.walls.len() {
-        if let Some(w) = scene.drawn_wall(i) {
+        if let (Some(t), Some(w)) = (scene.grown(i), scene.walls.get(i)) {
+            let look = if t.tree { LOOK_BARK } else { 0.0 };
+            prism(&mut b, &t.outline, (w.base, w.base + w.height), look, 1.0);
+        } else if let Some(w) = scene.drawn_wall(i) {
             wall_box(&mut b, &w, scene.look(i).code());
         }
     }

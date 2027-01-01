@@ -380,7 +380,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
   }
 
   if (viewer === 'lugares') {
-    for (const [n, me, want] of [[0, null, 'Você está só assistindo a este combate.'], [1, 9, 'Você ainda não tem peça neste combate.'], [2, 7, '']]) {
+    for (const [n, me, want] of [[0, null, 'Você está só assistindo a este combate.'], [1, 9, 'Você ainda não tem peça neste combate. O Mestre a põe no mapa.'], [2, 7, '']]) {
       bank.combat(id(n), openedAt(43, { eu: me }));
       const page = await open(`?id=${id(n)}`);
       if (!(await ready(page))) return '';
@@ -1255,8 +1255,14 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     await says('pedidos demais', 'Devagar: espere um instante e tente de novo.', await act({ status: 429, json: { erro: 'muitos_pedidos' } }), 1);
     await says('a mesa fechada aos jogadores', 'O gesto não valeu: a mesa ainda não está aberta aos jogadores.', await act({ status: 400, json: { erro: 'acao_desconhecida' } }), 1);
     const pages = c.pages.length;
+    // sem rede a frase diz que não houve resposta; quando a conferência passa, ela dá lugar à de que a mesa voltou
+    const BACK = 'A mesa voltou a responder, e a tela está em dia. Se o gesto não valeu, faça de novo.';
+    c.faults.push(...Array(200).fill('network'));
     await says('a rede que cai', 'Sem resposta da mesa: sem conexão com a mesa. A tela vai conferir.', await act('network', 'network'), 2);
-    if (!(await wait(() => c.pages.length > pages))) problem('sem saber se valeu, a tela não conferiu');
+    if (!(await wait(() => c.faults.length < 200))) problem('sem saber se valeu, a tela não conferiu');
+    c.faults.length = 0;
+    if (!(await wait(async () => (await said(page)) === BACK, 40000))) problem(`a rede voltou, e a tela diz ${JSON.stringify(await said(page))}`);
+    if (c.pages.length <= pages) problem('a rede voltou, e a tela não conferiu');
     // o prazo de um gesto não solta a espera do seguinte: o primeiro muda a mesa logo, e o segundo não muda nada
     const settled = async () => { const t = Date.now(); await wait(async () => !(await state(page)).esperando, 8000); return Date.now() - t; };
     await act({ ok: true });
@@ -1287,7 +1293,8 @@ async function runPlayerPart(env, rel, ctx, viewer) {
       let late;
       stuck.c.answers.push({ hold: new Promise((ok) => { late = ok; }) });
       await tap(stuck.page, there);
-      if (!(await wait(async () => (await said(stuck.page)) === want && !(await state(stuck.page)).esperando, 8000))) problem(`a resposta presa: a tela diz ${JSON.stringify(await said(stuck.page))}`);
+      // a conferência passa logo, e a frase dela toma o lugar
+      if (!(await wait(async () => [want, BACK].includes(await said(stuck.page)) && !(await state(stuck.page)).esperando, 8000))) problem(`${want}: a resposta presa: a tela diz ${JSON.stringify(await said(stuck.page))}`);
       if (!(await wait(() => stuck.c.pages.length >= 2))) problem('a tela desistiu de esperar e não conferiu');
       if (stuck.c.plays.length !== 1) problem(`a resposta presa: ${stuck.c.plays.length} pedidos`);
       // a jogada tinha valido: a mudança chega como as outras, e a resposta atrasada não muda o que a tela diz
@@ -1295,7 +1302,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
       late();
       if (!(await wait(async () => (await stuck.page.eval('window.centelhaJogador.hashDaVista()')) === hash))) problem('a mudança da jogada atrasada não entrou');
       await frame(stuck.page);
-      if ((await said(stuck.page)) !== want || (await state(stuck.page)).esperando) problem(`a resposta atrasada mudou a tela: ${JSON.stringify(await said(stuck.page))}`);
+      if (![BACK, ''].includes(await said(stuck.page)) || (await state(stuck.page)).esperando) problem(`a resposta atrasada mudou a tela: ${JSON.stringify(await said(stuck.page))}`);
       await stuck.page.send('Page.navigate', { url: 'about:blank' });
     }
     return `${c.plays.length} pedidos`;

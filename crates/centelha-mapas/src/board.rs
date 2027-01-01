@@ -11,6 +11,7 @@ use centelha_grid::map::{Object, ObjectKind, OpeningKind, RegionKind};
 use crate::drawing::{Drawing, Gap, Part};
 use crate::edit::{self, Chosen, Refusal, WallLook};
 use crate::editor::Editor;
+use crate::guide::Guide;
 use crate::snap::{GRID, Snapped};
 use crate::view::View;
 use crate::{Opened, hit, objects, snap};
@@ -689,6 +690,18 @@ impl Board {
     /// As de [`edit::set_wall`].
     pub fn set_wall(&mut self, wall: usize, look: WallLook) -> Done {
         self.change(|d, chosen| edit::set_wall(d, wall, look).map(|()| chosen.clone()))
+    }
+
+    /// Põe, troca ou tira a imagem por baixo do desenho.
+    ///
+    /// # Errors
+    ///
+    /// O desenho trancado.
+    pub fn set_guide(&mut self, guide: Option<Guide>) -> Done {
+        self.change(|d, chosen| {
+            d.guide = guide;
+            Ok(chosen.clone())
+        })
     }
 
     /// Muda o tamanho do mapa.

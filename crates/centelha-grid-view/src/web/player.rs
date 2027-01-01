@@ -29,7 +29,6 @@ use super::stage::{At, Key, Stage, StageIds, Walk, on_frame};
 use super::{by_id, listen, request_id};
 use crate::combat::{fita_columns, intent_text, json_quoted, mark_faint, refusal_line};
 use crate::ids::player as ids;
-use crate::menu::name_opening;
 use crate::num::fixed;
 use crate::orders::{shift_hint, use_door};
 use crate::petition::{Answering, Gesture};
@@ -73,6 +72,8 @@ struct Player {
     news: String,
     /// A caminhada fora da luta que ainda não se sabe onde acabou.
     walk: Option<Trip>,
+    /// O que se disse do gesto que ficou sem resposta, até a tela conferir com a mesa.
+    doubt: Option<String>,
     /// Como se escolhe o caminho já foi dito.
     told: bool,
     /// Manda a jogada: o id do pedido e a intenção.
@@ -172,6 +173,7 @@ pub fn open(seat: Seat, play: Play, ask: AskMaster, ask_sheet: AskSheet) {
         waiting: false,
         asked: None,
         walk: None,
+        doubt: None,
         news: String::new(),
         told: false,
         play,
@@ -238,11 +240,31 @@ pub fn settle(said: Option<&str>) {
     });
 }
 
+/// A mesa não respondeu ao último gesto, por `why`. A frase sai quando a tela voltar a estar em dia.
+pub fn unsure(why: &str) {
+    let said = format!("Sem resposta da mesa: {why}. A tela vai conferir.");
+    settle(Some(&said));
+    with(|a| a.doubt = Some(said));
+}
+
+/// A conferência deu certo: o que se vê é o que a mesa tem.
+const BACK: &str =
+    "A mesa voltou a responder, e a tela está em dia. Se o gesto não valeu, faça de novo.";
+
 /// A tela está em dia com o banco: a peça que saiu para andar e não mudou de lugar parou onde estava.
 pub fn in_step() {
     with(|a| {
         if !a.waiting && a.walk.is_some() {
             a.walked(true);
+        }
+    });
+}
+
+/// A conferência com o banco deu certo: a frase de quem ficou sem resposta dá lugar à de que ela voltou.
+pub fn back() {
+    with(|a| {
+        if let Some(said) = a.doubt.take() {
+            a.replace_said(&said, BACK);
         }
     });
 }
@@ -284,7 +306,7 @@ pub fn say(text: &str) {
 
 /// A linha da recusa que o servidor deu ao último gesto.
 pub fn refusal(phrase: &str) -> String {
-    let named = with(|a| Some(name_opening(a.seat.map(), a.asked.as_ref()?, phrase))).flatten();
+    let named = with(|a| Some(a.seat.refusal(a.asked.as_ref()?, phrase))).flatten();
     refusal_line(named.as_deref().unwrap_or(phrase))
 }
 
@@ -834,13 +856,21 @@ impl Player {
 
     /// Apaga o que a tela disse, se ainda é `text`.
     fn unsay(&self, text: &str) {
-        if self
-            .said_el
-            .as_ref()
-            .is_some_and(|e| e.text_content().as_deref() == Some(text))
-        {
+        if self.says(text) {
             self.say(None);
         }
+    }
+
+    /// Troca por `then` o que a tela disse, se ainda é `text`.
+    fn replace_said(&self, text: &str, then: &str) {
+        if self.says(text) {
+            self.say(Some(then));
+        }
+    }
+
+    fn says(&self, text: &str) -> bool {
+        let said = self.said_el.as_ref().and_then(|e| e.text_content());
+        said.as_deref() == Some(text)
     }
 
     /// O caminho até o ponteiro e a prévia do motor para o clique ali, pelo que o grupo vê.
@@ -920,14 +950,22 @@ impl Player {
             } else if self.seat.has_piece() {
                 ""
             } else {
-                "Você ainda não tem peça neste combate."
+                "Você ainda não tem peça neste combate. O Mestre a põe no mapa."
             },
         );
         let chosen = self.stage.selected_id();
         write(
             &self.selected_el,
             &chosen.map_or_else(
-                || "Nenhuma peça escolhida.".to_owned(),
+                || {
+                    let own = self.seat.has_piece() && !self.closed;
+                    let text = if own {
+                        "Clique na sua peça para escolhê-la."
+                    } else {
+                        "Nenhuma peça escolhida."
+                    };
+                    text.to_owned()
+                },
                 |id| match self.seat.posture(id) {
                     "" => format!("Escolhida: {}.{way}", self.seat.label(id)),
                     how => format!("Escolhida: {}, {how}.{way}", self.seat.label(id)),

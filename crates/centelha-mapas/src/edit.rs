@@ -48,6 +48,10 @@ pub enum Refusal {
     SecretOpen,
     /// O objeto pequeno ou grande demais.
     ObjectSize,
+    /// Os dois pontos da escala estão perto demais.
+    GuidePoints,
+    /// A imagem não tem tamanho que sirva, ou ficaria grande ou pequena demais.
+    GuideSize,
 }
 
 impl Refusal {
@@ -65,6 +69,8 @@ impl Refusal {
             Self::NoWall => "Clique num muro: a porta e a janela ficam nele.",
             Self::SecretOpen => "Só a porta fechada pode ser secreta.",
             Self::ObjectSize => "O objeto mede de 10 cm a 10 m de lado, e até 10 m de altura.",
+            Self::GuidePoints => "Os dois pontos estão perto demais um do outro.",
+            Self::GuideSize => "A imagem ficaria grande ou pequena demais.",
         }
     }
 }

@@ -14,8 +14,8 @@
 //                   o comum e o da página (o canário: o pacote não carrega em outra página, e o `checkWasm` das outras
 //                   páginas já recusa qualquer pacote a mais);
 //   passo 30        no de prova: o `?fixture=` torto, o aviso dele; o certo, a cena do `replay`: o hash do estado igual
-//                   ao da fixture, as peças e as portas do `Board`, o rótulo provisório da peça, a fita e a lista da
-//                   Iniciativa;
+//                   ao da fixture, as peças e as portas do `Board`, o rótulo provisório da peça, a fita, a lista da
+//                   Iniciativa e o registro do que aconteceu antes de a página abrir;
 //   passos 01 a 04  do passo 00: abrir a porta secreta sem peça escolhida (o clique no muro), pôr a peça 1 do
 //                   jogador 7 e a peça 3 do Mestre (o botão Pôr e o clique no chão) e a peça 2 (a intenção da
 //                   fixture, pelo `mandar`: o corpo dela não tem as chaves, e o botão põe sempre as de teste);
@@ -442,6 +442,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const doors = Object.fromEntries(s.portas.map((d) => [d.muro, d.aberta]));
     if (doors[1] !== true || doors[2] !== true || doors[4] !== false) problem(`as portas do passo 30: ${JSON.stringify(s.portas)}`);
     if (s.desfazivel !== 17) problem(`o último evento que o Desfazer desfaz é ${s.desfazivel}, e não 17`);
+    // o registro de antes de abrir: as linhas refeitas, com os nomes, sem aviso velho e sem o leitor de tela as dizer
+    const PAST = "[...document.querySelectorAll('#mesa-registro > [aria-live=off]:first-child > .mesa-linha')]";
+    if (!(await until(page, `${PAST}.length > 0`, 5000))) problem('o registro abriu sem as linhas do que já aconteceu');
+    const past = await ev(page, `${PAST}.map((e) => e.textContent)`);
+    const placed = past.filter((t) => t.endsWith(' entrou no mapa.'));
+    if (past.length < 15 || !placed.includes('Beto entrou no mapa.')) problem(`o registro refeito: ${JSON.stringify(past)}`);
+    if (await ev(page, `${PAST}.some((e) => e.classList.contains('mesa-linha-aviso') || e.textContent.startsWith('Aviso:'))`)) problem('o registro refeito repete um aviso velho');
     const fita = await ev(page, "document.querySelectorAll('#mesa-fita tbody tr').length");
     if (fita !== 4) problem(`a fita tem ${fita} linhas para 4 peças`);
     const ini = await ev(page, "[...document.querySelectorAll('#mesa-iniciativa-lista [data-peca]')].map((e) => e.dataset.peca).join(',')");
@@ -476,6 +483,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
   if (viewer === 'passos 01 a 04') {
     const page = await openStep(0);
     if (!page) return '';
+    // quem chega ao mapa vazio lê por onde começar, e o botão está em destaque
+    const begin = () => ev(page, "[document.getElementById('mesa-escolhida').textContent, document.getElementById('mesa-por').hasAttribute('data-proximo')]");
+    const bare = await begin();
+    if (bare[0] !== 'O mapa está vazio. Comece por “Pôr uma peça”.' || !bare[1]) problem(`o mapa vazio diz ${JSON.stringify(bare)}`);
     await step(page, 1, async () => {
       const at = await point(page, 'muro(2)');
       if (!at) return problem('o muro 2 está fora da tela');
@@ -486,6 +497,19 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // o corpo destes passos é o das fixtures, que o painel não faz: as peças vão pelo texto
     for (const n of [2, 3, 4]) await viaText(page, n);
     await away(page);
+    const filled = await begin();
+    if (filled[0] !== 'Nenhuma peça escolhida. Clique numa para andar ou lutar.' || filled[1]) problem(`com peças fora da luta, a linha diz ${JSON.stringify(filled)}`);
+    // o botão que mexe numa peça, sem nenhuma escolhida, diz o que falta e não manda nada
+    const sentBefore = (await ev(page, STATE)).intencoes.length;
+    for (const b of ['mesa-tirar', 'mesa-esconder', 'mesa-reposicionar']) await press(page, b);
+    const idle = await ev(page, STATE);
+    if (idle.intencoes.length !== sentBefore || idle.armado !== null) problem(`sem peça escolhida, os botões agiram: ${JSON.stringify([idle.intencoes.length - sentBefore, idle.armado])}`);
+    if (idle.registro.filter((l) => l === 'Antes, clique na peça no tabuleiro para escolhê-la.').length !== 1) problem(`sem peça escolhida, o registro diz ${JSON.stringify(idle.registro)}`);
+    if (await choose(page, 1)) {
+      await press(page, 'mesa-acao-iniciativa');
+      if ((await ev(page, 'document.activeElement.id')) !== 'mesa-iniciativa-titulo') problem('“Dar a Iniciativa” não leva à lista da Iniciativa');
+      await away(page);
+    }
     const s = await ev(page, STATE);
     if (s.pecas.length !== 3) problem(`depois do passo 4, ${s.pecas.length} peças`);
     return `hash ${s.hash}`;
@@ -1907,6 +1931,17 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await show(page);
     if (!(await choose(page, wolf))) return '';
     if (JSON.stringify(await options()) !== JSON.stringify(['Desta peça', 1, ['Mordida (P 2, G 1, R 3)']])) problem(`os ataques do lobo: ${JSON.stringify(await options())}`);
+    // na criatura, as armas do livro ficam atrás de um item só, até o Mestre o escolher
+    const book = () => ev(page, "(() => { const g = document.getElementById('mesa-acao-livro'), l = document.getElementById('mesa-acao-qual'); return [getComputedStyle(g).display !== 'none', !g.previousElementSibling.hidden, l.value]; })()");
+    const pick = (v) => ev(page, `(() => { const l = document.getElementById('mesa-acao-qual'); l.value = ${JSON.stringify(v)}; l.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    if (JSON.stringify(await book()) !== JSON.stringify([false, true, ''])) problem(`as armas do livro na criatura: ${JSON.stringify(await book())}`);
+    await pick('livro');
+    if (JSON.stringify(await book()) !== JSON.stringify([true, false, ''])) problem(`as armas do livro, abertas: ${JSON.stringify(await book())}`);
+    // na peça sem ataque seu, a lista é inteira; de volta à criatura, as armas continuam abertas
+    if (!(await choose(page, 2))) return '';
+    if (JSON.stringify(await book()) !== JSON.stringify([true, false, ''])) problem(`as armas do livro na peça do jogador: ${JSON.stringify(await book())}`);
+    if (!(await choose(page, wolf))) return '';
+    if (JSON.stringify(await book()) !== JSON.stringify([true, false, ''])) problem(`as armas do livro, de volta à criatura: ${JSON.stringify(await book())}`);
     // o que rolar em cada um, com o alcance
     const BITE = '3d6; dano 1d6 +3 (P) · perf. 0';
     const toRoll = () => ev(page, "(() => { const l = document.getElementById('mesa-acao-rolagens'); return l.hidden ? null : [...l.children].map((r) => [r.textContent, r.getAttribute('aria-current')]); })()");
@@ -2136,7 +2171,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const label = () => ev(page, "document.getElementById('mesa-escolhida').textContent");
     const free = async (why) => {
       const s = await ev(page, STATE);
-      if (s.escolhida !== null || (await label()) !== 'Nenhuma peça escolhida.' || !(await ev(page, "document.getElementById('mesa-soltar').hidden"))) problem(`${why}: a peça ${s.escolhida} segue escolhida`);
+      if (s.escolhida !== null || (await label()) !== 'Nenhuma peça escolhida. Clique numa, ou feche o Tick.' || !(await ev(page, "document.getElementById('mesa-soltar').hidden"))) problem(`${why}: a peça ${s.escolhida} segue escolhida`);
     };
     // o ponteiro no chão, a `dx` cm da peça: a régua
     const ruler = async (id, dx, dy = 0) => {

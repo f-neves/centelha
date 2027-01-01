@@ -145,9 +145,7 @@ impl Player {
         after(GIVE_UP_MS, move || {
             if host.pending.get() == Some(n) {
                 host.pending.set(None);
-                screen::settle(Some(
-                    "Sem resposta da mesa: ela demorou a responder. A tela vai conferir.",
-                ));
+                screen::unsure("ela demorou a responder");
                 host.catch_up();
             }
         });
@@ -192,9 +190,7 @@ impl Player {
                 }
                 Played::Failed(why) => screen::settle(Some(&format!("O gesto não valeu: {why}."))),
                 Played::Unsure(why) => {
-                    screen::settle(Some(&format!(
-                        "Sem resposta da mesa: {why}. A tela vai conferir."
-                    )));
+                    screen::unsure(&why);
                     self.catch_up();
                 }
             }
@@ -245,8 +241,11 @@ impl Host for Player {
             if matches!(out, Outcome::Old | Outcome::Fine) {
                 screen::old_page(out == Outcome::Old);
             }
-            if out == Outcome::Fine && self.follower.answers_gesture() {
-                screen::in_step();
+            if out == Outcome::Fine {
+                screen::back();
+                if self.follower.answers_gesture() {
+                    screen::in_step();
+                }
             }
             // a frase de abrir de novo traz outra antes da falha da rede
             let how = match &out {
