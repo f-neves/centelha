@@ -8,7 +8,8 @@ use centelha_grid::map::{
     DoorMake, DoorState, Material, Object, ObjectKind, Opener, OpeningKind, OpeningPart,
     RegionKind, RegionPart, Toughness,
 };
-use centelha_mapas::{Drawing, DrawnWall, Gap, Part, check};
+use centelha_mapas::guide::{FileId, PLACE_MAX, SCALE_MAX};
+use centelha_mapas::{Drawing, DrawnWall, Gap, Guide, Part, check};
 use proptest::prelude::*;
 
 /// Os mapas prontos da mesa e os de teste do motor, que têm feitio de porta, alturas e objetos.
@@ -226,6 +227,22 @@ fn any_slope() -> impl Strategy<Value = Option<Slope>> {
     ]
 }
 
+/// Uma imagem qualquer, dentro dos limites.
+pub(crate) fn any_guide() -> impl Strategy<Value = Guide> {
+    (
+        any::<u128>(),
+        -PLACE_MAX..=PLACE_MAX,
+        -PLACE_MAX..=PLACE_MAX,
+        1..=SCALE_MAX,
+    )
+        .prop_map(|(id, x, y, scale)| {
+            let hex = format!("{id:032x}");
+            let cut = [0..8, 8..12, 12..16, 16..20, 20..32].map(|r| hex[r].to_owned());
+            let file = FileId::read(&cut.join("-")).expect("um uuid");
+            Guide::new(file, (x, y), scale).expect("dentro dos limites")
+        })
+}
+
 /// Um desenho qualquer, também o que não passa no motor.
 pub(crate) fn any_drawing() -> impl Strategy<Value = Drawing> {
     let region = (
@@ -263,9 +280,10 @@ pub(crate) fn any_drawing() -> impl Strategy<Value = Drawing> {
         prop::collection::vec(any_wall(), 0..5),
         prop::collection::vec((any_point(), any_point()), 0..3),
         prop::collection::vec(object, 0..3),
+        prop::option::of(any_guide()),
     )
         .prop_map(
-            |(source, license, regions, walls, edges, objects)| Drawing {
+            |(source, license, regions, walls, edges, objects, guide)| Drawing {
                 width: 3000,
                 height: 2000,
                 source,
@@ -274,6 +292,7 @@ pub(crate) fn any_drawing() -> impl Strategy<Value = Drawing> {
                 walls,
                 edges,
                 objects,
+                guide,
             },
         )
 }
