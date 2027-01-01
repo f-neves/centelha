@@ -271,6 +271,33 @@ fn the_swarm_pays_for_the_table_it_only_grazes() {
     assert_eq!(charged(&engine, &map, &r.points), r.cost);
 }
 
+/// A parede baixa em dois pedaços custa como uma só, e do chão mais alto do outro lado só se paga o que falta até o topo.
+#[test]
+fn the_low_wall_in_pieces_and_between_two_floors() {
+    let wall = |a: i32, b: i32| {
+        format!(
+            r#"{{"de":[1000,{a}],"ate":[1000,{b}],"espessura":20,"tapa":true,"base":0,"topo":90}}"#
+        )
+    };
+    let floor =
+        r#"{"tipo":"piso","pontos":[[1000,0],[2000,0],[2000,1600],[1000,1600]],"altura":60}"#;
+    let halves = Support::Biped.climb_halves() * 500;
+    for (walls, floor) in [
+        (wall(200, 1200), ""),
+        (format!("{},{}", wall(200, 700), wall(700, 1200)), ""),
+        (wall(200, 1200), floor),
+    ] {
+        let text = format!(
+            r#"{{"version":4,"nome":"m","fonte":"Centelha","licenca":"x","largura":2000,"altura":1600,"regioes":[{floor}],"muros":[{walls}],"beiras":[]}}"#
+        );
+        let map = Map::from_json(&text).unwrap();
+        let (engine, scene, tiles) = table(&map, &[((800, 700), 60, 0, Some(15))]).unwrap();
+        let way = [p((800, 700)), p((1200, 700))];
+        assert_eq!(tiles.price(&scene, 0, &way), Some(400_000 + 90 * halves));
+        assert_eq!(charged(&engine, &map, &way), Some(400_000 + 90 * halves));
+    }
+}
+
 /// À beira da rampa da galeria, alta demais para subir de lado: a peça entra pelo pé da rampa, e sai por ele.
 #[test]
 fn the_edge_of_the_ramp_is_reached_from_its_foot() {
