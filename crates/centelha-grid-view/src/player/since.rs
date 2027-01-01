@@ -189,7 +189,7 @@ fn same_place(a: Point, b: Point) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use centelha_grid::Dir;
     use centelha_grid::board::batch::filter;
     use centelha_grid::board::view::{Audience, project};
@@ -215,7 +215,7 @@ mod tests {
         Point::new(x, y).unwrap()
     }
 
-    fn body(pos: Point, owner: Owner) -> Piece {
+    pub(in crate::player) fn body(pos: Point, owner: Owner) -> Piece {
         Piece {
             pos,
             radius: 25,

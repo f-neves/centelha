@@ -545,6 +545,7 @@ pub fn from_seen(map: &Map, floor: Option<&SeenFloor>, arts: &[Art]) -> Scene {
         ground: Some(ground),
         known: floor.map(|f| f.known().clone()),
         doors: Some(Doors::new(map)),
+        soil: crate::place::soil(map.name()),
     };
     // o pé de cada peça pelo chão do motor
     for i in 0..s.pieces.len() {

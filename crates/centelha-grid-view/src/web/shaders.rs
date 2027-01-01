@@ -11,6 +11,7 @@ layout(std140) uniform Cena {
   vec4 u_right;
   vec4 u_map;
   vec4 u_card;
+  vec4 u_soil[4];
 };
 uniform sampler2D u_fog;
 // no combate do jogador (u_map.w), só o chão escurece: as paredes e as portas ficam à vista
@@ -40,18 +41,52 @@ void main() {
 }
 ";
 
+/// O chão. `u_soil` traz as tintas do lugar ([`crate::place::Soil::packed`]); com o primeiro `w` em 0, não há lugar. A cor sai
+/// da posição, da altura e do terreno difícil, que a tela já desenha.
 pub(crate) const FLOOR_FS: &str = "
 uniform sampler2D u_mapt;
 in vec3 v_w;
 out vec4 o;
+float hash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// 1 na junta entre pedras do tamanho s, em fiadas desencontradas; px é o lado do pixel, em metros
+float joint(vec2 p, vec2 s, float px) {
+  float row = floor(p.y / s.y);
+  vec2 q = vec2(fract(p.x / s.x + 0.5 * mod(row, 2.0)), fract(p.y / s.y));
+  vec2 d = min(q, 1.0 - q) * s;
+  return 1.0 - smoothstep(0.015, 0.02 + px, min(d.x, d.y));
+}
 void main() {
   vec3 base = vec3(0.36, 0.34, 0.28);
   vec3 c = u_map.z > 0.5 ? texture(u_mapt, v_w.xz * u_map.xy).rgb : base;
-  c *= 1.0 + v_w.y * 0.10;
   // O terreno difícil: um tom de barro com listras finas, para o caminho em outra cor se ler por cima.
   float hard = smoothstep(0.45, 0.55, texture(u_fog, v_w.xz * u_map.xy).g);
+  float px = max(length(dFdx(v_w.xz)), length(dFdy(v_w.xz)));
+  bool place = u_soil[0].w > 0.5 && u_map.z < 0.5;
+  float grain = 1.0;
+  if (place) {
+    c = mix(u_soil[0].rgb, u_soil[2].rgb, smoothstep(1.02, 1.08, v_w.y));
+    // de longe o grão e as juntas somem antes de tremer
+    float n = 0.6 * noise(v_w.xz * 1.3) + 0.4 * noise(v_w.xz * 6.0) * (1.0 - smoothstep(0.05, 0.15, px)) + 0.2 * smoothstep(0.05, 0.15, px);
+    grain = 1.0 + u_soil[1].w * (2.0 * n - 1.0);
+    if (u_soil[0].w > 1.5) {
+      vec2 size = u_soil[0].w > 2.5 ? vec2(1.5, 0.75) : vec2(0.5, 0.3);
+      grain *= 1.0 - u_soil[2].w * joint(v_w.xz, size, px) * (1.0 - hard) * (1.0 - smoothstep(0.1, 0.25, px / size.y));
+    }
+  }
+  c *= 1.0 + v_w.y * 0.10;
   float stripe = step(0.5, fract((v_w.x + v_w.z) * 3.0));
-  c = mix(c, c * vec3(0.78, 0.62, 0.42), hard * (0.55 + 0.25 * stripe));
+  vec3 rough = c * vec3(0.78, 0.62, 0.42);
+  if (place) rough = mix(u_soil[3].rgb, u_soil[1].rgb, smoothstep(-0.8, -0.6, v_w.y)) * (1.0 + v_w.y * 0.10);
+  c = mix(c, rough, hard * (0.55 + 0.25 * stripe)) * grain;
   c *= fogv(v_w.xz);
   // o chão que o grupo nunca viu: uma cor só, sem mapa, sem altura e sem barro
   if (u_map.w > 0.5) c = mix(vec3(0.15, 0.145, 0.14), c, smoothstep(0.35, 0.65, texture(u_fog, v_w.xz * u_map.xy).r));

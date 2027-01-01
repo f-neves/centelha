@@ -332,6 +332,8 @@ pub struct Scene {
     /// As portas e as janelas do mapa (G015), com o estado de agora e o modo da tela. Sem elas (a cena de
     /// carga), todo muro barra e o `hides` de cada um diz se tapa.
     pub doors: Option<Doors>,
+    /// O chão do lugar, nos mapas prontos ([`crate::place`]).
+    pub soil: Option<crate::place::Soil>,
 }
 
 /// A que distância da porta o ponto do teclado está nela, em metros.
@@ -880,6 +882,7 @@ pub fn fixed(count: usize, arts: &[Art]) -> Scene {
         ground: None,
         known: None,
         doors: None,
+        soil: None,
     }
 }
 
@@ -907,6 +910,7 @@ pub fn single_card(art: &Art) -> Scene {
         ground: None,
         known: None,
         doors: None,
+        soil: None,
     }
 }
 
