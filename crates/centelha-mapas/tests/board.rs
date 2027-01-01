@@ -10,17 +10,16 @@
 
 use centelha_grid::Point;
 use centelha_grid::ground::Slope;
-use centelha_grid::map::{DoorState, OpeningKind, RegionKind};
+use centelha_grid::map::{DoorState, ObjectKind, OpeningKind, RegionKind};
 use centelha_mapas::board::metres;
 use centelha_mapas::edit::{Chosen, Refusal, WallLook};
 use centelha_mapas::make::from_map_text;
 use centelha_mapas::snap::To;
 use centelha_mapas::view::View;
-use centelha_mapas::{Board, Drawing, Opened, Part, Tool, hit};
+use centelha_mapas::{Board, Drawing, Opened, Part, Tool, hit, objects};
 use proptest::prelude::*;
 
 const TAVERN: &str = include_str!("../../centelha-web/art/grid/mapas/taverna.json");
-const OBJECTS: &str = include_str!("../../centelha-grid/tests/fixtures/mesa/mapa-objetos.json");
 
 /// Um quadro de 20 × 15 m em que 1 pixel é 1 cm, com a borda de 24 pixels.
 fn board(drawing: Drawing, locked: bool) -> Board {
@@ -390,7 +389,13 @@ fn a_locked_drawing_is_only_seen() {
     let shown = b.shown();
     assert_eq!((shown.refused, &shown.drawing), (Some(Refusal::Locked), &d));
     assert_eq!(b.release(px(900, 900), false), Err(Refusal::Locked));
-    for tool in [Tool::Room, Tool::Wall, Tool::Door, Tool::Floor] {
+    for tool in [
+        Tool::Room,
+        Tool::Wall,
+        Tool::Door,
+        Tool::Floor,
+        Tool::Object(ObjectKind::Chair),
+    ] {
         b.take(tool).unwrap();
         assert_eq!(click(&mut b, 700, 500), Err(Refusal::Locked));
         let shown = b.shown();
@@ -402,29 +407,95 @@ fn a_locked_drawing_is_only_seen() {
     assert_eq!(b.editor().drawing(), &d);
 }
 
-/// O que o editor ainda não muda se escolhe, para o quadro ao lado dizer isso, e não sai do lugar.
+/// Cada clique põe um objeto, de 10 em 10 cm, e o que se vê antes do clique é o que fica.
 #[test]
-fn the_objects_are_chosen_and_stay() {
-    let d = from_map_text(OBJECTS).unwrap().1;
-    let first = d.objects[0].outline.clone();
-    let size = (f64::from(d.width) + 48.0, f64::from(d.height) + 48.0);
-    let mut b = Board::open(
-        Opened {
-            name: None,
-            drawing: d.clone(),
-            locked: false,
-        },
-        size,
+fn each_click_puts_an_object_where_it_was_shown() {
+    let mut b = room();
+    b.choose(Part::Wall(1));
+    b.take(Tool::Object(ObjectKind::Table)).unwrap();
+    assert!(b.chosen().is_empty());
+    b.point(px(703, 648), false);
+    let shown = b.shown();
+    assert_eq!(shown.mark.unwrap().at, p(700, 650));
+    assert!(b.editor().drawing().objects.is_empty());
+    click(&mut b, 703, 648).unwrap();
+    let d = b.editor().drawing();
+    assert_eq!(d.objects, shown.drawing.objects);
+    assert_eq!(objects::middle(&d.objects[0]), Some(p(700, 650)));
+    assert!(b.chosen().is_empty() && !b.busy());
+    // G gira o próximo, e não o que já está no mapa
+    b.turn().unwrap();
+    click(&mut b, 560, 600).unwrap();
+    b.press(px(703, 748), false, true).unwrap();
+    let size = |b: &Board, i: usize| objects::size(&b.editor().drawing().objects[i]);
+    assert_eq!(
+        (size(&b, 0), size(&b, 1)),
+        (Some((160, 80)), Some((80, 160)))
     );
-    let (sx, sy) = first
-        .iter()
-        .fold((0, 0), |(x, y), q| (x + q.x(), y + q.y()));
-    let n = i32::try_from(first.len()).unwrap();
-    let (x, y) = (sx / n, sy / n);
-    drag(&mut b, (x, y), (x + 200, y)).unwrap();
-    assert!(matches!(b.chosen().first(), Some(Part::Object(_))));
-    assert_eq!(b.editor().drawing(), &d);
-    assert_eq!(b.nudge(10, 0), Err(Refusal::Reserved));
+    let third = &b.editor().drawing().objects[2];
+    assert_eq!(objects::middle(third), Some(p(703, 748)));
+    // no passo de 10 cm, e não no de 50 da grade
+    let second = &b.editor().drawing().objects[1];
+    assert_eq!(objects::middle(second), Some(p(560, 600)));
+    // com um escolhido, o G é dele, mesmo com o objeto na mão
+    b.choose(Part::Object(0));
+    b.turn().unwrap();
+    assert_eq!(size(&b, 0), Some((80, 160)));
+    assert!(b.undo());
+    b.choose(Part::Object(9));
+    b.turn().unwrap();
+    b.take(Tool::Object(ObjectKind::Barrel)).unwrap();
+    click(&mut b, 0, 0).unwrap();
+    assert_eq!(size(&b, 3), Some((60, 60)));
+    for left in (0..4).rev() {
+        assert!(b.undo());
+        assert_eq!(b.editor().drawing().objects.len(), left);
+    }
+}
+
+/// O objeto se arrasta pelo meio, sem cair no eixo do muro, e se escolhe pelo retângulo, pela tecla e pelo clique.
+#[test]
+fn an_object_is_dragged_boxed_and_stepped_to() {
+    let mut b = room();
+    b.take(Tool::Object(ObjectKind::Table)).unwrap();
+    click(&mut b, 700, 650).unwrap();
+    b.take(Tool::Choose).unwrap();
+    // perto do muro de cima (y 500): o meio vai ao passo, e não ao muro
+    drag(&mut b, (720, 660), (744, 532)).unwrap();
+    assert_eq!(b.chosen(), &Chosen::from([Part::Object(0)]));
+    let middle = |b: &Board| objects::middle(&b.editor().drawing().objects[0]).unwrap();
+    assert_eq!(middle(&b), p(720, 520));
+    b.nudge(7, 0).unwrap();
+    assert_eq!(middle(&b), p(727, 520));
+    drag(&mut b, (727, 520), (2000, 520)).unwrap_err();
+    assert_eq!(middle(&b), p(727, 520));
+    b.turn().unwrap();
+    assert_eq!(
+        objects::size(&b.editor().drawing().objects[0]),
+        Some((80, 160))
+    );
+    b.copy().unwrap();
+    assert_eq!(b.chosen(), &Chosen::from([Part::Object(1)]));
+    b.remove().unwrap();
+    assert_eq!(b.editor().drawing().objects.len(), 1);
+    b.choose(Part::Wall(3));
+    b.next();
+    assert_eq!(b.chosen(), &Chosen::from([Part::Object(0)]));
+    b.next();
+    assert_eq!(b.chosen(), &Chosen::from([Part::Region(0)]));
+    // com o muro junto, o encaixe é o dele
+    b.choose(Part::Region(0));
+    drag(&mut b, (300, 300), (1100, 1100)).unwrap();
+    assert!(b.chosen().contains(&Part::Object(0)) && b.chosen().contains(&Part::Wall(0)));
+    drag(&mut b, (600, 700), (633, 700)).unwrap();
+    assert_eq!(b.editor().drawing().regions[0].points[0], p(550, 500));
+    assert_eq!(middle(&b), p(777, 520));
+    assert!(b.undo());
+    b.escape().unwrap();
+    drag(&mut b, (300, 300), (480, 400)).unwrap();
+    assert!(b.chosen().is_empty());
+    drag(&mut b, (600, 440), (1100, 1100)).unwrap();
+    assert!(b.chosen().contains(&Part::Object(0)) && !b.chosen().contains(&Part::Wall(0)));
 }
 
 #[test]
@@ -608,15 +679,15 @@ proptest! {
     /// Qualquer sequência de gestos: o que se vê no fim do arrasto é o que fica, e desfazer tudo volta ao começo.
     #[test]
     fn any_gestures_show_what_they_do_and_undo_to_the_start(
-        steps in prop::collection::vec((0..12_u8, 0..2100_i32, 0..1600_i32, 0..2100_i32, 0..1600_i32, any::<bool>()), 1..30)
+        steps in prop::collection::vec((0..14_u8, 0..2100_i32, 0..1600_i32, 0..2100_i32, 0..1600_i32, any::<bool>()), 1..30)
     ) {
         let start = from_map_text(TAVERN).unwrap().1;
         let mut b = Board::open(Opened { name: None, drawing: start.clone(), locked: false }, (1648.0, 1348.0));
         for (what, x0, y0, x1, y1, off) in steps {
-            let tools = [Tool::Choose, Tool::Room, Tool::Wall, Tool::Door, Tool::Window, Tool::Floor, Tool::Difficult, Tool::Level, Tool::Ramp, Tool::Edge];
+            let tools = [Tool::Choose, Tool::Room, Tool::Wall, Tool::Door, Tool::Window, Tool::Floor, Tool::Difficult, Tool::Level, Tool::Ramp, Tool::Edge, Tool::Object(ObjectKind::Shelf), Tool::Object(ObjectKind::Barrel)];
             if let Some(tool) = tools.get(usize::from(what)) {
                 let _ = b.take(*tool);
-            } else if what == 10 {
+            } else if what == 12 {
                 let _ = b.remove();
             } else {
                 let _ = b.turn();

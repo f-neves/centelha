@@ -6,14 +6,14 @@
 
 use centelha_grid::Point;
 use centelha_grid::ground::Slope;
-use centelha_grid::map::{OpeningKind, RegionKind};
+use centelha_grid::map::{Object, ObjectKind, OpeningKind, RegionKind};
 
 use crate::drawing::{Drawing, Gap, Part};
 use crate::edit::{self, Chosen, Refusal, WallLook};
 use crate::editor::Editor;
-use crate::snap::{GRID, Snapped, snap};
+use crate::snap::{GRID, Snapped};
 use crate::view::View;
-use crate::{Opened, hit};
+use crate::{Opened, hit, objects, snap};
 
 /// Até quantos pixels o ponteiro encaixa, escolhe ou pega uma ponta.
 const REACH: f64 = 10.0;
@@ -41,6 +41,8 @@ pub enum Tool {
     Ramp,
     /// Clique a clique, como o muro.
     Edge,
+    /// Um objeto do tipo, a cada clique.
+    Object(ObjectKind),
 }
 
 impl Tool {
@@ -109,6 +111,8 @@ pub struct Board {
     moved: bool,
     /// O encaixe desligado (Alt).
     off: bool,
+    /// O objeto novo nasce com um quarto de volta.
+    turned: bool,
     /// O mapa como chega ao grupo, enquanto se olha para ele. Aí nada se muda.
     group: Option<Drawing>,
 }
@@ -142,6 +146,7 @@ impl Board {
             at: None,
             moved: false,
             off: false,
+            turned: false,
             group: None,
         }
     }
@@ -191,6 +196,10 @@ impl Board {
     pub fn take(&mut self, tool: Tool) -> Done {
         let end = self.finish();
         self.show_group(None);
+        // o quadro ao lado é o do objeto novo, e não o do que estava escolhido
+        if matches!(tool, Tool::Object(_)) {
+            self.chosen.clear();
+        }
         self.tool = tool;
         end
     }
@@ -201,12 +210,16 @@ impl Board {
 
     /// O ponteiro encaixado. O que está em `skip` não puxa.
     fn snapped(&self, p: (f64, f64), skip: &Chosen) -> Option<Snapped> {
-        snap(self.editor.drawing(), p, self.reach(), self.off, skip)
+        snap::snap(self.editor.drawing(), p, self.reach(), self.off, skip)
     }
 
     /// O ponteiro encaixado, para desenhar.
     fn mark(&self) -> Option<Snapped> {
-        self.snapped(self.view.map(self.at?), &Chosen::new())
+        let p = self.view.map(self.at?);
+        if matches!(self.tool, Tool::Object(_)) {
+            return snap::step(self.editor.drawing(), p, self.off);
+        }
+        self.snapped(p, &Chosen::new())
     }
 
     /// O botão do ponteiro desceu em `at`. `more` (Shift) junta à escolha, ou tira dela; `off` (Alt) desliga o encaixe.
@@ -243,6 +256,13 @@ impl Board {
                 let kind = self.opening();
                 let made = self.editor.edit(|d| edit::opening(d, wall, kind, cm))?;
                 self.chosen = Chosen::from([made]);
+            }
+            Tool::Object(kind) => {
+                // o novo não fica escolhido: o quadro ao lado segue com o tipo do próximo
+                let turned = self.turned;
+                self.editor
+                    .edit(|d| objects::put(d, kind, turned, mark.at))?;
+                self.chosen.clear();
             }
         }
         Ok(())
@@ -295,7 +315,6 @@ impl Board {
         let (d, reach) = (self.editor.drawing(), self.reach());
         // a ponta da única parte escolhida vem antes do que está por cima dela
         if let (Some(&only), 1, false) = (self.chosen.first(), self.chosen.len(), more)
-            && !d.reserved(only)
             && let Some(i) = hit::handle(d, only, p, reach)
         {
             self.drag = Some(Drag::Vertex(only, i));
@@ -329,7 +348,6 @@ impl Board {
             }
             return;
         }
-        // o objeto não tem ponto que se pegue: só se escolhe
         self.drag = hit::anchor(d, &self.chosen, p).map(|anchor| Drag::Move {
             anchor,
             click: was.then_some(part),
@@ -387,7 +405,13 @@ impl Board {
                     f64::from(anchor.y()) + p.1 - start.1,
                 );
                 // fora do mapa o encaixe pararia na borda, e o resto do que se move passaria dela
-                let to = self.snapped(to, &self.chosen).ok_or(Refusal::OffMap)?.at;
+                let things = self.chosen.iter().all(|p| matches!(p, Part::Object(_)));
+                let to = if things {
+                    snap::step(d, to, self.off)
+                } else {
+                    self.snapped(to, &self.chosen)
+                };
+                let to = to.ok_or(Refusal::OffMap)?.at;
                 edit::shift(d, &self.chosen, to.x() - anchor.x(), to.y() - anchor.y())?;
                 Ok(self.chosen.clone())
             }
@@ -532,12 +556,16 @@ impl Board {
         self.change(|d, chosen| edit::remove(d, chosen).map(|()| Chosen::new()))
     }
 
-    /// Gira o que está escolhido um quarto de volta, em torno do meio.
+    /// Gira o que está escolhido um quarto de volta, em torno do meio. Com um objeto na mão e nada escolhido, gira o próximo.
     ///
     /// # Errors
     ///
     /// As de [`edit::turn`].
     pub fn turn(&mut self) -> Done {
+        if matches!(self.tool, Tool::Object(_)) && self.chosen.is_empty() {
+            self.turned = !self.turned;
+            return Ok(());
+        }
         self.change(|d, chosen| {
             if let Some(pivot) = edit::middle(d, chosen) {
                 edit::turn(d, chosen, pivot)?;
@@ -604,6 +632,7 @@ impl Board {
             .map(Part::Region)
             .chain(walls)
             .chain((0..d.edges.len()).map(Part::Edge))
+            .chain((0..d.objects.len()).map(Part::Object))
             .collect();
         let now = self.chosen.last();
         let at = all.iter().position(|p| Some(p) == now);
@@ -633,6 +662,15 @@ impl Board {
     /// As de [`edit::raise`].
     pub fn raise(&mut self, part: Part) -> Done {
         self.change(|d, _| edit::raise(d, part).map(|made| Chosen::from([made])))
+    }
+
+    /// Troca o objeto escolhido por outro.
+    ///
+    /// # Errors
+    ///
+    /// As de [`objects::set`].
+    pub fn set_object(&mut self, at: usize, to: Object) -> Done {
+        self.change(|d, chosen| objects::set(d, at, to).map(|()| chosen.clone()))
     }
 
     /// Troca a abertura escolhida.
@@ -715,6 +753,14 @@ impl Board {
             let kind = self.opening();
             let mut next = out.drawing.clone();
             match edit::opening(&mut next, wall, kind, cm) {
+                Ok(_) => out.drawing = next,
+                Err(why) => out.refused = Some(why),
+            }
+        }
+        // o objeto também
+        if let (Tool::Object(kind), Some(mark), None) = (self.tool, out.mark, self.drag) {
+            let mut next = out.drawing.clone();
+            match objects::put(&mut next, kind, self.turned, mark.at) {
                 Ok(_) => out.drawing = next,
                 Err(why) => out.refused = Some(why),
             }

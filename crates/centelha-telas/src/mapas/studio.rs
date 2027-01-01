@@ -2,8 +2,10 @@
 //! [`super::editor`].
 
 use std::cell::{Cell, RefCell};
+use std::mem::discriminant;
 use std::rc::Rc;
 
+use centelha_grid::map::ObjectKind;
 use centelha_mapas::check::warnings;
 use centelha_mapas::edit::Refusal;
 use centelha_mapas::file::read;
@@ -23,7 +25,9 @@ use crate::dom::listen;
 use crate::{UNREACHABLE_TEXT, login_url};
 
 use super::browser::DomPage;
-use super::editor::{Change, Kept, Sheet, apply, notes_html, panel_html, read_part};
+use super::editor::{
+    Change, Kept, Sheet, apply, new_object_html, notes_html, panel_html, read_part,
+};
 use super::paint::paint;
 use super::{Desk, Page, Table, copy_name, edit_href, ids, list_href};
 
@@ -69,6 +73,7 @@ fn tool_of(key: &str) -> Option<Tool> {
         "nivel" => Tool::Level,
         "rampa" => Tool::Ramp,
         "beira" => Tool::Edge,
+        "objeto" => Tool::Object(ObjectKind::Table),
         _ => return None,
     })
 }
@@ -86,6 +91,7 @@ fn tool_key(key: &str) -> Option<Tool> {
         "v" => Tool::Level,
         "r" => Tool::Ramp,
         "b" => Tool::Edge,
+        "o" => Tool::Object(ObjectKind::Table),
         _ => return None,
     })
 }
@@ -174,7 +180,12 @@ impl<A: DrawingsApi + 'static> Studio<A> {
                 w.notes = notes;
             }
         }
-        let panel = panel_html(d, board.chosen(), editor.locked());
+        let panel = match board.tool() {
+            Tool::Object(kind) if board.chosen().is_empty() && !editor.locked() => {
+                new_object_html(kind)
+            }
+            _ => panel_html(d, board.chosen(), editor.locked()),
+        };
         if w.panel != panel {
             self.write_panel(&panel);
             w.panel = panel;
@@ -196,7 +207,10 @@ impl<A: DrawingsApi + 'static> Studio<A> {
         let tool = board.tool();
         self.each("[data-ferramenta]", |e| {
             let mine = e.get_attribute("data-ferramenta");
-            let on = mine.and_then(|k| tool_of(&k)) == Some(tool);
+            // o objeto na mão é sempre a mesma ferramenta, de qualquer tipo
+            let on = mine
+                .and_then(|k| tool_of(&k))
+                .is_some_and(|t| discriminant(&t) == discriminant(&tool));
             let _ = e.set_attribute("aria-pressed", if on { "true" } else { "false" });
         });
     }
@@ -428,7 +442,7 @@ impl<A: DrawingsApi + 'static> Studio<A> {
             ""
         } else if let Some(map) = check(board.editor().drawing()).map {
             board.show_group(Some(group_view(&map)));
-            "Assim o mapa chega ao grupo, sem as portas secretas nem os objetos. No jogo, as alturas só aparecem onde ele já viu."
+            "Assim o mapa chega ao grupo, sem as portas secretas nem os objetos. No jogo, as alturas e os objetos só aparecem onde ele já viu."
         } else {
             "Acerte os erros da conferência primeiro: o combate não abriria neste mapa."
         };
@@ -481,7 +495,7 @@ impl<A: DrawingsApi + 'static> Studio<A> {
             "-" => self.zoom(0.8),
             "0" => self.press("ver-tudo"),
             _ => match (lower.as_str(), tool_key(&lower)) {
-                (_, Some(tool)) => self.hand(|b| b.take(tool)),
+                (_, Some(tool)) => self.take(tool),
                 ("n", _) => self.hand(|b| {
                     b.next();
                     Ok(())
@@ -491,6 +505,14 @@ impl<A: DrawingsApi + 'static> Studio<A> {
             },
         }
         e.prevent_default();
+    }
+
+    /// Troca a ferramenta. Com um objeto já na mão, o tipo dele fica.
+    fn take(self: &Rc<Self>, tool: Tool) {
+        self.hand(|b| match (b.tool(), tool) {
+            (now @ Tool::Object(_), Tool::Object(_)) => b.take(now),
+            _ => b.take(tool),
+        });
     }
 
     fn zoom(self: &Rc<Self>, by: f64) {
@@ -600,7 +622,7 @@ impl<A: DrawingsApi + 'static> Studio<A> {
                     .and_then(|b| b.get_attribute("data-ferramenta"))
                 {
                     if let Some(tool) = tool_of(&key) {
-                        me.hand(|b| b.take(tool));
+                        me.take(tool);
                     }
                 } else if let Some(b) = closest(&e, "[data-faz]") {
                     if b.get_attribute("aria-disabled").as_deref() != Some("true") {

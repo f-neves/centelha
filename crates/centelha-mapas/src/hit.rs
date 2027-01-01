@@ -7,6 +7,7 @@ use centelha_grid::ground::Slope;
 use crate::check::{far, nearest};
 use crate::drawing::{Drawing, DrawnWall, Part};
 use crate::edit::Chosen;
+use crate::objects;
 
 fn whole(p: Point) -> (f64, f64) {
     (f64::from(p.x()), f64::from(p.y()))
@@ -100,20 +101,36 @@ pub fn handle(d: &Drawing, part: Part, p: (f64, f64), reach: f64) -> Option<usiz
         .map(|(_, i)| i)
 }
 
-/// O ponto mais perto de `p` entre todos os das partes escolhidas.
-pub fn anchor(d: &Drawing, chosen: &Chosen, p: (f64, f64)) -> Option<Point> {
-    let off = |q: &Point| between(whole(*q), p);
-    chosen
-        .iter()
-        .flat_map(|part| points(d, *part))
-        .min_by(|a, b| off(a).total_cmp(&off(b)))
+/// Todos os pontos de uma parte: os de [`points`], ou o contorno do objeto, que não se arrasta ponto a ponto.
+pub fn body(d: &Drawing, part: Part) -> Vec<Point> {
+    match part {
+        Part::Object(i) => d.objects.get(i).map(|o| o.outline.clone()),
+        _ => None,
+    }
+    .unwrap_or_else(|| points(d, part))
 }
 
-/// Os pisos, os muros e as beiras que cabem inteiros no retângulo.
+/// O ponto que encaixa quando se arrasta o que está escolhido: o mais perto de `p` entre os das partes. Só com objetos, o meio
+/// do mais perto.
+pub fn anchor(d: &Drawing, chosen: &Chosen, p: (f64, f64)) -> Option<Point> {
+    let nearest = |all: Vec<Point>| {
+        let off = |q: &Point| between(whole(*q), p);
+        all.into_iter().min_by(|a, b| off(a).total_cmp(&off(b)))
+    };
+    nearest(chosen.iter().flat_map(|part| points(d, *part)).collect()).or_else(|| {
+        let middle = |part: &Part| match part {
+            Part::Object(i) => objects::middle(d.objects.get(*i)?),
+            _ => None,
+        };
+        nearest(chosen.iter().filter_map(middle).collect())
+    })
+}
+
+/// Os pisos, os muros, as beiras e os objetos que cabem inteiros no retângulo.
 pub fn boxed(d: &Drawing, a: (f64, f64), b: (f64, f64)) -> Chosen {
     let on = |v: f64, x: f64, y: f64| x.min(y) <= v && v <= x.max(y);
     let inside = |part: &Part| {
-        points(d, *part)
+        body(d, *part)
             .into_iter()
             .map(whole)
             .all(|q| on(q.0, a.0, b.0) && on(q.1, a.1, b.1))
@@ -122,6 +139,7 @@ pub fn boxed(d: &Drawing, a: (f64, f64), b: (f64, f64)) -> Chosen {
     regions
         .chain((0..d.walls.len()).map(Part::Wall))
         .chain((0..d.edges.len()).map(Part::Edge))
+        .chain((0..d.objects.len()).map(Part::Object))
         .filter(inside)
         .collect()
 }

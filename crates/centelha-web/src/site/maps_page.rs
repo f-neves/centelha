@@ -20,7 +20,7 @@ pub const PAGE: TablePage = TablePage {
 };
 
 /// As ferramentas do editor: o `data-ferramenta`, o nome, a tecla e o que fazer com ela.
-const TOOLS: [(&str, &str, &str, &str); 10] = [
+const TOOLS: [(&str, &str, &str, &str); 11] = [
     (
         "escolher",
         "Escolher",
@@ -65,6 +65,12 @@ const TOOLS: [(&str, &str, &str, &str); 10] = [
         "Beira",
         "B",
         "Barra a passagem e não tapa a visão. Clique ponto a ponto; Esc ou duplo clique termina",
+    ),
+    (
+        "objeto",
+        "Objeto",
+        "O",
+        "Mesa, caixote, barril e outros: escolha o tipo ao lado e clique no mapa. G gira antes de pôr",
     ),
 ];
 

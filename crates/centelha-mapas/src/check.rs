@@ -75,6 +75,8 @@ pub enum Warning {
     OffFloor(usize),
     /// O grupo perceberia a porta secreta: o muro e a abertura.
     SecretShows(usize, usize),
+    /// O objeto está em cima do muro, ou no vão de uma porta ou janela dele.
+    ObjectOnWall { object: usize, wall: usize },
 }
 
 /// A conferência de um desenho.
@@ -264,7 +266,27 @@ pub fn warnings(d: &Drawing, map: Option<&Map>) -> Vec<Warning> {
             out.push(Warning::OffFloor(i));
         }
     }
+    let on_wall = d.objects.iter().enumerate().filter_map(|(object, o)| {
+        let wall = d.walls.iter().position(|w| covers_wall(&o.outline, w))?;
+        Some(Warning::ObjectOnWall { object, wall })
+    });
+    out.extend(on_wall);
     out
+}
+
+/// Quanto o objeto pode entrar no muro sem aviso, em cm: o encosto do muro inclinado, depois do arredondamento.
+const TOUCH: f64 = 1.5;
+
+/// Se o contorno entra no corpo do muro, com os vãos dele.
+fn covers_wall(outline: &[Point], w: &DrawnWall) -> bool {
+    let room = f64::from(w.thickness) / 2.0 - TOUCH;
+    let sides = || outline.iter().zip(outline.iter().cycle().skip(1));
+    sides().any(|(a, b)| {
+        segments_cross(*a, *b, w.a, w.b)
+            || far(*a, w.a, w.b) < room
+            || far(w.a, *a, *b) < room
+            || far(w.b, *a, *b) < room
+    }) || point_in_polygon(w.a, outline)
 }
 
 /// A distância do ponto ao segmento, em cm.

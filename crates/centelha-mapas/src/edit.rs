@@ -12,6 +12,7 @@ use centelha_grid::map::{
 };
 
 use crate::drawing::{Drawing, DrawnWall, Gap, Part};
+use crate::hit;
 
 /// A espessura do muro novo, em cm: a dos mapas prontos.
 pub const THICK: i32 = 20;
@@ -31,8 +32,6 @@ pub const SIDE_MAX: i32 = 10_000;
 pub enum Refusal {
     /// O desenho abriu trancado.
     Locked,
-    /// Esta versão do editor ainda não muda esta parte.
-    Reserved,
     /// A parte não existe mais.
     Missing,
     /// Pequeno demais para ser uma sala, um piso, um muro ou uma abertura.
@@ -47,6 +46,8 @@ pub enum Refusal {
     NoWall,
     /// Só a porta fechada se esconde.
     SecretOpen,
+    /// O objeto pequeno ou grande demais.
+    ObjectSize,
 }
 
 impl Refusal {
@@ -56,7 +57,6 @@ impl Refusal {
             Self::Locked => {
                 "Este desenho tem partes que esta versão do editor não conhece. Dá para ver, mas não para mudar."
             }
-            Self::Reserved => "O editor ainda não muda esta parte.",
             Self::Missing => "Esta parte não existe mais.",
             Self::TooSmall => "Ficou pequeno demais.",
             Self::OffMap => "Não cabe no mapa.",
@@ -64,6 +64,7 @@ impl Refusal {
             Self::Taken => "Já há uma abertura aqui.",
             Self::NoWall => "Clique num muro: a porta e a janela ficam nele.",
             Self::SecretOpen => "Só a porta fechada pode ser secreta.",
+            Self::ObjectSize => "O objeto mede de 10 cm a 10 m de lado, e até 10 m de altura.",
         }
     }
 }
@@ -428,14 +429,11 @@ pub fn resize(d: &mut Drawing, width: i32, height: i32) -> Done {
 /// As partes escolhidas.
 pub type Chosen = BTreeSet<Part>;
 
-/// Se tudo o que se escolheu existe e se pode mudar.
+/// Se tudo o que se escolheu existe.
 fn free(d: &Drawing, chosen: &Chosen) -> Done {
     for &part in chosen {
         if !d.has(part) {
             return Err(Refusal::Missing);
-        }
-        if d.reserved(part) {
-            return Err(Refusal::Reserved);
         }
     }
     Ok(())
@@ -477,8 +475,15 @@ fn carry(d: &mut Drawing, chosen: &Chosen, to: impl Fn(Point) -> (i64, i64)) -> 
                     (*a, *b) = (moved(*a)?, moved(*b)?);
                 }
             }
-            // sozinha, a abertura anda pelo muro com `set_opening`; o objeto é reservado
-            Part::Gap(..) | Part::Object(_) => {}
+            Part::Object(i) => {
+                if let Some(o) = d.objects.get_mut(i) {
+                    for p in &mut o.outline {
+                        *p = moved(*p)?;
+                    }
+                }
+            }
+            // sozinha, a abertura anda pelo muro com `set_opening`
+            Part::Gap(..) => {}
         }
     }
     Ok(())
@@ -488,7 +493,7 @@ fn carry(d: &mut Drawing, chosen: &Chosen, to: impl Fn(Point) -> (i64, i64)) -> 
 ///
 /// # Errors
 ///
-/// Uma delas sairia do mapa, não existe ou é reservada.
+/// Uma delas sairia do mapa, não existe.
 pub fn shift(d: &mut Drawing, chosen: &Chosen, dx: i32, dy: i32) -> Done {
     carry(d, chosen, |p| {
         (
@@ -516,10 +521,9 @@ pub fn middle(d: &Drawing, chosen: &Chosen) -> Option<Point> {
     let points: Vec<Point> = chosen
         .iter()
         .flat_map(|part| match *part {
+            // sem o caminho da rampa, que pode sair do piso dela
             Part::Region(i) => d.regions.get(i).map(|r| r.points.clone()),
-            Part::Wall(i) => d.walls.get(i).map(|w| vec![w.a, w.b]),
-            Part::Edge(i) => d.edges.get(i).map(|&(a, b)| vec![a, b]),
-            _ => None,
+            other => Some(hit::body(d, other)),
         })
         .flatten()
         .collect();
@@ -558,7 +562,13 @@ pub fn copy(d: &mut Drawing, chosen: &Chosen, dx: i32, dy: i32) -> Done<Chosen> 
                     made.insert(Part::Edge(d.edges.len() - 1));
                 }
             }
-            Part::Gap(..) | Part::Object(_) => {}
+            Part::Object(i) => {
+                if let Some(o) = d.objects.get(i).cloned() {
+                    d.objects.push(o);
+                    made.insert(Part::Object(d.objects.len() - 1));
+                }
+            }
+            Part::Gap(..) => {}
         }
     }
     shift(d, &made, dx, dy)?;
@@ -569,7 +579,7 @@ pub fn copy(d: &mut Drawing, chosen: &Chosen, dx: i32, dy: i32) -> Done<Chosen> 
 ///
 /// # Errors
 ///
-/// Uma delas não existe ou é reservada.
+/// Uma delas não existe.
 pub fn remove(d: &mut Drawing, chosen: &Chosen) -> Done {
     free(d, chosen)?;
     // de trás para a frente, para as posições que faltam não mudarem: as aberturas antes dos muros
@@ -591,7 +601,10 @@ pub fn remove(d: &mut Drawing, chosen: &Chosen) -> Done {
             Part::Edge(i) => {
                 d.edges.remove(i);
             }
-            Part::Gap(..) | Part::Object(_) => {}
+            Part::Object(i) => {
+                d.objects.remove(i);
+            }
+            Part::Gap(..) => {}
         }
     }
     Ok(())
@@ -608,9 +621,6 @@ pub fn vertex(d: &mut Drawing, part: Part, which: usize, to: Point) -> Done {
     let to = inside(d, to.x(), to.y())?;
     if !d.has(part) {
         return Err(Refusal::Missing);
-    }
-    if d.reserved(part) {
-        return Err(Refusal::Reserved);
     }
     match part {
         Part::Region(i) => {

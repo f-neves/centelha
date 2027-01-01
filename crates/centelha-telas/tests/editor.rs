@@ -16,19 +16,19 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use centelha_grid::ground::Slope;
-use centelha_grid::map::{DoorState, Material, Opener, OpeningKind, Toughness};
-use centelha_mapas::check::{check, warnings};
+use centelha_grid::map::{DoorState, Material, ObjectKind, Opener, OpeningKind, Toughness};
+use centelha_mapas::check::{Warning, check, warnings};
 use centelha_mapas::edit::{self, Chosen};
 use centelha_mapas::make::from_map_text;
-use centelha_mapas::{Board, Drawing, Opened, Part};
+use centelha_mapas::{Board, Drawing, Opened, Part, Tool, objects};
 use centelha_supabase::{
     DrawingError, DrawingFault, DrawingSaved, DrawingsApi, NotOpened, Remote, TableDrawing,
     WholeDrawing,
 };
 use centelha_telas::UNREACHABLE_TEXT;
 use centelha_telas::mapas::editor::{
-    Change, Kept, Sheet, apply, notes_html, panel_html, part_key, read_height, read_metres,
-    read_part,
+    Change, Kept, Sheet, apply, new_object_html, notes_html, panel_html, part_key, read_height,
+    read_metres, read_part,
 };
 
 const OBJECTS: &str = include_str!("../../centelha-grid/tests/fixtures/mesa/mapa-objetos.json");
@@ -477,7 +477,7 @@ fn the_panel_says_what_is_chosen() {
         |parts: &[Part], locked| panel_html(d, &parts.iter().copied().collect::<Chosen>(), locked);
     let none = of(&[], false);
     assert!(none.contains("<h3>O mapa</h3>") && none.contains("value=\"20\""));
-    assert!(none.contains("Pisos e terrenos: 1. Muros: 4. Portas e janelas: 1."));
+    assert!(none.contains("Pisos e terrenos: 1. Muros: 4. Portas e janelas: 1. Objetos: 0."));
     let door = of(&[Part::Gap(0, 0)], false);
     assert!(door.contains("<h3>Porta</h3>") && door.contains("value=\"tabuas\" selected"));
     // a abertura não se copia nem gira sozinha
@@ -497,13 +497,77 @@ fn the_panel_says_what_is_chosen() {
         let html = of(parts, true);
         assert!(!html.contains("data-campo") && !html.contains("data-faz"));
     }
-    // o que o editor ainda não muda diz isso
     let mut with = from_map_text(OBJECTS).unwrap().1;
     with.edges.push((with.walls[0].a, with.walls[0].b));
     let html = panel_html(&with, &Chosen::from([Part::Edge(0)]), false);
     assert!(html.contains("parapeito") && html.contains("\"girar\""));
     let html = panel_html(&with, &Chosen::from([Part::Object(0)]), false);
-    assert!(html.contains(edit::Refusal::Reserved.text()) && !html.contains("data-faz"));
+    assert!(html.contains("data-campo=\"comprimento\"") && html.contains("\"girar\""));
+    assert!(!panel_html(&with, &Chosen::from([Part::Object(0)]), true).contains("data-campo"));
+}
+
+#[test]
+fn the_panel_writes_the_objects() {
+    let mut b = board();
+    assert!(change(&mut b, "objeto-novo", "piano", false).is_err());
+    change(&mut b, "objeto-novo", "barril", false).unwrap();
+    assert_eq!(b.tool(), Tool::Object(ObjectKind::Barrel));
+    let html = new_object_html(ObjectKind::Barrel);
+    assert!(html.contains("value=\"barril\" selected") && html.contains("data-faz=\"girar\""));
+    let mut d = b.editor().drawing().clone();
+    let p = |x, y| centelha_grid::Point::new(x, y).unwrap();
+    objects::put(&mut d, ObjectKind::Table, false, p(700, 650)).unwrap();
+    d.objects[0].own_weight = Some(9);
+    let opened = Opened {
+        name: None,
+        drawing: d,
+        locked: false,
+    };
+    let mut b = Board::open(opened, (800.0, 600.0));
+    b.choose(Part::Object(0));
+    let panel = |b: &Board| panel_html(b.editor().drawing(), b.chosen(), false);
+    let html = panel(&b);
+    assert!(html.contains("<h3>Mesa</h3>") && html.contains("peso, Absorção ou Vida próprios"));
+    for (field, value) in [
+        ("largura", "1,8"),
+        ("comprimento", "0,9"),
+        ("altura", "1,1"),
+    ] {
+        change(&mut b, field, value, false).unwrap();
+        assert!(change(&mut b, field, "dois", false).is_err());
+        assert!(change(&mut b, field, "11", false).is_err());
+    }
+    let now = |b: &Board| b.editor().drawing().objects[0].clone();
+    assert_eq!(
+        (objects::size(&now(&b)), now(&b).height),
+        (Some((180, 90)), 110)
+    );
+    change(&mut b, "tipo", "estatua", false).unwrap();
+    assert_eq!(
+        (now(&b).kind, now(&b).own_weight),
+        (ObjectKind::Statue, None)
+    );
+    assert!(change(&mut b, "tipo", "piano", false).is_err());
+    assert!(change(&mut b, "espessura", "1", false).is_err());
+    assert!(!panel(&b).contains("próprios"));
+    // o contorno próprio só não muda de medida
+    let mut d = b.editor().drawing().clone();
+    d.objects[0].outline.pop();
+    let opened = Opened {
+        name: None,
+        drawing: d,
+        locked: false,
+    };
+    let mut b = Board::open(opened, (800.0, 600.0));
+    b.choose(Part::Object(0));
+    let html = panel(&b);
+    assert!(html.contains("contorno próprio") && !html.contains("data-campo=\"largura\""));
+    assert!(change(&mut b, "largura", "1", false).is_err());
+    change(&mut b, "altura", "2", false).unwrap();
+    // em cima do muro, o aviso escolhe o objeto
+    let d = b.editor().drawing();
+    let notes = notes_html(&[], &[Warning::ObjectOnWall { object: 0, wall: 0 }]);
+    assert!(notes.contains("data-parte=\"objeto-0\"") && d.has(Part::Object(0)));
 }
 
 #[test]

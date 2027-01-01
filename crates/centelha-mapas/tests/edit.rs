@@ -4,6 +4,7 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
+    clippy::indexing_slicing,
     reason = "arquivo de teste: a falha do teste é o aviso"
 )]
 
@@ -11,12 +12,12 @@ mod common;
 
 use centelha_grid::Point;
 use centelha_grid::ground::Slope;
-use centelha_grid::map::{DoorState, OpeningKind, RegionKind};
+use centelha_grid::map::{DoorState, ObjectKind, OpeningKind, RegionKind, Toughness};
 use centelha_mapas::edit::{self, Chosen, Refusal};
 use centelha_mapas::editor::STEPS;
 use centelha_mapas::file::{self, Opened};
 use centelha_mapas::snap::{To, snap};
-use centelha_mapas::{Drawing, Editor, Gap, Part, check, hit, make};
+use centelha_mapas::{Drawing, Editor, Gap, Part, check, hit, make, objects};
 use common::{MAPS, p};
 use proptest::prelude::*;
 
@@ -56,6 +57,8 @@ enum Tool {
     Copy(Vec<usize>, i32, i32),
     Remove(Vec<usize>, Option<(usize, usize)>),
     Vertex(bool, usize, usize, i32, i32),
+    Put(usize, bool, i32, i32),
+    Objects(usize, u8, i32, i32),
 }
 
 fn tool() -> impl Strategy<Value = Tool> {
@@ -74,6 +77,10 @@ fn tool() -> impl Strategy<Value = Tool> {
         (some(), prop::option::of((0..8usize, 0..3usize))).prop_map(|(s, g)| Tool::Remove(s, g)),
         (any::<bool>(), 0..9usize, 0..5usize, 0..2100i32, 0..1600i32)
             .prop_map(|(r, i, w, x, y)| Tool::Vertex(r, i, w, x, y)),
+        (0..8usize, any::<bool>(), 0..2100i32, 0..1600i32)
+            .prop_map(|(k, t, x, y)| Tool::Put(k, t, x, y)),
+        (0..4usize, 0..4u8, -400..400i32, -400..400i32)
+            .prop_map(|(i, w, x, y)| Tool::Objects(i, w, x, y)),
     ]
 }
 
@@ -139,6 +146,19 @@ fn run(d: &mut Drawing, t: &Tool) -> Result<(), Refusal> {
             *w,
             p(*x, *y),
         ),
+        Tool::Put(k, t, x, y) => objects::put(d, ObjectKind::ALL[*k], *t, p(*x, *y)).map(drop),
+        Tool::Objects(i, what, x, y) => {
+            let one = Chosen::from([Part::Object(*i)]);
+            match what {
+                0 => edit::shift(d, &one, *x, *y),
+                1 => edit::copy(d, &one, *x, *y).map(drop),
+                2 => edit::remove(d, &one),
+                _ => {
+                    let pivot = edit::middle(d, &one).ok_or(Refusal::Missing)?;
+                    edit::turn(d, &one, pivot)
+                }
+            }
+        }
     }
 }
 
@@ -340,34 +360,132 @@ fn four_turns_are_none_and_the_copy_takes_the_openings() {
     assert_eq!(d.walls[..4], was.walls[..]);
 }
 
+/// Mover, girar, copiar e apagar valem para todo objeto dos mapas, também o de contorno próprio.
 #[test]
-fn what_this_editor_does_not_change_is_kept() {
+fn every_object_moves_turns_copies_and_goes_away() {
     for (name, text) in MAPS {
-        let (_, mut d) = make::from_map_text(text).unwrap();
-        let was = d.clone();
-        let parts: Vec<Part> = all(&d)
-            .into_iter()
-            .chain((0..d.edges.len()).map(Part::Edge))
-            .chain((0..d.objects.len()).map(Part::Object))
-            .filter(|&p| d.reserved(p))
-            .collect();
-        for part in parts {
-            let one = Chosen::from([part]);
-            for r in [
-                edit::remove(&mut d, &one),
-                edit::shift(&mut d, &one, 1, 1),
-                edit::copy(&mut d, &one, 1, 1).map(drop),
-            ] {
-                assert_eq!(r, Err(Refusal::Reserved), "{name}: {part:?}");
+        let (_, was) = make::from_map_text(text).unwrap();
+        for i in 0..was.objects.len() {
+            let (mut d, one) = (was.clone(), Chosen::from([Part::Object(i)]));
+            edit::shift(&mut d, &one, 3, -2).unwrap();
+            let on = |q: &Point| p(q.x() + 3, q.y() - 2);
+            let moved: Vec<Point> = was.objects[i].outline.iter().map(on).collect();
+            assert_eq!(d.objects[i].outline, moved, "{name}");
+            edit::shift(&mut d, &one, -3, 2).unwrap();
+            assert_eq!(d, was);
+            let pivot = edit::middle(&d, &one).unwrap();
+            edit::turn(&mut d, &one, pivot).unwrap();
+            assert!(check(&d).map.is_some(), "{name}: girado");
+            for _ in 0..3 {
+                edit::turn(&mut d, &one, pivot).unwrap();
             }
+            assert_eq!(d, was, "{name}: quatro quartos");
             assert_eq!(
-                edit::vertex(&mut d, part, 0, p(1, 1)),
-                Err(Refusal::Reserved),
-                "{name}: {part:?}"
+                edit::shift(&mut d.clone(), &one, -5000, 0),
+                Err(Refusal::OffMap)
             );
+            assert_eq!(
+                edit::vertex(&mut d, Part::Object(i), 0, p(1, 1)),
+                Err(Refusal::Missing)
+            );
+            let made = edit::copy(&mut d, &one, 1, 1).unwrap();
+            assert_eq!(made, Chosen::from([Part::Object(was.objects.len())]));
+            assert_eq!(d.objects[i], was.objects[i]);
+            edit::remove(&mut d, &made).unwrap();
+            assert_eq!(d, was);
+            edit::remove(&mut d, &one).unwrap();
+            assert_eq!(d.objects.len() + 1, was.objects.len());
+            assert!(!d.objects.contains(&was.objects[i]));
         }
-        assert_eq!(d, was, "{name}");
     }
+}
+
+/// Todo tipo nasce com a medida de costume, passa no motor e chega inteiro ao texto do combate.
+#[test]
+fn every_kind_is_born_with_its_size_and_reaches_the_combat() {
+    for kind in ObjectKind::ALL {
+        for turned in [false, true] {
+            let mut d = house();
+            let made = objects::put(&mut d, kind, turned, p(800, 500)).unwrap();
+            assert_eq!(made, Part::Object(0));
+            let (w, h, height) = objects::usual(kind);
+            let (w, h) = if turned { (h, w) } else { (w, h) };
+            let o = d.objects[0].clone();
+            assert_eq!((objects::size(&o), o.height), (Some((w, h)), height));
+            assert_eq!(objects::middle(&o), Some(p(800, 500)));
+            assert_eq!((o.own, o.own_weight), (None, None));
+            let sides = if kind == ObjectKind::Barrel { 8 } else { 4 };
+            assert_eq!(o.outline.len(), sides);
+            let map = check(&d).map.unwrap();
+            assert_eq!(map.objects(), std::slice::from_ref(&o));
+            let text = make::combat_text(&d).unwrap();
+            assert_eq!(make::from_map_text(&text).unwrap().1.objects, [o]);
+            // no canto, encosta na borda
+            let corner = objects::put(&mut d, kind, turned, p(2000, 0)).unwrap();
+            assert_eq!(corner, Part::Object(1));
+            assert_eq!(
+                objects::middle(&d.objects[1]),
+                Some(p(2000 - w + w / 2, h / 2))
+            );
+            assert!(check(&d).map.is_some());
+        }
+    }
+    let mut small = Drawing::blank(100, 100);
+    let was = small.clone();
+    for turned in [false, true] {
+        let r = objects::put(&mut small, ObjectKind::Table, turned, p(50, 50));
+        assert_eq!(r, Err(Refusal::OffMap));
+    }
+    assert_eq!(small, was);
+}
+
+#[test]
+fn an_object_changes_its_size_height_and_kind() {
+    let mut d = house();
+    objects::put(&mut d, ObjectKind::Table, true, p(800, 500)).unwrap();
+    let table = d.objects[0].clone();
+    let big = objects::resized(&table, (1000, 10)).unwrap();
+    assert_eq!(objects::size(&big), Some((1000, 10)));
+    assert_eq!(objects::middle(&big), Some(p(800, 500)));
+    for bad in [(1001, 80), (80, 1001), (9, 80), (80, 9)] {
+        assert_eq!(objects::resized(&table, bad), Err(Refusal::ObjectSize));
+    }
+    assert_eq!(objects::raised(&table, 1000).unwrap().height, 1000);
+    assert_eq!(objects::raised(&table, 1).unwrap().height, 1);
+    for bad in [0, 1001] {
+        assert_eq!(objects::raised(&table, bad), Err(Refusal::ObjectSize));
+    }
+    // a medida de costume segue o tipo, no mesmo sentido
+    let crated = objects::retyped(&table, ObjectKind::Crate).unwrap();
+    assert_eq!(
+        (objects::size(&crated), crated.height),
+        (Some((60, 80)), 60)
+    );
+    // a escolhida fica, e os números próprios se vão
+    let mut own = objects::raised(&big, 70).unwrap();
+    own.own_weight = Some(7);
+    own.own = Some(Toughness {
+        absorption: 1,
+        life: 2,
+    });
+    let barrel = objects::retyped(&own, ObjectKind::Barrel).unwrap();
+    assert_eq!(
+        (objects::size(&barrel), barrel.height),
+        (Some((1000, 10)), 70)
+    );
+    assert_eq!((barrel.own, barrel.own_weight), (None, None));
+    // o contorno próprio fica como veio, e não tem medida
+    let mut odd = own.clone();
+    odd.outline = vec![p(700, 400), p(800, 400), p(700, 500)];
+    assert_eq!(objects::size(&odd), None);
+    let odd_chest = objects::retyped(&odd, ObjectKind::BoundChest).unwrap();
+    assert_eq!(odd_chest.outline, odd.outline);
+    // só entra o que cabe no mapa
+    objects::set(&mut d, 0, big.clone()).unwrap();
+    assert_eq!(d.objects, std::slice::from_ref(&big));
+    assert_eq!(objects::set(&mut d, 1, big.clone()), Err(Refusal::Missing));
+    d.width = 1299;
+    assert_eq!(objects::set(&mut d, 0, big), Err(Refusal::OffMap));
 }
 
 #[test]

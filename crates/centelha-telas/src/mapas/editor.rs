@@ -6,10 +6,12 @@
 //! iria com a versão antiga, e o banco acusaria outra aba que não existe.
 
 use centelha_grid::ground::Slope;
-use centelha_grid::map::{DoorState, Material, ObjectKind, Opener, OpeningKind, RegionKind};
+use centelha_grid::map::{
+    DoorState, Material, Object, ObjectKind, Opener, OpeningKind, RegionKind,
+};
 use centelha_mapas::board::metres;
 use centelha_mapas::edit::{self, Chosen, Refusal, WallLook};
-use centelha_mapas::{Board, Drawing, DrawnWall, Gap, Part, Problem, Warning};
+use centelha_mapas::{Board, Drawing, DrawnWall, Gap, Part, Problem, Tool, Warning, objects};
 use centelha_supabase::{DrawingFault, DrawingSaved, DrawingsApi, Remote, WholeDrawing};
 
 use crate::{UNREACHABLE_TEXT, escape};
@@ -182,6 +184,11 @@ pub fn notes_html(problems: &[Problem], warnings: &[Warning]) -> String {
             Some(Part::Gap(w, g)),
             "O grupo perceberia esta porta secreta: ela não some dentro da parede. Ponha-a no meio de um muro, longe das pontas.",
         ),
+        Warning::ObjectOnWall { object, .. } => line(
+            "vazio",
+            Some(Part::Object(object)),
+            "Este objeto está em cima de um muro, de uma porta ou de uma janela.",
+        ),
     });
     let mut all: Vec<String> = errors.chain(hints).collect();
     let rest = all.len().saturating_sub(LINES);
@@ -326,17 +333,54 @@ fn wall_html(w: &DrawnWall) -> String {
     )
 }
 
-fn object_name(kind: ObjectKind) -> &'static str {
-    match kind {
-        ObjectKind::Chair => "Cadeira",
-        ObjectKind::Table => "Mesa",
-        ObjectKind::OakTable => "Mesa de carvalho",
-        ObjectKind::Crate => "Caixote",
-        ObjectKind::BoundChest => "Baú com ferragens",
-        ObjectKind::Barrel => "Barril",
-        ObjectKind::Shelf => "Estante",
-        ObjectKind::Statue => "Estátua",
-    }
+const OBJECTS: [(ObjectKind, &str, &str); 8] = [
+    (ObjectKind::Table, "mesa", "Mesa"),
+    (ObjectKind::OakTable, "mesa-de-carvalho", "Mesa de carvalho"),
+    (ObjectKind::Chair, "cadeira", "Cadeira"),
+    (ObjectKind::Crate, "caixote", "Caixote ou baú"),
+    (
+        ObjectKind::BoundChest,
+        "bau-com-ferragens",
+        "Baú com ferragens",
+    ),
+    (ObjectKind::Barrel, "barril", "Barril"),
+    (ObjectKind::Shelf, "estante", "Estante"),
+    (ObjectKind::Statue, "estatua", "Estátua"),
+];
+
+pub(crate) fn object_name(kind: ObjectKind) -> &'static str {
+    OBJECTS
+        .iter()
+        .find(|(k, ..)| *k == kind)
+        .map_or("Objeto", |(_, _, name)| *name)
+}
+
+/// O quadro do objeto novo, com a ferramenta dele na mão e nada escolhido.
+pub fn new_object_html(kind: ObjectKind) -> String {
+    format!(
+        "<h3>Objeto novo</h3>{}<p class=\"nota-mini\">Cada clique no mapa põe um.</p><div class=\"bloco-acoes\">{}</div>",
+        select("objeto-novo", "Tipo", &kind, &OBJECTS),
+        button("girar", "Girar"),
+    )
+}
+
+fn object_html(o: &Object) -> String {
+    let size = objects::size(o).map_or_else(
+        || "<p class=\"nota-mini\">Este objeto tem um contorno próprio, e a medida dele não se muda aqui.</p>".to_owned(),
+        |(w, h)| number("largura", "Largura", Some(w)) + &number("comprimento", "Comprimento", Some(h)),
+    );
+    let own = if o.own.is_some() || o.own_weight.is_some() {
+        "<p class=\"nota-mini\">Ele tem peso, Absorção ou Vida próprios. Trocar o tipo os tira.</p>"
+    } else {
+        ""
+    };
+    [
+        select("tipo", "Tipo", &o.kind, &OBJECTS).as_str(),
+        &size,
+        &number("altura", "Altura", Some(o.height)),
+        own,
+    ]
+    .concat()
 }
 
 /// O nome da parte, para o título do quadro.
@@ -372,9 +416,10 @@ pub fn panel_html(d: &Drawing, chosen: &Chosen, locked: bool) -> String {
         .concat();
         let gaps: usize = d.walls.iter().map(|w| w.gaps.len()).sum();
         let count = format!(
-            "<p class=\"nota-mini\">Pisos e terrenos: {}. Muros: {}. Portas e janelas: {gaps}.</p>",
+            "<p class=\"nota-mini\">Pisos e terrenos: {}. Muros: {}. Portas e janelas: {gaps}. Objetos: {}.</p>",
             d.regions.len(),
             d.walls.len(),
+            d.objects.len(),
         );
         return format!(
             "<h3>O mapa</h3>{}{count}",
@@ -393,12 +438,6 @@ pub fn panel_html(d: &Drawing, chosen: &Chosen, locked: bool) -> String {
     if locked {
         return format!("<h3>{name}</h3>");
     }
-    if d.reserved(part) {
-        return format!(
-            "<h3>{name}</h3><p class=\"nota-mini\">{}</p>",
-            Refusal::Reserved.text()
-        );
-    }
     let (fields, whole) = match part {
         Part::Gap(w, i) => {
             let gap = d.walls.get(w).and_then(|w| w.gaps.get(i));
@@ -413,7 +452,7 @@ pub fn panel_html(d: &Drawing, chosen: &Chosen, locked: bool) -> String {
             let about = "<p class=\"nota-mini\">A beira barra a passagem, como um parapeito, e não tapa a visão.</p>";
             (Some(about.to_owned()), true)
         }
-        Part::Object(_) => (None, false),
+        Part::Object(i) => (d.objects.get(i).map(object_html), true),
     };
     format!(
         "<h3>{name}</h3>{}{}",
@@ -583,6 +622,19 @@ fn changed_wall(w: &DrawnWall, c: Change<'_>) -> Option<WallLook> {
     Some(look)
 }
 
+/// O objeto com o campo mudado, ou a frase da recusa.
+fn changed_object(o: &Object, c: Change<'_>) -> Result<Object, &'static str> {
+    let cm = || read_metres(c.value).ok_or(BAD_NUMBER);
+    let to = match (c.field, objects::size(o)) {
+        ("tipo", _) => objects::retyped(o, pick(&OBJECTS, c.value).ok_or(BAD_NUMBER)?),
+        ("largura", Some((_, h))) => objects::resized(o, (cm()?, h)),
+        ("comprimento", Some((w, _))) => objects::resized(o, (w, cm()?)),
+        ("altura", _) => objects::raised(o, cm()?),
+        _ => return Err(BAD_NUMBER),
+    };
+    to.map_err(Refusal::text)
+}
+
 /// Aplica no quadro o campo que a pessoa mudou.
 ///
 /// # Errors
@@ -598,6 +650,12 @@ pub fn apply(board: &mut Board, c: Change<'_>) -> Result<(), &'static str> {
         ("mapa-altura", _) => {
             let (width, height) = (d.width, read_metres(c.value).ok_or(BAD_NUMBER)?);
             board.resize(width, height)
+        }
+        ("objeto-novo", _) => board.take(Tool::Object(pick(&OBJECTS, c.value).ok_or(BAD_NUMBER)?)),
+        (_, Some(Part::Object(i))) => {
+            let now = d.objects.get(i).ok_or(Refusal::Missing.text())?;
+            let to = changed_object(now, c)?;
+            board.set_object(i, to)
         }
         (_, Some(Part::Gap(w, i))) => {
             let now = d.walls.get(w).and_then(|w| w.gaps.get(i)).copied();
