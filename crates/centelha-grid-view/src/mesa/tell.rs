@@ -203,7 +203,9 @@ impl Table {
             (n, "") => format!(" Os {n} golpes contam agora: hora de rolar."),
             (n, _) => format!(" Os {n} golpes que faltam contam agora: hora de rolar."),
         };
-        format!("{told}{now}")
+        let roll = self.wielding(id).filter(|_| left > 0);
+        let roll = roll.map(|r| format!(" {r}.")).unwrap_or_default();
+        format!("{told}{now}{roll}")
     }
 
     /// A prévia do desfazer e do refazer de uma peça: como ela fica, e quem o grupo passa a ver com isso, sem ver agora.

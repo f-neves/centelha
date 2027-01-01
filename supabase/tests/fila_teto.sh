@@ -22,7 +22,7 @@ insert into public.mesa_membros (mesa_id, user_id, papel) values ('$MESA', '$M',
 insert into public.grid_mapa (id, mesa_id, nome, texto, criado_por) values
   ('$MAPA', '$MESA', 'Sala', '{}', '$M'), ('$MAPA2', '$OUTRA', 'Sala', '{}', '$M');
 insert into public.grid_mapa (mesa_id, nome, texto, criado_por)
-  select '$MESA', 'm', '{}', '$M' from generate_series(1, 48);
+  select '$MESA', 'm', '{}', '$M' from generate_series(1, 198);
 insert into public.grid_combate (mesa_id, mapa_id, sistema, mestre_id, seq, instantaneo, hash)
   select '$MESA', '$MAPA', 'pgr', '$M', 0, '\x010203', '0123456789abcdef' from generate_series(1, 99);
 SQLEOF
@@ -79,7 +79,7 @@ SQLEOF
   { [ "$entraram" = 1 ] && [ "$recusados" = $((JUNTOS - 1)) ] && [ "$total" = "$2" ]; } \
     || { echo "FALHOU: $1: $entraram entraram e $recusados recusados com $3; a mesa ficou com $total de $2"; exit 1; }
 }
-corrida grid_mapa 50 mapas_demais
+corrida grid_mapa 200 mapas_demais
 corrida grid_combate 100 combates_demais
 # O teto do total: 999 combates, só 5 abertos, para o dos abertos não segurar no lugar dele.
 SQL <<SQLEOF

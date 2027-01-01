@@ -217,27 +217,6 @@ pub fn sheets_request(ep: &Endpoint, token: &str, table: &str) -> Option<Request
     })
 }
 
-/// A ficha inteira de um personagem, com o nome e o retrato. A que o Mestre não lê vem vazia, igual à que não existe.
-#[must_use]
-pub fn sheet_request(ep: &Endpoint, token: &str, id: &str) -> Option<Request> {
-    is_uuid(id).then(|| Request {
-        method: Method::Get,
-        url: format!(
-            "{}/rest/v1/personagens?select=nome,ficha,imagem_path,imagem_pos&id=eq.{id}",
-            ep.url()
-        ),
-        headers: ep.headers(token, None),
-        body: None,
-        bytes: None,
-    })
-}
-
-/// O caminho do retrato na resposta de [`sheet_request`].
-#[must_use]
-pub fn portrait_of(sheet: &Value) -> Option<&str> {
-    sheet.get(0)?.get("imagem_path")?.as_str()
-}
-
 /// As fichas das peças de `own` (a resposta de [`own_request`]), cada uma uma vez.
 fn sheets_of(own: &Value) -> Vec<&str> {
     let mut ids: Vec<&str> = own

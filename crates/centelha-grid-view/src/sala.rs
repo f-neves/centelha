@@ -179,8 +179,13 @@ fn ramp_at(slope: GroundSlope, x: f32, y: f32) -> f32 {
 
 /// Os pisos do mapa no desenho: a caixa de cada polígono, com a altura do motor nos lados. O piso sem altura
 /// fica no 0, como no motor.
+///
+/// Onde dois se cobrem vale o último da lista, como no motor (CB10), e quem desenha e quem clica ficam com o mais alto: o que um
+/// piso posterior e mais baixo cobre sai do desenho ([`carve`]), e as duas contas passam a dar o mesmo. É o que abre o fosso no
+/// térreo.
 fn regions(map: &Map) -> Vec<Region> {
-    let mut out = vec![Region::flat(0.0, 0.0, m(map.width()), m(map.height()), 0.0)];
+    let ground = Region::flat(0.0, 0.0, m(map.width()), m(map.height()), 0.0);
+    let (mut plain, mut levels) = (vec![ground], Vec::new());
     for r in map
         .regions()
         .iter()
@@ -212,17 +217,74 @@ fn regions(map: &Map) -> Vec<Region> {
                 Slope::AlongZ
             };
         }
-        out.push(g);
+        // o piso sem altura não é um nível do motor: qualquer nível vale sobre ele, antes ou depois na lista
+        if r.slope().is_some() {
+            levels.push(g);
+        } else {
+            plain.push(g);
+        }
+    }
+    plain.append(&mut levels);
+    carve(plain)
+}
+
+/// As regiões sem o que uma posterior e mais baixa cobre. A que fica por cima em todo o pedaço comum não corta a de baixo.
+fn carve(all: Vec<Region>) -> Vec<Region> {
+    let mut out: Vec<Region> = Vec::with_capacity(all.len());
+    for next in all {
+        out = out.iter().flat_map(|r| carved(r, &next)).collect();
+        out.push(next);
     }
     out
 }
 
+/// O que sobra de `r` com `next` por cima: ela inteira, ou os até quatro retângulos em volta do pedaço comum.
+fn carved(r: &Region, next: &Region) -> Vec<Region> {
+    let (x0, x1) = (r.x0.max(next.x0), r.x1.min(next.x1));
+    let (z0, z1) = (r.z0.max(next.z0), r.z1.min(next.z1));
+    let lower = |x, z| next.height_at(x, z) < r.height_at(x, z) - 1e-3;
+    // as duas alturas são planos: a diferença mais funda está num canto
+    let corners = [(x0, z0), (x1, z0), (x0, z1), (x1, z1)];
+    if x0 >= x1 || z0 >= z1 || !corners.iter().any(|&(x, z)| lower(x, z)) {
+        return vec![*r];
+    }
+    [
+        (r.x0, r.z0, r.x1, z0),
+        (r.x0, z1, r.x1, r.z1),
+        (r.x0, z0, x0, z1),
+        (x1, z0, r.x1, z1),
+    ]
+    .into_iter()
+    .filter(|(a, b, c, d)| a < c && b < d)
+    .map(|(x0, z0, x1, z1)| Region {
+        x0,
+        z0,
+        x1,
+        z1,
+        h0: r.height_at(x0, z0),
+        h1: r.height_at(x1, z1),
+        slope: r.slope,
+    })
+    .collect()
+}
+
 /// As faces verticais entre níveis: as bordas dos pisos altos e os lados das rampas ([`scene::ledges`]), em
-/// pedaços de até 25 cm, cada um da altura de um lado à do outro. Na borda do mapa não há face.
+/// pedaços de até 25 cm, cada um da altura de um lado à do outro. Na borda do mapa não há face. Com chão abaixo do térreo, também
+/// as bordas do que está no térreo ou abaixo, que o `ledges` não traz: as paredes do fosso e os lados da ponte.
 fn faces(regions: &[Region], width: f32, height: f32) -> Vec<Wall> {
     let inside = |(x, z): (f32, f32)| x >= 0.0 && z >= 0.0 && x <= width && z <= height;
     let mut out = Vec::new();
-    for (a, b) in scene::ledges(regions) {
+    let mut edges = scene::ledges(regions);
+    if regions.iter().any(|r| r.h0.min(r.h1) < 0.0) {
+        let low = regions
+            .iter()
+            .filter(|r| r.slope == Slope::Flat && r.h0 <= 0.0);
+        edges.extend(low.flat_map(|r| {
+            let c = [(r.x0, r.z0), (r.x1, r.z0), (r.x1, r.z1), (r.x0, r.z1)];
+            [(c[0], c[1]), (c[1], c[2]), (c[2], c[3]), (c[3], c[0])]
+        }));
+    }
+    for (a, b) in edges {
         let (dx, dz) = (b.0 - a.0, b.1 - a.1);
         let len = crate::math::sqrt(dx * dx + dz * dz);
         if len <= 0.0 {
@@ -1921,5 +1983,171 @@ mod tests {
             door_view::refusal_text(Some("Lobo"), tried.0.expect_err("recusa")),
             door_view::refusal_text(Some("Lobo"), tried.1.expect_err("recusa"))
         );
+    }
+
+    /// Um mapa de 20 m por 14 m só com os pisos dados.
+    fn floors(regions: &str) -> Map {
+        let text = format!(
+            r#"{{"version":4,"nome":"m","fonte":"Centelha","licenca":"x","largura":2000,"altura":1400,"regioes":[{regions}],"muros":[],"beiras":[]}}"#
+        );
+        Map::from_json(&text).expect("mapa")
+    }
+
+    fn floor_text((x0, y0, x1, y1): (i32, i32, i32, i32), more: &str) -> String {
+        format!(
+            r#"{{"tipo":"piso","pontos":[[{x0},{y0}],[{x1},{y0}],[{x1},{y1}],[{x0},{y1}]]{more}}}"#
+        )
+    }
+
+    /// A altura do chão no desenho, em cm.
+    fn drawn_at(s: &Scene, x: i32, y: i32) -> f32 {
+        scene::height_at(&s.regions, x as f32 / 100.0, y as f32 / 100.0) * 100.0
+    }
+
+    /// Onde dois pisos se cobrem vale o último da lista, mesmo que o outro seja mais alto: o buraco na plataforma, a ponte sobre o
+    /// buraco, a rampa que desce nele e o piso sem altura, que não é nível nenhum.
+    #[test]
+    fn the_last_floor_wins_over_a_higher_one() {
+        let map = floors(
+            &[
+                floor_text((200, 200, 1400, 1200), r#","altura":200"#),
+                floor_text((400, 300, 1200, 1000), r#","altura":-300"#),
+                floor_text((700, 200, 900, 1200), r#","altura":50"#),
+                floor_text(
+                    (400, 400, 700, 600),
+                    r#","rampa":{"de":[400,500,200],"ate":[700,500,-300]}"#,
+                ),
+                floor_text((500, 800, 600, 900), ""),
+            ]
+            .join(","),
+        );
+        let s = from_map(&map, &[]);
+        for (at, want) in [
+            ((100, 100), 0.0),
+            ((300, 700), 200.0),
+            ((1000, 700), -300.0),
+            ((800, 700), 50.0),
+            ((550, 500), -50.0),
+            ((550, 850), -300.0),
+        ] {
+            assert!((drawn_at(&s, at.0, at.1) - want).abs() < 0.1, "{at:?}");
+        }
+        // o raio que desce reto acerta o chão que vale, e não um piso por cima dele
+        for (x, y, want) in [(1000, 700, -3.0), (800, 700, 0.5), (300, 700, 2.0)] {
+            let ray = crate::camera::Ray {
+                origin: crate::math::Vec3::new(x as f32 / 100.0, 20.0, y as f32 / 100.0),
+                dir: crate::math::Vec3::new(0.0, -1.0, 0.0),
+            };
+            let hit = crate::pick::pick(&s, &ray, crate::math::Vec3::new(1.0, 0.0, 0.0));
+            let Some(crate::pick::Hit::Floor { y: got, .. }) = hit else {
+                panic!("({x}, {y}): {hit:?}")
+            };
+            assert!((got - want).abs() < 1e-3, "({x}, {y}): {got}");
+        }
+    }
+
+    /// A peça no fundo do fosso está à vista: o raio que vem de cima, da margem, acerta nela, e não num térreo que a tape.
+    #[test]
+    fn the_piece_in_the_moat_can_be_clicked() {
+        let map = floors(
+            &[
+                floor_text((0, 0, 2000, 1400), ""),
+                floor_text((800, 0, 1200, 1400), r#","altura":-300"#),
+            ]
+            .join(","),
+        );
+        let mut s = from_map(&map, &[]);
+        let mut piece = scene::piece(&s.regions, 10.0, 3.0, 0.0, 0, &arts(1)[0]);
+        piece.pos = s.foot((1000, 300));
+        assert_eq!(piece.pos.y, -3.0);
+        let middle = piece.pos + crate::math::Vec3::new(0.0, piece.height * 0.5, 0.0);
+        s.pieces.push(piece);
+        let from = crate::math::Vec3::new(10.0, 12.0, 11.0);
+        let ray = crate::camera::Ray {
+            origin: from,
+            dir: middle - from,
+        };
+        let hit = crate::pick::pick(&s, &ray, crate::math::Vec3::new(1.0, 0.0, 0.0));
+        assert_eq!(hit, Some(crate::pick::Hit::Piece(0)));
+    }
+
+    /// As paredes do fosso e os lados da ponte aparecem, e onde a rampa chega ao fundo não há parede.
+    #[test]
+    fn the_moat_has_walls_and_the_foot_of_the_ramp_has_none() {
+        let map = floors(
+            &[
+                floor_text((800, 0, 1200, 1400), r#","altura":-300"#),
+                floor_text(
+                    (200, 1100, 800, 1300),
+                    r#","rampa":{"de":[200,1200,0],"ate":[800,1200,-300]}"#,
+                ),
+                floor_text((800, 600, 1200, 800), r#","altura":0"#),
+            ]
+            .join(","),
+        );
+        let s = from_map(&map, &[]);
+        let face = |x: f32, z: f32| {
+            s.sides
+                .iter()
+                .find(|w| dist_to_segment((x, z), w.a, w.b) < 0.01)
+                .map(|w| (w.base, w.base + w.height))
+        };
+        assert_eq!(face(8.0, 3.0), Some((-3.0, 0.0)), "a parede do fosso");
+        assert_eq!(face(10.0, 6.0), Some((-3.0, 0.0)), "o lado da ponte");
+        assert_eq!(face(8.0, 12.0), None, "o pé da rampa");
+        assert_eq!(face(8.0, 7.0), None, "a cabeceira da ponte");
+        assert!(face(5.0, 11.0).is_some(), "o lado da rampa");
+    }
+
+    /// O corte só mexe no que um piso mais baixo cobre: sem nenhum, as regiões são as do mapa, uma a uma, com o térreo antes.
+    #[test]
+    fn a_map_with_nothing_lower_on_top_is_drawn_whole() {
+        for text in [
+            MAP_JSON,
+            include_str!("../../centelha-web/art/grid/mapas/terreno-aberto.json"),
+            include_str!("../../centelha-web/art/grid/mapas/salao-com-galeria.json"),
+            include_str!("../../centelha-web/art/grid/mapas/taverna.json"),
+        ] {
+            let map = Map::from_json(text).expect("mapa");
+            let floors = map
+                .regions()
+                .iter()
+                .filter(|r| r.kind() == RegionKind::Floor);
+            assert_eq!(regions(&map).len(), 1 + floors.count(), "{}", map.name());
+        }
+    }
+
+    proptest::proptest! {
+        /// Fora das divisas, a altura do desenho é a do chão do motor, sejam quais forem os pisos, e a ordem deles.
+        #[test]
+        fn the_drawn_floor_is_the_engines(
+            floors_of in proptest::collection::vec(
+                (0..19_i32, 0..13_i32, 1..20_i32, 1..14_i32, proptest::option::of((-4..5_i32, -4..5_i32)), 0..3_u8),
+                1..7,
+            ),
+            spots in proptest::collection::vec((0..20_i32, 0..14_i32), 20),
+        ) {
+            let list: Vec<String> = floors_of
+                .iter()
+                .map(|&(x, y, w, h, z, along)| {
+                    let (x0, y0) = (x * 100, y * 100);
+                    let (x1, y1) = (((x + w) * 100).min(2000), ((y + h) * 100).min(1400));
+                    let more = match (z, along) {
+                        (None, _) => String::new(),
+                        (Some((a, _)), 0) => format!(r#","altura":{}"#, a * 75),
+                        (Some((a, b)), 1) => format!(r#","rampa":{{"de":[{x0},{y0},{}],"ate":[{x1},{y0},{}]}}"#, a * 75, b * 75),
+                        (Some((a, b)), _) => format!(r#","rampa":{{"de":[{x0},{y0},{}],"ate":[{x0},{y1},{}]}}"#, a * 75, b * 75),
+                    };
+                    floor_text((x0, y0, x1, y1), &more)
+                })
+                .collect();
+            let map = floors(&list.join(","));
+            let (s, ground) = (from_map(&map, &[]), map.ground());
+            for (x, y) in spots {
+                let (x, y) = (x * 100 + 50, y * 100 + 50);
+                let (got, want) = (drawn_at(&s, x, y), ground.floor_at(p(x, y)) as f32);
+                proptest::prop_assert!((got - want).abs() <= 1.1, "({x}, {y}): {got} e {want}");
+            }
+        }
     }
 }

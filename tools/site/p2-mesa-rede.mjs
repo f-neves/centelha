@@ -377,7 +377,7 @@ export function installFakeMesa(fakeAuth) {
   // a ficha que o Mestre abre pela peça: `cards` diz o que cada id responde
   fakeAuth.route('GET', (p, q) => p === '/rest/v1/personagens' && q?.select === 'nome,ficha,imagem_path,imagem_pos', async ({ entry, session }) => {
     const m = session && ownedBy(session);
-    if (!m) return { status: 200, json: [] };
+    if (!m) return { next: true };
     m.cardReads += 1;
     const got = await m.cards.get(entry.query.id?.replace(/^eq\./, ''));
     if (got === 'fora') return { status: 503, json: { message: 'p2: fora do ar' } };

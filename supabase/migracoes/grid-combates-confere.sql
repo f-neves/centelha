@@ -45,6 +45,7 @@ select 'gatilho ' || t.gatilho || ': depois do insert, por comando, com o teto d
                 where g.tgrelid = to_regclass('public.' || t.tabela) and g.tgname = t.gatilho
                   and g.tgenabled = 'O' and g.tgtype = 4
                   and (pg_get_triggerdef(g.oid) like '%' || t.chamada
+                    or (t.tabela = 'grid_mapa' and pg_get_triggerdef(g.oid) like '%grid_teto_dos_mapas()')
                     or (t.tabela = 'grid_combate' and pg_get_triggerdef(g.oid) like '%grid_teto_ao_abrir()')))
   from tetos t
 order by 1;

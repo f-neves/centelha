@@ -131,7 +131,7 @@ end;
 $$;
 revoke execute on function public.grid_teto_da_mesa() from public, anon, authenticated, service_role;
 
--- Números sem medida, a rever com o uso.
+-- Números sem medida, a rever com o uso. O dos mapas, `grid-mapa-copia.sql` troca por 200.
 drop trigger if exists grid_mapa_teto on public.grid_mapa;
 create trigger grid_mapa_teto
   after insert on public.grid_mapa referencing new table as novas

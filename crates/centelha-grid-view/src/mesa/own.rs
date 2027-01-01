@@ -4,7 +4,7 @@
 use centelha_grid::board::{Event, EventKind};
 use centelha_grid::wounds::Harm;
 
-use super::{Table, array_items, comma, json_string, object_fields};
+use super::{Roll, Rolls, Table, array_items, comma, json_string, object_fields};
 use crate::art::Gallery;
 use crate::combat::shown_name;
 use crate::fita::Weapon;
@@ -47,7 +47,7 @@ pub enum Reach {
 }
 
 impl Reach {
-    fn told(self) -> String {
+    pub(super) fn told(self) -> String {
         match self {
             Self::Cm(cm) => meters(cm),
             Self::Inside => "no espaço do alvo".to_owned(),
@@ -77,6 +77,8 @@ pub struct Attack {
     pub reach: Reach,
     /// O nome, a régua e o teto da Rajada, como as armas do livro.
     pub weapon: Weapon,
+    /// A jogada e o dano.
+    pub rolls: Rolls,
 }
 
 /// Uma peça do Mestre, como o banco a guarda.
@@ -162,9 +164,29 @@ fn read_numbers(f: &[(String, String)]) -> Numbers {
                 Some(Attack {
                     reach,
                     weapon: read_weapon(&a)?,
+                    rolls: Rolls {
+                        hit: read_roll(&a, "jogada"),
+                        armored: match read_roll(&a, "jogada_vestida") {
+                            Roll::Text(t) => Some(t),
+                            _ => None,
+                        },
+                        harm: read_roll(&a, "dano"),
+                    },
                 })
             })
             .collect(),
+    }
+}
+
+/// O texto, o `null` e a falta do campo são três coisas. O que não é texto se lê como a falta.
+fn read_roll(a: &[(String, String)], k: &str) -> Roll {
+    match of(a, k) {
+        Some("null") => Roll::Without,
+        Some(t) => json_string(t)
+            .map(|t| shown_name(&t))
+            .filter(|t| !t.is_empty())
+            .map_or(Roll::Unknown, Roll::Text),
+        None => Roll::Unknown,
     }
 }
 

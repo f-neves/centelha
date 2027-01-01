@@ -1136,9 +1136,13 @@ impl Mesa {
             let mut text = row.text + note.unwrap_or_default();
             let e = fresh.iter().find(|e| row.seqs.first() == Some(&e.seq));
             let sent = self.acts.sent.as_ref();
-            if let Some(said) = e.and_then(|e| m::declared_line(&self.table, e, sent?)) {
+            if let Some((said, seq)) =
+                e.and_then(|e| Some((m::declared_line(&self.table, e, sent?)?, e.seq)))
+            {
                 text = said;
-                self.acts.sent = None;
+                if let Some(sent) = self.acts.sent.take() {
+                    self.table.declared_with(seq, &sent);
+                }
             }
             let blow = fresh
                 .iter()

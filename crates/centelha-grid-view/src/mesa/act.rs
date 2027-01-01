@@ -420,6 +420,8 @@ pub struct Sent {
     pub piece: u32,
     pub action: Action,
     pub weapon: String,
+    /// O ataque da própria peça, pelo índice; nada, com arma do livro.
+    pub own: Option<usize>,
 }
 
 /// A linha da declaração que esta tela mandou, com o nome da arma. Nada para os outros eventos, e nem para a declaração de
@@ -802,6 +804,7 @@ mod tests {
             piece: 1,
             action: plan(&f).unwrap(),
             weapon: "Adaga".to_owned(),
+            own: None,
         };
         // a de outra peça, ou com outra régua, não leva o nome desta
         let other = Sent {
