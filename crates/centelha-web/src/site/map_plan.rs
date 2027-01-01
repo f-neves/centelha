@@ -6,25 +6,27 @@ use std::fmt::Write as _;
 use leptos::serde_json::{self, Value};
 
 /// A tinta de um nível: mais claro para cima, mais azul para baixo, e cheia nos 4 m de altura ou nos 2 m de fundo.
-fn tint(z: f64) -> String {
-    let ground = [226.0, 217.0, 194.0];
-    let (to, part) = if z >= 0.0 {
-        ([186.0, 140.0, 78.0], z / 400.0)
+fn tint(height: i64) -> String {
+    let (to, part) = if height >= 0 {
+        ([186, 140, 78], height * 100 / 400)
     } else {
-        ([104.0, 134.0, 158.0], z / -200.0)
+        ([104, 134, 158], -height * 100 / 200)
     };
-    // o degrau de 30 cm já se distingue
-    let t = if z == 0.0 {
-        0.0
+    // em centésimos da tinta cheia: o degrau de 30 cm já se distingue
+    let share = if height == 0 {
+        0
     } else {
-        part.min(1.0).mul_add(0.75, 0.25)
+        25 + part.min(100) * 3 / 4
     };
-    let [r, g, b] = [0, 1, 2].map(|i| (ground[i] + (to[i] - ground[i]) * t) as u8);
-    format!("#{r:02x}{g:02x}{b:02x}")
+    let mut out = String::from("#");
+    for (ground, full) in [226_i64, 217, 194].into_iter().zip(to) {
+        let _ = write!(out, "{:02x}", ground + (full - ground) * share / 100);
+    }
+    out
 }
 
-fn number(v: &Value) -> f64 {
-    v.as_f64().unwrap_or(0.0)
+fn number(v: &Value) -> i64 {
+    v.as_i64().unwrap_or(0)
 }
 
 /// Os pontos no formato do SVG.
@@ -134,10 +136,10 @@ mod tests {
     fn heights_doors_and_ramps_have_their_own_look() {
         let s = svg(HALL, "Salão").unwrap();
         assert_eq!(s.matches("<linearGradient ").count(), 2);
-        assert!(s.contains("#b5651d") && s.contains(&tint(250.0)));
-        assert_ne!(tint(0.0), tint(30.0));
-        assert_ne!(tint(-100.0), tint(100.0));
-        assert_ne!(tint(-100.0), tint(-300.0));
+        assert!(s.contains("#b5651d") && s.contains(&tint(250)));
+        assert_ne!(tint(0), tint(30));
+        assert_ne!(tint(-100), tint(100));
+        assert_ne!(tint(-100), tint(-300));
         assert!(svg("{}", "").is_none() && svg("", "").is_none());
     }
 }
