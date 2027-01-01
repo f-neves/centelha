@@ -331,6 +331,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "centelha-mapas"
+version = "0.1.0"
+dependencies = [
+ "centelha-grid",
+ "proptest",
+ "serde_json",
+]
+
+[[package]]
 name = "centelha-mesa-combate"
 version = "0.1.0"
 dependencies = [

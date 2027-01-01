@@ -1,0 +1,197 @@
+//! Do desenho para o mapa do motor, e de volta.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
+
+mod common;
+
+use centelha_grid::map::{Map, OpeningKind};
+use centelha_mapas::make::{self, COMBAT_NAME, cut};
+use centelha_mapas::{Drawing, DrawnWall, Gap, check, edit};
+use common::{MAPS, READY, any_drawing, any_wall, p, plain, without_problems};
+use proptest::prelude::*;
+
+/// A distância de `q` à reta do muro, em cm.
+fn off(w: &DrawnWall, q: centelha_grid::Point) -> f64 {
+    let (dx, dy) = (f64::from(w.b.x() - w.a.x()), f64::from(w.b.y() - w.a.y()));
+    let (px, py) = (f64::from(q.x() - w.a.x()), f64::from(q.y() - w.a.y()));
+    (dx * py - dy * px).abs() / w.length()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(2000))]
+
+    /// Os pedaços cobrem o muro de ponta a ponta, sem fresta e sem sobra, com cada abertura no lugar.
+    #[test]
+    fn the_cut_covers_the_wall(w in any_wall()) {
+        let pieces = cut(&w);
+        prop_assert_eq!(pieces.first().unwrap().0.wall.a(), w.a);
+        prop_assert_eq!(pieces.last().unwrap().0.wall.b(), w.b);
+        for pair in pieces.windows(2) {
+            prop_assert_eq!(pair[0].0.wall.b(), pair[1].0.wall.a());
+        }
+        let found: Vec<usize> = pieces.iter().filter_map(|(_, g)| *g).collect();
+        prop_assert_eq!(found, (0..w.gaps.len()).collect::<Vec<_>>());
+        for (piece, gap) in &pieces {
+            // meio centímetro para cada lado, na diagonal
+            prop_assert!(off(&w, piece.wall.a()) <= 0.708, "desvio de {}", off(&w, piece.wall.a()));
+            prop_assert_eq!(piece.wall.thickness(), w.thickness);
+            prop_assert_eq!(piece.opening, gap.map(|g| w.gaps[g].part));
+            if let Some(g) = gap {
+                let g = &w.gaps[*g];
+                let long = f64::from(piece.wall.b().x() - piece.wall.a().x()).hypot(f64::from(piece.wall.b().y() - piece.wall.a().y()));
+                prop_assert!((long - f64::from(g.width)).abs() <= 1.5, "largura {} virou {}", g.width, long);
+            }
+        }
+    }
+
+    /// O desenho sem erro abre no motor; aberto de novo, dá o mesmo mapa.
+    #[test]
+    fn what_passes_opens_and_comes_back(d in any_drawing()) {
+        let d = without_problems(d);
+        let text = make::combat_text(&d).unwrap();
+        let map = Map::from_json(&text).unwrap();
+        prop_assert_eq!(map.regions().len(), d.regions.len());
+        let back = make::from_map(&map);
+        prop_assert_eq!(make::combat_text(&back).unwrap(), text);
+    }
+
+    /// Dois desenhos que só diferem na fonte e na licença dão o mesmo mapa do combate.
+    #[test]
+    fn the_combat_says_nothing_of_where_the_map_came_from(d in any_drawing(), source in ".{1,20}", license in ".{1,20}") {
+        let d = without_problems(d);
+        let other = Drawing { source: Some(source), license: Some(license), ..d.clone() };
+        prop_assert_eq!(make::combat_text(&d).unwrap(), make::combat_text(&other).unwrap());
+    }
+}
+
+#[test]
+fn a_map_opens_and_goes_back_the_same() {
+    for (name, text) in MAPS {
+        let (own, d) = make::from_map_text(text).unwrap();
+        let back = Map::from_json(&make::download_text(&d, &own).unwrap()).unwrap();
+        let was = Map::from_json(text).unwrap();
+        assert_eq!(back.parts(), was.parts(), "{name}");
+    }
+}
+
+#[test]
+fn the_pieces_of_a_wall_are_one_wall_again() {
+    // a sala: quatro muros e a mureta, com a porta e as janelas dentro deles
+    let (_, d) = make::from_map_text(MAPS[0].1).unwrap();
+    assert_eq!(d.walls.len(), 5);
+    let gaps: Vec<usize> = d.walls.iter().map(|w| w.gaps.len()).collect();
+    assert_eq!(gaps, [1, 0, 1, 1, 0]);
+    let door = d.walls[3].gaps[0];
+    assert_eq!(
+        (door.from, door.width, door.part),
+        (250, 100, plain(OpeningKind::Door))
+    );
+}
+
+#[test]
+fn a_wall_one_sees_through_is_one_wall_again() {
+    let mut d = Drawing::blank(1400, 1000);
+    edit::wall(&mut d, &[p(100, 100), p(900, 700)]).unwrap();
+    d.walls[0].hides = false;
+    edit::opening(&mut d, 0, OpeningKind::Door, 300).unwrap();
+    edit::opening(&mut d, 0, OpeningKind::Window, 600).unwrap();
+    let map = Map::from_json(&make::combat_text(&d).unwrap()).unwrap();
+    assert_eq!(map.walls().len(), 5);
+    assert_eq!(make::from_map(&map).walls, d.walls);
+}
+
+/// O nome, a fonte e a licença do desenho não aparecem em nada que sai para o combate: nem no texto do servidor, nem no mapa
+/// dos jogadores. Tudo o que o jogador recebe do mapa sai desse texto, e ele é o mesmo, byte a byte, com qualquer nome.
+#[test]
+fn nothing_the_players_get_has_the_name_of_the_drawing() {
+    for (case, text) in MAPS {
+        let marked = {
+            let mut v: serde_json::Value = serde_json::from_str(text).unwrap();
+            v["nome"] = "Emboscada do vampiro".into();
+            v["fonte"] = "Cripta de Estrada".into();
+            v["licenca"] = "Segredo do Mestre".into();
+            v.to_string()
+        };
+        let (name, d) = make::from_map_text(&marked).unwrap();
+        assert_eq!(name, "Emboscada do vampiro");
+        let combat = make::combat_text(&d).unwrap();
+        assert_eq!(
+            combat,
+            make::combat_text(&make::from_map_text(text).unwrap().1).unwrap(),
+            "{case}"
+        );
+        let map = Map::from_json(&combat).unwrap();
+        assert_eq!(map.name(), COMBAT_NAME);
+        let players = [
+            combat.clone(),
+            map.players_json(),
+            map.for_players().without_floor().to_json(),
+        ];
+        for out in players {
+            for secret in ["Emboscada", "vampiro", "Cripta", "Segredo"] {
+                assert!(!out.contains(secret), "{case}: {secret}");
+            }
+        }
+        // o arquivo que o Mestre baixa traz os três
+        let down = make::download_text(&d, &name).unwrap();
+        for own in [
+            "Emboscada do vampiro",
+            "Cripta de Estrada",
+            "Segredo do Mestre",
+        ] {
+            assert!(down.contains(own), "{case}: {own}");
+        }
+    }
+}
+
+#[test]
+fn a_drawn_room_is_a_map() {
+    let mut d = Drawing::blank(1400, 1000);
+    edit::room(&mut d, p(1200, 800), p(500, 200)).unwrap();
+    edit::opening(&mut d, 3, OpeningKind::Door, 300).unwrap();
+    let map = Map::from_json(&make::combat_text(&d).unwrap()).unwrap();
+    assert_eq!(
+        (map.walls().len(), map.openings().len(), map.regions().len()),
+        (6, 1, 1)
+    );
+    assert!(check::warnings(&d).is_empty());
+}
+
+#[test]
+fn a_wall_without_length_does_not_disappear() {
+    let wall = DrawnWall {
+        a: p(5, 5),
+        b: p(5, 5),
+        thickness: 20,
+        base: None,
+        top: None,
+        hides: true,
+        gaps: Vec::new(),
+    };
+    assert_eq!(cut(&wall).len(), 1);
+    // e a abertura até a ponta não deixa um pedaço vazio depois dela
+    let gap = |from, width| Gap {
+        from,
+        width,
+        part: plain(OpeningKind::Door),
+    };
+    let w = DrawnWall {
+        b: p(205, 5),
+        gaps: vec![gap(0, 100), gap(100, 100)],
+        ..wall
+    };
+    assert_eq!(cut(&w).len(), 2);
+}
+
+#[test]
+fn the_ready_maps_raise_no_warning() {
+    for (name, text) in MAPS.iter().take(READY) {
+        let (_, d) = make::from_map_text(text).unwrap();
+        assert_eq!(check::warnings(&d), [], "{name}");
+    }
+}
