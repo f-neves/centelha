@@ -114,6 +114,17 @@ const MAPS: &[(&str, Place, High, Grown)] = &[
         High::Stone,
         Grown::Stones,
     ),
+    (
+        "Convés de um navio",
+        Place::Cobbles,
+        High::Planks,
+        Grown::None,
+    ),
+    ("Arena", Place::Sand, High::Stone, Grown::None),
+    ("Mina abandonada", Place::Earth, High::Same, Grown::None),
+    ("Ruínas na mata", Place::Woods, High::Stone, Grown::Trunks),
+    ("Passo da montanha", Place::Earth, High::Same, Grown::Stones),
+    ("Torre em ruínas", Place::Grass, High::Stone, Grown::Trunks),
     ("Sala com porta", Place::Slabs, High::Stone, Grown::None),
     (
         "Corredor com duas salas",
