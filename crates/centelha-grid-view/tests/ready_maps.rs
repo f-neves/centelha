@@ -1128,13 +1128,14 @@ fn the_crypt_has_a_way_behind_the_walls() {
     let (passage, ossuary, tombs) = ((1000, 1600), (2000, 1050), (1250, 900));
     let out = with(&secret);
     assert!(!out.contains(&passage) && out.contains(&ossuary) && out.contains(&tombs));
-    // o portão da sala dos sarcófagos fechado: dá-se a volta pelo corredor do norte
-    let gate = doors_of(&map)
-        .into_iter()
-        .find(|&w| map.walls()[w].a() == at(800, 800))
-        .unwrap();
-    let mut shut = secret.clone();
-    shut.push(gate);
+    // com o portão da sala dos sarcófagos e a porta do túmulo fechados, ainda se entra nela pelo corredor do norte
+    let mut shut = secret;
+    for start in [at(800, 800), at(1700, 550)] {
+        let door = doors_of(&map)
+            .into_iter()
+            .find(|&w| map.walls()[w].a() == start);
+        shut.push(door.unwrap());
+    }
     assert!(with(&shut).contains(&tombs));
 }
 
