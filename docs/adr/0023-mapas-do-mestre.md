@@ -72,7 +72,12 @@ O autor escolheu A na primeira versão. O B fica para depois: nele, o navegador 
 | Desenhos por mesa | 50 | novo |
 | Imagem | 1 por desenho, até 4.096 pontos de lado e 5 MB | novo |
 
-Os novos são um ponto de partida. Antes de fixá-los, o PR do editor mede o tempo de fechar o Tick e o de desenhar num mapa cheio.
+**A medida (01/01/2027).** Um mapa de 100 m com 200 portas e uns 2.500 pedaços de muro dá 180 KB de texto:
+
+- **Desenhar:** no navegador, um quadro com uma porta sendo arrastada leva 3 ms, e soltar, com a conferência, 56 ms.
+- **Fechar o Tick:** com 30 peças, todas andando atrás de outra, de 65 a 306 ms no motor nativo, e a vista do grupo, de 16 a 42 ms. No servidor o motor roda em WebAssembly, mais devagar, e essa medida fica para o primeiro combate num mapa desses.
+
+Os limites da tabela ficam. O texto de 1 MiB dá uns 11.000 muros, bem além do que se mediu: o que pesa antes dele é o combate, e não o banco.
 
 ### 5. O que o jogador recebe
 
