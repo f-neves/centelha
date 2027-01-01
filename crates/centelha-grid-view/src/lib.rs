@@ -6,7 +6,10 @@
 
 pub mod aim;
 pub mod board;
+#[cfg(all(test, feature = "mestre"))]
+mod bodies;
 pub mod camera;
+mod clear;
 pub mod doors;
 pub mod elevation;
 pub mod fita;

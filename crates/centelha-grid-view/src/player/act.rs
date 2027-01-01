@@ -12,6 +12,7 @@ use centelha_grid::{Dir, Point};
 use super::Seat;
 use crate::combat::{self, capital, meters};
 use crate::menu::{name_opening, opening_noun};
+#[cfg(test)]
 use crate::orders::{Aim, aim};
 
 /// O que se diz do caminho que passa por chão não visto: nem o preço nem a recusa, que contariam a altura de lá.
@@ -54,6 +55,7 @@ impl Seat {
     }
 
     /// A ordem com alvo: outra peça da vista, no passo de Batalha.
+    #[cfg(test)]
     pub fn aim(&self, piece: u32, target: u32, how: Aim) -> Option<Intent> {
         self.is_mine(piece)
             .then(|| aim(&self.board, piece, target, how))?
@@ -63,6 +65,11 @@ impl Seat {
     pub fn preview(&self, intent: &Intent) -> Result<Vec<EventKind>, Refusal> {
         let role = self.me.map_or(Role::Player(0), Role::Player);
         preview(&self.view, &self.map, role, intent)
+    }
+
+    /// A prévia de andar pelo caminho `route` com `intent`, e se sai.
+    pub fn tell_walk(&self, intent: &Intent, route: &crate::board::Route) -> (String, bool) {
+        crate::way::tell_walk(intent, route, |i, cost| self.tell(i, cost))
     }
 
     /// A prévia do gesto, em texto, e se ele passa. `cost` é o custo do caminho até o ponteiro, em milésimos de

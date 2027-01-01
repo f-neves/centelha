@@ -58,6 +58,11 @@ impl Table {
         name_opening(self.map(), intent, phrase)
     }
 
+    /// A prévia de andar pelo caminho `route` com `intent`, e se sai.
+    pub fn tell_walk(&self, intent: &Intent, route: &crate::board::Route) -> (String, bool) {
+        crate::way::tell_walk(intent, route, |i, cost| self.tell(i, cost))
+    }
+
     /// A prévia do gesto sob o ponteiro, em texto, e se ele passa. `way` é o custo do caminho até lá, em milésimos de
     /// centímetro.
     pub fn tell(&self, intent: &Intent, way: Option<u64>) -> (String, bool) {

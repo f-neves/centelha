@@ -60,7 +60,7 @@ pub fn scene_of(
             q.tall_cm = p.height;
             q.size_cm = (2 * p.radius, 2 * p.radius);
             q.radius = p.radius;
-            q.swarm = p.swarm.is_some();
+            q.swarm = p.swarm;
             q.support = p.support;
             if let Some(v) = board.vitals().get(id) {
                 q.faint = v.is_faint();
