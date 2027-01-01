@@ -1,6 +1,6 @@
 // Os campos de batalha de ruínas e lugares raros (tarefa 174, lote 5). O chão tem uma altura só em cada ponto: por baixo de uma
 // prancha, de uma passarela ou de um andar não se passa.
-import { around, away, blob, box, door, floor, low, pane, rect, rough, round, THICK, trunks, wall, woods } from './formas.mjs';
+import { around, away, blob, box, door, floor, low, pane, rect, rough, round, thing, THICK, trunks, wall, woods } from './formas.mjs';
 
 const ALL = (width, height) => floor(rect(0, 0, width, height));
 const gate = (em, largura = 200) => ({ ...door(em), largura });
@@ -57,15 +57,18 @@ function ship() {
       // os mastros, a escotilha, a roda do leme e o cabrestante
       ...round(1400, 870, 45, { turn: 45 }), ...round(2050, 870, 45, { turn: 45 }), ...round(620, 870, 40, { turn: 45 }),
       block(1725, 870, 260, 180, 170), block(780, 870, 30, 110, 450), ...round(2780, 870, 50, { topo: 380 }),
-      // a carga amarrada
-      block(1130, 810, 110, 90, 210), block(1130, 960, 80, 80, 190), ...round(2250, 800, 35, { topo: 220 }), ...round(2250, 940, 35, { topo: 220 }),
-      block(1500, 620, 120, 80, 210), block(1900, 1120, 120, 80, 210), block(460, 650, 110, 80, 410), block(460, 1090, 110, 80, 410), block(2680, 620, 110, 80, 360),
-      // o outro barco
+      // o outro barco, com o mastro e a escotilha dele
       ...sill(210, [1250, 1430], [900, 1430], [640, 1640], [900, 1850], [2490, 1850], [2490, 1430], [2200, 1430]), ...sill(210, [1400, 1430], [2050, 1430]),
-      ...round(1700, 1640, 45, { turn: 45 }), block(1200, 1650, 120, 90, 210), block(1450, 1760, 110, 80, 210), block(2050, 1590, 120, 90, 210),
-      block(2330, 1720, 120, 90, 210), ...round(950, 1640, 35, { topo: 220 }),
+      ...round(1700, 1640, 45, { turn: 45 }), block(2050, 1590, 120, 90, 210),
     ],
     beiras: [],
+    // a carga dos dois barcos
+    objetos: [
+      thing('caixote', 1130, 810, [110, 90, 90]), thing('caixote', 1130, 960, [80, 80, 70]), thing('barril', 2250, 800), thing('barril', 2250, 940),
+      thing('caixote', 1500, 620, [120, 80, 90]), thing('caixote', 1900, 1120, [120, 80, 90]), thing('caixote', 460, 650, [110, 80, 90]),
+      thing('bau-com-ferragens', 460, 1090), thing('caixote', 2680, 620, [110, 80, 90]),
+      thing('caixote', 1200, 1650, [120, 90, 90]), thing('caixote', 1450, 1760, [110, 80, 90]), thing('caixote', 2330, 1720, [120, 90, 90]), thing('barril', 950, 1640),
+    ],
   };
 }
 

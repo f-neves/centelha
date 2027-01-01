@@ -215,8 +215,20 @@ fn every_ready_map_opens_and_says_what_it_is() {
         ]
     );
     for (id, m) in &maps {
-        // só a taverna tem objetos do motor
-        let version = if id == "taverna" { 6 } else { 4 };
+        // os que têm objetos do motor
+        let furnished = [
+            "acampamento-na-estrada",
+            "cais-do-porto",
+            "conves-de-um-navio",
+            "fazenda-com-celeiro",
+            "praca-do-mercado",
+            "taverna",
+        ];
+        let version = if furnished.contains(&id.as_str()) {
+            6
+        } else {
+            4
+        };
         assert_eq!((m.version(), m.source()), (version, "Centelha"), "{id}");
         assert_eq!(m.objects().is_empty(), version == 4, "{id}");
         assert!(!m.name().is_empty() && !m.license().is_empty(), "{id}");

@@ -16,10 +16,13 @@ const USUAL = {
   cadeira: [40, 40, 90], mesa: [160, 80, 80], 'mesa-de-carvalho': [200, 100, 80], caixote: [80, 60, 60],
   'bau-com-ferragens': [100, 60, 60], barril: [60, 60, 90], estante: [100, 40, 180],
 };
-/** Um objeto do motor (ADR 0019) com o meio em (`x`, `y`) e as medidas de costume. `turned`: um quarto de volta. O barril é um octógono. */
-export function thing(tipo, x, y, turned = false) {
-  const [a, b, altura] = USUAL[tipo];
-  const [w, h] = turned ? [b, a] : [a, b];
+/**
+ * Um objeto do motor (ADR 0019) com o meio em (`x`, `y`). `size`: a largura, o comprimento e a altura, no lugar das de costume; `true`, as
+ * de costume com um quarto de volta. O barril é um octógono.
+ */
+export function thing(tipo, x, y, size = false) {
+  const [a, b, tall] = USUAL[tipo];
+  const [w, h, altura] = Array.isArray(size) ? size : size ? [b, a, tall] : [a, b, tall];
   const [x0, y0, x1, y1] = [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
   if (tipo !== 'barril') return { tipo, pontos: rect(x0, y0, w, h), altura };
   const c = Math.floor((w * 29) / 100);
