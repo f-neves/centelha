@@ -13,6 +13,7 @@ use centelha_grid::map::{DoorState, Map, Opening};
 use centelha_grid::path::Wall;
 use centelha_grid::tick::Order;
 
+use crate::board::Outcome;
 use crate::combat::capital;
 use crate::menu::named;
 use crate::scene::{Scene, TOKEN_R_CM};
@@ -196,7 +197,13 @@ pub(crate) fn path_beside(
         let near = beside_door(w, side, radius)?;
         let last = [far, near].into_iter().find(|&at| reaches(at))?;
         let r = tiles.route_with(scene, mover, far, false)?;
-        let (cost, mut points) = (r.cost?, r.points);
+        // pelo chão que o grupo não viu também se vai, como ao andar: sem preço, e só se o outro lado não o tem
+        let cost = match r.cost {
+            Some(cost) => (false, cost),
+            None if r.outcome == Outcome::Unseen => (true, r.length),
+            None => return None,
+        };
+        let mut points = r.points;
         if last != far {
             points.push(last);
         }
