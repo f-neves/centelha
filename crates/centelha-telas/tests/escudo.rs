@@ -311,10 +311,18 @@ fn the_wounds_are_the_ones_of_the_rules() {
     .unwrap();
     let list = rules["ferimentos"].as_array().unwrap();
     assert_eq!(list.len(), WOUNDS.len());
+    let fallen = &rules["morte"];
     for (w, r) in WOUNDS.iter().zip(list) {
+        // a última faixa junta os dois nomes da queda
+        let state = if r["estado"] == fallen["estadoQueda"] {
+            let nonlethal = fallen["estadoQuedaNaoLetal"].as_str().unwrap();
+            json!(format!("{nonlethal} ou {}", r["estado"].as_str().unwrap()))
+        } else {
+            r["estado"].clone()
+        };
         assert_eq!(json!(w.min_pct), r["minPct"]);
         assert_eq!(json!(w.max_pct), r["maxPct"]);
-        assert_eq!(json!(w.state), r["estado"]);
+        assert_eq!(json!(w.state), state);
         assert_eq!(json!(w.action), r["penAcao"]);
         assert_eq!(json!(w.action_dice), r["penAcaoDados"]);
         assert_eq!(json!(w.defense), r["penDefesa"]);
