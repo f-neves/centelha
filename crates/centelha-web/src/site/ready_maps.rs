@@ -125,6 +125,41 @@ const GROUPS: &[Group] = &[
         ],
     },
     Group {
+        label: "Estrada, costa e fortaleza",
+        maps: &[
+            ReadyMap {
+                id: "acampamento-na-estrada",
+                name: "Acampamento na estrada",
+                about: "30 × 22 m, barracas atrás de uma paliçada baixa e carroças tombadas na estrada",
+                text: include_str!("../../art/grid/mapas/acampamento-na-estrada.json"),
+            },
+            ReadyMap {
+                id: "fazenda-com-celeiro",
+                name: "Fazenda com celeiro",
+                about: "34 × 26 m, um celeiro com mezanino, a casa, a horta, o poço e o curral",
+                text: include_str!("../../art/grid/mapas/fazenda-com-celeiro.json"),
+            },
+            ReadyMap {
+                id: "patio-do-castelo",
+                name: "Pátio do castelo",
+                about: "32 × 26 m, uma escadaria, a galeria a 2 m, uma torre a 4 m e o portão",
+                text: include_str!("../../art/grid/mapas/patio-do-castelo.json"),
+            },
+            ReadyMap {
+                id: "desfiladeiro",
+                name: "Desfiladeiro",
+                about: "40 × 18 m, uma passagem entre paredões de 4 m, com uma rampa escondida para cada um",
+                text: include_str!("../../art/grid/mapas/desfiladeiro.json"),
+            },
+            ReadyMap {
+                id: "praia-com-rochedos",
+                name: "Praia com rochedos",
+                about: "36 × 24 m, rochedos de várias alturas, mar raso e uma gruta de duas bocas",
+                text: include_str!("../../art/grid/mapas/praia-com-rochedos.json"),
+            },
+        ],
+    },
+    Group {
         label: "Simples",
         maps: &[
             ReadyMap {
@@ -257,7 +292,10 @@ mod tests {
         assert!(at("label=\"Cidade\"") < at("value=\"cemiterio\""));
         assert!(at("value=\"cemiterio\"") < at("label=\"Masmorra\""));
         assert!(at("label=\"Masmorra\"") < at("value=\"caverna\""));
-        assert!(at("value=\"caverna\"") < at("label=\"Simples\""));
+        let road = at("label=\"Estrada, costa e fortaleza\"");
+        assert!(at("value=\"caverna\"") < road);
+        assert!(road < at("value=\"desfiladeiro\""));
+        assert!(at("value=\"praia-com-rochedos\"") < at("label=\"Simples\""));
         assert!(at("label=\"Simples\"") < at("value=\"sala-com-porta\""));
     }
 }
