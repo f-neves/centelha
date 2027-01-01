@@ -61,7 +61,7 @@ itens as (
          concat_ws('|', c.relrowsecurity, c.relforcerowsecurity, c.relacl::text)
     from pg_class c where c.oid = to_regclass('realtime.messages')
   union all
-  -- E três políticas em `storage.objects`, com um balde.
+  -- E seis políticas em `storage.objects`, três por balde.
   select 'storage política ' || p.tablename || '.' || p.policyname,
          concat_ws('|', p.cmd, p.roles::text, p.qual, p.with_check, p.permissive)
     from pg_policies p
@@ -72,6 +72,6 @@ itens as (
     from pg_class c where c.oid in (to_regclass('storage.objects'), to_regclass('storage.buckets'))
   union all
   select 'storage balde ' || b.id, concat_ws('|', b.name, b.public, b.file_size_limit, b.allowed_mime_types::text)
-    from storage.buckets b where b.id <> 'grid-pecas'
+    from storage.buckets b where b.id not in ('grid-pecas', 'mapas-guia')
 )
 select chave || ' => ' || md5(coalesce(valor, '')) as linha from itens order by chave;

@@ -79,6 +79,7 @@ P -f "$mig/grid-pedido.sql"
 P -f "$mig/grid-ficha-do-dono.sql"
 P -f "$mig/grid-desenhos.sql"
 P -f "$mig/grid-mapa-copia.sql"
+P -f "$mig/grid-guia.sql"
 resumo > "$depois"
 diff "$antes" "$depois" && echo "o catálogo do site é o mesmo antes e depois ($(wc -l < "$antes") itens)"
 
@@ -105,6 +106,7 @@ P -f "$mig/grid-pedido.sql"
 P -f "$mig/grid-ficha-do-dono.sql"
 P -f "$mig/grid-desenhos.sql"
 P -f "$mig/grid-mapa-copia.sql"
+P -f "$mig/grid-guia.sql"
 resumo > "$depois"
 diff "$antes" "$depois"
 
@@ -270,7 +272,7 @@ for errado in \
   [ "$ruins" = 1 ] || { echo "FALHOU: a conferência da ficha do dono deu $ruins itens ruins com: $errado"; exit 1; }
 done
 echo "conferência da ficha do dono: pega os cinco estados errados"
-for par in desenhos:23 mapa-copia:7; do
+for par in desenhos:23 mapa-copia:7 guia:23; do
   nome=${par%:*}
   P -At -F '|' -f "$mig/grid-$nome-confere.sql" > "$aqui/../../target/confere-$nome.txt"
   total=$(wc -l < "$aqui/../../target/confere-$nome.txt")
@@ -295,6 +297,15 @@ pega mapa-copia "grant execute on function public.grid_guardar_mapa(uuid, text, 
 pega mapa-copia "alter table public.grid_mapa disable trigger grid_mapa_teto;"
 pega mapa-copia "$(troca grid_teto_dos_mapas "52428800" "524288000")"
 echo "conferência dos desenhos e da cópia: pega os dez estados errados"
+pega guia "update storage.buckets set public = true where id = 'mapas-guia';"
+pega guia "create policy guia_aberta on storage.objects for select using (bucket_id = 'mapas-guia');"
+pega guia "create policy tudo_aberto on storage.objects for select using (true);"
+pega guia "alter policy grid_guia_apaga on storage.objects using (bucket_id = 'mapas-guia' and public.grid_guia_minha(name));"
+pega guia "grant select on public.grid_guia to authenticated;"
+pega guia "alter table public.grid_guia add constraint grid_guia_mesa_fk foreign key (mesa_id) references public.mesas on delete cascade;"
+pega guia "grant execute on function public.grid_guia_minha(text) to anon;"
+pega guia "$(troca grid_reservar_guia "n >= 20" "n >= 200")"
+echo "conferência da imagem-guia: pega os oito estados errados"
 v2=$(P -At -F '|' -f "$mig/grid-evento-v2-confere.sql")
 echo "conferência do evento v2: $v2"
 [ "$(echo "$v2" | grep -c '|t$')" = "1" ] || { echo "FALHOU: a conferência do evento v2"; exit 1; }
@@ -344,6 +355,7 @@ bateria -v ficha_sql="$mig/grid-ficha-do-dono.sql" -v volta_sql="$mig/grid-ficha
   -v vetor="$(cat "$aqui/../../crates/centelha-grid/tests/fixtures/mesa/numero/vetor.json")" -f "$aqui/ficha_do_dono.sql"
 bateria -v desenhos_sql="$mig/grid-desenhos.sql" -v volta_sql="$mig/grid-desenhos-volta.sql" -f "$aqui/desenhos.sql"
 bateria -v copia_sql="$mig/grid-mapa-copia.sql" -v volta_sql="$mig/grid-mapa-copia-volta.sql" -f "$aqui/mapa_copia.sql"
+bateria -v guia_sql="$mig/grid-guia.sql" -v volta_sql="$mig/grid-guia-volta.sql" -v contar_sql="$mig/grid-guia-contar.sql" -f "$aqui/guia.sql"
 P -o /dev/null -f "$mig/grid-desenhos-contar.sql"
 P -f "$finais"
 bash "$aqui/fila.sh"
@@ -357,8 +369,10 @@ bash "$aqui/fila_por_peca.sh"
 bash "$aqui/fila_refazer.sh"
 bash "$aqui/fila_pedido.sh"
 bash "$aqui/fila_desenhos.sh"
+bash "$aqui/fila_guia.sh"
 
 echo "== o desfazer"
+P -f "$mig/grid-guia-volta.sql"
 P -f "$mig/grid-mapa-copia-volta.sql"
 P -f "$mig/grid-desenhos-volta.sql"
 P -f "$mig/grid-ficha-do-dono-volta.sql"
@@ -412,6 +426,7 @@ P -f "$mig/grid-pedido.sql"
 P -f "$mig/grid-ficha-do-dono.sql"
 P -f "$mig/grid-desenhos.sql"
 P -f "$mig/grid-mapa-copia.sql"
+P -f "$mig/grid-guia.sql"
 # As que tocam no site, num banco à parte.
 bash "$aqui/site.sh"
 echo "rodar.sh: tudo passou"
