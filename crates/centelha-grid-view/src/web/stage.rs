@@ -1083,10 +1083,11 @@ impl Stage {
             }
             return;
         }
+        let accepted = self.preview.as_ref().is_some_and(|p| p.1);
         let (line, kinds) = self
             .route
             .as_ref()
-            .map(|route| self.board.drawn(&self.scene, route))
+            .map(|route| self.board.drawn(&self.scene, route, accepted))
             .unwrap_or_default();
         self.scene.path = line.clone();
         let (bytes, n) = crate::mesh::paths(&[(line, kinds)], 0.12);

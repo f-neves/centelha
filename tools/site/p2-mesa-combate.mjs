@@ -483,6 +483,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
   if (viewer === 'passos 01 a 04') {
     const page = await openStep(0);
     if (!page) return '';
+    // quem chega ao mapa vazio lê por onde começar, e o botão está em destaque
+    const begin = () => ev(page, "[document.getElementById('mesa-escolhida').textContent, document.getElementById('mesa-por').hasAttribute('data-proximo')]");
+    const bare = await begin();
+    if (bare[0] !== 'O mapa está vazio. Comece por “Pôr uma peça”.' || !bare[1]) problem(`o mapa vazio diz ${JSON.stringify(bare)}`);
     await step(page, 1, async () => {
       const at = await point(page, 'muro(2)');
       if (!at) return problem('o muro 2 está fora da tela');
@@ -493,6 +497,19 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // o corpo destes passos é o das fixtures, que o painel não faz: as peças vão pelo texto
     for (const n of [2, 3, 4]) await viaText(page, n);
     await away(page);
+    const filled = await begin();
+    if (filled[0] !== 'Nenhuma peça escolhida. Clique numa para andar ou lutar.' || filled[1]) problem(`com peças fora da luta, a linha diz ${JSON.stringify(filled)}`);
+    // o botão que mexe numa peça, sem nenhuma escolhida, diz o que falta e não manda nada
+    const sentBefore = (await ev(page, STATE)).intencoes.length;
+    for (const b of ['mesa-tirar', 'mesa-esconder', 'mesa-reposicionar']) await press(page, b);
+    const idle = await ev(page, STATE);
+    if (idle.intencoes.length !== sentBefore || idle.armado !== null) problem(`sem peça escolhida, os botões agiram: ${JSON.stringify([idle.intencoes.length - sentBefore, idle.armado])}`);
+    if (idle.registro.filter((l) => l === 'Antes, clique na peça no tabuleiro para escolhê-la.').length !== 1) problem(`sem peça escolhida, o registro diz ${JSON.stringify(idle.registro)}`);
+    if (await choose(page, 1)) {
+      await press(page, 'mesa-acao-iniciativa');
+      if ((await ev(page, 'document.activeElement.id')) !== 'mesa-iniciativa-titulo') problem('“Dar a Iniciativa” não leva à lista da Iniciativa');
+      await away(page);
+    }
     const s = await ev(page, STATE);
     if (s.pecas.length !== 3) problem(`depois do passo 4, ${s.pecas.length} peças`);
     return `hash ${s.hash}`;
@@ -2154,7 +2171,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const label = () => ev(page, "document.getElementById('mesa-escolhida').textContent");
     const free = async (why) => {
       const s = await ev(page, STATE);
-      if (s.escolhida !== null || (await label()) !== 'Nenhuma peça escolhida.' || !(await ev(page, "document.getElementById('mesa-soltar').hidden"))) problem(`${why}: a peça ${s.escolhida} segue escolhida`);
+      if (s.escolhida !== null || (await label()) !== 'Nenhuma peça escolhida. Clique numa, ou feche o Tick.' || !(await ev(page, "document.getElementById('mesa-soltar').hidden"))) problem(`${why}: a peça ${s.escolhida} segue escolhida`);
     };
     // o ponteiro no chão, a `dx` cm da peça: a régua
     const ruler = async (id, dx, dy = 0) => {

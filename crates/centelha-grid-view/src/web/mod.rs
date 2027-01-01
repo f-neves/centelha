@@ -1236,7 +1236,7 @@ impl App {
         let (line, kinds) = self
             .route
             .as_ref()
-            .map(|route| self.board.drawn(&self.scene, route))
+            .map(|route| self.board.drawn(&self.scene, route, false))
             .unwrap_or_default();
         let mut list = self.plan_lines();
         self.scene.path = line.clone();

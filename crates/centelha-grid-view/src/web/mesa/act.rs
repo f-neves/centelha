@@ -11,6 +11,7 @@ use web_sys::{
 use centelha_grid::board::Intent;
 use centelha_grid::clock::{Action, Clock};
 
+use super::petition::go_to;
 use super::{Mesa, by_id, click, ids, listen, with};
 use crate::fita::{Declaration, Weapon, action_label};
 use crate::mesa::{
@@ -223,6 +224,11 @@ pub(super) fn wire(doc: &Document) {
         }
     }
     click(doc, ids::ACT_DECLARE, Mesa::declare);
+    click(doc, ids::ACT_ENTER, |a| {
+        if let Some(doc) = a.stage.win.document() {
+            go_to(&doc, ids::INITIATIVE_TITLE);
+        }
+    });
     click(doc, ids::ACT_GIVE_UP, |a| {
         if let Some(id) = a.stage.selected_id() {
             a.send(give_up_intent(id), None);
@@ -377,6 +383,8 @@ impl Mesa {
         let free = !self.closed && acting.as_ref().is_some_and(|a| a.free);
         let give_up = !self.closed && acting.as_ref().is_some_and(|a| a.can_give_up);
         show(doc, ids::ACT_GIVE_UP, give_up);
+        let out = chosen.is_some_and(|id| !self.table.in_clock(id));
+        show(doc, ids::ACT_ENTER, out && !self.closed);
         for (button, text, ask) in OFFERS {
             let does = chosen
                 .filter(|_| !self.closed)
