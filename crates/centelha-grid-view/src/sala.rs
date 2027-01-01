@@ -2248,7 +2248,7 @@ mod tests {
         }
     }
 
-    /// Os mapas prontos seguem no desenho de caixas, o de antes: os mesmos vértices.
+    /// Os mapas prontos de pisos retos seguem no desenho de caixas, o de antes: os mesmos vértices.
     #[test]
     fn todays_maps_are_all_square() {
         let dir = concat!(
@@ -2259,7 +2259,9 @@ mod tests {
             let path = e.expect("arquivo").path();
             let map =
                 Map::from_json(&std::fs::read_to_string(&path).expect("texto")).expect("mapa");
-            assert!(levels::all_square(&map), "{}", path.display());
+            // a caverna é a única cavada em polígonos
+            let cave = path.ends_with("caverna.json");
+            assert_eq!(levels::all_square(&map), !cave, "{}", path.display());
         }
         assert!(levels::all_square(&Map::from_json(MAP_JSON).expect("mapa")));
     }
