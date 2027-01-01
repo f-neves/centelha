@@ -295,6 +295,24 @@ fn each_body_has_its_own_way_on_the_same_board() {
     assert_eq!(go(0), 500_000);
 }
 
+/// A grande contorna a outra peça com o corpo inteiro; e o enxame não sobe no cais o muro que é baixo só de um dos lados.
+#[test]
+fn what_the_body_cannot_cross_it_goes_around() {
+    let text = r#"{"version":4,"nome":"m","fonte":"Centelha","licenca":"x","largura":2000,"altura":1600,"regioes":[],"muros":[],"beiras":[]}"#;
+    let map = Map::from_json(text).unwrap();
+    let who = [((400, 700), 100, 0, None), ((900, 700), 60, 1, None)];
+    let (engine, scene, tiles) = table(&map, &who).unwrap();
+    let r = tiles.route(&scene, 0, p((1400, 700))).unwrap();
+    assert!(offered(&r) && r.length > 1_000_000, "{r:?}");
+    assert_eq!(charged(&engine, &map, &r.points), r.cost);
+    let quay = map_of("cais-do-porto");
+    let who = [((206, 1478), 100, 0, Some(15))];
+    let (engine, scene, tiles) = table(&quay, &who).unwrap();
+    let r = tiles.route(&scene, 0, p((3014, 717))).unwrap();
+    assert!(offered(&r), "{r:?}");
+    assert_eq!(charged(&engine, &quay, &r.points), r.cost);
+}
+
 /// As passagens apertadas dos mapas prontos: a pessoa passa por elas, e a criatura que não cabe não recebe caminho.
 #[test]
 fn the_tight_passages_of_the_ready_maps() {

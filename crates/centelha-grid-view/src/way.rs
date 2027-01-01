@@ -247,6 +247,26 @@ mod tests {
         }
     }
 
+    /// Sem caminho, a ordem não sai; a da peça que já está em cima de um muro sai, e a que não é de andar também.
+    #[test]
+    fn the_order_without_a_way_is_held() {
+        let order = |order| Intent::Order { piece: 1, order };
+        let go = order(Order::GoAlong {
+            path: vec![p(200, 100)],
+            speed: 250,
+            jump: false,
+        });
+        let follow = order(Order::Follow {
+            target: 2,
+            speed: 250,
+        });
+        let mut r = route(vec![p(100, 100), p(200, 100)], Outcome::NoPath);
+        assert!(barred(&go, &r).is_some());
+        assert!(barred(&follow, &r).is_none());
+        r.inside = true;
+        assert!(barred(&go, &r).is_none());
+    }
+
     #[test]
     fn each_point_closes_a_stretch_and_comes_off_alone() {
         let of = (7, (0, 0));
