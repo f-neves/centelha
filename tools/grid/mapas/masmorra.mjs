@@ -196,8 +196,9 @@ function cave() {
   const ramp = [[2300, 700], [2500, 740], [2420, 1160], [2220, 1120]];
   const trail = [[0, 1230], [700, 1150], [1200, 1450], [1700, 1480], [2200, 1420], [3200, 1430]];
   const upper = [[700, 1150], [1100, 700], [1700, 620], [2080, 800], [2200, 1420]];
-  const stones = [low([2180, 480], [2240, 600], 50), low([2640, 700], [2780, 680], 50)];
-  const spikes = woods({ width: 3200, height: 2600, seed: 15, radii: [22, 50], gap: () => 190, topo: [90, 260], free: (x, y, r) => (inside(x, y, hall) || inside(x, y, grotto)) && !inside(x, y, block1) && walls.every((w) => away(x, y, w) > r + 90) && stones.every((w) => away(x, y, [w.de, w.ate]) > r + 110) && away(x, y, [...ramp, ramp[0]]) > r + 70 && !inside(x, y, ramp) && away(x, y, trail) > r + 70 && away(x, y, upper) > r + 70 && !(inside(x, y, shelf) && away(x, y, [[2400, 560], [2700, 560]]) < r + 90) && away(x, y, [...shelf, shelf[0]]) > r + 30 });
+  // no patamar, a altura é a partir dele
+  const stones = [low([2180, 480], [2240, 600], 50), low([2640, 700], [2780, 680], 50)].map((w) => ({ ...w, topo: 300 }));
+  const spikes = woods({ width: 3200, height: 2600, seed: 15, radii: [22, 50], gap: () => 190, topo: [90, 260], free: (x, y, r) => (inside(x, y, hall) || inside(x, y, grotto)) && !inside(x, y, block1) && walls.every((w) => away(x, y, w) > r + 90) && stones.every((w) => away(x, y, [w.de, w.ate]) > r + 110) && away(x, y, [...ramp, ramp[0]]) > r + 70 && !inside(x, y, ramp) && away(x, y, trail) > r + 70 && away(x, y, upper) > r + 70 && !(inside(x, y, shelf) && away(x, y, [[2400, 560], [2700, 560]]) < r + 90) && away(x, y, [...shelf, shelf[0]]) > r + 30 }).map((t) => (inside(t.x, t.y, shelf) ? { ...t, topo: t.topo + 200 } : t));
   return {
     nome: 'Caverna', largura: 3200, altura: 2600,
     regioes: [

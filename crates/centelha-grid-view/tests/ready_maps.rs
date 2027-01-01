@@ -375,6 +375,27 @@ fn no_crack_lets_a_body_through_and_the_doors_do() {
     }
 }
 
+/// Nenhum muro baixo fica enterrado: o topo dele passa do chão em que está.
+#[test]
+fn no_low_wall_is_buried() {
+    for (id, m) in ready() {
+        let ground = m.ground();
+        let v: Value = serde_json::from_str(&m.to_json()).unwrap();
+        for w in v["muros"].as_array().unwrap() {
+            let Some(top) = w["topo"].as_i64() else {
+                continue;
+            };
+            let middle = |k: usize| {
+                let n = |end: &str| i32::try_from(w[end][k].as_i64().unwrap()).unwrap();
+                i32::midpoint(n("de"), n("ate"))
+            };
+            let (x, y) = (middle(0), middle(1));
+            let floor = i64::from(ground.floor_at(at(x, y)));
+            assert!(top > floor, "{id}: em ({x}, {y})");
+        }
+    }
+}
+
 /// Cada porta serve para alguma coisa: aberta sozinha, liga um lugar fechado ao lado de fora.
 #[test]
 fn every_door_alone_joins_its_two_sides() {
