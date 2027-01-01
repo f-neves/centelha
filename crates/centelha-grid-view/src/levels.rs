@@ -5,8 +5,6 @@
 //! esquerda para a direita, e entre duas delas vale um piso só: o último da lista, como no motor (CB10). Cada pedaço é um
 //! trapézio, e eles não se cobrem. A conta é em centímetros, como no mapa.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use centelha_grid::ground::Slope as GroundSlope;
 use centelha_grid::map::{Map, RegionKind};
 
@@ -50,7 +48,7 @@ impl Line {
 }
 
 /// O pedaço da rampa: antes do começo, nela ou depois do fim. O piso plano é sempre [`Part::On`].
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Part {
     Before,
     On,
@@ -255,7 +253,7 @@ pub(crate) fn regions(map: &Map) -> Option<(Vec<Region>, Vec<Ledge>)> {
     }
     let mut ys: Vec<f64> = lines.iter().flat_map(|l| [l.a.1, l.b.1]).collect();
     // cada borda de nível nos trechos em que as outras a cortam; a chave, em centésimos de cm, tira a repetida
-    let mut edges = BTreeMap::new();
+    let mut edges = Vec::new();
     for p in &lines {
         let mut at = vec![0.0, 1.0];
         for q in &lines {
@@ -266,40 +264,48 @@ pub(crate) fn regions(map: &Map) -> Option<(Vec<Region>, Vec<Ledge>)> {
         if p.of.is_none_or(|i| i == 0) {
             continue;
         }
-        at.sort_by(f64::total_cmp);
+        at.sort_unstable_by(f64::total_cmp);
         for w in at.windows(2) {
             let (a, b) = (on(w[0]), on(w[1]));
             if (a.0 - b.0).abs().max((a.1 - b.1).abs()) < 0.01 {
                 continue;
             }
             let key = |p: Spot| ((p.0 * 100.0).round() as i64, (p.1 * 100.0).round() as i64);
-            edges
-                .entry((key(a).min(key(b)), key(a).max(key(b))))
-                .or_insert((metres(a), metres(b)));
+            edges.push((
+                (key(a).min(key(b)), key(a).max(key(b))),
+                (metres(a), metres(b)),
+            ));
         }
     }
-    ys.sort_by(f64::total_cmp);
+    ys.sort_unstable_by(f64::total_cmp);
     ys.dedup_by(|b, a| *b - *a < 1e-4);
     if ys.len() * lines.len() > MOST_STEPS {
         return None;
     }
-    // o trapézio que continua igual na faixa de baixo cresce em vez de virar outro
-    let (mut out, mut open) = (Vec::new(), BTreeMap::new());
+    edges.sort_unstable_by_key(|e| e.0);
+    edges.dedup_by_key(|e| e.0);
+    // o trapézio que continua igual na faixa de baixo cresce em vez de virar outro. Os que continuam guardam a ordem
+    let (mut out, mut open) = (Vec::new(), Vec::<Cell>::new());
     for w in ys.windows(2) {
-        let next: BTreeMap<_, Cell> = slab(&levels, &lines, w[0], w[1])
-            .into_iter()
-            .map(|c| {
-                let from = open
-                    .remove(&(c.sides, c.owner))
-                    .map_or(c.from, |o: Cell| o.from);
-                ((c.sides, c.owner), Cell { from, ..c })
-            })
-            .collect();
-        out.extend(open.values().map(|c| region(&levels, &lines, c)));
+        let mut next = slab(&levels, &lines, w[0], w[1]);
+        let mut done = 0;
+        for c in &mut next {
+            let same = |o: &Cell| (o.sides, o.owner) == (c.sides, c.owner);
+            if let Some(k) = open[done..].iter().position(same) {
+                out.extend(
+                    open[done..done + k]
+                        .iter()
+                        .map(|o| region(&levels, &lines, o)),
+                );
+                c.from = open[done + k].from;
+                done += k + 1;
+            }
+        }
+        out.extend(open[done..].iter().map(|o| region(&levels, &lines, o)));
         open = next;
     }
-    out.extend(open.values().map(|c| region(&levels, &lines, c)));
-    Some((out, edges.into_values().collect()))
+    out.extend(open.iter().map(|o| region(&levels, &lines, o)));
+    Some((out, edges.into_iter().map(|e| e.1).collect()))
 }
 
 /// Os trapézios de uma faixa, da esquerda para a direita. Dois vizinhos do mesmo piso são um só.
@@ -311,15 +317,17 @@ fn slab(levels: &[Level], lines: &[Line], top: f64, bottom: f64) -> Vec<Cell> {
         .filter(|(_, l)| !l.level() && l.a.1 < y && l.b.1 > y)
         .map(|(i, l)| (l.x_at(y), i))
         .collect();
-    across.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    let (mut row, mut inside): (Vec<Cell>, BTreeSet<usize>) = (Vec::new(), BTreeSet::new());
+    across.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    // os pisos em que se está, em ordem
+    let (mut row, mut inside) = (Vec::<Cell>::new(), Vec::new());
     for w in across.windows(2) {
         let ((x0, i), (x1, j)) = (w[0], w[1]);
         // o piso começa numa borda dele e acaba na seguinte
-        if let Some(l) = lines[i].of
-            && !inside.remove(&l)
-        {
-            inside.insert(l);
+        if let Some(l) = lines[i].of {
+            match inside.binary_search(&l) {
+                Ok(k) => _ = inside.remove(k),
+                Err(k) => inside.insert(k, l),
+            }
         }
         let Some(&l) = inside.last() else { continue };
         if x1 - x0 < 1e-4 {

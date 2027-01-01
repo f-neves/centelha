@@ -6,7 +6,7 @@
 //!
 //! O chão do motor (`Map::ground`) vai junto na cena: o pé de cada peça, o custo de subir e a visão com altura
 //! saem dele. O desenho só repete as alturas em `f32`: cada piso do mapa vira o retângulo dele, ou, se tem outra forma,
-//! trapézios ([`crate::levels`]), plano ou em rampa ao longo de x ou de z, e as faces verticais entre níveis são desenhadas em
+//! trapézios (`levels.rs`), plano ou em rampa ao longo de x ou de z, e as faces verticais entre níveis são desenhadas em
 //! pedaços de até 25 cm, da altura de baixo à de cima.
 //!
 //! As peças ficam numa disposição fixa que mostra as regras: a primeira (do jogador) encostada no muro que tapa,
