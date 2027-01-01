@@ -1072,6 +1072,18 @@ mod tests {
             );
             let rocks = all.iter().any(|(_, t)| !t.tree);
             assert!(name != "Cemitério" || !rocks);
+            // o tronco caído e o muro comprido são caixas
+            let long = |w: &Wall| (w.b.0 - w.a.0).hypot(w.b.1 - w.a.1) > 2.5 * w.thickness;
+            assert!(all.iter().all(|(i, _)| !long(&scene.walls[*i])), "{name}");
+            // a porta, por mais grossa que seja, também
+            for i in 0..scene.walls.len() {
+                if scene.look(i) != Look::Stone {
+                    let door = &mut scene.walls[i];
+                    (door.thickness, door.hides) = (9.0, true);
+                    door.heights_cm = Some((0, 250));
+                    assert!(scene.grown(i).is_none(), "{name}");
+                }
+            }
             for w in &mut scene.walls {
                 w.heights_cm = None;
             }
