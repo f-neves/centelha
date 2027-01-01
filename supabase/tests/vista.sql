@@ -586,7 +586,7 @@ select t.ok(not t.ouve(:mestre, 'combate:dddddddd-1111-0000-0000-00000000000b:jo
   'o Mestre da mesa A não ouve o combate da mesa B');
 
 -- Tudo o que não é o nosso padrão dá falso, sem exceção (uma exceção derrubaria a leitura de todo canal).
-select t.ok(not t.ouve(:mestre, 'combate:dddddddd-1111-0000-0000-000000000001:mestre'), 'o tópico do Mestre não é aberto por esta política');
+select t.ok(not t.ouve(:jogador, 'combate:dddddddd-1111-0000-0000-000000000001:mestre'), 'o tópico do Mestre não é aberto por esta política');
 select t.ok(not t.ouve(:mestre, 'combate:dddddddd-1111-0000-0000-000000000001:j:aaaaaaaa-1111-0000-0000-000000000002'),
   'o tópico por jogador está reservado');
 select t.ok(not t.ouve(:mestre, 'combate:dddddddd-1111-0000-0000-000000000001:tv'), 'o tópico da TV não existe');
@@ -617,7 +617,7 @@ reset role;
 
 -- Só `for select`: ninguém envia em `combate:`.
 select t.ok((select count(*) from pg_policies where schemaname = 'realtime' and tablename = 'messages'
-              and policyname like 'grid\_%' escape '\') = 1
+              and policyname like 'grid\_%' escape '\' and policyname <> 'grid_ouvir_combate_mestre') = 1
   and (select cmd from pg_policies where schemaname = 'realtime' and tablename = 'messages'
         and policyname = 'grid_ouvir_combate_jogadores') = 'SELECT',
   'uma política do Grid em realtime.messages, só de leitura');

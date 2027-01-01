@@ -199,6 +199,7 @@ export function installFakeMesa(fakeAuth) {
   installFakePetitions(fakeAuth);
   const states = new Map();
   const topicOf = (id) => `realtime:combate:${id}:jogadores`;
+  const masterTopicOf = (id) => `realtime:combate:${id}:mestre`;
 
   const fresh = (id, upto) => ({
     id,
@@ -215,6 +216,9 @@ export function installFakeMesa(fakeAuth) {
     placeCalls: [],
     reads: [],
     joins: [],
+    /** O canal do Mestre: se o banco já o tem, e as entradas que chegaram nele. */
+    masterChannel: false,
+    masterJoins: [],
     // a rede cortada: o canal cai, e nenhuma entrada chega. `tries`: quantas não chegaram
     cut: false,
     tries: 0,
@@ -266,11 +270,17 @@ export function installFakeMesa(fakeAuth) {
     for (const sock of m.sockets) if (sock.joined) wsSend(sock, frame);
   };
 
+  /** O número do último evento, no canal do Mestre: sai a cada gravação, também com `quiet`. */
+  const tellMaster = (m) => {
+    const frame = JSON.stringify({ topic: masterTopicOf(m.id), event: 'broadcast', payload: { type: 'broadcast', event: 'seq', payload: { s: m.log.length } }, ref: null });
+    for (const sock of m.sockets) if (sock.master) wsSend(sock, frame);
+  };
+
   /** Os eventos de um passo do roteiro entram no histórico (e o hash vira o da fixture). */
   const apply = (m, step) => {
     const events = step.resposta.eventos ?? [];
     for (const e of events) if (e.seq > m.log.length) m.log.push(JSON.stringify(e));
-    if (events.length) m.hash = step.resposta.hash;
+    if (events.length) { m.hash = step.resposta.hash; tellMaster(m); }
     return events.length > 0;
   };
 
@@ -295,7 +305,7 @@ export function installFakeMesa(fakeAuth) {
     if (bad) return notFound(bad);
     const { id } = entry.query;
     const fault = m.faults.shift() ?? null;
-    m.calls.push({ id, combat: entry.query.combate, body: entry.body, token: entry.token, fault });
+    m.calls.push({ id, combat: entry.query.combate, body: entry.body, token: entry.token, tick: entry.query.tick ?? null, fault });
     if (fault === '503') return { status: 503, json: { erro: 'banco_indisponivel' } };
     if (fault === 'slow-401') { await new Promise((ok) => { m.release = ok; }); return { status: 401, json: { erro: 'jwt_invalido' } }; }
     if (fault === '401') return { status: 401, json: { erro: 'jwt_invalido' } };
@@ -307,6 +317,8 @@ export function installFakeMesa(fakeAuth) {
     if (fault === 'dono') return { status: 200, json: { recusa: 'dono_invalido', frase: 'O dono da peça não é um jogador desta mesa.' } };
     // a função de antes de a ordem de parar valer em qualquer fase
     if (fault === 'golpe') return { status: 200, json: { recusa: 'golpe', frase: 'no Tick do Golpe não se anda' } };
+    // outra tela fechou este Tick no mesmo instante: os eventos dela já estão no histórico
+    if (fault?.fechou) { apply(m, STEPS[fault.fechou]); return { status: 200, json: { recusa: 'tick_ja_fechado', frase: 'Outra tela já fechou este Tick.' } }; }
     // a função com a chave da Vida desligada
     if (fault === 'vida') return { status: 200, json: { recusa: 'vida_desligada', frase: 'A Vida e as condições das peças ainda não estão ligadas nesta mesa.' } };
     // e a do cair e do levantar-se
@@ -541,6 +553,13 @@ export function installFakeMesa(fakeAuth) {
       if (f.event === 'access_token') { wsSend(socket, JSON.stringify({ topic: f.topic, event: 'phx_reply', payload: { status: 'ok', response: {} }, ref: f.ref })); return; }
       if (f.event !== 'phx_join') return;
       const answer = (status, response) => wsSend(socket, JSON.stringify({ topic: f.topic, event: 'phx_reply', payload: { status, response }, ref: f.ref, join_ref: f.join_ref }));
+      const combat = [...states.values()].find((x) => masterTopicOf(x.id) === f.topic);
+      if (combat) {
+        combat.masterJoins.push({ topic: f.topic, private: f.payload?.config?.private === true });
+        if (!combat.masterChannel) return answer('error', { reason: `Unauthorized: You do not have permissions to read from this Channel topic: ${f.topic}` });
+        socket.master = true;
+        return answer('ok', { postgres_changes: [] });
+      }
       if (!m) return answer('error', { reason: `Unauthorized: You do not have permissions to read from this Channel topic: ${f.topic}` });
       if (m.cut) { m.tries += 1; socket.destroy(); return; }
       const plan = m.plan.shift() ?? 'ok';
@@ -591,7 +610,7 @@ export function installFakeMesa(fakeAuth) {
       };
     },
     /** O combate `id`, no passo `upto` do roteiro (os eventos até ele), sem sockets, sem falhas e sem plano. */
-    combat: (id, upto, { hash = null, system = 'pgr', master = null, people = [], looks = {}, own = [], log = null } = {}) => {
+    combat: (id, upto, { hash = null, system = 'pgr', master = null, people = [], looks = {}, own = [], log = null, masterChannel = false } = {}) => {
       const old = states.get(id);
       if (old) for (const sock of old.sockets) sock.destroy();
       const m = fresh(id, upto);
@@ -599,6 +618,7 @@ export function installFakeMesa(fakeAuth) {
       if (hash) m.hash = hash;
       m.system = system;
       m.master = master;
+      m.masterChannel = masterChannel;
       m.people = [...people];
       for (const [k, v] of Object.entries(looks)) m.looks.set(Number(k), v);
       m.own.push(...own.map((row) => ({ row })));
@@ -621,6 +641,7 @@ export function installFakeMesa(fakeAuth) {
         releaseNames: () => { m.giveNames?.(); m.names = null; },
         get reads() { return m.reads; },
         get joins() { return m.joins; },
+        get masterJoins() { return m.masterJoins; },
         get beats() { return m.beats; },
         get problems() { return m.problems; },
         get liveSockets() { return [...m.sockets].filter((x) => x.joined).length; },
@@ -646,7 +667,7 @@ export function installFakeMesa(fakeAuth) {
         failNote: (kind) => m.noteFaults.push(kind),
         /** A próxima resposta da função com avisos os traz `null` (a leitura deles falhou). */
         failNotices: () => { m.noticesDown = true; },
-        /** A próxima chamada à função falha: `503`, `401`, `network` ou `lost`. */
+        /** A próxima chamada à função falha: `503`, `401`, `network` ou `lost`; `{ fechou: n }`: outra tela acabou de fazer o passo `n`. */
         failNext: (kind) => m.faults.push(kind),
         /** Solta a resposta que `slow-401` segura. */
         release: () => m.release?.(),

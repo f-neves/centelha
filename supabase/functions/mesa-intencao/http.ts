@@ -69,10 +69,12 @@ export function criarHandler(deps: DepsHttp): (req: Request) => Promise<Response
         const combate = url.searchParams.get("combate") ?? "";
         const id = url.searchParams.get("id") ?? "";
         if (!UUID.test(combate) || !UUID.test(id)) return responder(erro(400, "pedido_invalido"));
+        const tick = url.searchParams.get("tick");
+        if (tick !== null && !/^(0|[1-9][0-9]{0,9})$/.test(tick)) return responder(erro(400, "pedido_invalido"));
         const texto = await lerCorpo(req, deps.nucleo.config.tetoIntencao);
         if (texto === "demais") return responder(erro(413, "intencao_grande"));
         if (texto === "utf8") return responder(erro(400, "utf8_invalido"));
-        return responder(await intencao(deps.nucleo, usuario, { combate, id, texto }));
+        return responder(await intencao(deps.nucleo, usuario, { combate, id, texto, tick: tick === null ? undefined : Number(tick) }));
       }
       if (acao === "por_peca") {
         const combate = url.searchParams.get("combate") ?? "";

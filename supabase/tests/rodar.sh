@@ -79,6 +79,7 @@ P -f "$mig/grid-pedido.sql"
 P -f "$mig/grid-ficha-do-dono.sql"
 P -f "$mig/grid-desenhos.sql"
 P -f "$mig/grid-mapa-copia.sql"
+P -f "$mig/grid-canal-do-mestre.sql"
 resumo > "$depois"
 diff "$antes" "$depois" && echo "o catálogo do site é o mesmo antes e depois ($(wc -l < "$antes") itens)"
 
@@ -105,6 +106,7 @@ P -f "$mig/grid-pedido.sql"
 P -f "$mig/grid-ficha-do-dono.sql"
 P -f "$mig/grid-desenhos.sql"
 P -f "$mig/grid-mapa-copia.sql"
+P -f "$mig/grid-canal-do-mestre.sql"
 resumo > "$depois"
 diff "$antes" "$depois"
 
@@ -270,7 +272,7 @@ for errado in \
   [ "$ruins" = 1 ] || { echo "FALHOU: a conferência da ficha do dono deu $ruins itens ruins com: $errado"; exit 1; }
 done
 echo "conferência da ficha do dono: pega os cinco estados errados"
-for par in desenhos:23 mapa-copia:7; do
+for par in desenhos:23 mapa-copia:7 canal-do-mestre:10; do
   nome=${par%:*}
   P -At -F '|' -f "$mig/grid-$nome-confere.sql" > "$aqui/../../target/confere-$nome.txt"
   total=$(wc -l < "$aqui/../../target/confere-$nome.txt")
@@ -295,6 +297,12 @@ pega mapa-copia "grant execute on function public.grid_guardar_mapa(uuid, text, 
 pega mapa-copia "alter table public.grid_mapa disable trigger grid_mapa_teto;"
 pega mapa-copia "$(troca grid_teto_dos_mapas "52428800" "524288000")"
 echo "conferência dos desenhos e da cópia: pega os dez estados errados"
+pega canal-do-mestre "alter policy grid_ouvir_combate_mestre on realtime.messages using (realtime.messages.extension = 'broadcast');"
+pega canal-do-mestre "create policy grid_fala on realtime.messages for insert to authenticated with check (true);"
+pega canal-do-mestre "alter table public.grid_combate disable trigger grid_combate_avisa_mestre;"
+pega canal-do-mestre "grant execute on function public.grid_ouve_topico_mestre(text) to anon;"
+pega canal-do-mestre "$(troca grid_avisa_mestre "'s', new.seq" "'s', new.seq, 'h', new.hash")"
+echo "conferência do canal do Mestre: pega os cinco estados errados"
 v2=$(P -At -F '|' -f "$mig/grid-evento-v2-confere.sql")
 echo "conferência do evento v2: $v2"
 [ "$(echo "$v2" | grep -c '|t$')" = "1" ] || { echo "FALHOU: a conferência do evento v2"; exit 1; }
@@ -333,6 +341,7 @@ bateria -v combates_sql="$mig/grid-combates.sql" -v encerrar_sql="$mig/grid-ence
 bateria -v encerrar_sql="$mig/grid-encerrar.sql" -v volta_sql="$mig/grid-encerrar-volta.sql" \
   -v combates_sql="$mig/grid-combates.sql" -f "$aqui/encerrar.sql"
 bateria -v aviso_sql="$mig/grid-aviso-encerrar.sql" -v volta_sql="$mig/grid-aviso-encerrar-volta.sql" -f "$aqui/aviso_encerrar.sql"
+bateria -v canal_sql="$mig/grid-canal-do-mestre.sql" -v volta_sql="$mig/grid-canal-do-mestre-volta.sql" -f "$aqui/canal_mestre.sql"
 bateria -v dono_sql="$mig/grid-dono.sql" -v volta_sql="$mig/grid-dono-volta.sql" -f "$aqui/dono.sql"
 bateria -v balde_sql="$mig/grid-balde.sql" -v volta_sql="$mig/grid-balde-volta.sql" -f "$aqui/balde.sql"
 bateria -v orfas_sql="$mig/grid-orfas.sql" -v volta_sql="$mig/grid-orfas-volta.sql" -f "$aqui/orfas.sql"
@@ -359,6 +368,7 @@ bash "$aqui/fila_pedido.sh"
 bash "$aqui/fila_desenhos.sh"
 
 echo "== o desfazer"
+P -f "$mig/grid-canal-do-mestre-volta.sql"
 P -f "$mig/grid-mapa-copia-volta.sql"
 P -f "$mig/grid-desenhos-volta.sql"
 P -f "$mig/grid-ficha-do-dono-volta.sql"
@@ -412,6 +422,7 @@ P -f "$mig/grid-pedido.sql"
 P -f "$mig/grid-ficha-do-dono.sql"
 P -f "$mig/grid-desenhos.sql"
 P -f "$mig/grid-mapa-copia.sql"
+P -f "$mig/grid-canal-do-mestre.sql"
 # As que tocam no site, num banco à parte.
 bash "$aqui/site.sh"
 echo "rodar.sh: tudo passou"

@@ -12,8 +12,9 @@ use wasm_bindgen_futures::spawn_local;
 use web_sys::{CloseEvent, Event, MessageEvent, WebSocket, Window};
 
 use crate::channel::{
-    BEAT_WAIT_MS, Check, Frame, HEARTBEAT_MS, Input, JOIN_GRACE_MS, JOIN_TIMEOUT_MS, Link, Output,
-    PROBE_WAIT_MS, State, heartbeat_frame, join_frame, read_frame, token_frame,
+    BEAT_WAIT_MS, Check, Extra, Frame, HEARTBEAT_MS, Input, JOIN_GRACE_MS, JOIN_TIMEOUT_MS, Link,
+    Output, PROBE_WAIT_MS, RETRY_MS, State, heartbeat_frame, join_frame, read_frame, token_frame,
+    topic,
 };
 use crate::session::{SESSION_OVER, Session};
 
@@ -135,6 +136,10 @@ pub trait Host: 'static {
     fn heard(self: Rc<Self>, _event: &str, _payload: &serde_json::Value) -> bool {
         false
     }
+    /// O tópico do canal a mais, se a página tem um. Os avisos dele também vão ao [`Self::heard`].
+    fn extra_topic(&self) -> Option<String> {
+        None
+    }
     /// O combate está encerrado, pelo que a página sabe.
     fn closed(&self) -> bool;
     /// O aviso discreto do canal: o texto, ou nada para tirá-lo.
@@ -171,6 +176,9 @@ enum Phase {
 pub struct Wire<H: Host> {
     host: Rc<H>,
     link: RefCell<Link>,
+    extra: RefCell<Extra>,
+    /// O número da última entrada no canal a mais.
+    extra_ref: Cell<u32>,
     sock: RefCell<Option<Rc<Sock>>>,
     /// Qual entrada no canal é a de agora (as mensagens de uma entrada velha não valem).
     epoch: Cell<u32>,
@@ -191,6 +199,8 @@ impl<H: Host> Wire<H> {
         Self {
             host,
             link: RefCell::new(Link::new(js_sys::Math::random)),
+            extra: RefCell::default(),
+            extra_ref: Cell::new(0),
             sock: RefCell::new(None),
             epoch: Cell::new(0),
             refs: Cell::new(0),
@@ -217,6 +227,9 @@ impl<H: Host> Wire<H> {
             _ => {}
         }
         let back = matches!(input, Input::Online | Input::Joined);
+        // o canal a mais entra depois do outro, para nunca o atrasar
+        let enters =
+            input == Input::Joined || (input == Input::PulseDue && self.extra.borrow_mut().pulse());
         let closed = self.host.closed();
         let outs = {
             let mut link = self.link.borrow_mut();
@@ -225,6 +238,9 @@ impl<H: Host> Wire<H> {
         };
         for out in outs {
             self.run(out);
+        }
+        if enters {
+            self.join_extra();
         }
         // a conferência pedida acima já está na fila: a que estava no ar, se havia, acaba depois de saber dela, e pergunta de novo
         if back {
@@ -291,6 +307,7 @@ impl<H: Host> Wire<H> {
     fn close_socket(&self) {
         // a entrada de agora passa a ser outra: o que o socket velho disser ainda não vale
         self.epoch.set(self.epoch.get() + 1);
+        *self.extra.borrow_mut() = Extra::default();
         if let Some(s) = self.sock.borrow_mut().take() {
             s.phase.set(Phase::Dead);
             if let Some(id) = s.heartbeat.take() {
@@ -363,7 +380,7 @@ impl<H: Host> Wire<H> {
         let on_open = {
             let (net, sock) = (Rc::clone(self), Rc::clone(&sock));
             Closure::<dyn FnMut(Event)>::new(move |_| {
-                let frame = join_frame(net.host.session().combat(), &sock.token.borrow(), join_ref);
+                let frame = join_frame(&net.topic(), &sock.token.borrow(), join_ref);
                 let _ = sock.ws.send_with_str(&frame);
                 let (n2, s2) = (Rc::clone(&net), Rc::clone(&sock));
                 let beat = every(HEARTBEAT_MS, move || n2.heartbeat(&s2, BEAT_WAIT_MS));
@@ -395,6 +412,60 @@ impl<H: Host> Wire<H> {
         ws.set_onerror(Some(on_error.into_js_value().unchecked_ref()));
     }
 
+    fn topic(&self) -> String {
+        topic(self.host.session().combat())
+    }
+
+    /// Pede a entrada no canal a mais, pelo socket de agora.
+    fn join_extra(&self) {
+        let (Some(to), Some(sock)) = (self.host.extra_topic(), self.sock.borrow().clone()) else {
+            return;
+        };
+        if sock.phase.get() == Phase::Joined && !self.extra.borrow().live() {
+            let r = self.next_ref();
+            self.extra_ref.set(r);
+            let _ = sock
+                .ws
+                .send_with_str(&join_frame(&to, &sock.token.borrow(), r));
+        }
+    }
+
+    /// Uma mensagem do canal a mais. Diz se era dele. Nada daqui mexe no outro canal nem na tela, além de pedir a conferência.
+    fn extra_frame(self: &Rc<Self>, sock: &Rc<Sock>, text: &str) -> bool {
+        let Some(to) = self.host.extra_topic() else {
+            return false;
+        };
+        let refused = |why: &str| {
+            if self.extra.borrow_mut().refused(why) {
+                let (net, sock) = (Rc::clone(self), Rc::clone(sock));
+                after(RETRY_MS, move || {
+                    if net.alive(&sock) {
+                        net.join_extra();
+                    }
+                });
+            }
+        };
+        match read_frame(text, &to) {
+            Frame::Reply { ok: true, r, .. } => {
+                if r.as_deref() == Some(&*self.extra_ref.get().to_string()) {
+                    self.extra.borrow_mut().joined();
+                    // o que houve entre a conferência do outro canal e esta entrada
+                    Rc::clone(&self.host).catch_up();
+                }
+            }
+            Frame::Reply {
+                ok: false, reason, ..
+            } => refused(&reason),
+            Frame::SystemError(why) => refused(&why),
+            Frame::Closed => refused(""),
+            Frame::Broadcast { event, payload } => {
+                Rc::clone(&self.host).heard(&event, &payload);
+            }
+            Frame::Beat | Frame::Other => return false,
+        }
+        true
+    }
+
     /// Esta entrada ainda é a de agora e ainda não acabou?
     fn alive(&self, sock: &Sock) -> bool {
         sock.epoch == self.epoch.get() && sock.phase.get() != Phase::Dead
@@ -404,7 +475,10 @@ impl<H: Host> Wire<H> {
         if !self.alive(sock) {
             return;
         }
-        match read_frame(text, self.host.session().combat()) {
+        if self.extra_frame(sock, text) {
+            return;
+        }
+        match read_frame(text, &self.topic()) {
             Frame::Reply { ok: true, r, .. }
                 if sock.phase.get() == Phase::Joining
                     && r.as_deref() == Some(&*join_ref.to_string()) =>
@@ -480,7 +554,12 @@ impl<H: Host> Wire<H> {
                 && net.alive(&sock)
                 && *sock.token.borrow() != token
             {
-                let frame = token_frame(net.host.session().combat(), &token, net.next_ref());
+                let frame = token_frame(&net.topic(), &token, net.next_ref());
+                if let Some(to) = net.host.extra_topic().filter(|_| net.extra.borrow().live()) {
+                    let _ = sock
+                        .ws
+                        .send_with_str(&token_frame(&to, &token, net.next_ref()));
+                }
                 if sock.ws.send_with_str(&frame).is_ok() {
                     *sock.token.borrow_mut() = token;
                 }

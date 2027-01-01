@@ -125,6 +125,7 @@ P -f "$mig/grid-peca-origem.sql"
 P -f "$mig/grid-eventos-teto.sql"
 P -f "$mig/grid-refazer-peca.sql"
 P -f "$mig/grid-pedido.sql"
+P -f "$mig/grid-canal-do-mestre.sql"
 # O dano da ficha é do site: pede o que o molde do site tem a mais.
 P -f "$aqui/site_apoio.sql"
 P -f "$mig/personagem-dano.sql"

@@ -77,11 +77,11 @@ select 'política grid_ouvir_combate_jogadores em realtime.messages: só select,
                   and p.qual like '%broadcast%'
                   and p.with_check is null and p.permissive = 'PERMISSIVE')
 union all
-select 'nenhuma política do Grid em realtime.messages além da de leitura do canal',
+select 'nenhuma política do Grid em realtime.messages além das de leitura dos dois canais',
        not exists (select 1 from pg_policies p
                     where p.schemaname = 'realtime' and p.tablename = 'messages'
                       and p.policyname like 'grid\_%' escape '\'
-                      and p.policyname <> 'grid_ouvir_combate_jogadores')
+                      and p.policyname not in ('grid_ouvir_combate_jogadores', 'grid_ouvir_combate_mestre'))
 union all
 select 'todo combate tem a chave e a linha da vista',
        not exists (select 1 from public.grid_combate c

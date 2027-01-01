@@ -16,7 +16,7 @@ use centelha_grid_view::web::mesa as screen;
 use centelha_mesa_rede::browser::{
     BrowserSession, BrowserStorage, Host, META_ANON, META_URL, Told, Wire, meta, now_ms,
 };
-use centelha_mesa_rede::channel::{Check, Input};
+use centelha_mesa_rede::channel::{Check, Input, master_topic};
 use centelha_mesa_rede::session::NO_CONNECTION;
 use centelha_supabase::FetchTransport;
 use serde_json::Value;
@@ -195,13 +195,22 @@ impl Host for Master {
         let _ = self.told.set(told);
     }
 
-    /// O encerrar e o reabrir: o canal avisa, e quem diz é o banco.
-    fn heard(self: Rc<Self>, event: &str, _: &Value) -> bool {
-        let closing = event == "combate";
-        if closing {
+    /// O encerrar e o reabrir, e o número do último evento, pelo canal do Mestre: o canal avisa, e quem diz é o banco.
+    fn heard(self: Rc<Self>, event: &str, payload: &Value) -> bool {
+        let news = match event {
+            "combate" => true,
+            // o evento que a tela já tem (o gesto dela mesma) não pede nada
+            "seq" => payload["s"].as_u64() > screen::known_seq(),
+            _ => return false,
+        };
+        if news {
             self.catch_up();
         }
-        closing
+        true
+    }
+
+    fn extra_topic(&self) -> Option<String> {
+        Some(master_topic(self.remote.session().combat()))
     }
 
     fn closed(&self) -> bool {
