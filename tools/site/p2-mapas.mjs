@@ -26,12 +26,12 @@ export const drawnCombat = (query) => (query.mapa === DRAWN ? { status: 201, jso
 /** As funções dos desenhos, como as do banco. Só `table` tem um Mestre que é a pessoa de mentira. */
 export function addMapRoutes(fakeAuth, table, denied) {
   const line = ({ texto, ...d }) => ({ ...d, tamanho: Buffer.byteLength(texto) });
-  const gone = { status: 400, json: { code: 'P0002', details: null, hint: null, message: 'desenho_inexistente' } };
+  const gone = { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'desenho_inexistente' } };
   const rpc = (name, work) => fakeAuth.route('POST', (p) => p === `/rest/v1/rpc/${name}`, ({ entry, session }) => {
     if (!session) return denied;
     if (off) return { status: 404, json: { code: 'PGRST202', details: null, hint: null, message: `Could not find the function public.${name}` } };
     const a = JSON.parse(entry.body);
-    if ('p_mesa' in a && a.p_mesa !== table) return { status: 400, json: { code: 'P0002', details: null, hint: null, message: 'mesa_inexistente' } };
+    if ('p_mesa' in a && a.p_mesa !== table) return { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'mesa_inexistente' } };
     const d = 'p_desenho' in a ? rows.find((r) => r.id === a.p_desenho) : null;
     return 'p_desenho' in a && !d ? gone : work(a, d);
   });

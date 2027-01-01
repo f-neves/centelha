@@ -123,13 +123,6 @@ impl From<&Error> for DrawingError {
                     "A resposta do servidor chegou incompleta. Tente de novo.",
                 );
             }
-            // a falha do próprio servidor, no meio do caminho
-            Error::Http { status: 500.., .. } => {
-                return Self::new(
-                    F::Unsure,
-                    "O servidor falhou. Tente de novo em um instante.",
-                );
-            }
             Error::Http { code, message, .. } => (code.as_deref(), message.as_str()),
         };
         match (message, code) {
@@ -157,6 +150,12 @@ impl From<&Error> for DrawingError {
             (_, Some("PGRST202")) => Self::new(
                 F::NotYet,
                 "Os mapas da mesa ainda não estão ligados no site.",
+            ),
+            // a falha do próprio servidor, no meio do caminho. Só depois das recusas conhecidas: as de código P0002 (a mesa ou
+            // o desenho que não existe) também chegam com a situação 500
+            _ if matches!(e, Error::Http { status: 500.., .. }) => Self::new(
+                F::Unsure,
+                "O servidor falhou. Tente de novo em um instante.",
             ),
             _ => Self {
                 fault: F::Refused,

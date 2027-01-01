@@ -214,8 +214,8 @@ fn each_refusal_is_told_apart() {
         e.fault
     };
     for (status, code, message, want) in [
-        (404, "P0002", "mesa_inexistente", F::NotMaster),
-        (404, "P0002", "desenho_inexistente", F::Gone),
+        (500, "P0002", "mesa_inexistente", F::NotMaster),
+        (500, "P0002", "desenho_inexistente", F::Gone),
         (413, "PT413", "desenho_grande", F::TooBig),
         (413, "PT413", "desenhos_demais", F::Full),
         (409, "PT409", "id_recusado", F::IdTaken),
@@ -226,7 +226,9 @@ fn each_refusal_is_told_apart() {
         assert_eq!(fault(refusal(status, code, message)), want, "{message}");
     }
     assert_eq!(fault(None), F::Unsure);
-    assert_eq!(fault(refusal(503, "PGRST002", "sem banco")), F::Unsure);
+    for (status, code, message) in [(503, "PGRST002", "sem banco"), (500, "XX000", "caiu")] {
+        assert_eq!(fault(refusal(status, code, message)), F::Unsure, "{code}");
+    }
 }
 
 #[test]
@@ -253,8 +255,9 @@ fn a_combat_opens_on_the_copy_the_bank_keeps() {
         (refusal(413, "PT413", "mapas_demais"), "máximo de mapas"),
         (refusal(413, "PT413", "mapas_sem_espaco"), "espaço"),
         (refusal(413, "PT413", "mapa_grande"), "grande demais"),
-        (refusal(404, "P0002", "mesa_inexistente"), "Só o Mestre"),
+        (refusal(500, "P0002", "mesa_inexistente"), "Só o Mestre"),
         (refusal(404, "PGRST202", "x"), "ainda não estão ligados"),
+        (refusal(500, "XX000", "caiu"), "O servidor falhou"),
         (None, "Sem conexão"),
         (Some((200, json!(null))), "incompleta"),
     ] {

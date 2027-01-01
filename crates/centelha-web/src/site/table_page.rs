@@ -284,8 +284,8 @@ fn body(tab: &str, base: &str, reference: String) -> AnyView {
 pub(super) struct ReadyMap {
     pub(super) id: &'static str,
     /// O nome do arquivo (`nome`), que o combate usa.
-    name: &'static str,
-    about: &'static str,
+    pub(super) name: &'static str,
+    pub(super) about: &'static str,
     pub(super) text: &'static str,
 }
 
