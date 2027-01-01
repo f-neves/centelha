@@ -221,7 +221,7 @@ impl Page for DomPage {
 }
 
 /// O botão clicado: o combate e o que ele faz.
-fn clicked(e: &web_sys::Event) -> Option<(String, Act)> {
+fn clicked(e: &Event) -> Option<(String, Act)> {
     let button = e
         .target()?
         .dyn_into::<Element>()

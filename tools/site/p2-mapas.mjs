@@ -190,17 +190,16 @@ export async function checkMaps({ ctx, wasmAsked, base, open, ev, ready, dialogO
   await ready(early);
   await early.waitFor("document.getElementById('mapas-lista').textContent !== 'Carregando os mapas…'", 8000).catch(() => problem('sem as funções no banco, a página ficou carregando'));
   const none = await shown(early);
+  if (maps().length !== asked + 1) problem(`sem as funções no banco, a página fez ${maps().length - asked} pedidos`);
   // e o Escudo, sem elas: nem o link, nem frase, e os mapas prontos como sempre
   const { page: shield } = await open(`mesa?id=${master}`);
   await ready(shield);
-  asked += 1;
   await shield.waitFor("!document.getElementById('combate-abrir').disabled && document.querySelectorAll('#combates [data-combate]').length > 0", 15000).catch(() => problem('o Escudo não montou os combates sem as funções dos mapas'));
   await new Promise((ok) => setTimeout(ok, 300));
   const plain = await ev(shield, "({ link: document.getElementById('ir-mapas').hidden, nota: document.getElementById('combate-nota').textContent, meus: !!document.querySelector('#combate-mapa [data-meus]') })");
   if (!plain.link || plain.nota || plain.meus) problem(`o Escudo sem as funções dos mapas: ${JSON.stringify(plain)}`);
   my.off = false;
   if (none.text !== 'Os mapas da mesa ainda não estão ligados no site.' || none.form || none.erro) problem(`sem as funções no banco: ${JSON.stringify(none)}`);
-  if (maps().length !== asked + 1) problem(`sem as funções no banco, a página fez ${maps().length - asked} pedidos`);
   for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_desenhos_da_mesa/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   return `ilhas em ${hydrateMs} ms; ${edited}`;
 }

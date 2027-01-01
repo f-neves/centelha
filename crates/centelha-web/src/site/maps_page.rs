@@ -1,6 +1,6 @@
 //! A página `mesa/mapas/` (ADR 0023): os mapas que o Mestre desenhou nesta mesa. Ela tem a casca das páginas da mesa
-//! ([`super::table_page::TablePageView`]) e o pacote próprio (`centelha-meus-mapas`), mas ainda não está na barra de abas, e
-//! nenhuma página leva a ela: o link entra quando o banco estiver pronto. O endereço é `mesa/mapas?id=<mesa>`; com
+//! ([`super::table_page::TablePageView`]) e o pacote próprio (`centelha-meus-mapas`), mas não está na barra de abas:
+//! quem leva a ela é o link "Meus mapas" do Escudo, que só aparece quando o banco tem onde guardá-los. O endereço é `mesa/mapas?id=<mesa>`; com
 //! `&desenho=<mapa>`, a lista dá lugar ao editor.
 
 use leptos::prelude::*;
