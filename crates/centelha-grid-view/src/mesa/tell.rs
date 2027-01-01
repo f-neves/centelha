@@ -13,6 +13,9 @@ use crate::combat::{self, capital, order_text};
 use crate::menu::{name_opening, named, opening_noun};
 use crate::orders::use_text;
 
+/// A porta a que a peça não tem como ir.
+const NO_WAY: &str = "não há caminho livre até a porta";
+
 impl Table {
     /// O Tick em que a peça entra na luta, se ela ainda não entrou.
     pub fn enters_at(&self, id: u32) -> Option<u32> {
@@ -44,7 +47,15 @@ impl Table {
             .err()
             .filter(|why| why.to_string() == phrase)
             .and_then(|why| self.too_early(&i, &why));
-        refusal_line(&better.unwrap_or_else(|| name_opening(self.map(), &i, phrase)))
+        refusal_line(&better.unwrap_or_else(|| self.named_refusal(&i, phrase)))
+    }
+
+    /// A recusa `phrase` do gesto, com o nome da abertura. Na luta, a porta que se recusa pela distância é a que não tem
+    /// caminho: com ele, o gesto teria virado a ordem de ir até ela.
+    fn named_refusal(&self, intent: &Intent, phrase: &str) -> String {
+        let far = combat::is_far_door(intent, phrase, |id| self.in_clock(id));
+        let phrase = if far { NO_WAY } else { phrase };
+        name_opening(self.map(), intent, phrase)
     }
 
     /// A prévia do gesto sob o ponteiro, em texto, e se ele passa. `way` é o custo do caminho até lá, em milésimos de
@@ -57,7 +68,7 @@ impl Table {
                     return (capital(&t), false);
                 }
                 if matches!(intent, Intent::Door { .. } | Intent::StrikeDoor { .. }) {
-                    let why = name_opening(self.map(), intent, &why.to_string());
+                    let why = self.named_refusal(intent, &why.to_string());
                     return (capital(&why), false);
                 }
             }
@@ -524,9 +535,9 @@ mod tests {
         assert_eq!(t.tell(&step(&t, 1, -30), None).0, "Clique para dar a ordem");
     }
 
-    /// O Tick em que ninguém saiu do lugar: a tela diz só isso, e não por quê (havia ordem que não andou, ou recusada).
+    /// O Tick diz quem saiu do lugar, e de cada ordem recusada, de quem ela é e por quê. De muitas, só a conta.
     #[test]
-    fn the_closed_tick_says_what_moved_and_never_why_not() {
+    fn the_closed_tick_says_what_moved_and_whose_order_was_refused() {
         let closed = |positions: Vec<(u32, Point)>, refused: Vec<(u32, MoveRefusal)>| {
             event_line(&EventKind::TickClosed {
                 tick: 3,
@@ -544,11 +555,21 @@ mod tests {
         );
         assert_eq!(
             closed(vec![], no()),
-            "Tick 3 fechado: nenhuma peça andou; 1 ordem foi recusada."
+            "Tick 3 fechado: nenhuma peça andou; a ordem da peça 1 foi recusada: a peça ainda não entrou na luta."
         );
         assert_eq!(
             closed(vec![(2, at)], no()),
-            "Tick 3 fechado: a peça 2 andou; 1 ordem foi recusada."
+            "Tick 3 fechado: a peça 2 andou; a ordem da peça 1 foi recusada: a peça ainda não entrou na luta."
+        );
+        let two = vec![(1, MoveRefusal::Blow), (4, MoveRefusal::Rising)];
+        assert_eq!(
+            closed(vec![], two),
+            "Tick 3 fechado: nenhuma peça andou; foram recusadas as ordens da peça 1 (no Tick do Golpe não se anda) e da peça 4 (a peça está se levantando, e não anda até acabar)."
+        );
+        let many = (1..=5).map(|id| (id, MoveRefusal::Blow)).collect();
+        assert_eq!(
+            closed(vec![], many),
+            "Tick 3 fechado: nenhuma peça andou; 5 ordens foram recusadas."
         );
     }
 

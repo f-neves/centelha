@@ -546,6 +546,95 @@ pub(super) mod tests {
         assert!(seat("43", Some(7), &[]).scene(&[]).0.known.is_none());
     }
 
+    /// A cena na tela de quem está no ponto `at` do mapa `map`, no combate que guarda o chão visto.
+    fn scene_from(map: &Value, at: Point) -> Scene {
+        use centelha_grid::board::view::{Audience, Memory, project_with};
+        use centelha_grid::board::{Intent, Owner, Role, apply, validate, wire};
+        use centelha_grid::clock::Mode;
+        let map = Map::from_json(&map.to_string()).unwrap();
+        let mut board = Board::new(&map, Mode::Pgr);
+        let put = Intent::Place {
+            piece: 1,
+            body: since::tests::body(at, Owner::Player(7)),
+        };
+        for e in validate(&board, &map, Role::Master, &put).unwrap() {
+            apply(&mut board, &map, &e).unwrap();
+        }
+        let sent = project_with(&board, &map, Audience::Players, Memory::Floor);
+        let (known, _) = centelha_grid::door::Doors::new(&map).players_map(&map);
+        let seat = Seat::open(
+            &wire::view_to_json(&sent).unwrap(),
+            &wire::view_hash_text(&sent),
+            // o servidor manda o mapa sem o chão, que vem na vista
+            &known.without_floor().players_text(),
+            Some(7),
+            Vec::new(),
+        )
+        .unwrap();
+        let (scene, _) = seat.scene(&[]);
+        assert!(scene.known.is_some());
+        scene
+    }
+
+    /// Tudo o que a placa recebe do chão e dos muros dela.
+    fn drawn(map: &Value, at: Point) -> [Vec<u8>; 4] {
+        let scene = scene_from(map, at);
+        let soil = crate::place::Soil::packed(scene.soil.as_ref());
+        assert!(soil[3] > 0.0, "a cripta tem a cara dela");
+        [
+            crate::mesh::floor(&scene).0.0,
+            crate::mesh::walls(&scene).0.0,
+            crate::fog::texels(&scene, &scene.fog()),
+            soil.iter().flat_map(|v| v.to_le_bytes()).collect(),
+        ]
+    }
+
+    /// O tronco que o grupo ainda não viu de perto é um muro como outro: a forma redonda diria que ali há uma árvore.
+    #[test]
+    fn a_trunk_not_seen_yet_is_a_plain_wall() {
+        let map: Value = serde_json::from_str(include_str!(
+            "../../centelha-web/art/grid/mapas/floresta-fechada.json"
+        ))
+        .unwrap();
+        let whole = crate::sala::from_map(&Map::from_json(&map.to_string()).unwrap(), &[]);
+        let scene = scene_from(&map, Point::new(100, 1480).unwrap());
+        let round = |s: &Scene| (0..s.walls.len()).filter(|&i| s.grown(i).is_some()).count();
+        let known = |s: &Scene| s.walls.iter().filter(|w| w.heights_cm.is_some()).count();
+        assert_eq!(scene.walls.len(), whole.walls.len());
+        assert!(known(&scene) < known(&whole));
+        assert!(round(&scene) > 0 && round(&scene) < round(&whole));
+    }
+
+    /// As tintas não contam nada que o grupo não viu: com e sem porta secreta, e com a sala não vista de outro jeito, a placa
+    /// recebe os mesmos bytes.
+    #[test]
+    fn the_look_of_the_place_tells_nothing_unseen() {
+        let map: Value = serde_json::from_str(include_str!(
+            "../../centelha-web/art/grid/mapas/cripta.json"
+        ))
+        .unwrap();
+        // na antecâmara, com as portas fechadas
+        let at = Point::new(500, 900).unwrap();
+        let today = drawn(&map, at);
+        let mut plain = map.clone();
+        let walls = plain["muros"].as_array_mut().unwrap();
+        while let Some(i) = walls.iter().position(|w| w["secreta"] == true) {
+            walls[i - 1]["ate"] = walls[i + 1]["ate"].clone();
+            walls.drain(i..=i + 1);
+        }
+        assert!(drawn(&plain, at) == today, "a porta secreta aparece");
+        // a câmara do fundo perde o estrado e o entulho
+        let mut other = map.clone();
+        let floors = other["regioes"].as_array_mut().unwrap();
+        let all = floors.len();
+        floors.retain(|r| r["altura"] != 40 && r["pontos"][0][0] != 1780);
+        assert_eq!(floors.len() + 2, all);
+        assert!(drawn(&other, at) == today, "a sala não vista aparece");
+        // e, na própria câmara, a diferença se vê
+        let there = Point::new(1900, 800).unwrap();
+        assert!(drawn(&other, there) != drawn(&map, there));
+    }
+
     /// O caminho que passa por chão não visto diz isso; o que não passa, não.
     #[test]
     fn the_route_over_the_unseen_floor_says_so() {

@@ -49,6 +49,7 @@ pub mod place;
 mod repeat;
 mod roll;
 mod say;
+mod stuck;
 mod tell;
 mod undo;
 pub mod wound;

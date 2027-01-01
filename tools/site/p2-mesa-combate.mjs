@@ -1907,6 +1907,17 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await show(page);
     if (!(await choose(page, wolf))) return '';
     if (JSON.stringify(await options()) !== JSON.stringify(['Desta peça', 1, ['Mordida (P 2, G 1, R 3)']])) problem(`os ataques do lobo: ${JSON.stringify(await options())}`);
+    // na criatura, as armas do livro ficam atrás de um item só, até o Mestre o escolher
+    const book = () => ev(page, "(() => { const g = document.getElementById('mesa-acao-livro'), l = document.getElementById('mesa-acao-qual'); return [getComputedStyle(g).display !== 'none', !g.previousElementSibling.hidden, l.value]; })()");
+    const pick = (v) => ev(page, `(() => { const l = document.getElementById('mesa-acao-qual'); l.value = ${JSON.stringify(v)}; l.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    if (JSON.stringify(await book()) !== JSON.stringify([false, true, ''])) problem(`as armas do livro na criatura: ${JSON.stringify(await book())}`);
+    await pick('livro');
+    if (JSON.stringify(await book()) !== JSON.stringify([true, false, ''])) problem(`as armas do livro, abertas: ${JSON.stringify(await book())}`);
+    // na peça sem ataque seu, a lista é inteira; de volta à criatura, as armas continuam abertas
+    if (!(await choose(page, 2))) return '';
+    if (JSON.stringify(await book()) !== JSON.stringify([true, false, ''])) problem(`as armas do livro na peça do jogador: ${JSON.stringify(await book())}`);
+    if (!(await choose(page, wolf))) return '';
+    if (JSON.stringify(await book()) !== JSON.stringify([true, false, ''])) problem(`as armas do livro, de volta à criatura: ${JSON.stringify(await book())}`);
     // o que rolar em cada um, com o alcance
     const BITE = '3d6; dano 1d6 +3 (P) · perf. 0';
     const toRoll = () => ev(page, "(() => { const l = document.getElementById('mesa-acao-rolagens'); return l.hidden ? null : [...l.children].map((r) => [r.textContent, r.getAttribute('aria-current')]); })()");
