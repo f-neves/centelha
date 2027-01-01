@@ -22,6 +22,7 @@ use centelha_grid::tick::Order;
 use std::cell::Ref;
 
 use super::Table;
+use super::stuck::{Stuck, stuck};
 use crate::combat::{Held, capital, closing, held, listed, on_blow};
 
 /// De que evento uma consequência veio.
@@ -59,6 +60,8 @@ pub(super) struct TickFacts {
     pub(super) held: Vec<Held>,
     /// As peças cuja ordem de passar por uma janela acabou no Tick com ela fechada.
     pub(super) shut_out: Vec<u32>,
+    /// As peças que miram outra e não saíram do lugar neste Tick.
+    pub(super) stuck: Vec<Stuck>,
 }
 
 /// Os `esbarrou` do fechamento de um Tick, ou do completar.
@@ -137,6 +140,7 @@ pub(super) fn facts(map: &Map, before: &Board, after: &Board, k: &EventKind) -> 
         reached: more.users.iter().filter_map(to).collect(),
         held: held(before, after, map, doors),
         shut_out: shut_out(before, after, k),
+        stuck: stuck(map, before, after, k),
     })
 }
 
@@ -444,7 +448,7 @@ impl Table {
             ) => {
                 let struck = self.tick_facts(c, seq).struck;
                 let moved = positions.iter().map(|p| p.0);
-                self.tick_line(*tick, moved, refused.len(), &struck)
+                self.tick_line(*tick, moved, refused, &struck)
             }
             (
                 EventKind::Ordered {

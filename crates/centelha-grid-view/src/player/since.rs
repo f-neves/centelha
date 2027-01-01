@@ -75,8 +75,8 @@ fn near_line(p: Point, a: Point, b: Point) -> bool {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Since {
     tick: bool,
-    /// As peças de quem olha que pararam, e onde acabava o caminho de cada uma.
-    stopped: Vec<(u32, Point)>,
+    /// As peças de quem olha que pararam, e onde acabava o caminho de cada uma, se a vista o diz.
+    stopped: Vec<(u32, Option<Point>)>,
     held: Vec<Held>,
 }
 
@@ -152,7 +152,7 @@ fn stopped<'a>(
     before: &'a View,
     after: &'a View,
     me: Option<u32>,
-) -> impl Iterator<Item = (u32, Point)> + 'a {
+) -> impl Iterator<Item = (u32, Option<Point>)> + 'a {
     before.pieces.iter().filter_map(move |was| {
         if me.is_none() || Seat::owner(was) != me {
             return None;
@@ -163,21 +163,23 @@ fn stopped<'a>(
             Order::GoTo { dest, .. } => std::slice::from_ref(dest),
             _ => return None,
         };
-        // o caminho que não se mostra a ele vem como o lugar da própria peça: não se sabe onde acaba
-        let &end = path.last().filter(|_| path.iter().any(|&p| p != was.pos))?;
-        // quem chegou ao alcance da porta começou a ação nela, e não parou antes de nada
-        let uses = matches!(order, Order::Use { .. });
+        let &last = path.last()?;
+        // o caminho que cruza um muro do mapa do grupo vem como o lugar da própria peça: não se sabe onde acaba, mas lá ela não
+        // chega
+        let end = path.iter().any(|&p| p != was.pos).then_some(last);
         let now = after.pieces.iter().find(|p| p.piece == was.piece)?;
+        // quem chegou ao alcance da porta começou a ação nela, e não parou antes de nada
+        let uses = end.is_none() || matches!(order, Order::Use { .. });
         let at_door = uses && now.own.as_ref()?.phase != Some(TimingPhase::Idle);
         (!at_door && halted(after, was.piece, end)).then_some((was.piece, end))
     })
 }
 
-/// A peça está sem ordem e fora do ponto `end`.
-fn halted(now: &View, id: u32, end: Point) -> bool {
+/// A peça está sem ordem e fora do ponto `end`, se ele se sabe.
+fn halted(now: &View, id: u32, end: Option<Point>) -> bool {
     now.pieces.iter().any(|p| {
         let idle = p.own.as_ref().is_some_and(|own| own.order.is_none());
-        p.piece == id && idle && !same_place(p.pos, end)
+        p.piece == id && idle && end.is_none_or(|end| !same_place(p.pos, end))
     })
 }
 
@@ -250,7 +252,12 @@ mod tests {
         }
 
         fn open(start: Point, others: &[(u32, Point, bool)], fight: bool) -> Self {
-            let map = Map::from_json(ROOM).unwrap();
+            Self::on(ROOM, start, others, fight)
+        }
+
+        /// No mapa `room`, que para o grupo é o [`ROOM`].
+        fn on(room: &str, start: Point, others: &[(u32, Point, bool)], fight: bool) -> Self {
+            let map = Map::from_json(room).unwrap();
             let mut board = Board::new(&map, Mode::Pgr);
             let mut put = vec![Intent::Place {
                 piece: 1,
@@ -377,6 +384,31 @@ mod tests {
         assert_eq!(with.0.iter().filter(|s| *s == STOPPED).count(), 1);
         assert!(with.0.iter().all(|s| s.is_empty() || s == STOPPED));
         assert!(with.1.x() < 350, "{:?}", with.1);
+    }
+
+    /// A ordem que cruza um muro do mapa do grupo vem sem o caminho, e a parada se diz igual. Os dois mundos: um muro inteiro, e o
+    /// mesmo muro com uma porta secreta fechada.
+    #[test]
+    fn the_stop_at_a_wall_is_told_with_and_without_a_secret_door_in_it() {
+        let whole = r#"{"de": [1000, 350], "ate": [1000, 1000], "espessura": 10, "tapa": true}"#;
+        assert_eq!(ROOM.matches(whole).count(), 1);
+        let gap = ROOM.replace(
+            whole,
+            r#"{"de": [1000, 350], "ate": [1000, 600], "espessura": 10, "tapa": true},
+            {"de": [1000, 600], "ate": [1000, 700], "espessura": 10, "tipo": "porta", "estado": "fechada",
+                "secreta": true, "quem_abre": "todos"},
+            {"de": [1000, 700], "ate": [1000, 1000], "espessura": 10, "tapa": true}"#,
+        );
+        let told = |map: &str| {
+            let mut w = World::on(map, p(800, 650), &[], true);
+            assert_eq!(w.act(&walk(p(1300, 650))), None);
+            (w.ticks(8), w.at())
+        };
+        let (wall, secret) = (told(ROOM), told(&gap));
+        assert_eq!(wall, secret);
+        assert_eq!(wall.0.iter().filter(|s| *s == STOPPED).count(), 1);
+        assert!(wall.0.iter().all(|s| s.is_empty() || s == STOPPED));
+        assert!(wall.1.x() < 1000, "{:?}", wall.1);
     }
 
     /// Fora da luta, os dois mundos: quem barra está escondido, ou à vista de quem dobra a porta. A peça para no mesmo lugar, e
@@ -561,7 +593,7 @@ mod tests {
     fn the_whole_view_takes_the_words_back() {
         let mut since = Since {
             tick: true,
-            stopped: vec![(1, p(700, 300))],
+            stopped: vec![(1, Some(p(700, 300)))],
             held: Vec::new(),
         };
         let w = World::new(&[]);

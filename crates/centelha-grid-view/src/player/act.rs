@@ -18,6 +18,9 @@ use crate::orders::{Aim, aim};
 pub(super) const UNSEEN_WAY: &str =
     "Não dá para ver todo o chão do caminho: a peça vai até onde der";
 
+/// A porta a que a peça não tem como ir.
+const NO_WAY: &str = "não há caminho até a porta, pelo que você vê";
+
 impl Seat {
     /// A peça é de quem olha e está na luta: só aí valem as ordens com alvo.
     pub fn fights(&self, id: u32) -> bool {
@@ -127,10 +130,32 @@ impl Seat {
         known.misses(&points)
     }
 
+    /// Na luta, o gesto na porta vira a ordem de ir até ela. O que chega aqui recusado pela distância é o de quem não tem
+    /// caminho: por algo à vista no meio, ou por chão que o grupo não viu. A frase é a mesma.
+    fn no_way(&self, intent: &Intent, phrase: &str) -> bool {
+        combat::is_far_door(intent, phrase, |id| self.fights(id))
+    }
+
+    /// A recusa do servidor ao gesto `intent`, na frase dele ou numa que diz mais.
+    pub fn refusal(&self, intent: &Intent, phrase: &str) -> String {
+        let phrase = if self.no_way(intent, phrase) {
+            NO_WAY
+        } else {
+            phrase
+        };
+        name_opening(&self.map, intent, phrase)
+    }
+
+    /// De que peça é o "Outra coisa…" do menu aberto em `on`: a própria, mesmo sem escolher antes, ou a escolhida.
+    pub fn asker(&self, chosen: Option<u32>, on: Option<u32>) -> Option<u32> {
+        let mine = |id: &u32| self.is_mine(*id);
+        on.filter(mine).or(chosen.filter(mine))
+    }
+
     /// A recusa, com o Tick em que a peça entra na luta, se é por isso.
     fn refused(&self, intent: &Intent, why: &Refusal) -> String {
         let (Intent::Order { piece, .. } | Intent::Move { piece, .. }) = intent else {
-            return name_opening(&self.map, intent, &why.to_string());
+            return self.refusal(intent, &why.to_string());
         };
         combat::enters_at(&self.board, *piece)
             .filter(|_| combat::not_entered(why))

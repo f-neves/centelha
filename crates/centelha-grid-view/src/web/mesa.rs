@@ -1132,7 +1132,7 @@ impl Mesa {
                 // depois das consequências: o "por causa disso" delas fala do Tick
                 let mut doors = Vec::new();
                 for e in &fresh {
-                    let going = self.table.going_lines(&e.kind);
+                    let going = self.table.going_told(e);
                     self.lines.extend(going.into_iter().map(Line::from));
                     let lines = self.table.door_lines(&e.kind);
                     self.lines.extend(lines.into_iter().map(Line::from));
