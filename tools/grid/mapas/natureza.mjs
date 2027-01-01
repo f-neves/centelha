@@ -45,7 +45,8 @@ function thicket() {
   const grown = [[1850, 1330, 21, 190], [560, 1830, 22, 210], [1620, 330, 23, 200], [2320, 1830, 24, 180], [300, 300, 25, 170]];
   // e nenhum tronco de pé em cima dos caídos
   const logs = [[[1010, 1420], [1180, 1620]], [[1640, 1010], [1830, 1120]]];
-  const spots = grown.map(([x, y, , size]) => [x, y, size * 0.35]);
+  // o canto de onde a sonda dos testes parte fica livre
+  const spots = [[100, 100], ...grown.map(([x, y, , size]) => [x, y, size * 0.35])];
   const trees = woods({
     width, height, seed: 1742, radii: [18, 62],
     gap: () => 125,

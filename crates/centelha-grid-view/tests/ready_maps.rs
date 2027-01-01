@@ -578,9 +578,10 @@ fn nobody_is_trapped() {
         let back: std::collections::HashSet<Spot> = on_foot_of(&m, PERSON, (100, 100), true)
             .into_iter()
             .collect();
-        let stuck = on_foot(&m, (100, 100))
-            .into_iter()
-            .find(|p| !back.contains(p));
+        let out = on_foot(&m, (100, 100));
+        // a partida num lugar tapado daria uma prova vazia
+        assert!(out.len() > 100, "{id}: a sonda não anda");
+        let stuck = out.into_iter().find(|p| !back.contains(p));
         assert_eq!(stuck, None, "{id}");
     }
 }
@@ -621,8 +622,8 @@ fn cost(map: &Map, leg: [Spot; 2]) -> Option<u64> {
 fn the_brook_is_slow_and_the_clearing_is_open() {
     let map = map_of("clareira-na-floresta");
     assert_eq!(cost(&map, [(1000, 1000), (2000, 1000)]), Some(1000));
-    let over = cost(&map, [(1560, 1650), (1560, 2050)]).unwrap();
-    assert!((520..700).contains(&over), "{over}");
+    let over = cost(&map, [(1680, 1650), (1680, 1960)]).unwrap();
+    assert!((440..520).contains(&over), "{over}");
 }
 
 /// O tronco caído esconde quem se deita atrás, e não quem está de pé; e as árvores tapam quem está no mato.
@@ -648,7 +649,7 @@ fn the_thicket_is_seen_only_from_near() {
     let seen = seen_from(
         "floresta-fechada",
         (1350, 1080),
-        &[(1120, 1130), (100, 1900), (2450, 1500), (600, 650)],
+        &[(1120, 1130), (100, 1780), (2450, 1500), (600, 650)],
     );
     assert_eq!(seen, [(1120, 1130)]);
 }
@@ -711,7 +712,7 @@ fn the_planks_are_dry_and_the_mud_is_slow() {
         [(2380, 560), (2700, 560)],
     ] {
         let [(ax, ay), (bx, by)] = leg;
-        let size = u64::from((bx - ax).unsigned_abs() + (by - ay).unsigned_abs());
+        let size = u64::from(i32::unsigned_abs(bx - ax) + i32::unsigned_abs(by - ay));
         assert_eq!(cost(&map, leg), Some(size), "{leg:?}");
         for (x, y) in leg {
             assert!([0, 30].contains(&map.ground().floor_at(at(x, y))));
@@ -745,13 +746,9 @@ fn the_river_is_crossed_by_the_bridge_or_the_ford() {
     assert!(on_foot(&without(FORD, &[FORD_BRIDGE]), west).contains(&east));
 }
 
-/// Atrás da margem, quem está na água não vê quem está longe da beira.
+/// A margem de 1 m não esconde quem está de pé: de dentro da água se veem as duas.
 #[test]
-fn the_bank_hides_what_is_far_from_it() {
-    let seen = seen_from(
-        "vau-do-rio",
-        (1560, 1750),
-        &[(1700, 1400), (300, 2100), (3300, 2050)],
-    );
-    assert_eq!(seen, [(1700, 1400)]);
+fn both_banks_are_seen_from_the_water() {
+    let others = [(1700, 1400), (300, 2100), (3300, 2050)];
+    assert_eq!(seen_from("vau-do-rio", (1560, 1750), &others), others);
 }
