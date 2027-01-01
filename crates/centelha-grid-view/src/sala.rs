@@ -5,8 +5,8 @@
 //! Não há imagem do mapa; o chão fica na cor de base.
 //!
 //! O chão do motor (`Map::ground`) vai junto na cena: o pé de cada peça, o custo de subir e a visão com altura
-//! saem dele. O desenho só repete as alturas em `f32`: cada piso do mapa vira a caixa do polígono (a sala só tem
-//! retângulos), plano ou em rampa ao longo de x ou de z, e as faces verticais entre níveis são desenhadas em
+//! saem dele. O desenho só repete as alturas em `f32`: cada piso do mapa vira o retângulo dele, ou, se tem outra forma,
+//! trapézios (`levels.rs`), plano ou em rampa ao longo de x ou de z, e as faces verticais entre níveis são desenhadas em
 //! pedaços de até 25 cm, da altura de baixo à de cima.
 //!
 //! As peças ficam numa disposição fixa que mostra as regras: a primeira (do jogador) encostada no muro que tapa,
@@ -27,6 +27,7 @@ use centelha_grid::known::CELL_CM;
 use centelha_grid::map::{Map, RegionKind};
 
 use crate::doors::Doors;
+use crate::levels;
 use crate::scene::{self, Art, CLOSE_REACH_CM, Region, Scene, Slope, Wall};
 
 /// O texto do mapa da sala, embutido no pacote.
@@ -177,13 +178,13 @@ fn ramp_at(slope: GroundSlope, x: f32, y: f32) -> f32 {
     }
 }
 
-/// Os pisos do mapa no desenho: a caixa de cada polígono, com a altura do motor nos lados. O piso sem altura
+/// Os pisos do mapa no desenho, quando todos são retângulos ([`levels::all_square`]), com a altura do motor nos lados. O piso sem altura
 /// fica no 0, como no motor.
 ///
 /// Onde dois se cobrem vale o último da lista, como no motor (CB10), e quem desenha e quem clica ficam com o mais alto: o que um
 /// piso posterior e mais baixo cobre sai do desenho ([`carve`]), e as duas contas passam a dar o mesmo. É o que abre o fosso no
 /// térreo.
-fn regions(map: &Map) -> Vec<Region> {
+fn boxes(map: &Map) -> Vec<Region> {
     let ground = Region::flat(0.0, 0.0, m(map.width()), m(map.height()), 0.0);
     let (mut plain, mut levels) = (vec![ground], Vec::new());
     for r in map
@@ -264,16 +265,29 @@ fn carved(r: &Region, next: &Region) -> Vec<Region> {
         h0: r.height_at(x0, z0),
         h1: r.height_at(x1, z1),
         slope: r.slope,
+        lean: r.lean,
     })
     .collect()
+}
+
+/// Os pisos do mapa no desenho, e as faces entre eles. O nível de outra forma sai pelo polígono ([`levels`]).
+fn floors_of(map: &Map) -> (Vec<Region>, Vec<Wall>) {
+    let (width, height) = (m(map.width()), m(map.height()));
+    if !levels::all_square(map)
+        && let Some((regions, edges)) = levels::regions(map)
+    {
+        let sides = along_edges(edges, &regions, width, height);
+        return (regions, sides);
+    }
+    let regions = boxes(map);
+    let sides = faces(&regions, width, height);
+    (regions, sides)
 }
 
 /// As faces verticais entre níveis: as bordas dos pisos altos e os lados das rampas ([`scene::ledges`]), em
 /// pedaços de até 25 cm, cada um da altura de um lado à do outro. Na borda do mapa não há face. Com chão abaixo do térreo, também
 /// as bordas do que está no térreo ou abaixo, que o `ledges` não traz: as paredes do fosso e os lados da ponte.
 fn faces(regions: &[Region], width: f32, height: f32) -> Vec<Wall> {
-    let inside = |(x, z): (f32, f32)| x >= 0.0 && z >= 0.0 && x <= width && z <= height;
-    let mut out = Vec::new();
     let mut edges = scene::ledges(regions);
     if regions.iter().any(|r| r.h0.min(r.h1) < 0.0) {
         let low = regions
@@ -284,6 +298,13 @@ fn faces(regions: &[Region], width: f32, height: f32) -> Vec<Wall> {
             [(c[0], c[1]), (c[1], c[2]), (c[2], c[3]), (c[3], c[0])]
         }));
     }
+    along_edges(edges, regions, width, height)
+}
+
+/// As faces ao longo de cada trecho de borda, onde os dois lados têm alturas diferentes.
+fn along_edges(edges: Vec<scene::Ledge>, regions: &[Region], width: f32, height: f32) -> Vec<Wall> {
+    let inside = |(x, z): (f32, f32)| x >= 0.0 && z >= 0.0 && x <= width && z <= height;
+    let mut out = Vec::new();
     for (a, b) in edges {
         let (dx, dz) = (b.0 - a.0, b.1 - a.1);
         let len = crate::math::sqrt(dx * dx + dz * dz);
@@ -408,7 +429,10 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
 /// A cena do mapa montado com o chão que o grupo viu ([`Map::with_floor`]). Sem ele, a do mapa inteiro.
 pub fn from_seen(map: &Map, floor: Option<&SeenFloor>, arts: &[Art]) -> Scene {
     let (width, height) = (m(map.width()), m(map.height()));
-    let regions = floor.map_or_else(|| regions(map), seen_regions);
+    let (regions, mut sides) = floor.map_or_else(
+        || floors_of(map),
+        |seen| (seen_regions(seen), seen_faces(seen)),
+    );
     let ground = map.ground();
     let difficult = map
         .regions()
@@ -455,8 +479,7 @@ pub fn from_seen(map: &Map, floor: Option<&SeenFloor>, arts: &[Art]) -> Scene {
         .iter()
         .map(|e| ((m(e.a().x()), m(e.a().y())), (m(e.b().x()), m(e.b().y()))))
         .collect::<Vec<_>>();
-    // as faces entre níveis, e a beira do mapa como um friso baixo no chão, para ver onde barra
-    let mut sides = floor.map_or_else(|| faces(&regions, width, height), seen_faces);
+    // além das faces entre níveis, a beira do mapa como um friso baixo no chão, para ver onde barra
     sides.extend(ledges.iter().map(|&(a, b)| Wall {
         a,
         b,
@@ -2113,7 +2136,200 @@ mod tests {
                 .regions()
                 .iter()
                 .filter(|r| r.kind() == RegionKind::Floor);
-            assert_eq!(regions(&map).len(), 1 + floors.count(), "{}", map.name());
+            assert_eq!(boxes(&map).len(), 1 + floors.count(), "{}", map.name());
+        }
+    }
+
+    fn polygon_text(points: &[(i32, i32)], more: &str) -> String {
+        let list: Vec<String> = points.iter().map(|(x, y)| format!("[{x},{y}]")).collect();
+        format!(r#"{{"tipo":"piso","pontos":[{}]{more}}}"#, list.join(","))
+    }
+
+    /// O nível tem a forma do polígono: o canto da caixa dele, fora do triângulo, é o térreo, no desenho e no clique. A face
+    /// segue a borda inclinada, e não há face onde a caixa acabava.
+    #[test]
+    fn a_level_has_the_shape_of_its_polygon() {
+        let triangle = polygon_text(&[(400, 200), (1200, 200), (400, 1000)], r#","altura":150"#);
+        let s = from_map(&floors(&triangle), &[]);
+        for (at, want) in [((500, 300), 150.0), ((1100, 900), 0.0), ((700, 600), 150.0)] {
+            assert!((drawn_at(&s, at.0, at.1) - want).abs() < 0.1, "{at:?}");
+        }
+        let ray = crate::camera::Ray {
+            origin: crate::math::Vec3::new(11.0, 20.0, 9.0),
+            dir: crate::math::Vec3::new(0.0, -1.0, 0.0),
+        };
+        let hit = crate::pick::pick(&s, &ray, crate::math::Vec3::new(1.0, 0.0, 0.0));
+        assert!(
+            matches!(hit, Some(crate::pick::Hit::Floor { y, .. }) if y == 0.0),
+            "{hit:?}"
+        );
+        let face = |x: f32, z: f32| {
+            s.sides
+                .iter()
+                .find(|w| dist_to_segment((x, z), w.a, w.b) < 0.01)
+                .map(|w| (w.base, w.base + w.height))
+        };
+        assert_eq!(face(8.0, 6.0), Some((0.0, 1.5)), "a borda inclinada");
+        assert_eq!(face(4.0, 5.0), Some((0.0, 1.5)), "a borda reta");
+        assert_eq!(face(12.0, 9.0), None, "o lado da caixa");
+        assert_eq!(face(8.0, 10.0), None, "o outro lado da caixa");
+    }
+
+    /// As regiões do desenho pelo polígono cobrem o mapa inteiro, sem uma sobre a outra, e as faces não se repetem.
+    #[test]
+    fn the_pieces_cover_the_map_once() {
+        let map = floors(
+            &[
+                // encosta no seguinte, numa borda inclinada
+                polygon_text(&[(1500, 100), (1900, 300), (1700, 900)], r#","altura":200"#),
+                polygon_text(
+                    &[
+                        (300, 200),
+                        (1500, 100),
+                        (1700, 900),
+                        (900, 600),
+                        (500, 1300),
+                    ],
+                    r#","altura":100"#,
+                ),
+                polygon_text(
+                    &[(200, 900), (1000, 300), (1200, 1200)],
+                    r#","altura":-100"#,
+                ),
+                floor_text(
+                    (600, 400, 1000, 800),
+                    r#","rampa":{"de":[650,450,100],"ate":[950,750,-100]}"#,
+                ),
+            ]
+            .join(","),
+        );
+        let s = from_map(&map, &[]);
+        let area: f32 = s
+            .regions
+            .iter()
+            .map(|r| (r.x1 - r.x0 + (r.lean[1] - r.lean[0]) * 0.5) * (r.z1 - r.z0))
+            .sum();
+        assert!((area - 280.0).abs() < 0.01, "{area}");
+        // e a malha é a das regiões: os triângulos dela somam o mesmo
+        let (bytes, count) = crate::mesh::floor(&s);
+        let v: Vec<f32> = bytes
+            .0
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&b| f32::from_le_bytes(b))
+            .collect();
+        assert_eq!(v.len(), count as usize * 3);
+        let drawn: f32 = v
+            .as_chunks::<9>()
+            .0
+            .iter()
+            .map(|t| ((t[3] - t[0]) * (t[8] - t[2]) - (t[6] - t[0]) * (t[5] - t[2])).abs() * 0.5)
+            .sum();
+        assert!((drawn - 280.0).abs() < 0.01, "{drawn}");
+        for (i, w) in s.sides.iter().enumerate() {
+            let middle = |w: &Wall| ((w.a.0 + w.b.0) * 0.5, (w.a.1 + w.b.1) * 0.5);
+            let (x, z) = middle(w);
+            let twice = s.sides[..i]
+                .iter()
+                .map(middle)
+                .any(|(a, b)| (a - x).abs() + (b - z).abs() < 1e-3);
+            assert!(!twice, "a face em ({x}, {z}) aparece duas vezes");
+        }
+    }
+
+    /// A rampa mais curta que o piso dela: plana antes do começo e depois do fim, como no motor.
+    #[test]
+    fn a_ramp_shorter_than_its_floor_is_flat_past_its_ends() {
+        let ramp = r#","rampa":{"de":[600,300,0],"ate":[1000,300,200]}"#;
+        let s = from_map(&floors(&floor_text((400, 200, 1200, 400), ramp)), &[]);
+        for (x, want) in [(500, 0.0), (700, 50.0), (900, 150.0), (1100, 200.0)] {
+            assert!((drawn_at(&s, x, 300) - want).abs() < 0.1, "{x}");
+        }
+    }
+
+    /// Os mapas prontos seguem no desenho de caixas, o de antes: os mesmos vértices.
+    #[test]
+    fn todays_maps_are_all_square() {
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../centelha-web/art/grid/mapas"
+        );
+        for e in std::fs::read_dir(dir).expect("a pasta") {
+            let path = e.expect("arquivo").path();
+            let map =
+                Map::from_json(&std::fs::read_to_string(&path).expect("texto")).expect("mapa");
+            assert!(levels::all_square(&map), "{}", path.display());
+        }
+        assert!(levels::all_square(&Map::from_json(MAP_JSON).expect("mapa")));
+    }
+
+    /// Um mapa no limite do motor, com bordas que se cruzam por toda parte, ainda abre, com as caixas.
+    #[test]
+    fn a_map_with_too_many_edges_keeps_the_boxes() {
+        let one = |i: i32| {
+            let y = i % 340 * 4;
+            polygon_text(
+                &[(0, y), (2000, 1396 - y), (2000, 1400 - y), (0, y + 4)],
+                r#","altura":50"#,
+            )
+        };
+        let map = floors(&(0..1000).map(one).collect::<Vec<_>>().join(","));
+        assert!(levels::regions(&map).is_none());
+        assert!(!from_map(&map, &[]).regions.is_empty());
+    }
+
+    proptest::proptest! {
+        /// Com níveis de qualquer forma, e rampas em qualquer direção, a altura do desenho é a do chão do motor longe das bordas.
+        #[test]
+        fn the_drawn_polygons_are_the_engines(
+            list in proptest::collection::vec(
+                (
+                    proptest::collection::vec((0..41_i32, 0..29_i32), 3..6),
+                    -4..5_i32,
+                    proptest::option::of(((0..41_i32, 0..29_i32), (0..41_i32, 0..29_i32), -4..5_i32)),
+                ),
+                1..5,
+            ),
+            spots in proptest::collection::vec((0..2000_i32, 0..1400_i32), 40),
+        ) {
+            let mut texts = Vec::new();
+            for (points, z, ramp) in &list {
+                let points: Vec<(i32, i32)> = points.iter().map(|&(x, y)| (x * 50, y * 50)).collect();
+                let more = match ramp {
+                    Some((a, b, z1)) if a != b => format!(
+                        r#","rampa":{{"de":[{},{},{}],"ate":[{},{},{}]}}"#,
+                        a.0 * 50, a.1 * 50, z * 50, b.0 * 50, b.1 * 50, z1 * 50
+                    ),
+                    _ => format!(r#","altura":{}"#, z * 50),
+                };
+                let text = polygon_text(&points, &more);
+                // o que o motor recusa (borda que se cruza, polígono sem área) não entra
+                let alone = format!(
+                    r#"{{"version":4,"nome":"m","fonte":"Centelha","licenca":"x","largura":2000,"altura":1400,"regioes":[{text}],"muros":[],"beiras":[]}}"#
+                );
+                if Map::from_json(&alone).is_ok() {
+                    texts.push((text, points));
+                }
+            }
+            let map = floors(&texts.iter().map(|t| t.0.clone()).collect::<Vec<_>>().join(","));
+            let (s, ground) = (from_map(&map, &[]), map.ground());
+            for (x, y) in spots {
+                let near = texts.iter().any(|(_, points)| {
+                    (0..points.len()).any(|i| {
+                        let end = |k: usize| {
+                            let (a, b) = points[k % points.len()];
+                            (a as f32, b as f32)
+                        };
+                        dist_to_segment((x as f32, y as f32), end(i), end(i + 1)) < 1.0
+                    })
+                });
+                if near {
+                    continue;
+                }
+                let (got, want) = (drawn_at(&s, x, y), ground.floor_at(p(x, y)) as f32);
+                proptest::prop_assert!((got - want).abs() <= 1.1, "({x}, {y}): {got} e {want}");
+            }
         }
     }
 

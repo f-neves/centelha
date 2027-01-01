@@ -43,11 +43,11 @@ pub enum Slope {
     AlongX,
     /// Sobe de `h0` em `z0` até `h1` em `z1`.
     AlongZ,
-    /// Sobe por metro, em x e em z, a partir de `h0` no canto `x0`, `z0`: o pedaço de rampa que o grupo viu.
+    /// Sobe por metro, em x e em z, a partir de `h0` no canto `x0`, `z0`: o pedaço de rampa que o grupo viu, e o do piso de outra forma.
     Tilted(f32, f32),
 }
 
-/// Um pedaço de chão retangular: plano numa altura, ou rampa.
+/// Um pedaço de chão: um retângulo, ou um trapézio de lados `z0` e `z1`, plano numa altura ou em rampa.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Region {
     pub x0: f32,
@@ -57,6 +57,8 @@ pub struct Region {
     pub h0: f32,
     pub h1: f32,
     pub slope: Slope,
+    /// Quanto o lado de `x0` e o de `x1` andam em x, de `z0` até `z1`. No retângulo, zero.
+    pub lean: [f32; 2],
 }
 
 impl Region {
@@ -69,11 +71,20 @@ impl Region {
             h0: h,
             h1: h,
             slope: Slope::Flat,
+            lean: [0.0; 2],
         }
     }
 
     pub fn contains(&self, x: f32, z: f32) -> bool {
-        x >= self.x0 && x <= self.x1 && z >= self.z0 && z <= self.z1
+        if z < self.z0 || z > self.z1 {
+            return false;
+        }
+        if self.lean == [0.0; 2] {
+            return x >= self.x0 && x <= self.x1;
+        }
+        // um décimo de milímetro de folga: entre dois trapézios não fica fresta
+        let t = (z - self.z0) / (self.z1 - self.z0);
+        x >= self.x0 + self.lean[0] * t - 1e-4 && x <= self.x1 + self.lean[1] * t + 1e-4
     }
 
     /// A inclinação: quanto a altura sobe por metro em x e em z.
@@ -467,6 +478,7 @@ pub fn regions() -> Vec<Region> {
             h0: 0.0,
             h1: 1.5,
             slope: Slope::AlongX,
+            lean: [0.0; 2],
         },
         Region {
             x0: 20.5,
@@ -476,6 +488,7 @@ pub fn regions() -> Vec<Region> {
             h0: 1.5,
             h1: 3.0,
             slope: Slope::AlongX,
+            lean: [0.0; 2],
         },
     ]
 }

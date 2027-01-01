@@ -9,7 +9,8 @@ use js_sys::{Function, Promise, Reflect};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
-    Document, Element, HtmlAnchorElement, HtmlButtonElement, HtmlElement, HtmlSelectElement, Window,
+    Document, Element, Event, HtmlAnchorElement, HtmlButtonElement, HtmlElement, HtmlSelectElement,
+    Window,
 };
 
 use crate::dom::{date_text, here, listen, site_text};
@@ -89,6 +90,12 @@ impl DomPage {
         }
         // um valor que não está na lista deixa a escolha vazia
         select.set_value(&was);
+        // a planta do mapa escolhido ouve a troca
+        if select.value() != was
+            && let Ok(e) = Event::new("change")
+        {
+            let _ = select.dispatch_event(&e);
+        }
     }
 }
 

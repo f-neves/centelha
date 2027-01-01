@@ -98,12 +98,12 @@ pub use numbers::{
     ArmorStack, ArtLevel, CombatSummary, DamageVersion, DbSummary, DualWield, HandItem, HandKind,
     HandSet, Initiative, Movement, NearMiss, Passive, SheetNumbers, SheetSummary, Step,
     active_hand_set, attack_damage_text, attack_text, average_damage_of_expr, combat_summary,
-    db_summary, hand_item, hand_set, movement, player_mass, sheet_numbers, sheet_numbers_read,
-    sheet_summary, sheet_summary_read, stack_armor, swim_with_armor, thrown_hands,
+    db_summary, hand_item, hand_set, movement, other_use_hands, player_mass, sheet_numbers,
+    sheet_numbers_read, sheet_summary, sheet_summary_read, stack_armor, swim_with_armor,
 };
 pub use panel::{
     ArmorBlocks, AttackPool, CombatPanel, CombatTiming, Damage, DamageLine, FastProjectile,
-    ItemOption, ModeLine, SOAK_CATEGORIES, SetSummary, ShieldBlocks, SoakCategory,
+    ItemOption, ModeLine, OtherUseAttack, SOAK_CATEGORIES, SetSummary, ShieldBlocks, SoakCategory,
     UNKNOWN_MODE_ORDER, WeaponBlocks, WeaponLast, armor_blocks, combat_panel,
     combat_panel_from_catalog, damage_mode_name, damage_mode_order, item_options,
     item_options_from_catalog, set_summary, shield_blocks, weapon_blocks,

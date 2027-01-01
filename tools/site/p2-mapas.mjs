@@ -227,7 +227,8 @@ export async function checkShieldMaps({ ctx, page, ev, press, problem, calls, ba
     delete document.hidden;
     return true;
   })()`);
-  const choose = (id) => ev(page, `(() => { const s = document.getElementById('combate-mapa'); s.value = 'meu:${id}'; return s.value; })()`);
+  const choose = (id) => ev(page, `(() => { const s = document.getElementById('combate-mapa'); s.value = 'meu:${id}'; s.dispatchEvent(new Event('change')); return s.value; })()`);
+  const plan = () => ev(page, "!document.querySelector('img[data-planta=\"combate-mapa\"]').hidden");
   const wall = { de: [100, 100], ate: [300, 100], espessura: 20, tapa: true, aberturas: [{ em: 150, largura: 100, tipo: 'porta', estado: 'fechada', secreta: false, quem_abre: 'todos', material: 'tabuas', trancada: false, chave: false }] };
   const broken = JSON.stringify({ ...JSON.parse(BLANK), muros: [wall] });
   const map = (n, nome, texto) => ({ ...FIRST, id: `60000000-0000-4000-8000-0000000000e${n}`, nome, versao: 1, texto });
@@ -259,6 +260,7 @@ export async function checkShieldMaps({ ctx, page, ev, press, problem, calls, ba
   // o combate no mapa do Mestre: o nome vai à parte, e o texto não o traz
   await free();
   await choose(my.rows[0].id);
+  if (await plan()) problem('a planta de um mapa pronto ficou ao lado do mapa do Mestre');
   await press(page, '#combate-abrir');
   await says(`Combate aberto: ${my.rows[0].nome}. Os jogadores ainda não o veem na lista deles.`);
   const kept = calls.filter((c) => c.path.endsWith('/rpc/grid_guardar_mapa')).map((c) => JSON.parse(c.body));
@@ -274,6 +276,7 @@ export async function checkShieldMaps({ ctx, page, ev, press, problem, calls, ba
   await says('Este mapa foi apagado, e nada foi aberto. Escolha outro.');
   await offered(['Cripta <b>velha</b>'], 'o mapa apagado seguiu na escolha');
   if (await ev(page, "document.getElementById('combate-mapa').value")) problem('o mapa apagado deu lugar a outro na escolha');
+  if (await plan()) problem('sem mapa escolhido, a planta ficou');
   await free();
   await press(page, '#combate-abrir');
   await says('Escolha um mapa.');
