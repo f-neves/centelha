@@ -48,6 +48,10 @@ pub const GRUPO_PKG_NAME: &str = "centelha_grupo";
 /// por `import()`, no lugar do pacote da conta.
 pub const ESCUDO_PKG_NAME: &str = "centelha_escudo";
 
+/// O WebAssembly dos mapas do Mestre (`centelha-meus-mapas`, ADR 0023): a casca da mesa, a sessão e a lista, sem o Leptos. Só
+/// `mesa/mapas/` o carrega, por `import()`.
+pub const MAPAS_PKG_NAME: &str = "centelha_meus_mapas";
+
 /// O WebAssembly das preferências de leitura (`centelha-preferencias`, ADR 0010, F12, tarefa 105): a tela de
 /// `configuracoes/` e a sessão para gravar na conta, sem o Leptos. Só `configuracoes/` o carrega, por `import()`.
 pub const PREFERENCIAS_PKG_NAME: &str = "centelha_preferencias";

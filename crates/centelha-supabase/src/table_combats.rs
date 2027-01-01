@@ -272,7 +272,17 @@ impl<T: Transport> Client<T> {
                 .ok_or_else(|| map_error(&Error::Decode("o mapa voltou sem id".to_owned())))?
                 .to_owned()
         };
-        let request = new_combat_request(self.config(), session, table_id, &map_id);
+        self.combat_on(session, table_id, &map_id).await
+    }
+
+    /// Pede à função o combate no mapa que a mesa já guarda.
+    pub(crate) async fn combat_on(
+        &self,
+        session: &Session,
+        table_id: &str,
+        map_id: &str,
+    ) -> Result<String, NotOpened> {
+        let request = new_combat_request(self.config(), session, table_id, map_id);
         match self.transport().send(request).await {
             Ok(r) => read_new_combat(&r),
             Err(_) => Err(NotOpened::unsure()),

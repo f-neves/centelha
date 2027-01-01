@@ -81,6 +81,9 @@ const itens = [
   medir('cola JS do Grupo (`pkg/centelha_grupo.js`)', [join(dist, 'pkg', 'centelha_grupo.js')]),
   medir('WebAssembly do Escudo (`pkg/centelha_escudo_bg.wasm`)', [join(dist, 'pkg', 'centelha_escudo_bg.wasm')]),
   medir('cola JS do Escudo (`pkg/centelha_escudo.js`)', [join(dist, 'pkg', 'centelha_escudo.js')]),
+  // Os mapas do Mestre (só `mesa/mapas/` os baixa; ADR 0023).
+  medir('WebAssembly dos mapas do Mestre (`pkg/centelha_meus_mapas_bg.wasm`)', [join(dist, 'pkg', 'centelha_meus_mapas_bg.wasm')]),
+  medir('cola JS dos mapas do Mestre (`pkg/centelha_meus_mapas.js`)', [join(dist, 'pkg', 'centelha_meus_mapas.js')]),
   // O WebAssembly das preferências de leitura (só `configuracoes/` o baixa; ADR 0010, F12, tarefa 105).
   medir('WebAssembly das preferências (`pkg/centelha_preferencias_bg.wasm`)', [join(dist, 'pkg', 'centelha_preferencias_bg.wasm')]),
   medir('cola JS das preferências (`pkg/centelha_preferencias.js`)', [join(dist, 'pkg', 'centelha_preferencias.js')]),

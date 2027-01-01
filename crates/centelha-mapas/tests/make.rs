@@ -56,7 +56,7 @@ proptest! {
         let text = make::combat_text(&d).unwrap();
         let map = Map::from_json(&text).unwrap();
         prop_assert_eq!(map.regions().len(), d.regions.len());
-        let back = make::from_map(&map);
+        let back = make::from_map_text(&text).unwrap().1;
         prop_assert_eq!(make::combat_text(&back).unwrap(), text);
     }
 
@@ -102,7 +102,10 @@ fn a_wall_one_sees_through_is_one_wall_again() {
     edit::opening(&mut d, 0, OpeningKind::Window, 600).unwrap();
     let map = Map::from_json(&make::combat_text(&d).unwrap()).unwrap();
     assert_eq!(map.walls().len(), 5);
-    assert_eq!(make::from_map(&map).walls, d.walls);
+    assert_eq!(
+        make::from_map_text(&map.to_json()).unwrap().1.walls,
+        d.walls
+    );
 }
 
 /// O nome, a fonte e a licença do desenho não aparecem em nada que sai para o combate: nem no texto do servidor, nem no mapa

@@ -5,20 +5,14 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use centelha_supabase::{CombatsApi, SharedCombat, SharedCombatsApi, TableCombat};
-use wasm_bindgen::{JsCast, JsValue};
+use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{
-    AbortSignal, Document, Element, HtmlButtonElement, HtmlElement, HtmlSelectElement, RequestInit,
-    Response, Window,
-};
+use web_sys::{Document, Element, HtmlButtonElement, HtmlElement, HtmlSelectElement, Window};
 
-use crate::dom::listen;
+use crate::dom::{date_text, here, listen, site_text};
 use crate::ui_dialog::{self, Dialog, Field};
 
 use super::{Act, Page, Turn, act, create, ids, show, show_shared};
-
-/// Quanto se espera o arquivo do mapa, em milissegundos: sem prazo, ele prenderia os botões da lista.
-const MAP_MS: u32 = 10_000;
 
 struct DomPage {
     window: Window,
@@ -63,12 +57,7 @@ impl Page for DomPage {
     }
 
     fn date(&self, iso: &str) -> String {
-        let d = js_sys::Date::new(&JsValue::from_str(iso));
-        if d.get_time().is_nan() {
-            return String::new();
-        }
-        let day = String::from(d.to_locale_date_string("pt-BR", &JsValue::UNDEFINED));
-        format!("{day} às {:02}:{:02}", d.get_hours(), d.get_minutes())
+        date_text(iso)
     }
 
     async fn confirm(&self, title: &str, message: &str, ok: &str) -> bool {
@@ -127,17 +116,7 @@ impl Page for DomPage {
     }
 
     async fn map_text(&self, url: &str) -> Option<String> {
-        let init = RequestInit::new();
-        init.set_signal(Some(&AbortSignal::timeout_with_u32(MAP_MS)));
-        let r: Response = JsFuture::from(self.window.fetch_with_str_and_init(url, &init))
-            .await
-            .ok()?
-            .dyn_into()
-            .ok()?;
-        if !r.ok() {
-            return None;
-        }
-        JsFuture::from(r.text().ok()?).await.ok()?.as_string()
+        site_text(&self.window, url).await
     }
 
     fn origin(&self) -> String {
@@ -149,12 +128,7 @@ impl Page for DomPage {
     }
 
     fn here(&self) -> String {
-        let l = self.window.location();
-        format!(
-            "{}{}",
-            l.pathname().unwrap_or_default(),
-            l.search().unwrap_or_default()
-        )
+        here(&self.window)
     }
 }
 
