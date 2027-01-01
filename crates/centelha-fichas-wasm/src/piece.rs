@@ -14,7 +14,7 @@ use centelha_engine::sheet::{
     ABOVE_SPARK, Catalog, HandSet, MAX_SPARK_LEVEL, SheetTables, TraitKind, active_hand_set,
     attack_damage_text, attack_text, derived_terms, for_reading, for_saving, is_fast_projectile,
     lit_sheet, other_use, player_mass, sheet_flurry_cap, sheet_numbers, sheet_time_class,
-    strength_numbers, trait_value,
+    strength_numbers, thrown_hands, trait_value,
 };
 use centelha_engine::ticks::{BookLine, TickError, weapon_line};
 use centelha_engine::timeline::TimeClass;
@@ -364,9 +364,9 @@ impl Tables {
     }
 
     /// Os ataques da ficha: o da arma em uso e, logo depois, o do outro uso dela (a de mão arremessada, a azagaia na
-    /// mão), quando a tabela do livro tem a linha dele, como a ficha mostra. A jogada e o dano só saem no primeiro (a
-    /// ficha não faz a conta do outro uso) e só na ficha preenchida (`filled`): na improvisada, a Força e a Habilidade
-    /// seriam um zero que ninguém disse.
+    /// mão), quando a tabela do livro tem a linha dele, como a ficha mostra. A jogada e o dano saem nos dois, menos
+    /// na azagaia na mão (nenhuma regra diz com que Habilidade ela golpeia), e só na ficha preenchida (`filled`): na
+    /// improvisada, a Força e a Habilidade seriam um zero que ninguém disse.
     fn attacks(
         &self,
         sheet: &Value,
@@ -388,6 +388,9 @@ impl Tables {
             if other.line.is_some() {
                 let thrown = other.reach == Err(WithoutReach::Ranged);
                 let how = if thrown { THROWN } else { IN_HAND };
+                if thrown && filled {
+                    (other.roll, other.damage) = rolls(&thrown_hands(sheet, &hands));
+                }
                 let name: String = other
                     .name
                     .chars()
@@ -498,7 +501,7 @@ fn height(catalog: &Catalog, sheet: &Value) -> Option<f64> {
         .filter(|h| HEIGHT.contains(h))
 }
 
-/// A jogada e o dano da arma em uso, nos textos da ficha resumida. A arma é de quem escreveu a ficha: o que não é
+/// A jogada e o dano de um uso da arma, nos textos da ficha resumida. A arma é de quem escreveu a ficha: o que não é
 /// número fica de fora, e nenhum texto dela passa.
 fn rolls(hands: &HandSet) -> (Roll, Roll) {
     let fits = |v: f64| v.abs() <= MAX_ROLL;

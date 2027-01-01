@@ -560,6 +560,45 @@ fn active_hand_set_read(s: &Value) -> Value {
     json!({ "habil": { "ref": format!("a:{weapon}") }, "inabil": { "ref": off } })
 }
 
+/// A jogada de um ataque da ficha já lida com a Habilidade dada: os dados, o +2 do ímpar e o fixo (o acerto da arma, a
+/// Centelha e a Penalidade das armaduras).
+fn attack_roll(
+    s: &Value,
+    weapon: Option<&Value>,
+    skill_id: Option<&Value>,
+    armor_penalty: f64,
+) -> (f64, f64, f64) {
+    let key = property_key(skill_id);
+    let skill = num_or0(or(
+        get(get(Some(s), "skills"), &key),
+        get(get(Some(s), "skills2"), &key),
+    ));
+    let rolled = pool(
+        roll_attribute(skill_id, coalesce(get(Some(s), "attrs"), None)),
+        skill,
+    );
+    let spark = spark_in_roll(num_or0(get(Some(s), "centelha")), skill);
+    (
+        rolled.dice,
+        rolled.bonus,
+        num_or0(get(weapon, "acerto")) + spark - armor_penalty,
+    )
+}
+
+/// A arma de mão em uso, arremessada (decisão do autor, 01/01/2027): a Habilidade passa a ser Arremesso. O acerto, o dado
+/// de dano e a Força são os do golpe de mão. `sheet` é a ficha já lida. Só no Rust.
+pub fn thrown_hands(sheet: &Value, hands: &HandSet) -> HandSet {
+    let skill = Value::from("arremesso");
+    let weapon = Some(&hands.attack_weapon);
+    let (dice, roll_bonus, flat) = attack_roll(sheet, weapon, Some(&skill), hands.armor_penalty);
+    HandSet {
+        dice,
+        roll_bonus,
+        flat,
+        ..hands.clone()
+    }
+}
+
 /// `conjuntoPersonagem(S, cj)`: o ataque, o dano e o Bloqueio das mãos.
 pub fn hand_set(t: &SheetTables, s: &Value, cj: &Value) -> HandSet {
     let armor_penalty = stack_armor(&t.catalog.worn_armor(s)).penalty;
@@ -580,12 +619,6 @@ fn hand_set_with(t: &SheetTables, s: &Value, cj: &Value, armor_penalty: f64) -> 
         .cloned()
         .unwrap_or_else(|| json!({}));
     let at = Some(&at);
-    let skills = get(Some(s), "skills");
-    let skills2 = get(Some(s), "skills2");
-    let skill_of = |w: Option<&Value>| {
-        let k = property_key(get(w, "pericia"));
-        num_or0(or(get(skills, &k), get(skills2, &k)))
-    };
     let two_handed = |it: &HandItem| {
         it.kind.is_weapon()
             && matches!(get(it.weapon.as_ref(), "maos"), Some(Value::Number(n)) if n.as_f64() == Some(2.0))
@@ -608,10 +641,7 @@ fn hand_set_with(t: &SheetTables, s: &Value, cj: &Value, armor_penalty: f64) -> 
     };
     let atk = with_strength_requirement(&raw_attack, strength);
     let a = Some(&atk);
-    let skill = skill_of(a);
-    let attack_pool = pool(roll_attribute(get(a, "pericia"), at), skill);
-    let (dice, roll_bonus) = (attack_pool.dice, attack_pool.bonus);
-    let flat = num_or0(get(a, "acerto")) + spark_in_roll(c, skill) - armor_penalty;
+    let (dice, roll_bonus, flat) = attack_roll(s, a, get(a, "pericia"), armor_penalty);
     let ranged = includes(or(get(a, "tags"), None), "distância");
     let fm = t.rules.derived.strength_damage;
     let db = num_or0(get(a, "danoBonus"));
@@ -662,8 +692,8 @@ fn hand_set_with(t: &SheetTables, s: &Value, cj: &Value, armor_penalty: f64) -> 
     let dual = if off.kind.is_weapon() {
         let w = with_strength_requirement(off.weapon.as_ref().unwrap_or(&Value::Null), strength);
         let wi = Some(&w);
-        let skill_i = skill_of(wi);
-        let off_pool = pool(roll_attribute(get(wi, "pericia"), at), skill_i);
+        let (off_dice, off_roll_bonus, off_flat) =
+            attack_roll(s, wi, get(wi, "pericia"), armor_penalty);
         let ranged_i = includes(or(get(wi, "tags"), None), "distância");
         let cap_fi = capped(wi);
         let mult_i = if ranged_i {
@@ -673,9 +703,9 @@ fn hand_set_with(t: &SheetTables, s: &Value, cj: &Value, armor_penalty: f64) -> 
         };
         Some(DualWield {
             main_bonus: versions[0].bonus,
-            off_dice: off_pool.dice,
-            off_roll_bonus: off_pool.bonus,
-            off_flat: num_or0(get(wi, "acerto")) + spark_in_roll(c, skill_i) - armor_penalty,
+            off_dice,
+            off_roll_bonus,
+            off_flat,
             off_die: get(wi, "dado").cloned(),
             off_bonus: num_or0(get(wi, "danoBonus")) + cap_fi * mult_i + c,
             off_penalty: 1.0,

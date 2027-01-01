@@ -99,7 +99,7 @@ pub use numbers::{
     HandSet, Initiative, Movement, NearMiss, Passive, SheetNumbers, SheetSummary, Step,
     active_hand_set, attack_damage_text, attack_text, average_damage_of_expr, combat_summary,
     db_summary, hand_item, hand_set, movement, player_mass, sheet_numbers, sheet_numbers_read,
-    sheet_summary, sheet_summary_read, stack_armor, swim_with_armor,
+    sheet_summary, sheet_summary_read, stack_armor, swim_with_armor, thrown_hands,
 };
 pub use panel::{
     ArmorBlocks, AttackPool, CombatPanel, CombatTiming, Damage, DamageLine, FastProjectile,
