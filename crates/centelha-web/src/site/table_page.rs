@@ -306,6 +306,18 @@ pub(super) const READY_MAPS: &[ReadyMap] = &[
         about: "20 × 15 m, muretas, troncos e uma elevação com rampa",
         text: include_str!("../../art/grid/mapas/terreno-aberto.json"),
     },
+    ReadyMap {
+        id: "taverna",
+        name: "Taverna",
+        about: "16 × 13 m, salão com palco, depósito e a rua em volta",
+        text: include_str!("../../art/grid/mapas/taverna.json"),
+    },
+    ReadyMap {
+        id: "salao-com-galeria",
+        name: "Salão com galeria",
+        about: "20 × 14 m, um andar de cima com duas escadas",
+        text: include_str!("../../art/grid/mapas/salao-com-galeria.json"),
+    },
 ];
 
 /// O bloco dos combates: o formulário que abre um novo num dos mapas prontos, a lista e a fala dos botões.
