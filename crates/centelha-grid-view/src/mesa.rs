@@ -1355,7 +1355,7 @@ pub(crate) mod tests {
                 aim.tool = Some(tool);
                 for at in (0..100).map(|i| Point::new(50 + i % 10 * 100, 50 + i / 10 * 100)) {
                     aim.at = at.ok();
-                    aim.read_area(s, board.sight());
+                    aim.read_area(s, &board, board.sight());
                     said.push(format!(
                         "{:?} {:?}",
                         aim.area_text(s),
@@ -1427,15 +1427,15 @@ pub(crate) mod tests {
         let (x, y) = s.pieces[0].cm;
         aim.tool = Some(Tool::Fan);
         aim.at = Point::new(x + 300, y).ok();
-        aim.read_area(&mut s, board.sight());
+        aim.read_area(&mut s, &board, board.sight());
         assert_eq!(aim.origin, Point::new(x + 100, y).ok());
         // o enxame não golpeia, não é alvo, não lança e não é pego: a régua avisa
         s.pieces[0].swarm = Some(15);
-        aim.read_area(&mut s, board.sight());
+        aim.read_area(&mut s, &board, board.sight());
         assert_eq!(aim.origin, None);
         aim.tool = Some(Tool::Burst);
         aim.at = Point::new(x, y).ok();
-        aim.read_area(&mut s, board.sight());
+        aim.read_area(&mut s, &board, board.sight());
         assert!(aim.hits.iter().all(|h| h.piece != 0));
         assert!(
             aim.area_text(&s)

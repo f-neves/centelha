@@ -1292,13 +1292,13 @@ mod tests {
         let area = Tool::Burst.area(None, at).expect("área");
         let base1 = Shape::circle(point(s.pieces[1].cm).expect("p"), TOKEN_R_CM).expect("s");
         assert!(fraction_inside(base1, area) > 0, "sem muro, a 1 entraria");
-        let h = hits(&s, area, None, v.sight());
+        let h = hits(&s, &b, area, None, v.sight());
         assert!(h.iter().all(|h| h.piece != 1), "o muro tapa: {h:?}");
         assert!(h.iter().any(|h| h.piece == 0));
         // o trecho que não tapa deixa a explosão passar: no centro da 7, ao norte, ela pega a 6, ao sul
         let at = point(s.pieces[7].cm).expect("p");
         let area = Tool::Burst.area(None, at).expect("área");
-        let h = hits(&s, area, None, v.sight());
+        let h = hits(&s, &b, area, None, v.sight());
         assert!(h.iter().any(|h| h.piece == 6), "a grade não tapa: {h:?}");
         // e a visão: a 6 vê a 7 pela grade; a 0 não vê a 1; o jogador não vê a 9, e a régua não a conta
         assert!(v.sees(6, 7));

@@ -1202,7 +1202,8 @@ impl Mesa {
                     {
                         doors.extend(self.table.doors_told(e.seq));
                     }
-                    for (text, piece) in self.table.door_notices(&e.kind) {
+                    let loose = self.table.loose_notice(&e.kind);
+                    for (text, piece) in self.table.door_notices(&e.kind).into_iter().chain(loose) {
                         self.lines.push(Line::new(text, LineKind::Notice));
                         if !marks.contains(&piece) {
                             marks.push(piece);

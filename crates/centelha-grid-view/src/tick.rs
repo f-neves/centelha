@@ -8,13 +8,14 @@
 
 use std::collections::BTreeMap;
 
-use centelha_grid::area::{Area, AreaBand, band, fraction_seen};
+use centelha_grid::area::{Area, AreaBand, band, fraction_in_volume};
 use centelha_grid::clock::{ById, MoveRefusal, Pace, StepOutcome};
 use centelha_grid::sight::Sight;
 use centelha_grid::tick::{Body, Order};
 use centelha_grid::{Dir, Point, Shape};
 
 use crate::board::{Board, point};
+use crate::elevation::viewer;
 use crate::fita::Fita;
 use crate::scene::{AreaShape, STEP_CM, Scene, TOKEN_R_CM};
 
@@ -401,7 +402,26 @@ pub fn band_name(b: AreaBand) -> &'static str {
 /// `fraction_seen` do motor com o `sight` dos muros que tapam). A faixa `Out` fica de fora. `caster` fica de fora
 /// no Leque e na Linha; o motor já põe a origem na frente dele (R70), então o pulo não muda mais nada. O enxame também
 /// fica fora: o motor ainda não diz como a área o pega.
-pub fn hits(scene: &Scene, area: Area, caster: Option<usize>, sight: &Sight) -> Vec<AreaHit> {
+///
+/// Quem está na parede ou no teto entra na Explosão e no Leque se está dentro do raio contado também na altura, e na Linha só se ela passa
+/// na altura do corpo dele. A Explosão estoura no chão do ponto; o Leque e a Linha saem do corpo de quem lança.
+pub fn hits(
+    scene: &Scene,
+    board: &Board,
+    area: Area,
+    caster: Option<usize>,
+    sight: &Sight,
+) -> Vec<AreaHit> {
+    let ground = board.ground();
+    let from = match area {
+        Area::Burst { center, .. } => {
+            let z = ground.map_or(0, |g| g.surface_ceil(center));
+            (z, z)
+        }
+        _ => caster
+            .and_then(|i| viewer(scene, board, i))
+            .map_or((0, 0), |v| v.span(ground)),
+    };
     let skip = match area {
         Area::Burst { .. } => None,
         _ => caster,
@@ -411,9 +431,9 @@ pub fn hits(scene: &Scene, area: Area, caster: Option<usize>, sight: &Sight) -> 
         .iter()
         .enumerate()
         .filter(|&(i, p)| Some(i) != skip && p.swarm.is_none())
-        .filter_map(|(i, p)| {
-            let base = Shape::circle(point(p.cm)?, p.radius).ok()?;
-            let millis = fraction_seen(base, area, sight);
+        .filter_map(|(i, _)| {
+            let who = viewer(scene, board, i)?;
+            let millis = fraction_in_volume(who, area, from, ground, Some(sight));
             let b = band(millis);
             (b != AreaBand::Out).then_some(AreaHit {
                 piece: i,
@@ -488,7 +508,9 @@ pub fn area_text(scene: &Scene, tool: Tool, hits: &[AreaHit], drawn: bool) -> St
                 .get(h.piece)
                 .map_or("?", |p| if p.tag.is_empty() { &p.name } else { &p.tag });
             let seen = percent(h.millis);
-            format!("{name} {} ({seen}% à vista)", band_name(h.band))
+            let up = scene.pieces.get(h.piece).and_then(|p| p.perch);
+            let up = up.map_or_else(String::new, |p| format!(", {}", p.note()[1]));
+            format!("{name} {} ({seen}% à vista{up})", band_name(h.band))
         })
         .collect();
     format!("{what}: {}{note}", list.join(" · "))
@@ -833,14 +855,17 @@ mod tests {
         let c = point(s.pieces[0].cm).expect("ponto");
         let area = Tool::Burst.area(body(c), c).expect("área");
         let sight = Board::new(&s).sight().clone();
-        let h = hits(&s, area, Some(0), &sight);
+        let h = hits(&s, &Board::new(&s), area, Some(0), &sight);
         let first = h.iter().find(|h| h.piece == 0).expect("a peça do centro");
         assert_eq!(first.millis, 1000);
         assert_eq!(first.band, AreaBand::Full);
         for x in &h {
             let base =
                 Shape::circle(point(s.pieces[x.piece].cm).expect("p"), TOKEN_R_CM).expect("s");
-            assert_eq!(x.millis, fraction_seen(base, area, &sight));
+            assert_eq!(
+                x.millis,
+                centelha_grid::area::fraction_seen(base, area, &sight)
+            );
             assert_eq!(x.band, band(x.millis));
         }
         // um ponto em que a borda da explosão corta a base: metade ou leve, nunca inteiro
@@ -886,7 +911,12 @@ mod tests {
         let c = point(s.pieces[0].cm).expect("ponto");
         let area = Tool::Burst.area(body(c), c).expect("área");
         let sight = Board::new(&s).sight().clone();
-        let t = area_text(&s, Tool::Burst, &hits(&s, area, None, &sight), true);
+        let t = area_text(
+            &s,
+            Tool::Burst,
+            &hits(&s, &Board::new(&s), area, None, &sight),
+            true,
+        );
         assert!(
             t.starts_with("explosão de 3 m: c0 inteiro (100% à vista)"),
             "{t}"
@@ -903,7 +933,15 @@ mod tests {
         let fan = Tool::Fan
             .area(body(c), p(c.x() + 300, c.y()))
             .expect("leque");
-        assert!(hits(&s, fan, None, &sight).iter().all(|h| h.piece != 0));
-        assert!(hits(&s, fan, Some(0), &sight).iter().all(|h| h.piece != 0));
+        assert!(
+            hits(&s, &Board::new(&s), fan, None, &sight)
+                .iter()
+                .all(|h| h.piece != 0)
+        );
+        assert!(
+            hits(&s, &Board::new(&s), fan, Some(0), &sight)
+                .iter()
+                .all(|h| h.piece != 0)
+        );
     }
 }

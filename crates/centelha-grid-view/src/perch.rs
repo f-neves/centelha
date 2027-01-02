@@ -2,6 +2,8 @@
 //! olha. As duas telas dizem o apoio do mesmo jeito ([`Grip`]), com as pontas do muro no mapa que cada uma tem. A peça no chão não
 //! passa por aqui, e se desenha como sempre.
 
+use centelha_grid::board::Face;
+use centelha_grid::geometry::Dir;
 use centelha_grid::map::Map;
 
 use crate::math::{Vec3, sqrt};
@@ -32,6 +34,18 @@ pub struct Perch {
     pub face: (f32, f32),
     /// A altura do chão embaixo dela, onde ela cai.
     pub floor: f32,
+    pub rest: Rest,
+}
+
+/// O apoio nas contas do motor, em centímetros.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rest {
+    /// A altura dos pés.
+    pub z: i32,
+    /// O teto em cima dela, no mapa de quem olha.
+    pub ceiling: Option<i32>,
+    /// Na parede: a direção do muro, a face em que ela está e para onde olha no plano dela.
+    pub wall: Option<(Dir, Face, Dir)>,
 }
 
 /// O cartão de uma peça como a câmera o vê: o meio da borda dos pés, a direita e dos pés à cabeça.
@@ -91,16 +105,21 @@ impl Perch {
 
     /// O que os rótulos dizem: o inteiro ("na parede, a 1,5 m do chão") e o curto ("parede 1,5 m").
     pub fn note(&self) -> [String; 2] {
-        let m = crate::num::comma(f64::from(self.rise()) / 100.0, 2);
-        let m = m.trim_end_matches('0').trim_end_matches(',');
-        if self.on_wall() {
-            [
-                format!("na parede, a {m} m do chão"),
-                format!("parede {m} m"),
-            ]
-        } else {
-            [format!("no teto, a {m} m do chão"), format!("teto {m} m")]
-        }
+        note(self.on_wall(), self.rise())
+    }
+}
+
+/// O que se diz de um apoio a `rise` cm do chão ([`Perch::note`]).
+pub fn note(wall: bool, rise: i32) -> [String; 2] {
+    let m = crate::num::comma(f64::from(rise) / 100.0, 2);
+    let m = m.trim_end_matches('0').trim_end_matches(',');
+    if wall {
+        [
+            format!("na parede, a {m} m do chão"),
+            format!("parede {m} m"),
+        ]
+    } else {
+        [format!("no teto, a {m} m do chão"), format!("teto {m} m")]
     }
 }
 
@@ -125,7 +144,12 @@ impl Piece {
 }
 
 /// O apoio em metros, da peça de raio `radius` que cai em `foot`. Nada, se o muro não tem comprimento ou a peça está no eixo dele.
-fn perched(support: Grip, foot: Vec3, radius: i32, facing: (f32, f32)) -> Option<Perch> {
+fn perched(
+    support: Grip,
+    (foot, cm): (Vec3, (i32, i32)),
+    radius: i32,
+    facing: (f32, f32),
+) -> Option<Perch> {
     let m = |cm: i32| cm as f32 / 100.0;
     Some(match support {
         Grip::Ceiling { z } => Perch {
@@ -133,6 +157,11 @@ fn perched(support: Grip, foot: Vec3, radius: i32, facing: (f32, f32)) -> Option
             out: -UP,
             face: facing,
             floor: foot.y,
+            rest: Rest {
+                z,
+                ceiling: Some(z),
+                wall: None,
+            },
         },
         Grip::Wall {
             ends: [a, b],
@@ -147,11 +176,24 @@ fn perched(support: Grip, foot: Vec3, radius: i32, facing: (f32, f32)) -> Option
             }
             let (x, y) = (look.0 as f32, look.1 as f32);
             let long = sqrt(x * x + y * y).max(1.0);
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            let apart = |d: i32, q: i32, a: i32| i64::from(d) * i64::from(q - a);
+            let face = if apart(dx, cm.1, a.1) > apart(dy, cm.0, a.0) {
+                Face::Right
+            } else {
+                Face::Left
+            };
+            let wall = (Dir::new(dx, dy).ok()?, face, Dir::new(look.0, look.1).ok()?);
             let mut p = Perch {
                 at: Vec3::new(foot.x, m(z), foot.z) - out * m(radius),
                 out,
                 face: (0.0, 1.0),
                 floor: foot.y,
+                rest: Rest {
+                    z,
+                    ceiling: None,
+                    wall: Some(wall),
+                },
             };
             // o eixo do anel pode ir da segunda ponta à primeira
             let way = if p.axes().0.dot(along) < 0.0 {
@@ -171,9 +213,13 @@ pub fn settle(scene: &mut Scene, map: &Map, i: usize, support: Grip) {
     let Some(p) = scene.pieces.get_mut(i) else {
         return;
     };
-    let Some(perch) = perched(support, p.pos, p.pass_radius(), p.facing_xz()) else {
+    let Some(mut perch) = perched(support, (p.pos, p.cm), p.pass_radius(), p.facing_xz()) else {
         return;
     };
+    let ceiling = crate::board::point(p.cm).and_then(|at| map.ceiling_at(at));
+    if perch.on_wall() {
+        perch.rest.ceiling = ceiling;
+    }
     // num teto muito baixo, o cartão encolhe para não entrar no chão
     if !perch.on_wall() {
         let k = ((perch.at.y - perch.floor) / p.height).clamp(0.3, 1.0);
@@ -183,7 +229,6 @@ pub fn settle(scene: &mut Scene, map: &Map, i: usize, support: Grip) {
     let Grip::Wall { ends: [a, b], .. } = support else {
         return;
     };
-    let ceiling = crate::board::point(p.cm).and_then(|at| map.ceiling_at(at));
     let top = ceiling.map_or(perch.at.y, |z| perch.at.y.max(z as f32 / 100.0));
     let same = |w: &centelha_grid::path::Wall| {
         (w.a().x(), w.a().y()) == a
@@ -532,7 +577,14 @@ mod tests {
         assert_eq!(ends, [(200, 400), (700, 400)]);
         for (p, q) in scene.pieces.iter().zip(&master.pieces) {
             assert_eq!((p.pos, p.width, p.height), (q.pos, q.width, q.height));
-            assert_eq!(p.perch, q.perch);
+            // o mapa dele não diz o teto de onde o grupo não sabe
+            let bare = |p: &Piece| {
+                p.perch.map(|mut k| {
+                    k.rest.ceiling = None;
+                    k
+                })
+            };
+            assert_eq!(bare(p), bare(q));
         }
         assert!(
             scene
@@ -540,5 +592,199 @@ mod tests {
                 .iter()
                 .any(|w| (w.base + w.height - 2.5).abs() < 1e-3)
         );
+    }
+
+    /// O corpo de quem está fora do chão, como o motor o lê: no teto desce, e na parede vai o raio para cada lado, sem passar do chão.
+    #[test]
+    fn the_engine_reads_the_body_from_the_support() {
+        use centelha_grid::stance::Stance;
+        let s = scene(true);
+        let b = crate::board::Board::new(&s);
+        let body = |i| crate::elevation::viewer(&s, &b, i).unwrap();
+        let span = |i| body(i).span(b.ground());
+        assert_eq!([1, 2, 4].map(span), [(90, 210), (0, 90), (140, 260)]);
+        assert_eq!((span(6), body(6).stance), ((260, 300), Stance::Hung));
+        assert_eq!((span(0), body(0).stance), ((0, 170), Stance::Upright));
+        let face = |i| match body(i).stance {
+            Stance::Flat { face, .. } => face,
+            other => panic!("{other:?}"),
+        };
+        let want = [
+            Face::Left,
+            Face::Right,
+            Face::Right,
+            Face::Left,
+            Face::Right,
+        ];
+        assert_eq!([1, 2, 3, 4, 5].map(face), want);
+        // num teto baixo, o corpo na parede não passa dele
+        let m = Map::from_json(&MAP.replace("\"teto\": 300", "\"teto\": 180")).unwrap();
+        let hold = on(&m, 0, Face::Left, 200, 150, (1, 1));
+        let low = board(&m, &[hold], true);
+        let (s, _) = crate::combat::scene_of(&low, (&m, None), &|_| String::new(), &[]);
+        let b = crate::board::Board::new(&s);
+        let body = crate::elevation::viewer(&s, &b, 1).unwrap();
+        assert_eq!(body.span(b.ground()), (90, 180));
+    }
+
+    /// A explosão pega quem está no teto pela distância contada também na altura, a linha só na altura de quem a lança, e a régua diz
+    /// quem está fora do chão.
+    #[test]
+    fn the_gauge_counts_the_height() {
+        use crate::tick::Tool;
+        let mut s = scene(true);
+        let b = crate::board::Board::new(&s);
+        let mut aim = crate::aim::Aim::default();
+        let mut hit = |s: &mut Scene, tool, from: usize, at: (i32, i32)| {
+            (aim.tool, aim.at) = (Some(tool), Point::new(at.0, at.1).ok());
+            s.selected = Some(from);
+            aim.read_area(s, &b, b.sight());
+            let of = |i| {
+                aim.hits
+                    .iter()
+                    .find(|h| h.piece == i)
+                    .map_or(0, |h| h.millis)
+            };
+            (of(0), of(6), aim.area_text(s).unwrap())
+        };
+        // a aranha do teto, em (900, 250), desce até 260 cm: sobram 149 cm do raio
+        let (_, under, said) = hit(&mut s, Tool::Burst, 0, (900, 250));
+        assert_eq!(under, 1000);
+        assert!(
+            said.contains("7 inteiro (100% à vista, teto 3 m)"),
+            "{said}"
+        );
+        let (man, aside, _) = hit(&mut s, Tool::Burst, 0, (900, 400));
+        assert!(man > 0 && (1..1000).contains(&aside), "{man} {aside}");
+        let (man, far, _) = hit(&mut s, Tool::Burst, 0, (900, 470));
+        assert!(man > 0 && far == 0, "{man} {far}");
+        // a linha do chão passa por baixo; o leque chega nela
+        assert_eq!(hit(&mut s, Tool::Line, 0, (900, 400)).1, 0);
+        assert!(hit(&mut s, Tool::Fan, 0, (900, 400)).1 > 0);
+        // quem está de pé entra pelo plano, de onde quer que ela saia
+        assert!(hit(&mut s, Tool::Fan, 6, (900, 100)).0 > 0);
+    }
+
+    /// Na parede, o lado do ataque conta para onde o alvo olha no plano dela.
+    #[test]
+    fn the_side_on_the_wall_follows_the_look() {
+        use centelha_grid::Side;
+        let m = map();
+        let side = |look: (i32, i32)| {
+            let hold = on(&m, 0, Face::Left, 300, 250, look);
+            let b = board(&m, &[hold], true);
+            let (mut s, _) = crate::combat::scene_of(&b, (&m, None), &|_| String::new(), &[]);
+            // uma pessoa bem embaixo dela
+            s.pieces[0].cm = s.pieces[1].cm;
+            let b = crate::board::Board::new(&s);
+            let mut aim = crate::aim::Aim::default();
+            aim.read_strike(&s, &b, b.sight(), Some((0, 1)));
+            (aim.side.unwrap(), aim.strike_text(&s).unwrap())
+        };
+        assert_eq!(side((0, -1)).0, Side::Front);
+        assert_eq!(side((1, 0)).0, Side::Flank);
+        let (back, said) = side((0, 1));
+        assert_eq!(back, Side::Rear);
+        assert!(
+            said.contains(" · alvo na parede, a 2,5 m do chão"),
+            "{said}"
+        );
+    }
+
+    /// Embaixo de quem está no teto se passa; a que desce até a cabeça barra.
+    #[test]
+    fn who_hangs_high_bars_nobody() {
+        let m = map();
+        let ids = |z: i32| {
+            let m =
+                Map::from_json(&MAP.replace("\"teto\": 300", &format!("\"teto\": {z}"))).unwrap();
+            let hold = (Point::new(900, 250).unwrap(), Hold::Ceiling { z });
+            let b = board(&m, &[hold], true);
+            let (s, _) = crate::combat::scene_of(&b, (&m, None), &|_| String::new(), &[]);
+            crate::board::Board::new(&s).blocker_ids(&s, 0)
+        };
+        assert!(ids(300).is_empty() && ids(210).is_empty());
+        assert_eq!(ids(209), [1]);
+        let wall = |z| {
+            let hold = on(&m, 0, Face::Left, 200, z, (0, 1));
+            let b = board(&m, &[hold], true);
+            let (s, _) = crate::combat::scene_of(&b, (&m, None), &|_| String::new(), &[]);
+            crate::board::Board::new(&s).blocker_ids(&s, 0)
+        };
+        assert_eq!((wall(100), wall(240)), (vec![1], vec![]));
+    }
+
+    /// A marca guarda o apoio que o grupo viu, também na parede que tem uma secreta, e é a mesma nos dois mundos.
+    #[cfg(feature = "jogador")]
+    #[test]
+    fn the_mark_keeps_the_support() {
+        use centelha_grid::board::batch::filter;
+        use centelha_grid::board::view::{Audience, Memory, project_with};
+        use centelha_grid::board::wire;
+        let whole = MAP.to_owned();
+        let parts = MAP.replace(
+            r#"{"de": [200, 400], "ate": [600, 400], "espessura": 20, "tapa": true}"#,
+            r#"{"de": [200, 400], "ate": [350, 400], "espessura": 20, "tapa": true},
+            {"de": [350, 400], "ate": [450, 400], "espessura": 20, "tipo": "porta", "estado": "fechada", "secreta": true, "quem_abre": "mestre"},
+            {"de": [450, 400], "ate": [600, 400], "espessura": 20, "tapa": true}"#,
+        );
+        let told = |text: &str| {
+            let m = Map::from_json(text).unwrap();
+            let at = Point::new(900, 250).unwrap();
+            let hold = [
+                on(&m, 0, Face::Left, 100, 250, (1, 1)),
+                (at, Hold::Ceiling { z: 300 }),
+            ];
+            let mut b = board(&m, &hold, true);
+            let before = project_with(&b, &m, Audience::Players, Memory::Floor);
+            let hide = [2, 3].map(|piece| {
+                let kind = EventKind::Hidden { piece, mark: true };
+                let (v, seq) = (kind.version(), b.seq() + 1);
+                let e = Event { v, seq, kind };
+                apply(&mut b, &m, &e).unwrap();
+                e
+            });
+            let (_, view) = filter(Some(&before), &b, &m, Audience::Players, &hide);
+            let (known, _) = centelha_grid::door::Doors::new(&m).players_map(&m);
+            let players = known.without_floor().players_text();
+            // o que a Prova 2 da tela do jogador abre
+            let steps = [&before, &view].map(|v| {
+                let text = wire::view_to_json(v).unwrap();
+                let hash = wire::view_hash_text(v);
+                format!("{{\"vista\":{text},\"hash_visao\":\"{hash}\"}}")
+            });
+            let file = format!("{{\"mapa\":{players},\"passos\":[{}]}}\n", steps.join(","));
+            let seat = crate::player::Seat::open(
+                &wire::view_to_json(&view).unwrap(),
+                &wire::view_hash_text(&view),
+                &players,
+                Some(7),
+                Vec::new(),
+            )
+            .unwrap();
+            let (scene, _) = seat.scene(&[]);
+            (seat.marks(&scene), file)
+        };
+        let (one, file) = told(&whole);
+        // tudo o que chega à página é igual, byte a byte
+        assert_eq!((&one, &file), (&told(&parts).0, &told(&parts).1));
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/no-alto.json");
+        if std::env::var("MESA_FIXTURES").is_ok_and(|v| v == "regravar") {
+            std::fs::write(path, &file).unwrap();
+        }
+        assert!(
+            std::fs::read_to_string(path).unwrap() == file,
+            "{path}: MESA_FIXTURES=regravar o refaz"
+        );
+        let ends: Vec<&str> = one
+            .iter()
+            .filter_map(|m| m.1.split_once(", "))
+            .map(|m| m.1)
+            .collect();
+        assert_eq!(
+            ends,
+            ["na parede, a 2,5 m do chão", "no teto, a 3 m do chão"]
+        );
+        assert!((one[0].2.y - 2.5).abs() < 1e-3 && (one[1].2.y - 3.0).abs() < 1e-3);
     }
 }
