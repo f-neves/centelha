@@ -55,6 +55,9 @@ Hoje a altura da peça não é estado. O motor a tira do chão sob o centro dela
 
 1. **A ordem é uma lista de trechos.** Cada um tem o apoio e os pontos: `[x, y]` no chão e no teto, `[s, z]` na parede. O caminho só de chão continua sendo a ordem de hoje, com os mesmos bytes.
 2. **A tela procura o caminho, e o motor confere,** como hoje. O clique dá um ponto do chão, de uma face do muro ou do teto.
+   - A busca (`board::seek`) dá o caminho de menos Ticks. Quem chega pelo chão no mesmo Tick vai pelo chão, e troca de apoio que não ganha um Tick não se faz.
+   - O clique no chão com a reta livre dá a ordem de sempre, mesmo que por cima se chegasse antes.
+   - O jogador busca no mapa dele, em que a secreta é um muro.
 3. **Trocar de apoio não custa nada.** Paga-se o chão até a base encostar na parede, a parede do chão ao teto, e o teto. Vale igual entre duas paredes, na quina para dentro ou para fora. Perto da quina com o chão, a peça está virando: o corpo nunca passa do chão nem do teto.
    - Cada troca poupa no máximo um raio da base.
    - Cobrar esse raio prenderia os maiores: o shoggoth, com 2,25 m de raio e 2 m por Tick na parede, nunca completaria a virada, porque a peça não pode parar no meio dela.

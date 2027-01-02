@@ -34,9 +34,9 @@
     },
     {
       "arquivo": "pkg/centelha_criaturas_bg.wasm",
-      "base": 199441,
-      "teto": 204000,
-      "motivo": "a janela do \"Adicionar à Mesa\" do bestiário (tarefa 108) custa uns 11 KB com gzip no pacote das Criaturas, que o bestiário só baixa no clique."
+      "base": 204099,
+      "teto": 209000,
+      "motivo": "Atualização de 02/01/2027 (PR 770): a busca do caminho por trechos entra no motor do Grid, e nenhuma tela a usa ainda. O pacote estava a 36 B do teto e foi de 203.964 B para 204.099 B (+135 B); os outros pacotes com o motor variaram de -478 a +247 B. 204.099 B com gzip -9, medida do CI do run 53327913860 em c9eed47d. Teto de 209.000 B: a base mais 2% (208.181 B), arredondado ao milhar seguinte. Anterior: a janela do \"Adicionar à Mesa\" do bestiário (tarefa 108) custa uns 11 KB com gzip no pacote das Criaturas, que o bestiário só baixa no clique."
     },
     {
       "arquivo": "pkg/centelha_grupo_bg.wasm",
