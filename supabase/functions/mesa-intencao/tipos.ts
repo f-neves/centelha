@@ -70,12 +70,22 @@ export interface CargaParaPor extends Carga {
   peca: PecaDoMestre | null;
 }
 
+/** Os passos na parede, em centímetros, e se ela também anda no teto. */
+export interface Escalada {
+  batalha: number;
+  arranque: number;
+  corrida: number;
+  teto: boolean;
+}
+
 /** Os números que o módulo das fichas dá à peça. O que está fora daqui (os ataques, os avisos) só passa. */
 export interface NumerosDaPeca {
   raciocinio: number;
   prontidao: number;
   destreza: number;
   passos: { batalha: number; arranque: number; corrida: number };
+  /** Como ela anda na parede; falta em quem não escala. */
+  escalada?: Escalada;
   raio: number;
   altura: number;
   apoio: string;

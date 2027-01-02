@@ -25,6 +25,7 @@ use crate::geometry::{COORD_MAX, Point, dist2_point_segment, dist2_segment_segme
 use crate::ground::{Ground, Shade};
 use crate::path::Wall;
 use crate::rules::{BORDERLINE_COVER_MILLIS, HEAVY_COVER_MILLIS, PARTIAL_COVER_MILLIS};
+use crate::stance::Stance;
 
 /// O lado da célula da grade, em centímetros.
 const CELL: i64 = 200;
@@ -424,17 +425,22 @@ impl Sight {
     /// baixo que o chão.
     pub fn sees_with_height(&self, ground: Option<&Ground>, a: Viewer, b: Viewer) -> bool {
         let g = ground.filter(|g| !g.is_flat());
-        if g.is_none() && !self.walls.iter().any(|w| w.heights().is_some()) {
-            return self.sees(a.pos, a.radius, b.pos, b.radius);
-        }
-        let foot = |v: Viewer| g.map_or(v.foot, |g| v.foot.max(g.surface_ceil(v.pos)));
+        let plain = g.is_none() && !self.walls.iter().any(|w| w.heights().is_some());
         let one_way = |from: Viewer, to: Viewer| {
-            let ez = foot(from).saturating_add(from.height);
-            let heights = column_heights(foot(to), to.height);
-            self.any_column(from.pos, to.pos, to.radius, |q| {
-                let walls = |z: i32| self.clear_at(from.pos, ez, q, z);
+            let (eye, ez) = from.eye(g);
+            let (low, high) = to.span(g);
+            let heights = column_heights(low, high.saturating_sub(low));
+            let (center, half) = to.outline(eye);
+            self.any_column(eye, center, half, |q| {
+                if !to.shows(q) {
+                    return false;
+                }
+                if plain {
+                    return self.clear(eye, q);
+                }
+                let walls = |z: i32| self.clear_at(eye, ez, q, z);
                 match g {
-                    Some(g) => g.sees_any(from.pos, ez, q, &heights, walls),
+                    Some(g) => g.sees_any(eye, ez, q, &heights, walls),
                     None => heights.iter().any(|&z| walls(z)),
                 }
             })
@@ -460,9 +466,9 @@ impl Sight {
     /// O custo cresce com os muros com altura no caminho vezes as fatias (uns 7 ms com 200 muros e o corpo de
     /// 5,12 m): é para uma consulta por ataque ou pelo cursor, não para todos os pares a cada quadro.
     pub fn cover(&self, ground: Option<&Ground>, attacker: Viewer, target: Viewer) -> CoverReading {
-        let (g, ez, zs) = cover_slices(ground, attacker, target);
-        let millis = self.covered_millis(attacker.pos, target, &zs, |q, zs| {
-            self.covered_in_column(g, attacker.pos, ez, q, zs)
+        let (g, (eye, ez), zs) = cover_slices(ground, attacker, target);
+        let millis = self.covered_millis(eye, target, &zs, |q, zs| {
+            self.covered_in_column(g, eye, ez, q, zs)
         });
         let level = if !self.sees_with_height(ground, attacker, target) {
             CoverLevel::Total
@@ -525,9 +531,12 @@ impl Sight {
         covered: impl Fn(Point, &[i32]) -> u64,
     ) -> u32 {
         let (sum, columns) = (Cell::new(0_u64), Cell::new(0_u64));
-        self.any_column(eye, target.pos, target.radius, |q| {
-            columns.set(columns.get() + 1);
-            sum.set(sum.get() + covered(q, zs));
+        let (center, half) = target.outline(eye);
+        self.any_column(eye, center, half, |q| {
+            if target.shows(q) {
+                columns.set(columns.get() + 1);
+                sum.set(sum.get() + covered(q, zs));
+            }
             false
         });
         let total = columns.get() * u64::try_from(zs.len()).unwrap_or(1);
@@ -558,29 +567,29 @@ impl Sight {
         target: Viewer,
         bystanders: &[Bystander],
     ) -> CoverReading {
-        let (g, ez, zs) = cover_slices(ground, attacker, target);
+        let (g, (eye, ez), zs) = cover_slices(ground, attacker, target);
+        let (center, half) = target.outline(eye);
         let near = |b: &Viewer| {
-            let lim = i128::from(b.radius) + i128::from(target.radius) + 2;
-            dist2_point_segment(b.pos, attacker.pos, target.pos).cmp_int(lim * lim)
-                != Ordering::Greater
+            let lim = i128::from(b.reach_out()) + i128::from(half) + 2;
+            dist2_point_segment(b.pos, eye, center).cmp_int(lim * lim) != Ordering::Greater
         };
-        let bodies: Vec<(Viewer, i32)> = bystanders
+        let bodies: Vec<(Viewer, (i32, i32))> = bystanders
             .iter()
             .filter(|b| !b.prone && b.body != attacker && b.body != target)
             .map(|b| b.body)
             .filter(near)
-            .map(|b| (b, raised_foot(g, b)))
+            .map(|b| (b, b.span(g)))
             .collect();
         let millis = if bodies.is_empty() {
             0
         } else {
-            self.covered_millis(attacker.pos, target, &zs, |q, zs| {
+            self.covered_millis(eye, target, &zs, |q, zs| {
                 let hidden = zs
                     .iter()
                     .filter(|&&z| {
                         bodies
                             .iter()
-                            .any(|&(b, foot)| body_hides(b, foot, attacker.pos, ez, q, z))
+                            .any(|&(b, span)| body_hides(b, span, (eye, ez), (q, z)))
                     })
                     .count();
                 u64::try_from(hidden).unwrap_or(u64::MAX)
@@ -629,41 +638,41 @@ pub struct Bystander {
     pub prone: bool,
 }
 
-/// O pé da peça, subido ao chão exato no centro arredondado para cima (como na [`Sight::sees_with_height`]).
-fn raised_foot(g: Option<&Ground>, v: Viewer) -> i32 {
-    g.map_or(v.foot, |g| v.foot.max(g.surface_ceil(v.pos)))
-}
-
-/// O chão que conta (sem o plano), a altura do olho do atacante e as alturas das fatias do corpo do alvo
+/// O chão que conta (sem o plano), o lugar e a altura do olho do atacante e as alturas das fatias do corpo do alvo
 /// ([`Sight::cover`]): fatias de 1 cm, ou [`COVER_SAMPLES_MAX`] fatias iguais no corpo mais alto que isso, cada uma
 /// olhada no meio, arredondado como em [`column_heights`].
 fn cover_slices(
     ground: Option<&Ground>,
     attacker: Viewer,
     target: Viewer,
-) -> (Option<&Ground>, i32, Vec<i32>) {
+) -> (Option<&Ground>, (Point, i32), Vec<i32>) {
     let g = ground.filter(|g| !g.is_flat());
-    let ez = raised_foot(g, attacker).saturating_add(attacker.height);
-    let (tf, th) = (
-        i64::from(raised_foot(g, target)),
-        i64::from(target.height.max(1)),
-    );
+    let (low, high) = target.span(g);
+    let (tf, th) = (i64::from(low), i64::from(high) - i64::from(low));
     let n = th.min(COVER_SAMPLES_MAX);
     let zs = (0..n)
         .map(|k| i32::try_from(tf + ((2 * k + 1) * th + n).div_euclid(2 * n)).unwrap_or(i32::MAX))
         .collect();
-    (g, ez, zs)
+    (g, attacker.eye(g), zs)
 }
 
-/// O corpo em pé (o cilindro da base de `body`, do pé `foot` ao pé mais a altura, com piso de 1 cm) tapa o raio
-/// do olho (`eye`, `ez`) ao ponto (`to`, `z`): algum ponto do raio fica dentro dele, a borda incluída. A altura do
+/// O corpo de `body`, que vai da altura `bottom` à `top`, tapa o raio
+/// do olho (`eye`, `ez`) ao ponto (`to`, `z`): algum ponto do raio fica dentro dele, a borda incluída. De pé ou no teto, é o cilindro da base. A altura do
 /// raio é linear, então os pontos dele na faixa do corpo são um pedaço `[lo / d, hi / d]`; no plano, o quadrado da
 /// distância ao centro, ao longo do raio, é uma parábola, e o ponto mais perto do pedaço é o vértice dela preso ao
 /// pedaço. Tudo em inteiros, sem raiz.
-fn body_hides(body: Viewer, foot: i32, eye: Point, ez: i32, to: Point, z: i32) -> bool {
+fn body_hides(
+    body: Viewer,
+    (bottom, top): (i32, i32),
+    (eye, ez): (Point, i32),
+    (to, z): (Point, i32),
+) -> bool {
+    if matches!(body.stance, Stance::Flat { .. }) {
+        return body.crossed((eye, ez), (to, z));
+    }
     // as alturas presas a ±2^20 cm, como no muro com base e topo
     let clamp = |v: i32| i128::from(v.clamp(-HEIGHT_CLAMP, HEIGHT_CLAMP));
-    let (bottom, top) = (clamp(foot), clamp(foot.saturating_add(body.height.max(1))));
+    let (bottom, top) = (clamp(bottom), clamp(top));
     let (ez, dz) = (clamp(ez), clamp(z) - clamp(ez));
     let (mut lo, mut hi, d) = if dz == 0 {
         if bottom <= ez && ez <= top {
@@ -1076,14 +1085,16 @@ impl Eye {
     }
 }
 
-/// Uma peça para a visão com altura: o centro e o raio da base, o pé (a altura absoluta da base, em cm) e a
-/// altura do corpo (de pé, ou caída pela [`lying_height`]).
+/// Uma peça para a visão com altura: o centro e o raio da base, o pé (a altura absoluta da base, em cm), a
+/// altura do corpo (de pé, ou caída pela [`lying_height`]) e como ele se põe. Na parede e no teto o pé é o do apoio, e a altura, o
+/// comprimento do corpo a partir dele.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Viewer {
     pub pos: Point,
     pub radius: i32,
     pub foot: i32,
     pub height: i32,
+    pub stance: Stance,
 }
 
 /// A altura da peça caída (R73, A2): a menor entre a largura, o comprimento e a altura da ficha, no mínimo
@@ -1162,6 +1173,7 @@ mod tests {
     use crate::geometry::{COORD_MAX, Point};
     use crate::ground::{Ground, GroundLevel, Slope};
     use crate::path::Wall;
+    use crate::stance::Stance;
     use proptest::prelude::*;
 
     #[allow(clippy::panic)]
@@ -1366,8 +1378,8 @@ mod tests {
             }).collect();
             let s = Sight::new(&ws);
             let (pa, pb) = (p(ax, ay), p(bx, by));
-            let a = Viewer { pos: pa, radius: 25, foot: fa.max(g.surface_ceil(pa)), height: ha };
-            let b = Viewer { pos: pb, radius: 25, foot: fb.max(g.surface_ceil(pb)), height: hb };
+            let a = Viewer { pos: pa, radius: 25, foot: fa.max(g.surface_ceil(pa)), height: ha, stance: Stance::Upright };
+            let b = Viewer { pos: pb, radius: 25, foot: fb.max(g.surface_ceil(pb)), height: hb, stance: Stance::Upright };
             let one_way = |f: Viewer, t: Viewer| {
                 let hs = column_heights(t.foot, t.height);
                 s.any_column(f.pos, t.pos, t.radius, |q| {

@@ -282,7 +282,7 @@ pub(super) fn crossings(
         // a que também passa só conta onde termina, e a de menor número primeiro
         let first = passing(&out).find_map(|(id, way)| {
             let ahead = |other: u32| !going.contains(&other) || other < id;
-            let q = barred(&there, id, way, ahead, |other| going.contains(&other))?;
+            let q = barred(&there, map, id, way, ahead, |other| going.contains(&other))?;
             Some((id, q))
         });
         let Some((id, q)) = first else {
@@ -304,6 +304,7 @@ fn passing(list: &[Crossing]) -> impl Iterator<Item = (u32, &Way)> {
 /// resto dele, salvo as de `only_end`.
 pub(super) fn barred(
     board: &Board,
+    map: &Map,
     id: u32,
     way: &Way,
     counts: impl Fn(u32) -> bool,
@@ -311,7 +312,7 @@ pub(super) fn barred(
 ) -> Option<u32> {
     let p = board.pieces.get(id)?;
     let end = *way.route.last()?;
-    let list = blockers(board, Some(id), p);
+    let list = blockers(board, map, Some(id), p);
     let hits = |other: &(u32, crate::geometry::Shape)| {
         let ally = board.pieces.get(other.0).is_some_and(|q| q.side == p.side);
         on_top(p.radius, end, std::slice::from_ref(other))

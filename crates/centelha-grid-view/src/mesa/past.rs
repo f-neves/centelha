@@ -12,7 +12,7 @@ use super::{Row, Table};
 /// O evento `next` conta junto com o `first`, o primeiro dos que vieram com ele: a consequência, ou mais um do mesmo desfazer.
 fn together(first: &EventKind, next: &EventKind) -> bool {
     match next {
-        EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. } => true,
+        EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. } | EventKind::Fell { .. } => true,
         EventKind::Reverted { .. } => matches!(first, EventKind::Reverted { .. }),
         EventKind::Restored { .. } => matches!(first, EventKind::Restored { .. }),
         _ => false,

@@ -8,6 +8,7 @@ use centelha_grid::board::{Board, Intent, Owner, Role, apply, validate};
 use centelha_grid::clock::Mode;
 use centelha_grid::map::Map;
 use centelha_grid::sight::{CoverLevel, Viewer};
+use centelha_grid::stance::Stance;
 use centelha_grid::{Dir, Point};
 use table::{bad, p, piece};
 
@@ -66,6 +67,7 @@ fn cover(floors: &str) -> CoverLevel {
         radius: 25,
         foot: 0,
         height: 170,
+        stance: Stance::Upright,
     };
     let sight = now.sight();
     let ground = now.ground();

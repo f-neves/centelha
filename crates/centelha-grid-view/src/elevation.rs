@@ -4,6 +4,7 @@
 
 use centelha_grid::elevation::{FlightBand, flight_band, high_ground};
 use centelha_grid::sight::Viewer;
+use centelha_grid::stance::Stance;
 
 use crate::board::{Board, point};
 use crate::scene::Scene;
@@ -26,6 +27,7 @@ pub fn viewer(scene: &Scene, board: &Board, i: usize) -> Option<Viewer> {
         radius: p.radius,
         foot: floor.saturating_add(p.fly_cm()),
         height: p.body_height(),
+        stance: Stance::Upright,
     })
 }
 

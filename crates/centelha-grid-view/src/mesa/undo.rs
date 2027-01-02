@@ -31,6 +31,8 @@ fn bumps_in(k: &EventKind) -> Option<u64> {
     match k {
         EventKind::Bumped { .. } => Some(1),
         EventKind::BumpsOmitted { count } => Some(u64::from(*count)),
+        // a queda sai com o que a causou, e não é esbarrão
+        EventKind::Fell { .. } => Some(0),
         _ => None,
     }
 }

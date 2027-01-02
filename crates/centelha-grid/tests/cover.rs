@@ -7,6 +7,7 @@ use centelha_grid::Point;
 use centelha_grid::ground::{Ground, GroundLevel, Slope};
 use centelha_grid::path::Wall;
 use centelha_grid::sight::{CoverLevel, CoverReading, Sight, Viewer};
+use centelha_grid::stance::Stance;
 
 #[allow(clippy::panic)]
 fn bad<T>(what: &str) -> T {
@@ -23,6 +24,7 @@ fn at(x: i32, foot: i32, height: i32) -> Viewer {
         radius: 25,
         foot,
         height,
+        stance: Stance::Upright,
     }
 }
 
@@ -234,6 +236,7 @@ fn viewer() -> impl Strategy<Value = Viewer> {
             radius,
             foot,
             height,
+            stance: Stance::Upright,
         },
     )
 }

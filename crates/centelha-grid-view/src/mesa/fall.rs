@@ -4,7 +4,7 @@
 //! A mesa não guarda o Tamanho nem a Centelha de ninguém. A conta é a de um corpo Médio, antes da Centelha, e a linha o diz.
 
 use centelha_data::bestiary::Size;
-use centelha_grid::board::{EventKind, Intent};
+use centelha_grid::board::{EventKind, Fall, Intent};
 use centelha_grid::clock::ClockEvent;
 use centelha_grid::ground::JumpDown;
 
@@ -50,6 +50,15 @@ fn landing(f: &JumpFall) -> String {
     t
 }
 
+/// O dano de quem não pode agir, em frase.
+fn plummet(f: &JumpFall) -> String {
+    let harm = damage_text(f.plummet.damage);
+    match harm.trim_end_matches(" de dano") {
+        "sem dano" => "Despenca, sem teste e sem dano.".to_owned(),
+        harm => format!("Despenca, sem teste. Dano: {harm} (corpo Médio, antes da Centelha)."),
+    }
+}
+
 impl Table {
     fn fall_of(&self, piece: u32, height: i32) -> JumpFall {
         let tall = self.piece(piece).map_or(BODY_CM, |p| p.height);
@@ -77,12 +86,38 @@ impl Table {
         drops(k).iter().map(line).collect()
     }
 
+    /// A queda da parede ou do teto, em frase. Quem não pode agir despenca, sem teste.
+    pub(super) fn fell(&self, f: &Fall) -> String {
+        let high = comma(i64::from(f.height), 100, 2);
+        let beside = f.to.map_or("", |_| ", para o lugar livre mais perto");
+        let fall = self.fall_of(f.piece, f.height);
+        let faint = self.board.vitals().get(f.piece);
+        let told = if faint.is_some_and(centelha_grid::board::Vitals::is_faint) {
+            plummet(&fall)
+        } else {
+            landing(&fall)
+        };
+        let who = capital(&self.who(f.piece));
+        let down = if f.down {
+            " Sem lugar livre, a peça ficou Caída."
+        } else {
+            ""
+        };
+        format!("{who} caiu de {high} m, da parede ou do teto{beside}.{down} {told}")
+    }
+
     /// A Recuperação que a queda da peça `id` pede e ainda não se deu, se ela caiu no último Tick: os Ticks e a intenção.
     pub(super) fn fall_rest(&self, id: u32) -> Option<(u32, Intent)> {
         let now = self.valid_before(u64::MAX);
         for e in now.iter().rev() {
             match &e.kind {
                 EventKind::Clock(ClockEvent::Fall { piece, .. }) if *piece == id => return None,
+                EventKind::Fell { falls } => {
+                    if let Some(f) = falls.iter().find(|f| f.piece == id) {
+                        let rest = self.fall_of(id, f.height).recovery;
+                        return (rest > 0).then_some((rest, Intent::Fall { piece: id, rest }));
+                    }
+                }
                 EventKind::TickClosed { .. } | EventKind::Completed { .. } => {
                     let fell = drops(&e.kind).iter().find(|d| d.0 == id);
                     if let Some((_, d)) = fell {
@@ -103,8 +138,9 @@ impl Table {
 #[cfg(test)]
 mod tests {
     use centelha_grid::Point;
-    use centelha_grid::board::{Event, Owner};
+    use centelha_grid::board::{Climbing, Event, Hold, HpGesture, Owner};
     use centelha_grid::clock::Mode;
+    use centelha_grid::wounds::{Harm, Wounds};
 
     use super::super::{NewPiece, close_tick_intent, place_intent, scene_of, undo_intent};
     use super::*;
@@ -208,6 +244,76 @@ mod tests {
         assert_eq!(late.fall_rest(1), None);
         go(&mut t, &gives);
         assert_eq!(t.fall_rest(1), None);
+    }
+
+    /// Derrubada do teto de 3,5 m, ou desacordada lá: a linha diz a altura, e o Desfazer leva a queda com o que a causou.
+    #[test]
+    fn who_falls_from_the_ceiling_is_told() {
+        const ROOM: &str = r#"{"version": 7, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
+            "regioes": [{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]], "teto": 350}], "beiras": [], "muros": []}"#;
+        let mut t = Table::open(ROOM, Mode::Pgr, "[]").unwrap();
+        let mut give = |kind: EventKind| {
+            let (v, seq) = (kind.version(), t.seq() + 1);
+            t.take_fresh(vec![Event { v, seq, kind }]).unwrap();
+        };
+        let new = NewPiece {
+            at: p(500, 500),
+            side: 0,
+            owner: Owner::Master,
+            hidden: false,
+        };
+        let Some(Intent::Place { piece, mut body }) = place_intent(1, &new) else {
+            panic!("peça");
+        };
+        body.height = 50;
+        let pace = body.pace;
+        let climbing = Some(Climbing {
+            pace,
+            ceiling: true,
+        });
+        let hp = Wounds::new(5, 0, 0, 0).ok();
+        give(EventKind::Placed {
+            piece,
+            body,
+            hp,
+            climbing,
+        });
+        give(EventKind::Repositioned {
+            piece,
+            to: body.pos,
+            hold: Some(Hold::Ceiling { z: 350 }),
+        });
+        t.people_mut().named(1, "Aranha");
+        let faint = Intent::Hp {
+            piece,
+            gesture: HpGesture::Hurt(Harm::Lethal, 9),
+        };
+        for (act, told) in [
+            (
+                Intent::Down { piece },
+                "Aranha caiu de 3,00 m, da parede ou do teto. Aterrissar, Dificuldade 5: abaixo dela, a peça fica Caída. Dano: 2, e nenhum com 11 ou mais (corpo Médio, antes da Centelha).",
+            ),
+            (
+                faint,
+                "Aranha caiu de 3,00 m, da parede ou do teto. Despenca, sem teste. Dano: 2 (corpo Médio, antes da Centelha).",
+            ),
+        ] {
+            let events = go(&mut t, &act);
+            assert_eq!(events.len(), 2);
+            let rows = t.rows(&events);
+            let text = rows.last().map(|r| r.text.as_str());
+            assert_eq!(
+                text.and_then(|t| t.strip_prefix("Por causa disso: ")),
+                Some(told)
+            );
+            let back = t.undo_next().unwrap();
+            assert_eq!(go(&mut t, &back).len(), 2);
+            assert!(t.board().climbers().get(1).unwrap().hold.is_some());
+            let again = t.redo_next().unwrap();
+            assert_eq!(go(&mut t, &again).len(), 2);
+            let back = t.undo_next().unwrap();
+            go(&mut t, &back);
+        }
     }
 
     /// A escada inteira em frase, e a Recuperação da queda grande no menu, até ela ser dada.

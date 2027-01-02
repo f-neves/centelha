@@ -268,11 +268,7 @@ struct Eyes<'a> {
 impl<'a> Eyes<'a> {
     fn new(map: &Map, sight: &'a Sight, eyes: &[Viewer]) -> Self {
         let ground = map.ground();
-        let height = |v: &Viewer| {
-            let foot = v.foot.max(ground.surface_ceil(v.pos));
-            foot.saturating_add(v.height)
-        };
-        let from = eyes.iter().map(|v| (v.pos, height(v))).collect();
+        let from = eyes.iter().map(|v| v.eye(Some(&ground))).collect();
         Self {
             ground,
             sight,
@@ -1139,7 +1135,7 @@ mod tests {
                 let party: Vec<Viewer> = board
                     .pieces()
                     .iter()
-                    .map(|(_, p)| viewer(&ground, p))
+                    .map(|(&id, p)| viewer(&board, (&map, &ground), (id, p)))
                     .collect();
                 let objects: &Objects = board.objects();
                 let known = objects.known(&map, (&sight, &party, &ids), &before);

@@ -4,15 +4,18 @@
 //! o apoio, e o `pos` sai dele por uma conta só ([`foot`]): a leitura e o evento que não batem com ela são recusados.
 //!
 //! Só se guarda a peça que tem escalada, que é dada ao pôr a peça. Quem a leva de um apoio a outro é a ordem por trechos
-//! ([`super::climbs`]), e a vista não diz nada daqui.
+//! ([`super::climbs`]). O que a vista dos jogadores diz daqui está em `super::shown`.
 
 use super::{Board, BoardError, EventKind, MAX_PIECES, Piece, flag, len_max, vitals};
 use crate::clock::{ById, Pace};
 use crate::codec::{Reader, Writer};
 use crate::geometry::{COORD_MAX, Dir, Point, REACH_MAX, dist2_segment_segment};
+use crate::ground::Ground;
 use crate::hash::Canonical;
 use crate::map::{DoorState, Map, Room};
 use crate::path::Wall;
+use crate::run::Run;
+use crate::stance::Stance;
 
 /// Até onde se sobe o muro sem topo num mapa sem teto, em cm do chão: a altura em que a tela o desenha.
 pub const BARE_WALL_CM: i32 = 200;
@@ -101,6 +104,30 @@ pub fn foot(wall: &Wall, face: Face, along: i32, radius: i32) -> Option<Point> {
     let out = if face == Face::Right { out } else { -out };
     let (ux, uy) = (dx.signum(), dy.signum());
     Point::new(a.x() + along * ux - out * uy, a.y() + along * uy + out * ux).ok()
+}
+
+/// O `pos` de quem está no lugar `along` do muro `wall` do mapa: o [`foot`] na parede inteira, que pode continuar em outros muros da mesma
+/// reta. É o que o estado guarda. Num muro sozinho, só na diagonal e do maior x ao menor os dois podem diferir, em 1 cm.
+pub fn foot_on(map: &Map, wall: usize, face: Face, along: i32, radius: i32) -> Option<Point> {
+    let w = map.walls().get(wall)?;
+    if w.a().x() == w.b().x() || w.a().y() == w.b().y() {
+        // reto, o lugar é inteiro, e o da parede é o do muro
+        return foot(w, face, along, radius);
+    }
+    let run = Run::of(map.walls(), wall)?;
+    foot_in(&run, (wall, face, along), radius)
+}
+
+/// O [`foot`] na parede `run` inteira, do lugar `along` do muro `wall` dela.
+pub(crate) fn foot_in(
+    run: &Run,
+    (wall, face, along): (usize, Face, i32),
+    radius: i32,
+) -> Option<Point> {
+    let part = run.part(wall)?;
+    let (face, along) = (part.shift.face(face), part.shift.at(along));
+    part.has(along)
+        .then(|| foot(&run.axis, face, along, radius))?
 }
 
 /// O [`foot`] do muro em qualquer direção.
@@ -210,7 +237,7 @@ pub(super) fn holds(
             let (low, high) = span(&map.room(), w, at);
             is_plain(board, map, wall)
                 && (low..=high).contains(&z)
-                && foot(w, face, along, body.pass_radius()) == Some(at)
+                && foot_on(map, wall, face, along, body.pass_radius()) == Some(at)
         }
     }
 }
@@ -255,6 +282,36 @@ pub(super) fn settle(
     fits
 }
 
+/// O pé e o corpo de quem está na parede ou no teto ([`Viewer`](crate::sight::Viewer)). `None` de quem está no chão, e da peça `p` posta
+/// em outro lugar que não o dela.
+pub(super) fn stance(
+    board: &Board,
+    (map, ground): (&Map, &Ground),
+    (id, p): (u32, &Piece),
+) -> Option<(i32, Stance)> {
+    let hold = board.climbers.get(id)?.hold?;
+    if board.pieces.get(id)?.pos != p.pos {
+        return None;
+    }
+    match hold {
+        Hold::Ceiling { z } => Some((z, Stance::Hung)),
+        Hold::Wall { wall, face, z, .. } => {
+            let w = map.walls().get(wall)?;
+            let along = Dir::new(w.b().x() - w.a().x(), w.b().y() - w.a().y()).ok()?;
+            let top = map.ceiling_at(p.pos).unwrap_or(i32::MAX);
+            let span = clipped(z, p.pass_radius(), (ground.surface_ceil(p.pos), top));
+            Some((z, Stance::Flat { along, face, span }))
+        }
+    }
+}
+
+/// De que altura a que altura vai o corpo na parede, com o centro da base na altura `z`: o raio para cada lado, sem passar do chão nem do
+/// teto, e pelo menos 1 cm.
+pub(crate) fn clipped(z: i32, radius: i32, (floor, ceiling): (i32, i32)) -> (i32, i32) {
+    let low = z.saturating_sub(radius).max(floor).min(z - 1);
+    (low, z.saturating_add(radius).min(ceiling).max(z + 1))
+}
+
 /// Quem está fora do chão, e onde.
 pub(super) fn held(board: &Board) -> Vec<(u32, Point)> {
     let up = board.climbers.iter().filter(|(_, c)| c.hold.is_some());
@@ -264,7 +321,15 @@ pub(super) fn held(board: &Board) -> Vec<(u32, Point)> {
 
 /// Depois do evento `kind`, quem estava fora do chão (`before`), ou passou a estar com ele, e caiu, desmaiou, perdeu o apoio (a porta secreta que o grupo passou a
 /// conhecer) ou mudou de lugar está no chão, onde o `pos` diz. Os eventos que dizem o apoio já puseram o novo.
-pub(super) fn let_go(board: &mut Board, map: &Map, kind: &EventKind, before: &[(u32, Point)]) {
+///
+/// Devolve quem caiu, com o apoio que tinha. Quem o Mestre arrasta, e a peça que volta a como estava, não caem.
+pub(super) fn let_go(
+    board: &mut Board,
+    map: &Map,
+    kind: &EventKind,
+    before: &[(u32, Point)],
+) -> Vec<(u32, Hold)> {
+    let mut fell = Vec::new();
     let moved = matches!(
         kind,
         EventKind::Moved { .. } | EventKind::Repositioned { .. } | EventKind::PieceBack { .. }
@@ -286,8 +351,10 @@ pub(super) fn let_go(board: &mut Board, map: &Map, kind: &EventKind, before: &[(
         }) && !vitals::is_faint(board, id);
         if !stays {
             board.climbers.insert(id, Climber { hold: None, ..c });
+            fell.extend(c.hold.filter(|_| !moved).map(|h| (id, h)));
         }
     }
+    fell
 }
 
 /// No hash: o tamanho em `u32` e os bytes do instantâneo.

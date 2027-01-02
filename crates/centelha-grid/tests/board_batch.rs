@@ -379,7 +379,8 @@ fn the_hide_and_the_mark() {
             Change::Marked(LastSeen {
                 piece: 3,
                 pos: p(700, 450),
-                tick
+                tick,
+                hold: None,
             })
         ]
     );
@@ -509,7 +510,8 @@ fn the_changes() {
             Change::Marked(LastSeen {
                 piece: 3,
                 pos: p(700, 450),
-                tick: 1
+                tick: 1,
+                hold: None,
             })
         ]
     );
@@ -1101,6 +1103,7 @@ fn the_batch_that_does_not_fit() {
         piece: 9,
         pos: p(10, 10),
         tick: 1,
+        hold: None,
     });
     let one = v.pieces[0].clone();
     let mut moved = one.clone();
@@ -1268,6 +1271,7 @@ fn the_batch_json() {
                 piece: 2,
                 pos: p(5, 6),
                 tick: 2,
+                hold: None,
             }),
             Change::Doors(vec![KnownDoor {
                 wall: 1,
@@ -1502,12 +1506,15 @@ fn arb_view() -> impl Strategy<Value = View> {
                                 jump: false,
                             }),
                             passes: (side == 2).then_some(1 + k),
+                            climbing: None,
                         }),
+                        hold: None,
                     }),
                     _ => v.marks.push(LastSeen {
                         piece: id,
                         pos: p(10 * k, 5),
                         tick: side + 1,
+                        hold: None,
                     }),
                 }
             }

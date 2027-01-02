@@ -26,6 +26,8 @@
 //!   bípede, seja qual for o corpo dela, e a prévia calcula com isso. Ela pode errar o que esse aliado vê, porta ou peça,
 //!   por cima de um muro baixo; e pode errar se uma dessas peças, alvo de uma ordem do grupo, saiu da vista com o próprio
 //!   gesto do jogador: a ordem de ir à marca pode sair na prévia e não no servidor, ou o contrário;
+//! - o muro comum do mapa dos jogadores pode ser uma secreta aberta no servidor: a ordem por trechos passa na prévia e no servidor, e a
+//!   peça para nela;
 //! - o enxame sem os campos do dono vem sem o raio do indivíduo, e a prévia toma 1 cm. A rota não depende disso: ela só
 //!   lê o da peça que anda, que é do próprio jogador, e a porta se vê do centro da peça. Mas o enxame aliado vê, na
 //!   quina de um muro, uma peça ou outra conforme esse raio, e a prévia pode errar como no caso acima: na ordem de ir à
@@ -37,6 +39,7 @@ use std::collections::BTreeSet;
 
 use super::intent::validate_with;
 use super::objects::Objects;
+use super::shown;
 use super::view::{Audience, Seen, View, seen_now, sees_floor};
 use super::window::{Landing, landing_point};
 use super::{Board, EventKind, Intent, Owner, Piece, Refusal, Role, Stretch, Vitals};
@@ -91,6 +94,14 @@ pub fn board_of(view: &View, players: &Map) -> Board {
             };
             b.vitals.insert(q.piece, v);
         }
+        let climbing = own.and_then(|o| o.climbing);
+        let climber = b
+            .pieces
+            .get(q.piece)
+            .and_then(|p| shown::climber(players, p, climbing, q.hold));
+        if let Some(c) = climber {
+            b.climbers.insert(q.piece, c);
+        }
         if let Some(o) = own {
             if let Some(t) = &o.time {
                 times.insert(q.piece, t.clone());
@@ -137,7 +148,13 @@ pub fn preview(
     match validate_with(&board, players, role, intent, (&group, &before), None) {
         // que a tranca já está assim, a vista não sabe
         Err(Refusal::Door(DoorRefusal::Unchanged)) => Ok(Vec::new()),
-        done => done.map(|events| events.into_iter().map(|e| e.kind).collect()),
+        // a queda é só do Mestre
+        done => done.map(|events| {
+            let kinds = events.into_iter().map(|e| e.kind);
+            kinds
+                .filter(|k| !matches!(k, EventKind::Fell { .. }))
+                .collect()
+        }),
     }
 }
 

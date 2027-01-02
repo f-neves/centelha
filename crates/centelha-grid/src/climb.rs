@@ -11,12 +11,15 @@
 //! o motor: o caminho não precisa dizê-la.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
-use crate::board::{Face, Hold, foot, span};
+use crate::board::{Face, Hold, clipped, foot, span};
 use crate::geometry::{Dir, Point, REACH_MAX, dist2_segment_segment, length_millis, lerp};
 use crate::low::fits;
 use crate::map::{Map, Room};
 use crate::path::{Astride, Wall, check_path};
+use crate::run::{Part, Run, Runs};
+use crate::stance::{FINE, Fine, cross, turn};
 use crate::tick::{Body, Field, floor_walk};
 
 /// Até onde a base pode pular de uma parede à outra, na quina para dentro, em cm: é o arredondamento dos dois lugares ao longo dos
@@ -34,7 +37,7 @@ pub enum Way {
         wall: usize,
         /// A face.
         face: Face,
-        /// Quanto ao longo do muro e a que altura, em cm.
+        /// Quanto ao longo do muro e a que altura, em cm. Além das pontas dele, é o muro que continua a mesma parede.
         points: Vec<(i32, i32)>,
     },
     /// No teto, pelos pontos embaixo dele.
@@ -102,6 +105,8 @@ pub(crate) struct Site<'a> {
     pub(crate) map: &'a Map,
     /// O chão e os tetos de `map`.
     pub(crate) room: &'a Room,
+    /// As paredes de `map`.
+    pub(crate) runs: &'a Runs<'a>,
     /// Os muros, as portas, os objetos e o chão, com tudo o que barra.
     pub(crate) field: Field<'a>,
     /// Se o muro deste número serve de apoio.
@@ -172,16 +177,10 @@ pub(crate) fn heights(site: &Site<'_>, body: &Body, pose: Pose) -> (i32, i32) {
         Some(Hold::Ceiling { z }) => (z.saturating_sub(body.height), z),
         Some(Hold::Wall { z, .. }) => {
             let top = site.room.ceiling_at(pose.at).unwrap_or(i32::MAX);
-            let low = z.saturating_sub(body.radius).max(floor()).min(z - 1);
-            (low, z.saturating_add(body.radius).min(top).max(z + 1))
+            clipped(z, body.radius, (floor(), top))
         }
     }
 }
-
-/// Um ponto em 1/1024 de cm.
-type Fine = (i64, i64);
-
-const FINE: i64 = 1024;
 
 /// O corpo de uma peça parada, para dizer quem barra quem: de cima, o círculo da base ou, na parede, a faixa que sai dela pelo
 /// comprimento do corpo; e a faixa de altura.
@@ -189,6 +188,8 @@ const FINE: i64 = 1024;
 pub(crate) struct Solid {
     pub(crate) pose: Pose,
     radius: i32,
+    /// A parede em que a peça está ([`Run::id`]), a face e o lugar nela.
+    wall: Option<(usize, Face, i32)>,
     /// Os cantos da faixa, com 1/16 de cm a menos de cada lado, para quem só encosta não invadir pelo arredondamento.
     strip: Option<[Fine; 4]>,
     low: i32,
@@ -200,19 +201,23 @@ pub(crate) struct Solid {
 impl Solid {
     pub(crate) fn new(site: &Site<'_>, body: &Body, pose: Pose) -> Self {
         let (low, high) = heights(site, body, pose);
-        let strip = match pose.hold {
+        let (wall, strip) = match pose.hold {
             Some(Hold::Wall {
                 wall, face, along, ..
-            }) => site
-                .map
-                .walls()
-                .get(wall)
-                .map(|w| strip(w, face, along, (body.radius, body.height))),
-            _ => None,
+            }) => {
+                let on = site.runs.get(wall).map(|(run, part)| {
+                    let (face, along) = (part.shift.face(face), part.shift.at(along));
+                    let strip = strip(&run.axis, face, along, (body.radius, body.height));
+                    ((run.id(), face, along), strip)
+                });
+                on.unzip()
+            }
+            _ => (None, None),
         };
         Self {
             pose,
             radius: body.radius,
+            wall,
             strip,
             low,
             high,
@@ -246,22 +251,14 @@ impl Solid {
         }
         match (self.pose.hold, other.pose.hold) {
             (None, None) => return circles((dx, dy)),
-            (
-                Some(Hold::Wall {
-                    wall,
-                    face,
-                    along,
-                    z,
-                    ..
-                }),
-                Some(Hold::Wall {
-                    wall: w,
-                    face: f,
-                    along: s,
-                    z: h,
-                    ..
-                }),
-            ) if (wall, face) == (w, f) => return circles((apart(along, s), apart(z, h))),
+            (Some(Hold::Wall { z, .. }), Some(Hold::Wall { z: h, .. })) => {
+                // a parede pode continuar em outro muro
+                if let (Some((a, face, along)), Some((b, f, s))) = (self.wall, other.wall)
+                    && (a, face) == (b, f)
+                {
+                    return circles((apart(along, s), apart(z, h)));
+                }
+            }
             _ => {}
         }
         if self.low >= other.high || other.low >= self.high {
@@ -303,13 +300,6 @@ fn strip(w: &Wall, face: Face, along: i32, (radius, long): (i32, i32)) -> [Fine;
     ]
 }
 
-/// O produto vetorial de `o-a` por `o-b`.
-fn turn(o: Fine, a: Fine, b: Fine) -> i128 {
-    let d = |p: Fine| (i128::from(p.0 - o.0), i128::from(p.1 - o.1));
-    let (p, q) = (d(a), d(b));
-    p.0 * q.1 - p.1 * q.0
-}
-
 /// Se o círculo de raio `radius` em `p` invade a faixa.
 fn near(strip: &[Fine; 4], p: Point, radius: i32) -> bool {
     let c = (i64::from(p.x()) * FINE, i64::from(p.y()) * FINE);
@@ -335,17 +325,19 @@ fn near(strip: &[Fine; 4], p: Point, radius: i32) -> bool {
     })
 }
 
-/// Se duas faixas se invadem: nenhum lado de uma delas as separa.
-fn cross(a: &[Fine; 4], b: &[Fine; 4]) -> bool {
-    let apart = |p: &[Fine; 4], q: &[Fine; 4]| {
-        (0..4).any(|i| {
-            let (u, v) = (p[i], p[(i + 1) % 4]);
-            // de que lado do lado `u-v` está a própria faixa
-            let own = turn(u, v, p[(i + 2) % 4]).signum();
-            q.iter().all(|&c| turn(u, v, c) * own <= 0)
-        })
-    };
-    !apart(a, b) && !apart(b, a)
+/// Uma face de uma parede.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Side {
+    run: Rc<Run>,
+    face: Face,
+}
+
+/// O lugar da peça na parede, e o muro em que ela está.
+struct Spot {
+    side: Side,
+    wall: usize,
+    along: i32,
+    z: i32,
 }
 
 struct Walker<'a> {
@@ -500,23 +492,53 @@ impl Walker<'_> {
         w.filter(|_| (self.site.holds)(wall)).ok_or(End::Barred)
     }
 
-    /// O lugar na parede, com o `pos` que sai dele.
+    fn run(&self, wall: usize) -> Result<(Rc<Run>, Part), End> {
+        self.site.runs.get(wall).ok_or(End::Barred)
+    }
+
+    /// A parede em que a peça está, e onde.
+    fn on_wall(&self) -> Option<Spot> {
+        let Some(Hold::Wall {
+            wall,
+            face,
+            along,
+            z,
+            ..
+        }) = self.here().hold
+        else {
+            return None;
+        };
+        let (run, part) = self.site.runs.get(wall)?;
+        Some(Spot {
+            side: Side {
+                run,
+                face: part.shift.face(face),
+            },
+            wall,
+            along: part.shift.at(along),
+            z,
+        })
+    }
+
+    /// O lugar `(along, z)` da face, no muro `wall` dela, com o `pos` que sai dele. A direção também é a da parede.
     fn on(
         &self,
-        (wall, face): (usize, Face),
+        side: &Side,
+        wall: usize,
         (along, z): (i32, i32),
         facing: Dir,
     ) -> Result<Pose, End> {
-        let w = self.support(wall)?;
-        let at = foot(w, face, along, self.body.pass_radius()).ok_or(End::Barred)?;
+        self.support(wall)?;
+        let part = side.run.part(wall).ok_or(End::Barred)?;
+        let at = foot(&side.run.axis, side.face, along, self.body.pass_radius());
         Ok(Pose {
-            at,
+            at: at.filter(|_| part.has(along)).ok_or(End::Barred)?,
             hold: Some(Hold::Wall {
                 wall,
-                face,
-                along,
+                face: part.shift.face(side.face),
+                along: part.shift.back(along),
                 z,
-                facing,
+                facing: part.shift.look(facing),
             }),
         })
     }
@@ -561,9 +583,13 @@ impl Walker<'_> {
         let Some(Hold::Wall { wall, face, .. }) = pose.hold else {
             return pose.at;
         };
-        let Some(w) = self.site.map.walls().get(wall).filter(|_| long > 0) else {
+        if long <= 0 {
+            return pose.at;
+        }
+        let Some((run, part)) = self.site.runs.get(wall) else {
             return pose.at;
         };
+        let (w, face) = (run.axis, part.shift.face(face));
         let wide = i64::from;
         let (dx, dy) = (
             wide(w.b().x()) - wide(w.a().x()),
@@ -637,15 +663,18 @@ impl Walker<'_> {
                 path.iter().try_for_each(|&q| self.under(q))
             }
             Way::Wall { wall, face, points } => {
-                let on = (*wall, *face);
-                let same = matches!(self.here().hold,
-                    Some(Hold::Wall { wall, face, .. }) if (wall, face) == on);
-                if !same {
-                    let first = points.first().ok_or(End::Barred)?;
-                    self.onto(on, first.0)?;
+                let (run, part) = self.run(*wall)?;
+                let side = Side {
+                    run,
+                    face: part.shift.face(*face),
+                };
+                let points = points.iter().map(|&(s, z)| (part.shift.at(s), z));
+                if self.on_wall().is_none_or(|h| h.side != side) {
+                    let first = points.clone().next().ok_or(End::Barred)?;
+                    self.onto(&side, *wall, first.0)?;
                 }
-                points.iter().try_for_each(|&q| {
-                    self.climb_to(q)?;
+                points.into_iter().try_for_each(|q| {
+                    self.climb_to(&side, q)?;
                     self.pass();
                     Ok(())
                 })
@@ -690,14 +719,14 @@ impl Walker<'_> {
     /// Da parede ao chão: desce até ele, e sai no ponto em que a base está.
     fn down(&mut self, path: &[Point]) -> Result<(), End> {
         let pose = self.here();
-        let Some(Hold::Wall { wall, along, .. }) = pose.hold else {
-            return Err(End::Barred);
-        };
+        let Spot {
+            side, wall, along, ..
+        } = self.on_wall().ok_or(End::Barred)?;
         if path.first() != Some(&pose.at) {
             return Err(End::Barred);
         }
         let (low, _) = self.span(wall, pose.at)?;
-        self.climb_to((along, low))?;
+        self.climb_to(&side, (along, low))?;
         let foot = self
             .site
             .field
@@ -713,27 +742,28 @@ impl Walker<'_> {
     /// Da parede ao teto: sobe até ele.
     fn up(&mut self, path: &[Point]) -> Result<(), End> {
         let pose = self.here();
-        let Some(Hold::Wall { wall, along, .. }) = pose.hold else {
-            return Err(End::Barred);
-        };
+        let Spot {
+            side, wall, along, ..
+        } = self.on_wall().ok_or(End::Barred)?;
         let (_, high) = self.span(wall, pose.at)?;
         let meets = self.site.room.ceiling_at(pose.at) == Some(high);
         if path.first() != Some(&pose.at) || !meets {
             return Err(End::Barred);
         }
-        self.climb_to((along, high))?;
+        self.climb_to(&side, (along, high))?;
         let hold = Some(Hold::Ceiling { z: high });
         self.swap(Pose { hold, ..pose }, 0)
     }
 
-    /// Passa à face `on`, no lugar `along` dela: do chão, do teto, de outra parede, ou por cima do muro, da outra face.
-    fn onto(&mut self, on: (usize, Face), along: i32) -> Result<(), End> {
-        let pose = self.here();
+    /// Passa à face `side`, no lugar `along` dela: do chão, do teto, de outra parede, ou por cima do muro, da outra face.
+    fn onto(&mut self, side: &Side, wall: usize, along: i32) -> Result<(), End> {
+        let (pose, here) = (self.here(), self.on_wall());
         let up = self.facing(0, 1)?;
-        let to = self.on(on, (along, 0), up)?;
-        let ends = || self.span(on.0, to.at);
-        match pose.hold {
-            None => {
+        let wall = self.place(&side.run, along, wall)?;
+        let to = self.on(side, wall, (along, 0), up)?;
+        let ends = || self.span(wall, to.at);
+        match (pose.hold, here) {
+            (None, _) => {
                 let (low, _) = ends()?;
                 let floor = self
                     .site
@@ -743,33 +773,28 @@ impl Walker<'_> {
                 if to.at != pose.at || low - floor > self.body.steps().up {
                     return Err(End::Barred);
                 }
-                let to = self.on(on, (along, low), up)?;
+                let to = self.on(side, wall, (along, low), up)?;
                 self.swap(to, 0)
             }
-            Some(Hold::Ceiling { z }) => {
+            (Some(Hold::Ceiling { z }), _) => {
                 if to.at != pose.at || ends()?.1 != z {
                     return Err(End::Barred);
                 }
-                let to = self.on(on, (along, z), self.facing(0, -1)?)?;
+                let to = self.on(side, wall, (along, z), self.facing(0, -1)?)?;
                 self.swap(to, 0)
             }
-            Some(Hold::Wall { wall, along: s, .. }) if wall == on.0 => {
-                if s != along {
+            (_, Some(h)) if h.side.run == side.run => {
+                if h.along != along {
                     return Err(End::Barred);
                 }
-                self.over(on, (s, up))
+                self.over(&h, side)
             }
-            Some(Hold::Wall {
-                wall,
-                face,
-                along: s,
-                z,
-                ..
-            }) => {
-                let cm = self.corner(((wall, face), s), (on, along), (pose.at, to.at))?;
-                let to = self.on(on, (along, z), up)?;
+            (_, Some(h)) => {
+                let cm = self.corner(&h, (side, along), (pose.at, to.at))?;
+                let to = self.on(side, wall, (along, h.z), up)?;
                 self.swap(to, cm)
             }
+            _ => Err(End::Barred),
         }
     }
 
@@ -779,11 +804,12 @@ impl Walker<'_> {
 
     /// Por cima do muro, para a outra face: sobe até o topo e paga a espessura. O corpo precisa caber entre o topo e o teto. O muro que
     /// o mapa não diz até onde vai não se passa.
-    fn over(&mut self, on: (usize, Face), (along, up): (i32, Dir)) -> Result<(), End> {
-        let w = *self.support(on.0)?;
+    fn over(&mut self, here: &Spot, side: &Side) -> Result<(), End> {
+        let (wall, along, up) = (here.wall, here.along, self.facing(0, 1)?);
+        let w = *self.support(wall)?;
         let (_, top) = w.heights().ok_or(End::Barred)?;
         let from = self.here().at;
-        let to = self.on(on, (along, top), up)?;
+        let to = self.on(side, wall, (along, top), up)?;
         let head = i64::from(top) + i64::from(self.body.height);
         let room = |at: Point| {
             let ceiling = self.site.room.ceiling_at(at);
@@ -791,13 +817,13 @@ impl Walker<'_> {
         };
         let high = i32::try_from(head).unwrap_or(i32::MAX);
         if top == i32::MAX
-            || self.span(on.0, from)?.1 != top
+            || self.span(wall, from)?.1 != top
             || !(room(from) && room(to.at))
-            || !self.clear((from, to.at), (top, high), &[on.0])
+            || !self.clear((from, to.at), (top, high), &[wall])
         {
             return Err(End::Barred);
         }
-        self.climb_to((along, top))?;
+        self.climb_to(&here.side, (along, top))?;
         self.swap(to, u64::from(w.thickness().unsigned_abs()))
     }
 
@@ -805,87 +831,103 @@ impl Walker<'_> {
     /// ponto, e só se paga o arredondamento. Para fora, os dois muros acabam no mesmo lugar, e se paga o que falta até a ponta.
     fn corner(
         &self,
-        ((wall, face), s): ((usize, Face), i32),
-        ((other, side), t): ((usize, Face), i32),
+        here: &Spot,
+        (side, t): (&Side, i32),
         (from, to): (Point, Point),
     ) -> Result<u64, End> {
         let gap = length_millis(to.x() - from.x(), to.y() - from.y()).div_ceil(1000);
         if gap <= u64::from(JOIN_CM.unsigned_abs()) {
             return Ok(gap);
         }
-        let (a, b) = (*self.support(wall)?, *self.support(other)?);
-        // quanto falta até a ponta, e se é a `ate`
-        let ends = |w: &Wall, s: i32| {
-            let (dx, dy) = (w.b().x() - w.a().x(), w.b().y() - w.a().y());
-            let left = length_millis(dx, dy).saturating_sub(u64::from(s.unsigned_abs()) * 1000);
+        // quanto falta até a ponta da parede, e se é a `b`. A emenda de dois muros não é ponta
+        let ends = |run: &Run, s: i32| {
+            let far = |cm: i32| u64::from(cm.max(0).unsigned_abs());
             [
-                (w.a(), u64::from(s.unsigned_abs()), false),
-                (w.b(), left / 1000, true),
+                (run.axis.a(), far(s), false),
+                (run.axis.b(), far(run.long() - s), true),
             ]
         };
-        let ends_a = ends(&a, s);
+        let ends_a = ends(&here.side.run, here.along);
         let meet = ends_a.into_iter().flat_map(|p| {
             let shared = move |q: &(Point, u64, bool)| q.0 == p.0;
-            ends(&b, t).into_iter().filter(shared).map(move |q| (p, q))
+            let ends_b = ends(&side.run, t).into_iter();
+            ends_b.filter(shared).map(move |q| (p, q))
         });
         let low = heights(self.site, self.body, self.here());
+        let both = here.side.run.parts.iter().chain(&side.run.parts);
+        let both: Vec<usize> = both.map(|p| p.wall).collect();
         meet.filter(|(p, q)| {
             // dando a volta na ponta, o lado que era a direita continua sendo, se um muro segue o outro
-            (p.2 != q.2) == (face == side)
+            (p.2 != q.2) == (here.side.face == side.face)
         })
         .map(|(p, q)| p.1 + q.1)
         .filter(|&cm| cm <= 2 * u64::from(self.body.pass_radius().unsigned_abs()))
         .min()
-        .filter(|_| self.clear((from, to), low, &[wall, other]))
+        .filter(|_| self.clear((from, to), low, &both))
         .ok_or(End::Barred)
     }
 
-    /// Anda na parede, em reta, até `(s, z)`.
-    fn climb_to(&mut self, (s, z): (i32, i32)) -> Result<(), End> {
-        let pose = self.here();
-        let Some(Hold::Wall {
-            wall,
-            face,
-            along,
-            z: from,
-            ..
-        }) = pose.hold
-        else {
-            return Err(End::Barred);
+    /// O muro da parede que apoia em `along`. Na emenda, o em que a peça está; depois o que se pediu, o que encosta no dela, e o primeiro.
+    fn place(&self, run: &Run, along: i32, asked: usize) -> Result<usize, End> {
+        let on = self.on_wall().filter(|h| *h.side.run == *run);
+        let now = on.and_then(|h| run.part(h.wall).copied());
+        let order = |p: &&Part| {
+            let next = |n: Part| n.span.1 == p.span.0 || n.span.0 == p.span.1;
+            (
+                now.is_none_or(|n| n.wall != p.wall),
+                p.wall != asked,
+                !now.is_some_and(next),
+            )
         };
+        let fits = |p: &&Part| p.has(along) && (self.site.holds)(p.wall);
+        let parts = run.parts.iter().filter(fits);
+        parts.min_by_key(order).map(|p| p.wall).ok_or(End::Barred)
+    }
+
+    /// Anda na parede, em reta, até `(s, z)` da face `side`, que é a da peça. De um muro a outro dela passa sem parar: a emenda não custa nem
+    /// se nota.
+    fn climb_to(&mut self, side: &Side, (s, z): (i32, i32)) -> Result<(), End> {
+        let here = self.on_wall().ok_or(End::Barred)?;
+        let (along, from) = (here.along, here.z);
         let (ds, dz) = (s.saturating_sub(along), z.saturating_sub(from));
         if (ds, dz) == (0, 0) {
             return Ok(());
         }
         let facing = self.facing(ds, dz)?;
+        let mut part = *side.run.part(here.wall).ok_or(End::Barred)?;
         self.turn();
         let start = self.last().spent;
         let each = self.climb.ok_or(End::Spent)?;
         let (full, steps) = (length_millis(ds, dz), span_of(ds, dz));
+        let mut last = along;
         for k in 1..=steps {
             let walked = (full * k).div_ceil(steps);
-            let part = |d: i32| {
+            let go = |d: i32| {
                 let n = i128::from(d) * i128::from(walked) / i128::from(full);
                 i32::try_from(n).unwrap_or(0)
             };
-            let (s, z) = (along + part(ds), from + part(dz));
-            let to = match self.here() {
+            let (s, z) = (along + go(ds), from + go(dz));
+            let swaps = !part.has(s);
+            if swaps {
+                let wall = self.place(&side.run, s, part.wall)?;
+                part = *side.run.part(wall).ok_or(End::Barred)?;
+            }
+            let to = if s == last && !swaps {
                 // a prumo, o lugar no chão não muda
                 Pose {
-                    at,
-                    hold: Some(Hold::Wall { along, .. }),
-                } if along == s => Pose {
-                    at,
+                    at: self.here().at,
                     hold: Some(Hold::Wall {
-                        wall,
-                        face,
-                        along,
+                        wall: part.wall,
+                        face: part.shift.face(side.face),
+                        along: part.shift.back(s),
                         z,
-                        facing,
+                        facing: part.shift.look(facing),
                     }),
-                },
-                _ => self.on((wall, face), (s, z), facing)?,
+                }
+            } else {
+                self.on(side, part.wall, (s, z), facing)?
             };
+            last = s;
             let spent = start.saturating_add(walked.saturating_mul(each));
             if spent > self.walk.total {
                 return Err(End::Spent);
@@ -894,6 +936,10 @@ impl Walker<'_> {
                 return Err(End::Barred);
             }
             self.go(to, spent, false)?;
+            if swaps && let Some(s) = self.walk.stops.last_mut() {
+                // outro trecho do desenho, sem mudar de rumo
+                s.group += 1;
+            }
         }
         self.turn();
         Ok(())
@@ -983,7 +1029,7 @@ mod tests {
             let (difficult, ground) = (map.difficult(), map.ground());
             let field = Field { walls: &walls, difficult: &difficult, ground: Some(&ground) };
             let room = map.room();
-            let site = Site { map: &map, room: &room, field, holds: &|_| true };
+            let site = Site { map: &map, room: &room, field, runs: &Runs::new(map.walls()), holds: &|_| true };
             let body = Body {
                 pos: p(x, 200),
                 radius: 25,
@@ -1020,7 +1066,7 @@ mod tests {
             // o que falta, no passo de um Tick só
             let rate = Rate { floor: floor * ticks, climb: climb * ticks };
             let cost = |from: Pose, left: &[Way]| {
-                let all = Rate { floor: rate.floor * 60, climb: rate.climb * 60 };
+                let all = Rate { floor: rate.floor * 600, climb: rate.climb * 600 };
                 let w = walk(&site, who, from, left, all);
                 (points(left), w.stops.last().map_or(0, |s| s.spent), w.end)
             };

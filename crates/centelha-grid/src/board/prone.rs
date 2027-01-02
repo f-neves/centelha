@@ -7,6 +7,7 @@
 use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
+use super::climbs::is_up;
 use super::intent::{blockers, clock, master, on_top, own, walls_for};
 use super::view::{Audience, Seen, seen_now};
 use super::{Board, Bump, EventKind, Owner, Piece, Refusal, Role};
@@ -36,6 +37,9 @@ const BESIDE: i32 = 100;
 /// De quanto em quanto se procura, em cm, e quantos passos, no máximo, para cada lado.
 const STEP: i32 = 5;
 const STEPS_MAX: i32 = 60;
+
+/// Quanto mais longe vai a procura de quem cai dentro de muro ou de objeto, em cm, uma depois da outra.
+const WIDER: [i32; 3] = [0, 300, 900];
 
 /// A ação de se levantar.
 pub(super) const STAND: Action = Action {
@@ -280,7 +284,7 @@ impl<'a> Spots<'a> {
         sight: &'a Sight<'a>,
     ) -> Self {
         Self {
-            others: blockers(board, Some(piece), p),
+            others: blockers(board, map, Some(piece), p),
             board,
             map,
             piece,
@@ -303,6 +307,48 @@ impl<'a> Spots<'a> {
             return Some(self.p.pos);
         }
         self.search(&self.around(false))
+    }
+
+    /// Onde para quem cai do alto, com a parte mais baixa do corpo em `low`, e se fica Caído por falta de lugar.
+    ///
+    /// No lugar dela, se está livre; senão, no mais perto, como no [`Spots::first`]. Embaixo do teto pode haver um muro baixo ou um objeto, e
+    /// dele se cai para qualquer lado: no caminho não barra o muro de topo até `low`. A porta e a janela barram sempre.
+    ///
+    /// Sem lugar livre, ela fica Caída embaixo de onde estava, por baixo de quem está de pé. Dentro de muro ou de objeto não se fica: a
+    /// procura vai mais longe, e depois aceita, Caída, o lugar de quem está de pé. Só se nem assim há lugar ela fica onde estava.
+    fn landing(&self, low: i32) -> (Point, bool) {
+        let at = self.p.pos;
+        let bare = self.map.bare();
+        let under = self.board.objects.standing(&bare);
+        let under = under.filter(|s| !s.is_broken() && crate::map::covers(s.outline, at));
+        let corners = under.flat_map(|s| s.outline.iter());
+        let far = corners.map(|c| (c.x() - at.x()).abs().max((c.y() - at.y()).abs()));
+        let inside = far.max();
+        let around = self.around(false);
+        let stands = inside.is_none()
+            && !self.sight.map(false).is_solid(at)
+            && check_path(self.p.pass_radius(), &[at, at], &around.walls, &[], &[]).is_ok();
+        if stands {
+            let free = self.clear().then_some(at);
+            let free = free.or_else(|| self.search(&around));
+            return free.map_or((at, true), |to| (to, false));
+        }
+        let around = |more: i32| {
+            let mut around = self.around_to(false, inside.unwrap_or(0) + more);
+            let over = |w: &Wall| w.heights().is_none_or(|(_, top)| top > low);
+            around.way.retain(over);
+            around
+        };
+        let free = |more: &i32| Some((self.search(&around(*more))?, false));
+        let under = |more: &i32| {
+            let mut around = around(*more);
+            around.others.clear();
+            around.on_way.clear();
+            Some((self.search(&around)?, true))
+        };
+        let far = || WIDER.iter();
+        let found = far().find_map(free).or_else(|| far().find_map(under));
+        found.unwrap_or((at, true))
     }
 
     /// O que o grupo não vê e ocupa o lugar que ele acharia livre. `None` se também para ele não há lugar.
@@ -336,6 +382,11 @@ impl<'a> Spots<'a> {
 
     /// O que está em volta. Com `known`, só o que o grupo vê.
     fn around(&self, known: bool) -> Around {
+        self.around_to(known, 0)
+    }
+
+    /// O [`Spots::around`], com a procura `more` cm mais longe.
+    fn around_to(&self, known: bool, more: i32) -> Around {
         let (r, at) = (self.p.radius, self.p.pos);
         // de quem o grupo não vê, tudo conta: o lugar dela ele também não vê
         let blind = !self.sight.has(self.piece);
@@ -346,7 +397,7 @@ impl<'a> Spots<'a> {
         }
         let radius = |id: &u32| self.board.pieces.get(*id).map_or(0, |q| q.radius);
         let widest = over.iter().map(radius).max().unwrap_or(0);
-        let reach = widest + r + BESIDE;
+        let reach = widest + r + BESIDE + more;
         let near = |w: &&Wall| {
             let far = reach + r + w.thickness();
             let apart = |a: i32, b: i32, c: i32| a.min(b) > c + far || a.max(b) < c - far;
@@ -359,7 +410,8 @@ impl<'a> Spots<'a> {
         let way = walls(!blind);
         let close = |id: u32| {
             self.board.pieces.get(id).is_some_and(|q| {
-                let far = i64::from(reach + r + q.radius);
+                let long = if is_up(self.board, id) { q.height } else { 0 };
+                let far = i64::from(reach + r + q.radius + long);
                 let (x, y) = (q.pos.x() - at.x(), q.pos.y() - at.y());
                 i64::from(x).abs() <= far && i64::from(y).abs() <= far
             })
@@ -388,9 +440,12 @@ impl<'a> Spots<'a> {
             |i: i32, j: i32| Point::new(from.x() + i * grid.step, from.y() + j * grid.step).ok();
         // os pontos que cada uma de pé toma: cada uma só olha os que lhe ficam perto. Encostar não é invadir
         let mut taken = vec![false; grid.index(grid.n, grid.n) + 1];
+        // quem está na parede não é redondo de cima: confere-se ponto a ponto
+        let round = |s: &Shape| s.axis().0 == s.axis().1;
         for q in around
             .others
             .iter()
+            .filter(|o| round(&o.1))
             .filter_map(|o| self.board.pieces.get(o.0))
         {
             let limit = r + q.radius;
@@ -409,10 +464,14 @@ impl<'a> Spots<'a> {
                 }
             }
         }
+        let long = around.others.iter().map(|o| o.1).filter(|s| !round(s));
+        let long: Vec<Shape> = long.collect();
+        let apart =
+            |at: Point| long.is_empty() || check_path(r, &[at, at], &[], &long, &[]).is_ok();
         let list = grid.list.iter().map(|&point| grid.steps(point));
         list.filter(|&(i, j)| !taken[grid.index(i, j)])
             .filter_map(|(i, j)| at(i, j))
-            .find(|&at| self.is_free(around, at))
+            .find(|&at| apart(at) && self.is_free(around, at))
     }
 
     /// Nem muro nem objeto no lugar, e nada no caminho até ele. As peças de pé no lugar, quem já olhou foi a procura.
@@ -448,31 +507,10 @@ pub(super) fn rising_now(board: &Board) -> Vec<u32> {
         .collect()
 }
 
-/// Põe de pé as peças `who` onde elas terminaram em `tick`, que ganha os lugares novos, com as portas de `after`, o estado do
-/// fim. Devolve o `levantaram` do evento: cada uma e se ficou de pé.
-///
-/// Escolhe primeiro quem o grupo vê, e entre esses quem está no menor x, e depois no menor y; os que ele não vê vêm depois, e
-/// não mudam o lugar dos outros. Só as do mesmo ponto e do mesmo tamanho se separam pelo número. Quem caiu de um salto neste Tick segue no chão.
-pub(super) fn raise(
-    mut after: Board,
-    map: &Map,
-    tick: &mut TickOutcome,
-    who: Vec<u32>,
-) -> Vec<(u32, bool)> {
-    let mut who: Vec<u32> = who
-        .into_iter()
-        .filter(|id| !tick.drops.contains_key(id))
-        .collect();
-    if who.is_empty() {
-        return Vec::new();
-    }
-    for (&id, &at) in &tick.positions {
-        if let Some(p) = after.pieces.get_mut(id) {
-            p.pos = at;
-        }
-    }
+/// As peças `who` na ordem em que escolhem lugar: primeiro quem o grupo vê, e entre esses quem está no menor x, e depois no menor y.
+fn in_order(after: &Board, map: &Map, who: Vec<u32>) -> Vec<u32> {
     if who.len() > 1 {
-        let sight = Sight::new(&after, map);
+        let sight = Sight::new(after, map);
         // o lugar vai de -COORD_MAX a COORD_MAX, e no fim o índice, que é a ordem do número
         let key = |(k, id): (usize, &u32)| {
             let p = after.pieces.get(*id)?;
@@ -485,8 +523,76 @@ pub(super) fn raise(
         let mut keys: Vec<u64> = who.iter().enumerate().filter_map(key).collect();
         keys.sort_unstable();
         let nth = |k: &u64| who.get(usize::try_from(k & 0xfff).unwrap_or(0)).copied();
-        who = keys.iter().filter_map(nth).collect();
+        return keys.iter().filter_map(nth).collect();
     }
+    who
+}
+
+/// Onde parou quem caiu da parede ou do teto.
+pub(super) struct Landed {
+    pub(super) piece: u32,
+    pub(super) from: Point,
+    pub(super) to: Point,
+    /// A parte mais baixa do corpo, de onde caiu.
+    pub(super) low: i32,
+    /// Estava de pé e ficou Caída, por falta de lugar.
+    pub(super) down: bool,
+}
+
+/// Onde para cada uma das peças `low`, que acabam de cair da parede ou do teto, no estado `after`, com a altura da parte mais baixa do corpo
+/// de cada uma. Uma escolhe depois da outra ([`in_order`]), e a que não acha lugar fica Caída ([`Spots::landing`]).
+pub(super) fn land(mut after: Board, map: &Map, low: &[(u32, i32)]) -> Vec<Landed> {
+    let map = &*after.objects.furnish(map);
+    let who = in_order(&after, map, low.iter().map(|l| l.0).collect());
+    let before = after.clone();
+    let sight = Sight::new(&before, map);
+    let mut out = Vec::with_capacity(who.len());
+    for id in who {
+        let Some(&p) = after.pieces.get(id) else {
+            continue;
+        };
+        let Some(&(_, low)) = low.iter().find(|l| l.0 == id) else {
+            continue;
+        };
+        let (to, down) = Spots::new(&after, map, (id, &p), &sight).landing(low);
+        if let Some(q) = after.pieces.get_mut(id) {
+            q.pos = to;
+        }
+        out.push(Landed {
+            piece: id,
+            from: p.pos,
+            to,
+            low,
+            down: down && apply_down(&mut after, id),
+        });
+    }
+    out
+}
+
+/// Põe de pé as peças `who` onde elas terminaram em `tick`, que ganha os lugares novos, com as portas de `after`, o estado do
+/// fim. Devolve o `levantaram` do evento: cada uma e se ficou de pé.
+///
+/// Escolhe primeiro quem o grupo vê, e entre esses quem está no menor x, e depois no menor y; os que ele não vê vêm depois, e
+/// não mudam o lugar dos outros. Só as do mesmo ponto e do mesmo tamanho se separam pelo número. Quem caiu de um salto neste Tick segue no chão.
+pub(super) fn raise(
+    mut after: Board,
+    map: &Map,
+    tick: &mut TickOutcome,
+    who: Vec<u32>,
+) -> Vec<(u32, bool)> {
+    let who: Vec<u32> = who
+        .into_iter()
+        .filter(|id| !tick.drops.contains_key(id))
+        .collect();
+    if who.is_empty() {
+        return Vec::new();
+    }
+    for (&id, &at) in &tick.positions {
+        if let Some(p) = after.pieces.get_mut(id) {
+            p.pos = at;
+        }
+    }
+    let who = in_order(&after, map, who);
     let before = after.clone();
     // a vista é a de antes de se levantarem: a ordem entre eles não a muda
     let sight = Sight::new(&before, map);

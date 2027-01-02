@@ -9,6 +9,7 @@ use centelha_grid::elevation::{
 };
 use centelha_grid::ground::{Ground, GroundLevel, Slope};
 use centelha_grid::sight::Viewer;
+use centelha_grid::stance::Stance;
 use centelha_grid::{GridError, Point, Shape};
 
 #[allow(clippy::panic)]
@@ -38,6 +39,7 @@ fn piece(x: i32, foot: i32, height: i32) -> Viewer {
         radius: 25,
         foot,
         height,
+        stance: Stance::Upright,
     }
 }
 
@@ -231,6 +233,7 @@ fn reach_crosses_the_height_of_the_target() {
         radius: 0,
         foot,
         height: 100,
+        stance: Stance::Upright,
     };
     assert_eq!(reaches(None, dot(0, 0), dot(30, 140), 50), Ok(true));
     assert_eq!(reaches(None, dot(0, 0), dot(30, 141), 50), Ok(false));
@@ -243,6 +246,7 @@ fn reach_crosses_the_height_of_the_target() {
         radius: 25,
         foot: 0,
         height: -5,
+        stance: Stance::Upright,
     };
     assert_eq!(reaches(None, flat(0), flat(50), 0), Ok(true));
     // os limites da forma e do alcance
@@ -328,6 +332,7 @@ fn viewer() -> impl Strategy<Value = Viewer> {
             radius,
             foot,
             height,
+            stance: Stance::Upright,
         },
     )
 }

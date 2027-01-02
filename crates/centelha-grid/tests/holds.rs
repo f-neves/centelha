@@ -365,7 +365,7 @@ fn it_goes_back_and_forth() {
     let mut w = scene(&m, true);
     let mut states = vec![w.board.climbers().get(3).copied()];
     for (at, hold) in [
-        ((300, 365), Some(wall(0, Face::Left, 100, 120))),
+        ((300, 365), Some(wall(0, Face::Left, 100, 250))),
         ((300, 365), Some(Hold::Ceiling { z: 300 })),
         ((300, 200), Some(Hold::Ceiling { z: 300 })),
         ((300, 200), None),
@@ -402,7 +402,7 @@ fn it_goes_back_and_forth() {
         &m,
         3,
         (300, 365),
-        Some(wall(0, Face::Left, 100, 120))
+        Some(wall(0, Face::Left, 100, 250))
     ));
     let had = w.board.climbers().get(3).copied();
     assert_eq!(go(&mut w, &m, EventKind::Removed { piece: 3 }), Ok(()));
@@ -533,10 +533,12 @@ fn the_wire_is_strict() {
         assert_ne!(wrong, placed);
         assert!(wire::event_from_json(&wrong).is_err(), "{wrong}");
     }
-    // o pedido de pôr não diz como ela escala
+    // o pedido de pôr diz como ela escala, ou não diz nada
     let asked = placed.replace("\"seq\":2,", "").replace("colocada", "por");
-    assert!(wire::intent_from_json(&asked).is_err());
-    assert!(wire::intent_from_json(&asked.replace(climbs, "")).is_ok());
+    for good in [asked.clone(), asked.replace(climbs, "")] {
+        let i = wire::intent_from_json(&good).unwrap_or_else(|e| bad(&format!("{good}: {e}")));
+        assert_eq!(wire::intent_to_json(&i), Ok(good));
+    }
     // o apoio sem a escalada, na peça devolvida
     let body = placed
         .split_once("\"corpo\":")
@@ -553,35 +555,6 @@ fn the_wire_is_strict() {
     assert!(wire::event_from_json(&back(on)).is_err());
 }
 
-/// O grupo recebe o mesmo com e sem a escalada e o apoio: o número do muro do Mestre mostraria a porta secreta.
-#[test]
-fn the_players_are_told_nothing() {
-    let m = the_map();
-    let told = |climbs: bool| {
-        let mut w = scene(&m, climbs);
-        let ally = EventKind::Allied {
-            piece: 3,
-            shows_intents: true,
-        };
-        assert_eq!(go(&mut w, &m, ally), Ok(()));
-        let on = climbs.then(|| wall(1, Face::Left, 50, 200));
-        let high = climbs.then_some(Hold::Ceiling { z: 300 });
-        for (from, to, hold) in [((400, 200), (550, 365), on), ((550, 365), (400, 200), high)] {
-            let kind = EventKind::Moved {
-                piece: 3,
-                path: vec![p(from.0, from.1), p(to.0, to.1)],
-                cost: 7,
-                hold,
-            };
-            assert_eq!(go(&mut w, &m, kind), Ok(()));
-        }
-        (w.lots, wire::view_to_json(&w.view).unwrap_or_default())
-    };
-    let (with, without) = (told(true), told(false));
-    assert!(with.0.iter().any(|lot| lot.contains("movida")));
-    assert_eq!(with, without);
-}
-
 /// A lista vale também com a Vida e com o relógio.
 #[test]
 fn it_goes_with_the_other_parts() {
@@ -592,7 +565,7 @@ fn it_goes_with_the_other_parts() {
         &m,
         3,
         (300, 365),
-        Some(wall(0, Face::Left, 100, 120))
+        Some(wall(0, Face::Left, 100, 250))
     ));
     for it in [
         Intent::AdjustHp {
@@ -612,7 +585,7 @@ fn it_goes_with_the_other_parts() {
     assert_eq!(kept(&w.board, &m), 8);
     let climber = Climber {
         climbing: climbing(true),
-        hold: Some(wall(0, Face::Left, 100, 120)),
+        hold: Some(wall(0, Face::Left, 100, 250)),
     };
     assert_eq!(w.board.climbers().get(3), Some(&climber));
 }

@@ -425,8 +425,14 @@ pub enum Side {
 pub fn attack_side(target: Point, facing: Dir, attacker: Point) -> Side {
     let f = (i64::from(facing.dx), i64::from(facing.dy));
     let v = delta(target, attacker);
-    let d = dot(f, v);
-    let c = cross(f, v).abs();
+    side_of(dot(f, v), cross(f, v).abs())
+}
+
+/// O lado, com o quanto o ataque vem da frente (`d`) e o quanto se desvia dela (`c`, sem sinal).
+pub(crate) fn side_of<T>(d: T, c: T) -> Side
+where
+    T: Copy + PartialOrd + std::ops::Neg<Output = T>,
+{
     if d >= c {
         Side::Front
     } else if -d > c {
