@@ -235,6 +235,7 @@ impl Mesa {
             let text = self.not_written(id, why);
             self.say(text);
         }
+        let read = what.clone();
         match what {
             Aside::Note(piece, text) => self.wrote(piece, &text, got.err()),
             Aside::End(end) => self.ended(end, got.err()),
@@ -288,6 +289,7 @@ impl Mesa {
                 }
             }
         }
+        self.past_waits(&read);
         if about.is_some_and(|id| self.stage.selected_id() != Some(id)) {
             self.notes.status.clear();
             self.refresh_log();

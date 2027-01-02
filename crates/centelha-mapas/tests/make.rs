@@ -11,8 +11,8 @@ mod common;
 
 use centelha_grid::map::{Map, OpeningKind};
 use centelha_mapas::make::{self, COMBAT_NAME, cut};
-use centelha_mapas::{Drawing, DrawnWall, Gap, check, edit};
-use common::{MAPS, READY, any_drawing, any_wall, p, plain, without_problems};
+use centelha_mapas::{Drawing, DrawnWall, Gap, check, edit, file};
+use common::{MAPS, READY, any_drawing, any_guide, any_wall, p, plain, without_problems};
 use proptest::prelude::*;
 
 /// A distância de `q` à reta do muro, em cm.
@@ -58,6 +58,20 @@ proptest! {
         prop_assert_eq!(map.regions().len(), d.regions.len());
         let back = make::from_map_text(&text).unwrap().1;
         prop_assert_eq!(make::combat_text(&back).unwrap(), text);
+    }
+
+    /// Dois desenhos que só diferem na imagem do Mestre dão, byte a byte, o mesmo combate, o mesmo mapa do grupo e os mesmos
+    /// arquivos baixados.
+    #[test]
+    fn the_guide_goes_nowhere(d in any_drawing(), guide in prop::option::of(any_guide())) {
+        let d = without_problems(d);
+        let other = Drawing { guide, ..d.clone() };
+        prop_assert_eq!(make::combat_text(&d).unwrap(), make::combat_text(&other).unwrap());
+        prop_assert_eq!(make::download_text(&d, "a"), make::download_text(&other, "a"));
+        prop_assert_eq!(file::write(&d, Some("a")), file::write(&other, Some("a")));
+        let (one, two) = (check(&d).map.unwrap(), check(&other).map.unwrap());
+        prop_assert_eq!(one.players_json(), two.players_json());
+        prop_assert_eq!(make::group_view(&two).guide, None);
     }
 
     /// Dois desenhos que só diferem na fonte e na licença dão o mesmo mapa do combate.

@@ -83,6 +83,38 @@ pub fn tell(route: &Route) -> (String, bool) {
     }
 }
 
+/// Por que a ordem de andar até o fim de `route` não sai: o motor a guardaria, e a peça iria reta contra o que barra. Fora da
+/// luta, a resposta é a do motor. A peça em cima de um muro, que a busca não sabe de onde tirar, sai com a ordem de sempre.
+pub fn barred(intent: &Intent, route: &Route) -> Option<&'static str> {
+    let order = matches!(
+        intent,
+        Intent::Order {
+            order: Order::GoAlong { .. },
+            ..
+        }
+    );
+    if !order || route.inside {
+        return None;
+    }
+    match route.outcome {
+        Outcome::Ok | Outcome::Over | Outcome::Jump | Outcome::Unseen => None,
+        Outcome::NoRoom(_) => Some("A peça não cabe aí: escolha outro lugar."),
+        Outcome::OnAlly => Some("Não dá para parar em cima de uma peça aliada."),
+        Outcome::Refused(_) | Outcome::NoPath | Outcome::Climb(_) => {
+            Some("Não há caminho até aí: escolha outro lugar.")
+        }
+    }
+}
+
+/// A prévia de andar por `route` com `intent`, e se sai. `tell` é a resposta de sempre, com o custo do caminho.
+pub fn tell_walk(
+    intent: &Intent,
+    route: &Route,
+    tell: impl Fn(&Intent, Option<u64>) -> (String, bool),
+) -> (String, bool) {
+    barred(intent, route).map_or_else(|| tell(intent, route.cost), |why| (why.to_owned(), false))
+}
+
 /// A jogada de andar cabe no que o motor aceita.
 pub fn fits(intent: &Intent) -> bool {
     match intent {
@@ -211,7 +243,28 @@ mod tests {
             climb: 0,
             outcome,
             jump: None,
+            inside: false,
         }
+    }
+
+    /// Sem caminho, a ordem não sai; a da peça que já está em cima de um muro sai, e a que não é de andar também.
+    #[test]
+    fn the_order_without_a_way_is_held() {
+        let order = |order| Intent::Order { piece: 1, order };
+        let go = order(Order::GoAlong {
+            path: vec![p(200, 100)],
+            speed: 250,
+            jump: false,
+        });
+        let follow = order(Order::Follow {
+            target: 2,
+            speed: 250,
+        });
+        let mut r = route(vec![p(100, 100), p(200, 100)], Outcome::NoPath);
+        assert!(barred(&go, &r).is_some());
+        assert!(barred(&follow, &r).is_none());
+        r.inside = true;
+        assert!(barred(&go, &r).is_none());
     }
 
     #[test]

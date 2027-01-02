@@ -545,6 +545,7 @@ pub fn from_seen(map: &Map, floor: Option<&SeenFloor>, arts: &[Art]) -> Scene {
         ground: Some(ground),
         known: floor.map(|f| f.known().clone()),
         doors: Some(Doors::new(map)),
+        soil: crate::place::soil(map.name()),
     };
     // o pé de cada peça pelo chão do motor
     for i in 0..s.pieces.len() {
@@ -2259,9 +2260,21 @@ mod tests {
             let path = e.expect("arquivo").path();
             let map =
                 Map::from_json(&std::fs::read_to_string(&path).expect("texto")).expect("mapa");
-            // a caverna é a única cavada em polígonos
-            let cave = path.ends_with("caverna.json");
-            assert_eq!(levels::all_square(&map), !cave, "{}", path.display());
+            // os de chão em polígonos: a rocha, a areia, o casco, a arquibancada e a torre
+            let id = path.file_stem().expect("nome").to_string_lossy();
+            let rough = [
+                "arena",
+                "caverna",
+                "conves-de-um-navio",
+                "desfiladeiro",
+                "lago-gelado",
+                "oasis-no-deserto",
+                "passo-da-montanha",
+                "praia-com-rochedos",
+                "torre-em-ruinas",
+            ]
+            .contains(&&*id);
+            assert_eq!(levels::all_square(&map), !rough, "{id}");
         }
         assert!(levels::all_square(&Map::from_json(MAP_JSON).expect("mapa")));
     }

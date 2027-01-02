@@ -12,11 +12,19 @@ use centelha_grid::{Dir, Point};
 use super::Seat;
 use crate::combat::{self, capital, meters};
 use crate::menu::{name_opening, opening_noun};
+#[cfg(test)]
 use crate::orders::{Aim, aim};
 
 /// O que se diz do caminho que passa por chão não visto: nem o preço nem a recusa, que contariam a altura de lá.
 pub(super) const UNSEEN_WAY: &str =
     "Não dá para ver todo o chão do caminho: a peça vai até onde der";
+
+/// O salto para um chão que o grupo não viu.
+pub(super) const DARK_JUMP: &str =
+    "Para saltar, o grupo precisa ver o chão logo abaixo: chegue mais perto da beira";
+
+/// A porta a que a peça não tem como ir.
+const NO_WAY: &str = "não há caminho até a porta, pelo que você vê";
 
 impl Seat {
     /// A peça é de quem olha e está na luta: só aí valem as ordens com alvo.
@@ -28,6 +36,26 @@ impl Seat {
     pub fn go(&self, piece: u32, route: &[Point]) -> Option<Intent> {
         self.is_mine(piece)
             .then(|| combat::floor_intent(&self.board, piece, route, false))?
+    }
+
+    /// Saltar para baixo pela rota que a régua achou. No erro, por que não: o chão de baixo que o grupo não viu não tem altura
+    /// na tela, e por isso ninguém salta para lá.
+    pub fn jump(
+        &self,
+        piece: u32,
+        route: Option<&crate::board::Route>,
+    ) -> Result<Intent, &'static str> {
+        if !self.is_mine(piece) {
+            return Err(combat::NO_JUMP);
+        }
+        // a rota do salto acaba no pouso: o chão que importa é o de até ali
+        let known = self.view.floor.as_ref().map(SeenFloor::known);
+        if let (Some(r), Some(known)) = (route, known)
+            && known.misses(&r.points)
+        {
+            return Err(DARK_JUMP);
+        }
+        combat::jump_intent(&self.board, piece, route)
     }
 
     /// Abrir a porta fechada do muro `wall`, ou fechar a aberta. Nada, se ali não há porta.
@@ -51,6 +79,7 @@ impl Seat {
     }
 
     /// A ordem com alvo: outra peça da vista, no passo de Batalha.
+    #[cfg(test)]
     pub fn aim(&self, piece: u32, target: u32, how: Aim) -> Option<Intent> {
         self.is_mine(piece)
             .then(|| aim(&self.board, piece, target, how))?
@@ -60,6 +89,11 @@ impl Seat {
     pub fn preview(&self, intent: &Intent) -> Result<Vec<EventKind>, Refusal> {
         let role = self.me.map_or(Role::Player(0), Role::Player);
         preview(&self.view, &self.map, role, intent)
+    }
+
+    /// A prévia de andar pelo caminho `route` com `intent`, e se sai.
+    pub fn tell_walk(&self, intent: &Intent, route: &crate::board::Route) -> (String, bool) {
+        crate::way::tell_walk(intent, route, |i, cost| self.tell(i, cost))
     }
 
     /// A prévia do gesto, em texto, e se ele passa. `cost` é o custo do caminho até o ponteiro, em milésimos de
@@ -127,10 +161,32 @@ impl Seat {
         known.misses(&points)
     }
 
+    /// Na luta, o gesto na porta vira a ordem de ir até ela. O que chega aqui recusado pela distância é o de quem não tem
+    /// caminho: por algo à vista no meio, ou por chão que o grupo não viu. A frase é a mesma.
+    fn no_way(&self, intent: &Intent, phrase: &str) -> bool {
+        combat::is_far_door(intent, phrase, |id| self.fights(id))
+    }
+
+    /// A recusa do servidor ao gesto `intent`, na frase dele ou numa que diz mais.
+    pub fn refusal(&self, intent: &Intent, phrase: &str) -> String {
+        let phrase = if self.no_way(intent, phrase) {
+            NO_WAY
+        } else {
+            phrase
+        };
+        name_opening(&self.map, intent, phrase)
+    }
+
+    /// De que peça é o "Outra coisa…" do menu aberto em `on`: a própria, mesmo sem escolher antes, ou a escolhida.
+    pub fn asker(&self, chosen: Option<u32>, on: Option<u32>) -> Option<u32> {
+        let mine = |id: &u32| self.is_mine(*id);
+        on.filter(mine).or(chosen.filter(mine))
+    }
+
     /// A recusa, com o Tick em que a peça entra na luta, se é por isso.
     fn refused(&self, intent: &Intent, why: &Refusal) -> String {
         let (Intent::Order { piece, .. } | Intent::Move { piece, .. }) = intent else {
-            return name_opening(&self.map, intent, &why.to_string());
+            return self.refusal(intent, &why.to_string());
         };
         combat::enters_at(&self.board, *piece)
             .filter(|_| combat::not_entered(why))

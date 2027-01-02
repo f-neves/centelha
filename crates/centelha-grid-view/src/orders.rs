@@ -13,9 +13,10 @@ use centelha_grid::map::{DoorState, Map, Opening};
 use centelha_grid::path::Wall;
 use centelha_grid::tick::Order;
 
+use crate::board::Outcome;
 use crate::combat::capital;
-use crate::menu::named;
-use crate::scene::{Scene, TOKEN_R_CM};
+use crate::menu::{Line, named};
+use crate::scene::Scene;
 
 /// O que se faz com outra peça como alvo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,6 +42,45 @@ pub fn aim(board: &Board, piece: u32, target: u32, how: Aim) -> Option<Intent> {
         },
     };
     Some(Intent::Order { piece, order })
+}
+
+/// A prévia de um gesto, com o custo do caminho dele, e se ele passa.
+type Tell<'a> = &'a dyn Fn(&Intent, Option<u64>) -> (String, bool);
+
+/// As linhas do menu da peça `target` que mandam a peça `who` (o lugar dela na cena e o número) até ela. O motor anda em linha
+/// reta: se algo barra a reta e há como dar a volta, a ordem é ir pelo caminho até a distância de combate de onde a outra está
+/// agora, e a linha o diz. `tell` é a prévia de quem olha, com o custo do caminho.
+pub(crate) fn aim_lines(
+    board: &Board,
+    (tiles, scene): crate::menu::Ground,
+    (mover, piece): (usize, u32),
+    target: u32,
+    tell: Tell<'_>,
+) -> Vec<Line> {
+    // a cena segue a ordem das peças do motor
+    let at = board.pieces().iter().position(|(&id, _)| id == target);
+    let way = at.zip(board.pieces().get(piece)).and_then(|(at, p)| {
+        let route = tiles.around(scene, mover, at, p.reach)?;
+        let go = crate::combat::floor_intent(board, piece, &route.points, false)?;
+        crate::way::fits(&go).then_some((go, route.cost))
+    });
+    let line = |(text, how): (&str, Aim)| {
+        let straight = aim(board, piece, target, how)?;
+        Some(match &way {
+            Some((go, cost)) => {
+                let text = format!("{text}, dando a volta");
+                Line::ask(&text, go.clone(), tell(go, *cost), *cost)
+            }
+            None => {
+                let told = tell(&straight, None);
+                Line::ask(text, straight, told, None)
+            }
+        })
+    };
+    [("Seguir", Aim::Follow), ("Ir ao encontro", Aim::Approach)]
+        .into_iter()
+        .filter_map(line)
+        .collect()
 }
 
 /// Uma ordem, pronta para mostrar.
@@ -190,17 +230,16 @@ pub(crate) fn path_beside(
         return Some(Vec::new());
     }
     let radius = p.swarm.unwrap_or(p.radius);
-    // a tela acha caminho para o corpo de TOKEN_R_CM: a peça menor que não alcança a porta dali chega mais perto
     let to_side = |side: i64| {
-        let far = beside_door(w, side, radius.max(TOKEN_R_CM))?;
-        let near = beside_door(w, side, radius)?;
-        let last = [far, near].into_iter().find(|&at| reaches(at))?;
-        let r = tiles.route_with(scene, mover, far, false)?;
-        let (cost, mut points) = (r.cost?, r.points);
-        if last != far {
-            points.push(last);
-        }
-        (points.len() > 1).then_some((cost, points))
+        let at = Some(beside_door(w, side, radius)?).filter(|&at| reaches(at))?;
+        let r = tiles.route_with(scene, mover, at, false)?;
+        // pelo chão que o grupo não viu também se vai, como ao andar: sem preço, e só se o outro lado não o tem
+        let cost = match r.cost {
+            Some(cost) => (false, cost),
+            None if r.outcome == Outcome::Unseen => (true, r.length),
+            None => return None,
+        };
+        (r.points.len() > 1).then_some((cost, r.points))
     };
     let sides = [1, -1].into_iter().filter_map(to_side);
     Some(sides.min_by_key(|(cost, _)| *cost)?.1.split_off(1))
@@ -599,7 +638,7 @@ mod tests {
         let Order::Use { path, .. } = &far else {
             panic!("{far:?}")
         };
-        assert_eq!(path.last(), Some(&p(565, 450)));
+        assert_eq!(path.last(), Some(&p(540, 450)));
         assert!(
             !path.contains(&p(700, 200)),
             "o lugar dela não é ponto do caminho"
@@ -615,7 +654,7 @@ mod tests {
         let Some(Order::Use { path, .. }) = order(&left, 3, 1) else {
             panic!("sem ordem")
         };
-        assert_eq!(path.last(), Some(&p(435, 450)));
+        assert_eq!(path.last(), Some(&p(460, 450)));
         // chegando lá, ela alcança a porta
         let mut board = t.board().clone();
         let put = Intent::Reposition {
@@ -774,9 +813,8 @@ mod tests {
             Some((path.len(), end))
         };
         let (steps, end) = way(25, 100).unwrap();
-        assert_eq!(end, p(565, 450));
-        // a pequena anda o mesmo caminho e mais um passo
-        assert_eq!(way(20, 20), Some((steps + 1, p(535, 450))));
+        assert_eq!(end, p(540, 450));
+        assert_eq!(way(20, 20), Some((steps, p(535, 450))));
         assert_eq!(way(100, 20).map(|w| w.1), Some(p(615, 450)));
         assert_eq!(way(20, 5), None);
     }

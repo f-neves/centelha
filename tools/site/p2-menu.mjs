@@ -45,7 +45,7 @@ export async function checkMenu({ page, kit, canvas, me, other, wall, master, se
   // a peça de outro, pelo botão da direita
   let m = await right(await piece());
   if (!whole('na peça de outro', m)) return '';
-  if (!texts(m).includes('Seguir | Ir ao encontro')) problem(`as linhas da peça de outro: ${texts(m)}`);
+  if (!/Seguir(, dando a volta)? \| Ir ao encontro/.test(texts(m))) problem(`as linhas da peça de outro: ${texts(m)}`);
   await shot('peca');
   // as setas andam e dão a volta; Tab não sai para a página
   const at = async () => (await readMenu(page))?.rows.findIndex((l) => l.focus);
@@ -138,7 +138,7 @@ export async function checkMenu({ page, kit, canvas, me, other, wall, master, se
     await shot('celular');
     // passado o segundo toque, a linha vale
     await sleep(600);
-    const row = m?.rows.find((l) => l.text === 'Seguir');
+    const row = m?.rows.find((l) => /^Seguir(, dando a volta)?$/.test(l.text));
     if (row) {
       await finger('touchStart', row);
       await finger('touchEnd');

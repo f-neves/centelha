@@ -421,8 +421,12 @@ impl<P: Page, A: DrawingsApi> Desk<'_, P, A> {
             return None;
         };
         match file_drawing(file, text) {
-            Ok((name, d)) => {
-                let done = format!("Mapa guardado: {name}.");
+            Ok((name, mut d)) => {
+                let mut done = format!("Mapa guardado: {name}.");
+                // a imagem é de outra mesa, ou de ninguém: o arquivo não a traz
+                if d.guide.take().is_some() {
+                    done.push_str(" A imagem de fundo não vem no arquivo.");
+                }
                 self.store(&name, &write(&d, None), &done).await
             }
             Err(why) => {
@@ -518,19 +522,26 @@ impl<P: Page, A: DrawingsApi> Desk<'_, P, A> {
         .await
     }
 
-    /// Entrega o arquivo: o `mapa.json`, se o mapa serve; senão, o desenho. O trancado vai como está guardado.
+    /// Entrega o arquivo: o `mapa.json`, se o mapa serve; senão, o desenho. A imagem do Mestre não vai. O trancado vai como está
+    /// guardado.
     fn hand(&self, name: &str, text: &str) {
+        let mut image = "";
         let (out, said) = match read(text) {
-            Ok(o) if !o.locked => match download_text(&o.drawing, name) {
-                Ok(map) => (map, format!("Mapa baixado: {name}.")),
-                Err(problems) => (
-                    write(&o.drawing, Some(name)),
-                    format!(
-                        "Mapa baixado como desenho, porque ainda não serve para um combate: {name}. {}",
-                        problems_text(&problems)
+            Ok(o) if !o.locked => {
+                if o.drawing.guide.is_some() {
+                    image = " A imagem de fundo não vai no arquivo.";
+                }
+                match download_text(&o.drawing, name) {
+                    Ok(map) => (map, format!("Mapa baixado: {name}.")),
+                    Err(problems) => (
+                        write(&o.drawing, Some(name)),
+                        format!(
+                            "Mapa baixado como desenho, porque ainda não serve para um combate: {name}. {}",
+                            problems_text(&problems)
+                        ),
                     ),
-                ),
-            },
+                }
+            }
             _ => (
                 text.to_owned(),
                 format!(
@@ -539,7 +550,7 @@ impl<P: Page, A: DrawingsApi> Desk<'_, P, A> {
             ),
         };
         let said = if self.page.download(&file_name(name), &out) {
-            said
+            said + image
         } else {
             "O navegador não deixou baixar o arquivo.".to_owned()
         };

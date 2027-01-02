@@ -40,15 +40,18 @@ pub mod card;
 pub mod carry;
 #[cfg(any(test, feature = "prova"))]
 mod fake;
+mod fall;
 mod links;
 mod menu;
 mod notes;
 mod own;
+mod past;
 mod people;
 pub mod place;
 mod repeat;
 mod roll;
 mod say;
+mod stuck;
 mod tell;
 mod undo;
 pub mod wound;
@@ -118,6 +121,8 @@ pub struct Table {
     /// O que se deduz de cada Tick, pelo número do evento, e os esbarrões do último de que se perguntou ([`links`]).
     tick_facts: RefCell<BTreeMap<u64, links::TickFacts>>,
     tick_bumps: RefCell<Option<links::TickBumps>>,
+    /// O estado de antes dos últimos gestos, pelo índice do primeiro evento de cada um: só ao refazer o registro ([`past`]).
+    near: Vec<(usize, Board)>,
 }
 
 /// Os dois eventos são de um gesto só, e saem e voltam juntos: a ordem de parar e a ação na porta, ou o preço de fora de hora e o
@@ -147,6 +152,7 @@ impl Table {
             wielded: Vec::new(),
             tick_facts: RefCell::default(),
             tick_bumps: RefCell::new(None),
+            near: Vec::new(),
         })
     }
 
@@ -243,6 +249,21 @@ impl Table {
     /// A peça está no relógio (na luta): anda pela ordem do Tick.
     pub fn in_clock(&self, id: u32) -> bool {
         self.board.clock().piece(id).is_some()
+    }
+
+    /// Sem peça escolhida, o que dá para fazer agora: a linha do alto diz o próximo passo a quem chega à tela.
+    pub fn next_step(&self, closed: bool) -> &'static str {
+        if closed {
+            return "Nenhuma peça escolhida.";
+        }
+        let ids = self.ids();
+        if ids.is_empty() {
+            "O mapa está vazio. Comece por “Pôr uma peça”."
+        } else if ids.iter().any(|&id| self.in_clock(id)) {
+            "Nenhuma peça escolhida. Clique numa, ou feche o Tick."
+        } else {
+            "Nenhuma peça escolhida. Clique numa para andar ou lutar."
+        }
     }
 
     /// O número da peça nova: um depois do maior que o combate já teve. O da peça tirada não volta: o banco apagaria o nome,
@@ -828,6 +849,21 @@ pub(crate) mod tests {
         }
     }
 
+    #[test]
+    fn the_bar_tells_a_newcomer_what_comes_next() {
+        let says = |upto: usize, closed: bool| {
+            Table::open(&map(), Mode::Pgr, &log_through(upto))
+                .unwrap()
+                .next_step(closed)
+        };
+        assert!(says(0, false).contains("“Pôr uma peça”"));
+        assert!(says(4, false).ends_with("Clique numa para andar ou lutar."));
+        assert!(says(14, false).ends_with("Clique numa, ou feche o Tick."));
+        for upto in [0, 4, 14] {
+            assert_eq!(says(upto, true), "Nenhuma peça escolhida.");
+        }
+    }
+
     /// O que só recarregar resolve segura todo gesto, e vem antes do resto: ele não passa quando a mesa responde ou reabre.
     #[test]
     fn nothing_leaves_a_screen_that_only_a_reload_fixes() {
@@ -1301,7 +1337,7 @@ pub(crate) mod tests {
                 aim.read_strike(s, &board, board.sight(), Some((a, t)));
                 said.push(format!(
                     "{a} {t} {:?} {:?}",
-                    aim.strike_text(),
+                    aim.strike_text(s),
                     aim.sector()
                 ));
             }
@@ -1373,7 +1409,7 @@ pub(crate) mod tests {
         let t = Table::open(&map(), Mode::Pgr, &log_through(30)).unwrap();
         let (mut s, ids) = scene_of(&t, &[], &mut Tags::default());
         for (id, p) in ids.iter().zip(&s.pieces) {
-            assert_eq!((p.radius, p.swarm), (t.piece(*id).unwrap().radius, false));
+            assert_eq!((p.radius, p.swarm), (t.piece(*id).unwrap().radius, None));
         }
         let board = crate::board::Board::new(&s);
         let mut aim = crate::aim::Aim::default();
@@ -1385,7 +1421,7 @@ pub(crate) mod tests {
         aim.read_area(&mut s, board.sight());
         assert_eq!(aim.origin, Point::new(x + 100, y).ok());
         // o enxame não golpeia, não é alvo, não lança e não é pego: a régua avisa
-        s.pieces[0].swarm = true;
+        s.pieces[0].swarm = Some(15);
         aim.read_area(&mut s, board.sight());
         assert_eq!(aim.origin, None);
         aim.tool = Some(Tool::Burst);
@@ -1399,7 +1435,7 @@ pub(crate) mod tests {
         );
         for pair in [(0, 1), (1, 0)] {
             aim.read_strike(&s, &board, board.sight(), Some(pair));
-            assert_eq!((aim.strike_text(), aim.sector()), (None, None));
+            assert_eq!((aim.strike_text(&s), aim.sector()), (None, None));
         }
     }
 

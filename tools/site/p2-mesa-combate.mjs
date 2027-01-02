@@ -14,8 +14,8 @@
 //                   o comum e o da página (o canário: o pacote não carrega em outra página, e o `checkWasm` das outras
 //                   páginas já recusa qualquer pacote a mais);
 //   passo 30        no de prova: o `?fixture=` torto, o aviso dele; o certo, a cena do `replay`: o hash do estado igual
-//                   ao da fixture, as peças e as portas do `Board`, o rótulo provisório da peça, a fita e a lista da
-//                   Iniciativa;
+//                   ao da fixture, as peças e as portas do `Board`, o rótulo provisório da peça, a fita, a lista da
+//                   Iniciativa e o registro do que aconteceu antes de a página abrir;
 //   passos 01 a 04  do passo 00: abrir a porta secreta sem peça escolhida (o clique no muro), pôr a peça 1 do
 //                   jogador 7 e a peça 3 do Mestre (o botão Pôr e o clique no chão) e a peça 2 (a intenção da
 //                   fixture, pelo `mandar`: o corpo dela não tem as chaves, e o botão põe sempre as de teste);
@@ -427,6 +427,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return 'o tabuleiro inteiro na janela do celular';
   }
 
+  /** A ordem dos painéis da fita e da Iniciativa na página. */
+  const panels = (page) => ev(page, "[...document.querySelectorAll('#mesa-fita-painel, #mesa-iniciativa-painel')].map((e) => e.id).join()");
+
   if (viewer === 'passo 30') {
     const badFixture = await open(`?id=${COMBAT_ID}&fixture=../mapa`);
     if (!(await until(badFixture, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent.startsWith('Este combate de teste não existe.'); })()"))) problem(`com o ?fixture= torto: o aviso é ${JSON.stringify(await notice(badFixture))}`);
@@ -442,6 +445,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const doors = Object.fromEntries(s.portas.map((d) => [d.muro, d.aberta]));
     if (doors[1] !== true || doors[2] !== true || doors[4] !== false) problem(`as portas do passo 30: ${JSON.stringify(s.portas)}`);
     if (s.desfazivel !== 17) problem(`o último evento que o Desfazer desfaz é ${s.desfazivel}, e não 17`);
+    // o registro de antes de abrir: as linhas refeitas, com os nomes, sem aviso velho e sem o leitor de tela as dizer
+    const PAST = "[...document.querySelectorAll('#mesa-registro > [aria-live=off]:first-child > .mesa-linha')]";
+    if (!(await until(page, `${PAST}.length > 0`, 5000))) problem('o registro abriu sem as linhas do que já aconteceu');
+    const past = await ev(page, `${PAST}.map((e) => e.textContent)`);
+    const placed = past.filter((t) => t.endsWith(' entrou no mapa.'));
+    if (past.length < 15 || !placed.includes('Beto entrou no mapa.')) problem(`o registro refeito: ${JSON.stringify(past)}`);
+    if (await ev(page, `${PAST}.some((e) => e.classList.contains('mesa-linha-aviso') || e.textContent.startsWith('Aviso:'))`)) problem('o registro refeito repete um aviso velho');
     const fita = await ev(page, "document.querySelectorAll('#mesa-fita tbody tr').length");
     if (fita !== 4) problem(`a fita tem ${fita} linhas para 4 peças`);
     const ini = await ev(page, "[...document.querySelectorAll('#mesa-iniciativa-lista [data-peca]')].map((e) => e.dataset.peca).join(',')");
@@ -476,6 +486,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
   if (viewer === 'passos 01 a 04') {
     const page = await openStep(0);
     if (!page) return '';
+    // quem chega ao mapa vazio lê por onde começar, e o botão está em destaque
+    const begin = () => ev(page, "[document.getElementById('mesa-escolhida').textContent, document.getElementById('mesa-por').hasAttribute('data-proximo')]");
+    const bare = await begin();
+    if (bare[0] !== 'O mapa está vazio. Comece por “Pôr uma peça”.' || !bare[1]) problem(`o mapa vazio diz ${JSON.stringify(bare)}`);
     await step(page, 1, async () => {
       const at = await point(page, 'muro(2)');
       if (!at) return problem('o muro 2 está fora da tela');
@@ -486,6 +500,24 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // o corpo destes passos é o das fixtures, que o painel não faz: as peças vão pelo texto
     for (const n of [2, 3, 4]) await viaText(page, n);
     await away(page);
+    const filled = await begin();
+    if (filled[0] !== 'Nenhuma peça escolhida. Clique numa para andar ou lutar.' || filled[1]) problem(`com peças fora da luta, a linha diz ${JSON.stringify(filled)}`);
+    // os botões que mexem numa peça só aparecem com uma escolhida; apertados por outro caminho, dizem o que falta e não mandam nada
+    const seen = () => ev(page, "[...document.querySelectorAll('#mesa-da-peca button')].filter((b) => b.checkVisibility({ visibilityProperty: true })).length");
+    if (await seen()) problem(`sem peça escolhida, aparecem ${await seen()} botões da peça`);
+    const sentBefore = (await ev(page, STATE)).intencoes.length;
+    for (const b of ['mesa-tirar', 'mesa-esconder', 'mesa-reposicionar']) await press(page, b);
+    const idle = await ev(page, STATE);
+    if (idle.intencoes.length !== sentBefore || idle.armado !== null) problem(`sem peça escolhida, os botões agiram: ${JSON.stringify([idle.intencoes.length - sentBefore, idle.armado])}`);
+    if (idle.registro.filter((l) => l === 'Antes, clique na peça no tabuleiro para escolhê-la.').length !== 1) problem(`sem peça escolhida, o registro diz ${JSON.stringify(idle.registro)}`);
+    // fora da luta, a Iniciativa vem antes da fita
+    if ((await panels(page)) !== 'mesa-iniciativa-painel,mesa-fita-painel') problem(`fora da luta, os painéis: ${await panels(page)}`);
+    if (await choose(page, 1)) {
+      if ((await seen()) !== 8) problem(`com uma peça escolhida, aparecem ${await seen()} dos 8 botões dela`);
+      await press(page, 'mesa-acao-iniciativa');
+      if ((await ev(page, 'document.activeElement.id')) !== 'mesa-iniciativa-titulo') problem('“Dar a Iniciativa” não leva à lista da Iniciativa');
+      await away(page);
+    }
     const s = await ev(page, STATE);
     if (s.pecas.length !== 3) problem(`depois do passo 4, ${s.pecas.length} peças`);
     return `hash ${s.hash}`;
@@ -503,10 +535,14 @@ async function runCombatPart(env, rel, ctx, viewer) {
         }
         return true;
       })()`);
+      await focusField(page, "document.getElementById('mesa-iniciativa')");
       await press(page, 'mesa-iniciativa');
     });
     const s = await ev(page, STATE);
     if (s.pecas.some((p) => !p.naLuta)) problem('depois da Iniciativa, uma peça segue fora da luta');
+    // a luta começou: a fita passa para cima, e o foco não sai do botão
+    const now = [await panels(page), await ev(page, 'document.activeElement?.id')];
+    if (now.join() !== 'mesa-fita-painel,mesa-iniciativa-painel,mesa-iniciativa') problem(`começada a luta, os painéis e o foco: ${now}`);
     const ini = await ev(page, "document.getElementById('mesa-iniciativa-lista').textContent");
     if (ini !== 'Todas as peças já estão na luta.') problem(`a lista da Iniciativa depois da entrada: ${JSON.stringify(ini)}`);
     return `hash ${s.hash}`;
@@ -918,17 +954,17 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const p3 = s.pecas.find((p) => p.id === 3);
     if (JSON.stringify(p3.pos) !== JSON.stringify(end) || Math.abs(p3.tela[0] - end[0]) > 1 || Math.abs(p3.tela[1] - end[1]) > 1) problem(`a peça 3 andou para ${p3.pos} (desenhada em ${p3.tela}); a rota acabava em ${end}`);
     if (s.hash !== reply.hash || s.foraDePasso) problem('depois do mover, a tela e o servidor de mentira têm estados diferentes');
-    // o caminho que o motor recusa: a frase no registro, e a peça volta
-    const back = await go([300, 300]);
+    // rente ao muro, onde ela não cabe, o motor recusa: a frase no registro, e a peça volta
+    const back = await go([515, 300]);
     if (!back) return '';
     s = await ev(page, STATE);
-    if (s.previa?.ok !== false) problem(`a prévia para (300, 300) deveria recusar: ${JSON.stringify(s.previa)}`);
+    if (s.previa?.ok !== false) problem(`a prévia para (515, 300) deveria recusar: ${JSON.stringify(s.previa)}`);
     const was = s.pecas.find((p) => p.id === 3);
     await tap(page, back);
     await settle(page);
     s = await ev(page, STATE);
     const refused = JSON.parse(s.respostas.at(-1));
-    if (!refused.recusa) problem(`o caminho pelo muro não foi recusado: ${JSON.stringify(refused)}`);
+    if (!refused.recusa) problem(`o lugar rente ao muro não foi recusado: ${JSON.stringify(refused)}`);
     else if (s.registro.at(-1) !== `Recusado: ${refused.frase}.`) problem(`o registro depois da recusa: ${JSON.stringify(s.registro.at(-1))}`);
     const now = s.pecas.find((p) => p.id === 3);
     if (JSON.stringify(now.pos) !== JSON.stringify(was.pos) || Math.abs(now.tela[0] - was.pos[0]) > 1 || Math.abs(now.tela[1] - was.pos[1]) > 1) problem(`depois da recusa a peça 3 ficou em ${now.tela}, e não voltou para ${was.pos}`);
@@ -1907,6 +1943,17 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await show(page);
     if (!(await choose(page, wolf))) return '';
     if (JSON.stringify(await options()) !== JSON.stringify(['Desta peça', 1, ['Mordida (P 2, G 1, R 3)']])) problem(`os ataques do lobo: ${JSON.stringify(await options())}`);
+    // na criatura, as armas do livro ficam atrás de um item só, até o Mestre o escolher
+    const book = () => ev(page, "(() => { const g = document.getElementById('mesa-acao-livro'), l = document.getElementById('mesa-acao-qual'); return [getComputedStyle(g).display !== 'none', !g.previousElementSibling.hidden, l.value]; })()");
+    const pick = (v) => ev(page, `(() => { const l = document.getElementById('mesa-acao-qual'); l.value = ${JSON.stringify(v)}; l.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    if (JSON.stringify(await book()) !== JSON.stringify([false, true, ''])) problem(`as armas do livro na criatura: ${JSON.stringify(await book())}`);
+    await pick('livro');
+    if (JSON.stringify(await book()) !== JSON.stringify([true, false, ''])) problem(`as armas do livro, abertas: ${JSON.stringify(await book())}`);
+    // na peça sem ataque seu, a lista é inteira; de volta à criatura, as armas continuam abertas
+    if (!(await choose(page, 2))) return '';
+    if (JSON.stringify(await book()) !== JSON.stringify([true, false, ''])) problem(`as armas do livro na peça do jogador: ${JSON.stringify(await book())}`);
+    if (!(await choose(page, wolf))) return '';
+    if (JSON.stringify(await book()) !== JSON.stringify([true, false, ''])) problem(`as armas do livro, de volta à criatura: ${JSON.stringify(await book())}`);
     // o que rolar em cada um, com o alcance
     const BITE = '3d6; dano 1d6 +3 (P) · perf. 0';
     const toRoll = () => ev(page, "(() => { const l = document.getElementById('mesa-acao-rolagens'); return l.hidden ? null : [...l.children].map((r) => [r.textContent, r.getAttribute('aria-current')]); })()");
@@ -2136,7 +2183,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const label = () => ev(page, "document.getElementById('mesa-escolhida').textContent");
     const free = async (why) => {
       const s = await ev(page, STATE);
-      if (s.escolhida !== null || (await label()) !== 'Nenhuma peça escolhida.' || !(await ev(page, "document.getElementById('mesa-soltar').hidden"))) problem(`${why}: a peça ${s.escolhida} segue escolhida`);
+      if (s.escolhida !== null || (await label()) !== 'Nenhuma peça escolhida. Clique numa, ou feche o Tick.' || !(await ev(page, "document.getElementById('mesa-soltar').hidden"))) problem(`${why}: a peça ${s.escolhida} segue escolhida`);
     };
     // o ponteiro no chão, a `dx` cm da peça: a régua
     const ruler = async (id, dx, dy = 0) => {
@@ -2214,8 +2261,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await free('o clique fora do tabuleiro');
     if (!(await again())) return '';
     if (await ev(page, "document.getElementById('mesa-soltar').hidden")) problem('com uma peça escolhida o botão de soltar não aparece');
+    await focusField(page, "document.getElementById('mesa-soltar')");
     await press(page, 'mesa-soltar');
     await free('o botão de soltar');
+    if ((await ev(page, 'document.activeElement?.id')) !== 'mesa-tela') problem('o foco do botão que sumiu não voltou ao tabuleiro');
     if ((await ev(page, STATE)).intencoes.length !== 1) problem('soltar a peça mandou intenção');
     // a ordem: quanto cabe no Tick
     if (!(await choose(page, 1))) return '';
@@ -2388,7 +2437,6 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await until(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !!window.centelhaMesa", 30000))) { problem('a página não reabriu'); return ''; }
     await frame(page);
     const after = JSON.parse(await where());
-    // (a barra tem outra altura sem peça escolhida, e o tabuleiro muda uns pixels de tamanho)
     if (!after || far(after, zoomed) > 8) problem(`depois de recarregar, a câmera está em ${JSON.stringify(after)}, e estava em ${JSON.stringify(zoomed)}`);
     const again2 = await span();
     if (Math.abs(again2 - near) > near * 0.04) problem(`depois de recarregar, a aproximação é ${again2}, e era ${near}`);

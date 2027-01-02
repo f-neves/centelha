@@ -6,7 +6,10 @@
 
 pub mod aim;
 pub mod board;
+#[cfg(all(test, feature = "mestre"))]
+mod bodies;
 pub mod camera;
+mod clear;
 pub mod doors;
 pub mod elevation;
 pub mod fita;
@@ -17,6 +20,7 @@ pub mod math;
 pub mod mesh;
 pub mod num;
 pub mod pick;
+pub mod place;
 pub mod sala;
 pub mod scene;
 pub mod strike;
@@ -125,12 +129,14 @@ pub mod ids {
         /// Os gestos: virar (arma o próximo clique no chão) e soltar a peça.
         pub const TURN: &str = "jogador-virar";
         pub const RELEASE: &str = "jogador-soltar";
-        /// O caminho traçado ponto a ponto, por cima do tabuleiro: a barra, o liga e desliga, mandar a peça e limpar os pontos.
-        pub const WAY: [&str; 4] = [
+        /// O caminho traçado ponto a ponto, por cima do tabuleiro: a barra, o liga e desliga, mandar a peça, limpar os
+        /// pontos e saltar para baixo.
+        pub const WAY: [&str; 5] = [
             "jogador-caminho",
             "jogador-tracar",
             "jogador-ir",
             "jogador-limpar",
+            "jogador-saltar",
         ];
         /// O que a mesa respondeu ao último gesto.
         pub const SAID: &str = "jogador-fala";
@@ -285,8 +291,17 @@ pub mod ids {
         pub const NAME_SAVE: &str = "mesa-nome-gravar";
         /// Soltar a peça escolhida, e agir na porta como Mestre mesmo com peça escolhida.
         pub const RELEASE: &str = "mesa-soltar";
-        /// O caminho traçado ponto a ponto, por cima do tabuleiro: a barra, o liga e desliga, mandar a peça e limpar os pontos.
-        pub const WAY: [&str; 4] = ["mesa-caminho", "mesa-tracar", "mesa-ir", "mesa-limpar"];
+        /// O grupo dos botões que mexem na peça escolhida. Sem nenhuma, leva `data-vazia`, e o CSS esconde os botões no lugar.
+        pub const CHOSEN_BAR: &str = "mesa-da-peca";
+        /// O caminho traçado ponto a ponto, por cima do tabuleiro: a barra, o liga e desliga, mandar a peça, limpar os
+        /// pontos e saltar para baixo.
+        pub const WAY: [&str; 5] = [
+            "mesa-caminho",
+            "mesa-tracar",
+            "mesa-ir",
+            "mesa-limpar",
+            "mesa-saltar",
+        ];
         pub const MASTER_DOOR: &str = "mesa-porta-mestre";
         /// O botão que copia o link da página do jogador.
         pub const PLAYER_LINK: &str = "mesa-link-jogador";
@@ -323,6 +338,8 @@ pub mod ids {
         pub const ACT_WHAT: &str = "mesa-acao-qual";
         /// Os ataques da peça escolhida, na lista de ações.
         pub const ACT_OWN: &str = "mesa-acao-propria";
+        /// As armas do livro, na lista de ações. Na criatura ficam atrás de um item só.
+        pub const ACT_BOOK: &str = "mesa-acao-livro";
         /// O que rolar em cada ataque da peça escolhida.
         pub const ACT_ROLLS: &str = "mesa-acao-rolagens";
         pub const ACT_TYPED: &str = "mesa-acao-digitada";
@@ -337,6 +354,12 @@ pub mod ids {
         pub const ACT_CHARGE: &str = "mesa-acao-investida";
         pub const ACT_PREVIEW: &str = "mesa-acao-previa";
         pub const ACT_DECLARE: &str = "mesa-acao-mandar";
+        /// Leva à lista da Iniciativa, quando a peça escolhida está fora da luta.
+        pub const ACT_ENTER: &str = "mesa-acao-iniciativa";
+        pub const INITIATIVE_TITLE: &str = "mesa-iniciativa-titulo";
+        /// Os painéis da Iniciativa e da fita: fora da luta, o da Iniciativa vem antes.
+        pub const INITIATIVE_PANEL: &str = "mesa-iniciativa-painel";
+        pub const FITA_PANEL: &str = "mesa-fita-painel";
         pub const ACT_GIVE_UP: &str = "mesa-acao-desistir";
         /// O completar: o botão, e o que ele faz com a peça escolhida.
         pub const ACT_COMPLETE: &str = "mesa-acao-completar";

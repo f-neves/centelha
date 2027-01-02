@@ -104,6 +104,9 @@ fn on_canvas(css: (f64, f64), x: f32, y: f32) -> (f64, f64) {
     )
 }
 
+/// Quanto da altura dela a régua fica abaixo do ponto: o `translate` de `.grid-regua`, na folha.
+const RULER_DROP: f64 = 0.35;
+
 /// Um nome por cima do canvas. O que já está escrito nele não se escreve de novo.
 struct Label {
     el: HtmlElement,
@@ -243,6 +246,8 @@ pub(super) struct Stage {
     /// A peça que pode ter um caminho traçado agora, e a que está com o "Traçar caminho" ligado.
     walker: Option<u32>,
     tracer: Option<u32>,
+    /// A peça com o "Saltar para baixo" ligado: o próximo clique no chão é o salto dela.
+    jumper: Option<u32>,
     /// O ponto de passagem que o ponteiro pegou: ele o leva, e não a câmera.
     grab: Option<usize>,
     /// O que dizer do ponto de passagem que se arrasta, ou do que está sob o ponteiro.
@@ -343,6 +348,7 @@ impl Stage {
             way_els: Vec::new(),
             walker: None,
             tracer: None,
+            jumper: None,
             grab: None,
             stop_told: None,
             acted_at: 0.0,
@@ -784,6 +790,9 @@ impl Stage {
     /// O caminho da peça até `goal`, por todos os pontos de passagem. Com `stop`, ela para ali; sem, é mais um ponto.
     pub(super) fn route_by_way(&mut self, piece: usize, goal: Point, stop: bool) -> Option<Route> {
         self.way.keep(self.chosen());
+        if self.jumping() {
+            return self.board.route_with(&self.scene, piece, goal, true);
+        }
         self.board
             .route_on(&self.scene, piece, self.way.path(), goal, stop)
     }
@@ -816,6 +825,8 @@ impl Stage {
             return Ok(());
         };
         self.route_dirty = true;
+        // o salto não tem ponto de passagem
+        self.jumper = None;
         let route = self.route_by_way(i, at, false).ok_or(NO_WAY)?;
         let was = self.way.stops().count();
         self.way.add(of, route)?;
@@ -844,6 +855,9 @@ impl Stage {
         if self.tracer.is_some() && self.tracer != piece {
             self.set_tracing(false);
         }
+        if self.jumper.is_some() && self.jumper != piece {
+            self.set_jumping(false);
+        }
         let n = self.way().stops().count();
         if piece.is_none() || self.grab.is_some_and(|k| k >= n) {
             self.let_go_stop();
@@ -857,6 +871,25 @@ impl Stage {
 
     pub(super) fn set_tracing(&mut self, on: bool) {
         self.tracer = self.walker.filter(|_| on);
+        if on {
+            self.jumper = None;
+        }
+        self.route_dirty = true;
+        self.request();
+    }
+
+    /// O próximo clique no chão é o salto para baixo da peça escolhida.
+    pub(super) fn jumping(&self) -> bool {
+        self.jumper.is_some()
+    }
+
+    /// Liga ou desliga o salto. Ligado, o caminho traçado sai: a peça salta de onde está, em linha reta.
+    pub(super) fn set_jumping(&mut self, on: bool) {
+        if on {
+            self.set_tracing(false);
+            self.way().clear();
+        }
+        self.jumper = self.walker.filter(|_| on);
         self.route_dirty = true;
         self.request();
     }
@@ -1080,10 +1113,11 @@ impl Stage {
             }
             return;
         }
+        let accepted = self.preview.as_ref().is_some_and(|p| p.1);
         let (line, kinds) = self
             .route
             .as_ref()
-            .map(|route| self.board.drawn(&self.scene, route))
+            .map(|route| self.board.drawn(&self.scene, route, accepted))
             .unwrap_or_default();
         self.scene.path = line.clone();
         let (bytes, n) = crate::mesh::paths(&[(line, kinds)], 0.12);
@@ -1257,8 +1291,9 @@ impl Stage {
         }
         let _ = r.gl.take();
         self.place_way();
-        self.place_labels();
-        self.place_ruler();
+        let cards = self.cards();
+        let ruler = self.place_ruler(&cards);
+        self.place_labels(cards, ruler);
     }
 
     fn px(&self, x: f32, y: f32) -> (f64, f64) {
@@ -1390,6 +1425,13 @@ impl Stage {
             .collect()
     }
 
+    /// O que cada peça ocupa na tela.
+    fn cards(&self) -> Vec<Area> {
+        (0..self.scene.pieces.len())
+            .filter_map(|i| self.card_at(i))
+            .collect()
+    }
+
     fn card_at(&self, i: usize) -> Option<Area> {
         let p = self.scene.pieces.get(i)?;
         let side = self.cam.right() * (p.width * 0.5);
@@ -1495,8 +1537,9 @@ impl Stage {
     }
 
     /// Os nomes: o da escolhida, o da peça sob o ponteiro, inteiro, e o curto de cada uma das outras. A ilustração não
-    /// tira o nome: duas peças da mesma criatura têm a mesma imagem.
-    fn place_labels(&mut self) {
+    /// tira o nome: duas peças da mesma criatura têm a mesma imagem. Nenhum cobre os cartões nem a régua.
+    fn place_labels(&mut self, mut solid: Vec<Area>, ruler: Option<Area>) {
+        solid.extend(ruler);
         let count = self.scene.pieces.len();
         for l in self.tags.drain(count.min(self.tags.len())..) {
             l.el.remove();
@@ -1560,7 +1603,7 @@ impl Stage {
                 }
             })
             .collect();
-        let spots = stack(&wants, first, css);
+        let spots = stack(&wants, first, &solid, css);
         let mut thread = String::new();
         for (((_, label), want), spot) in shown.into_iter().zip(&wants).zip(&spots) {
             label.put(spot.map(|a| ((a.x0 + a.x1) * 0.5, a.y1)));
@@ -1602,9 +1645,10 @@ impl Stage {
         Some(path)
     }
 
-    /// A régua: o caminho desenhado e, no ponto de chegada, a prévia do motor.
-    fn place_ruler(&self) {
-        let Some(el) = &self.ruler_el else { return };
+    /// A régua: o caminho desenhado e, no ponto de chegada, a prévia do motor. Desce dos cartões que cobriria, e devolve o
+    /// que ocupa.
+    fn place_ruler(&self, cards: &[Area]) -> Option<Area> {
+        let el = self.ruler_el.as_ref()?;
         #[cfg(feature = "mestre")]
         let gauge = self.gauge.as_ref();
         #[cfg(not(feature = "mestre"))]
@@ -1635,7 +1679,7 @@ impl Stage {
         };
         let Some(((x, y), text, ok)) = at else {
             el.set_hidden(true);
-            return;
+            return None;
         };
         let (px, py) = self.px(x, y);
         if el.get_attribute("data-nome").as_deref() != Some(text.as_str()) {
@@ -1649,10 +1693,25 @@ impl Stage {
         } else {
             self.css.0 * 0.5
         };
+        // a folha a põe um pouco abaixo do ponto
+        let tall = f64::from(el.offset_height());
+        let y0 = py + tall * RULER_DROP;
+        let spot = Area {
+            x0: px - half,
+            y0,
+            x1: px + half,
+            y1: y0 + tall,
+        };
+        let spot = crate::names::sink(spot, cards, self.css.1);
         let _ = el.style().set_property(
             "transform",
-            &format!("translate({}px, {}px)", fixed(px, 0), fixed(py, 0)),
+            &format!(
+                "translate({}px, {}px)",
+                fixed(px, 0),
+                fixed(py + spot.y0 - y0, 0)
+            ),
         );
+        Some(spot)
     }
 
     /// O meio do muro `i`, na tela.

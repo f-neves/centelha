@@ -34,6 +34,8 @@ pub enum Choice {
     Own(usize),
     /// A régua digitada.
     Other,
+    /// O item que abre as armas do livro, na lista da criatura.
+    Book,
 }
 
 impl Choice {
@@ -43,6 +45,7 @@ impl Choice {
             "corrida" => Self::Run,
             "salto" => Self::Jump,
             "outra" => Self::Other,
+            "livro" => Self::Book,
             n => match n.strip_prefix('p') {
                 Some(i) => i.parse().map_or(Self::Nothing, Self::Own),
                 None => n.parse().map_or(Self::Nothing, Self::Weapon),
@@ -56,6 +59,7 @@ impl Choice {
             Self::Run => "corrida".to_owned(),
             Self::Jump => "salto".to_owned(),
             Self::Other => "outra".to_owned(),
+            Self::Book => "livro".to_owned(),
             Self::Weapon(i) => i.to_string(),
             Self::Own(i) => format!("p{i}"),
         }
@@ -80,6 +84,8 @@ pub struct Form {
     /// A arma da régua digitada é a distância.
     pub ranged: bool,
     pub with: Declaration,
+    /// O Mestre abriu as armas do livro para esta peça.
+    pub book: bool,
 }
 
 impl Default for Form {
@@ -93,11 +99,24 @@ impl Default for Form {
                 aim: 0,
                 charge: false,
             },
+            book: false,
         }
     }
 }
 
 impl Form {
+    /// O formulário que a página mostra agora, com o que só a tela guarda: as armas do livro, uma vez abertas, ficam. O item que
+    /// as abre não é uma ação.
+    #[must_use]
+    pub fn after(self, was: Self) -> Self {
+        let opens = self.choice == Choice::Book;
+        Self {
+            choice: if opens { Choice::Nothing } else { self.choice },
+            book: was.book || opens,
+            ..self
+        }
+    }
+
     /// A ação, com a recusa da régua em texto; nada enquanto não há escolha. `own` são os ataques da peça.
     pub fn action(&self, weapons: &[Weapon], own: &[Weapon]) -> Option<Result<Action, String>> {
         let movement = |kind| {
@@ -110,7 +129,7 @@ impl Form {
             Some(fita::timing(w, with).map(|t| fita::strike(t, w, with.charge)))
         };
         match self.choice {
-            Choice::Nothing => None,
+            Choice::Nothing | Choice::Book => None,
             // a régua ainda por digitar não é um erro
             Choice::Other if self.typed.0 == 0 => None,
             Choice::Run => movement(ActionKind::Run),
@@ -124,6 +143,7 @@ impl Form {
                     flurry_cap: 1,
                     ranged: self.ranged,
                     reload: false,
+                    effective: None,
                 },
                 // os golpes já vêm digitados
                 Declaration {
@@ -457,6 +477,7 @@ mod tests {
             flurry_cap,
             ranged,
             reload: false,
+            effective: None,
         };
         vec![
             one("Adaga", (2, 1, 1), 3, false),
@@ -509,6 +530,7 @@ mod tests {
             Choice::Run,
             Choice::Jump,
             Choice::Other,
+            Choice::Book,
             Choice::Weapon(0),
             Choice::Weapon(41),
             Choice::Own(0),

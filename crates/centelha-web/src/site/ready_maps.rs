@@ -52,6 +52,18 @@ const GROUPS: &[Group] = &[
                 about: "34 × 22 m, um rio de 1 m de fundo, com rampas, pedras e uma ponte",
                 text: include_str!("../../art/grid/mapas/vau-do-rio.json"),
             },
+            ReadyMap {
+                id: "oasis-no-deserto",
+                name: "Oásis no deserto",
+                about: "36 × 26 m, a água no meio, palmeiras, duas dunas, tendas e uma ruína",
+                text: include_str!("../../art/grid/mapas/oasis-no-deserto.json"),
+            },
+            ReadyMap {
+                id: "lago-gelado",
+                name: "Lago gelado",
+                about: "36 × 26 m, o gelo aberto, dois buracos, uma ilha, a cabana e um barco preso",
+                text: include_str!("../../art/grid/mapas/lago-gelado.json"),
+            },
         ],
     },
     Group {
@@ -87,6 +99,18 @@ const GROUPS: &[Group] = &[
                 about: "28 × 22 m, túmulos, um mausoléu e um muro com falha",
                 text: include_str!("../../art/grid/mapas/cemiterio.json"),
             },
+            ReadyMap {
+                id: "aldeia",
+                name: "Aldeia",
+                about: "40 × 30 m, cinco casas em volta do poço, hortas cercadas e um outeiro",
+                text: include_str!("../../art/grid/mapas/aldeia.json"),
+            },
+            ReadyMap {
+                id: "biblioteca",
+                name: "Biblioteca",
+                about: "28 × 20 m, fileiras de estantes, um mezanino com duas escadas e duas salas",
+                text: include_str!("../../art/grid/mapas/biblioteca.json"),
+            },
         ],
     },
     Group {
@@ -121,6 +145,94 @@ const GROUPS: &[Group] = &[
                 name: "Caverna",
                 about: "32 × 26 m, um patamar a 2 m e uma gruta atrás de uma passagem apertada",
                 text: include_str!("../../art/grid/mapas/caverna.json"),
+            },
+            ReadyMap {
+                id: "labirinto",
+                name: "Labirinto",
+                about: "32 × 26 m, corredores sem beco, quatro entradas, a câmara no meio e uma porta secreta",
+                text: include_str!("../../art/grid/mapas/labirinto.json"),
+            },
+        ],
+    },
+    Group {
+        label: "Estrada, costa e fortaleza",
+        maps: &[
+            ReadyMap {
+                id: "acampamento-na-estrada",
+                name: "Acampamento na estrada",
+                about: "30 × 22 m, barracas atrás de uma paliçada baixa e carroças tombadas na estrada",
+                text: include_str!("../../art/grid/mapas/acampamento-na-estrada.json"),
+            },
+            ReadyMap {
+                id: "fazenda-com-celeiro",
+                name: "Fazenda com celeiro",
+                about: "34 × 26 m, um celeiro com mezanino, a casa, a horta, o poço e o curral",
+                text: include_str!("../../art/grid/mapas/fazenda-com-celeiro.json"),
+            },
+            ReadyMap {
+                id: "patio-do-castelo",
+                name: "Pátio do castelo",
+                about: "32 × 26 m, uma escadaria, a galeria a 2 m, uma torre a 4 m e o portão",
+                text: include_str!("../../art/grid/mapas/patio-do-castelo.json"),
+            },
+            ReadyMap {
+                id: "desfiladeiro",
+                name: "Desfiladeiro",
+                about: "40 × 18 m, uma passagem entre paredões de 4 m, com uma rampa escondida para cada um",
+                text: include_str!("../../art/grid/mapas/desfiladeiro.json"),
+            },
+            ReadyMap {
+                id: "praia-com-rochedos",
+                name: "Praia com rochedos",
+                about: "36 × 24 m, rochedos de várias alturas, mar raso e uma gruta de duas bocas",
+                text: include_str!("../../art/grid/mapas/praia-com-rochedos.json"),
+            },
+            ReadyMap {
+                id: "salao-do-trono",
+                name: "Salão do trono",
+                about: "32 × 22 m, o estrado, duas galerias a 2,5 m e uma passagem secreta atrás do trono",
+                text: include_str!("../../art/grid/mapas/salao-do-trono.json"),
+            },
+        ],
+    },
+    Group {
+        label: "Ruínas e lugares raros",
+        maps: &[
+            ReadyMap {
+                id: "conves-de-um-navio",
+                name: "Convés de um navio",
+                about: "36 × 21 m, os castelos de popa e de proa, e duas pranchas para o barco ao lado",
+                text: include_str!("../../art/grid/mapas/conves-de-um-navio.json"),
+            },
+            ReadyMap {
+                id: "arena",
+                name: "Arena",
+                about: "34 × 28 m, a areia no fundo, a arquibancada em degraus e dois portões",
+                text: include_str!("../../art/grid/mapas/arena.json"),
+            },
+            ReadyMap {
+                id: "mina-abandonada",
+                name: "Mina abandonada",
+                about: "32 × 24 m, galerias em volta de um salão, trilhos e um poço de 4 m com saída",
+                text: include_str!("../../art/grid/mapas/mina-abandonada.json"),
+            },
+            ReadyMap {
+                id: "ruinas-na-mata",
+                name: "Ruínas na mata",
+                about: "32 × 26 m, paredes quebradas, um altar e árvores em volta",
+                text: include_str!("../../art/grid/mapas/ruinas-na-mata.json"),
+            },
+            ReadyMap {
+                id: "passo-da-montanha",
+                name: "Passo da montanha",
+                about: "36 × 20 m, uma trilha estreita à beira de uma queda de 4 m e outra por cima",
+                text: include_str!("../../art/grid/mapas/passo-da-montanha.json"),
+            },
+            ReadyMap {
+                id: "torre-em-ruinas",
+                name: "Torre em ruínas",
+                about: "26 × 20 m, meio andar a 3 m, a escada, o entulho e um rombo na parede",
+                text: include_str!("../../art/grid/mapas/torre-em-ruinas.json"),
             },
         ],
     },
@@ -257,7 +369,13 @@ mod tests {
         assert!(at("label=\"Cidade\"") < at("value=\"cemiterio\""));
         assert!(at("value=\"cemiterio\"") < at("label=\"Masmorra\""));
         assert!(at("label=\"Masmorra\"") < at("value=\"caverna\""));
-        assert!(at("value=\"caverna\"") < at("label=\"Simples\""));
+        let road = at("label=\"Estrada, costa e fortaleza\"");
+        assert!(at("value=\"caverna\"") < road);
+        assert!(road < at("value=\"desfiladeiro\""));
+        let ruins = at("label=\"Ruínas e lugares raros\"");
+        assert!(at("value=\"praia-com-rochedos\"") < ruins);
+        assert!(ruins < at("value=\"conves-de-um-navio\""));
+        assert!(at("value=\"torre-em-ruinas\"") < at("label=\"Simples\""));
         assert!(at("label=\"Simples\"") < at("value=\"sala-com-porta\""));
     }
 }

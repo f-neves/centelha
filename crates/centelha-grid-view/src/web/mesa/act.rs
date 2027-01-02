@@ -11,6 +11,7 @@ use web_sys::{
 use centelha_grid::board::Intent;
 use centelha_grid::clock::{Action, Clock};
 
+use super::petition::go_to;
 use super::{Mesa, by_id, click, ids, listen, with};
 use crate::fita::{Declaration, Weapon, action_label};
 use crate::mesa::{
@@ -43,7 +44,7 @@ const OFFERS: [Offer; 3] = [
 
 pub(super) struct Acts {
     /// As armas do livro, na ordem da lista da página.
-    weapons: Vec<Weapon>,
+    pub(super) weapons: Vec<Weapon>,
     /// O último formulário de cada peça.
     forms: Vec<(u32, Form)>,
     /// A peça cujo formulário está na página.
@@ -52,6 +53,8 @@ pub(super) struct Acts {
     pub(super) sent: Option<Declared>,
     /// Os ataques da peça que a lista de ações mostra.
     own: Vec<Weapon>,
+    /// As armas do livro estão atrás de um item só na lista.
+    folded: bool,
     /// As peças livres que a lista mostra, com o rótulo.
     free: Vec<(u32, String)>,
     /// Conta as prévias: a que espera para ser dita só vale se nenhuma outra veio depois.
@@ -98,12 +101,13 @@ impl Acts {
             shown: None,
             sent: None,
             own: Vec::new(),
+            folded: false,
             free: Vec::new(),
             turn: 0,
         }
     }
 
-    fn form(&self, piece: u32) -> Form {
+    pub(super) fn form(&self, piece: u32) -> Form {
         self.forms
             .iter()
             .find(|(p, _)| *p == piece)
@@ -142,6 +146,7 @@ fn read(doc: &Document) -> Form {
             aim: number(ids::ACT_AIM),
             charge: on(ids::ACT_CHARGE),
         },
+        book: false,
     }
 }
 
@@ -194,6 +199,21 @@ fn offer(doc: &Document, own: &[Weapon]) {
     let _ = list.insert_before(&group, second.as_ref());
 }
 
+/// As armas do livro na lista de ações, ou só o item que as abre, logo antes delas.
+fn fold_book(doc: &Document, folded: bool) {
+    let Some(book) = by_id(doc, ids::ACT_BOOK) else {
+        return;
+    };
+    let item = book.previous_element_sibling();
+    for (e, off) in [(Some(book), folded), (item, !folded)] {
+        let Some(e) = e else { continue };
+        // onde a lista do sistema ignora `hidden`, a opção ao menos não se escolhe
+        for a in ["hidden", "disabled"] {
+            let _ = e.toggle_attribute_with_force(a, off);
+        }
+    }
+}
+
 pub(super) fn wire(doc: &Document) {
     for id in FIELDS {
         if let Some(e) = by_id(doc, id) {
@@ -204,6 +224,11 @@ pub(super) fn wire(doc: &Document) {
         }
     }
     click(doc, ids::ACT_DECLARE, Mesa::declare);
+    click(doc, ids::ACT_ENTER, |a| {
+        if let Some(doc) = a.stage.win.document() {
+            go_to(&doc, ids::INITIATIVE_TITLE);
+        }
+    });
     click(doc, ids::ACT_GIVE_UP, |a| {
         if let Some(id) = a.stage.selected_id() {
             a.send(give_up_intent(id), None);
@@ -254,10 +279,12 @@ impl Mesa {
     fn action_changed(&mut self) {
         let doc = self.stage.win.document();
         if let (Some(doc), Some(id)) = (doc, self.acts.shown) {
-            let form = read(&doc);
+            let form = read(&doc).after(self.acts.form(id));
             self.acts.keep(id, form);
             self.refresh_action(&doc);
             self.refresh_fita();
+            // a régua fala da arma do formulário, mesmo com o ponteiro parado sobre o alvo
+            self.stage.request();
         }
     }
 
@@ -358,6 +385,8 @@ impl Mesa {
         let free = !self.closed && acting.as_ref().is_some_and(|a| a.free);
         let give_up = !self.closed && acting.as_ref().is_some_and(|a| a.can_give_up);
         show(doc, ids::ACT_GIVE_UP, give_up);
+        let out = chosen.is_some_and(|id| !self.table.in_clock(id));
+        show(doc, ids::ACT_ENTER, out && !self.closed);
         for (button, text, ask) in OFFERS {
             let does = chosen
                 .filter(|_| !self.closed)
@@ -375,10 +404,13 @@ impl Mesa {
         let form = self.acts.form(id);
         // a lista das peças do Mestre pode chegar com o formulário já aberto
         let own = self.table.own_weapons(id);
-        if self.acts.shown != Some(id) || self.acts.own != own {
+        let folded = self.table.folds_book(id, &form);
+        if self.acts.shown != Some(id) || self.acts.own != own || self.acts.folded != folded {
             self.acts.shown = Some(id);
             offer(doc, &own);
+            fold_book(doc, folded);
             self.acts.own = own;
+            self.acts.folded = folded;
             fill(doc, &form);
         }
         self.refresh_rolls(doc, id, form.choice);
@@ -431,6 +463,7 @@ impl Mesa {
             .collect();
         let fighting = self.stage.ids.iter().any(|&id| self.table.in_clock(id));
         show(doc, ids::FREE, fighting && !self.closed);
+        super::initiative::order_panels(doc, fighting);
         // o botão da gaveta conta quem falta
         let count = match free.len() {
             n if n == 0 || !fighting || self.closed => crate::ids::DRAWER_LABEL.to_owned(),

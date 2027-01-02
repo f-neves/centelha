@@ -8497,6 +8497,332 @@
         ],
         "route": []
       }
+    ],
+    "aranha-gigante": [
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": {
+          "terra": {
+            "batalha": 3,
+            "arranque": 6,
+            "corrida": 7
+          }
+        },
+        "after": {
+          "terra": {
+            "batalha": 3,
+            "arranque": 6,
+            "corrida": 7
+          },
+          "escalada": {
+            "batalha": 2
+          }
+        },
+        "source": [
+          "/deslocamento"
+        ],
+        "route": [
+          "/edicao/deslocamento"
+        ]
+      },
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": {
+          "terra": 3
+        },
+        "after": {
+          "terra": 3,
+          "escalada": 2
+        },
+        "source": [],
+        "route": [
+          "/locomocao"
+        ]
+      },
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": "Terra 3 m/Tick",
+        "after": "Terra 3 m/Tick·Escalada 2 m/Tick",
+        "source": [],
+        "route": [],
+        "top": [
+          "/porte/1",
+          "/painel"
+        ]
+      }
+    ],
+    "centopeia-gigante": [
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": {
+          "terra": {
+            "batalha": 3,
+            "arranque": 5,
+            "corrida": 7
+          }
+        },
+        "after": {
+          "terra": {
+            "batalha": 3,
+            "arranque": 5,
+            "corrida": 7
+          },
+          "escalada": {
+            "batalha": 2
+          }
+        },
+        "source": [
+          "/deslocamento"
+        ],
+        "route": [
+          "/edicao/deslocamento"
+        ]
+      },
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": {
+          "terra": 3
+        },
+        "after": {
+          "terra": 3,
+          "escalada": 2
+        },
+        "source": [],
+        "route": [
+          "/locomocao"
+        ]
+      },
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": "Terra 3 m/Tick",
+        "after": "Terra 3 m/Tick·Escalada 2 m/Tick",
+        "source": [],
+        "route": [],
+        "top": [
+          "/porte/1",
+          "/painel"
+        ]
+      }
+    ],
+    "manto-escuro": [
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": {
+          "terra": {
+            "batalha": 2,
+            "arranque": 3,
+            "corrida": 5
+          },
+          "voo": {
+            "batalha": 3
+          }
+        },
+        "after": {
+          "terra": {
+            "batalha": 2,
+            "arranque": 3,
+            "corrida": 5
+          },
+          "voo": {
+            "batalha": 3
+          },
+          "escalada": {
+            "batalha": 1
+          }
+        },
+        "source": [
+          "/deslocamento"
+        ],
+        "route": [
+          "/edicao/deslocamento"
+        ]
+      },
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": {
+          "terra": 2,
+          "voo": 3
+        },
+        "after": {
+          "terra": 2,
+          "voo": 3,
+          "escalada": 1
+        },
+        "source": [],
+        "route": [
+          "/locomocao"
+        ]
+      },
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": "Voo 3 m/Tick",
+        "after": "Voo 3 m/Tick·Escalada 1 m/Tick",
+        "source": [],
+        "route": [],
+        "top": [
+          "/porte/2",
+          "/painel"
+        ]
+      }
+    ],
+    "enxame-de-aranhas": [
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": {
+          "terra": {
+            "batalha": 1,
+            "arranque": 2,
+            "corrida": 3
+          }
+        },
+        "after": {
+          "terra": {
+            "batalha": 1,
+            "arranque": 2,
+            "corrida": 3
+          },
+          "escalada": {
+            "batalha": 1
+          }
+        },
+        "source": [
+          "/deslocamento"
+        ],
+        "route": [
+          "/edicao/deslocamento"
+        ]
+      },
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": {
+          "terra": 1
+        },
+        "after": {
+          "terra": 1,
+          "escalada": 1
+        },
+        "source": [],
+        "route": [
+          "/locomocao"
+        ]
+      },
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": "Terra 1 m/Tick",
+        "after": "Terra 1 m/Tick·Escalada 1 m/Tick",
+        "source": [],
+        "route": [],
+        "top": [
+          "/porte/1",
+          "/painel"
+        ]
+      }
+    ],
+    "enxame-de-centopeias": [
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": {
+          "terra": {
+            "batalha": 1,
+            "arranque": 2,
+            "corrida": 3
+          }
+        },
+        "after": {
+          "terra": {
+            "batalha": 1,
+            "arranque": 2,
+            "corrida": 3
+          },
+          "escalada": {
+            "batalha": 1
+          }
+        },
+        "source": [
+          "/deslocamento"
+        ],
+        "route": [
+          "/edicao/deslocamento"
+        ]
+      },
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": {
+          "terra": 1
+        },
+        "after": {
+          "terra": 1,
+          "escalada": 1
+        },
+        "source": [],
+        "route": [
+          "/locomocao"
+        ]
+      },
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": "Terra 1 m/Tick",
+        "after": "Terra 1 m/Tick·Escalada 1 m/Tick",
+        "source": [],
+        "route": [],
+        "top": [
+          "/porte/1",
+          "/painel"
+        ]
+      }
+    ],
+    "enxame-de-formigas": [
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": {
+          "terra": {
+            "batalha": 1,
+            "arranque": 2,
+            "corrida": 3
+          }
+        },
+        "after": {
+          "terra": {
+            "batalha": 1,
+            "arranque": 2,
+            "corrida": 3
+          },
+          "escalada": {
+            "batalha": 1
+          }
+        },
+        "source": [
+          "/deslocamento"
+        ],
+        "route": [
+          "/edicao/deslocamento"
+        ]
+      },
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": {
+          "terra": 1
+        },
+        "after": {
+          "terra": 1,
+          "escalada": 1
+        },
+        "source": [],
+        "route": [
+          "/locomocao"
+        ]
+      },
+      {
+        "question": "Criaturas em paredes e tetos (01/01/2027)",
+        "before": "Terra 1 m/Tick",
+        "after": "Terra 1 m/Tick·Escalada 1 m/Tick",
+        "source": [],
+        "route": [],
+        "top": [
+          "/porte/1",
+          "/painel"
+        ]
+      }
     ]
   },
   "traits": [

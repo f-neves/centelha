@@ -410,7 +410,7 @@ pub fn hits(scene: &Scene, area: Area, caster: Option<usize>, sight: &Sight) -> 
         .pieces
         .iter()
         .enumerate()
-        .filter(|&(i, p)| Some(i) != skip && !p.swarm)
+        .filter(|&(i, p)| Some(i) != skip && p.swarm.is_none())
         .filter_map(|(i, p)| {
             let base = Shape::circle(point(p.cm)?, p.radius).ok()?;
             let millis = fraction_seen(base, area, sight);
@@ -487,15 +487,33 @@ pub fn area_text(scene: &Scene, tool: Tool, hits: &[AreaHit], drawn: bool) -> St
                 .pieces
                 .get(h.piece)
                 .map_or("?", |p| if p.tag.is_empty() { &p.name } else { &p.tag });
-            format!("{name} {} ({}‰ à vista)", band_name(h.band), h.millis)
+            let seen = percent(h.millis);
+            format!("{name} {} ({seen}% à vista)", band_name(h.band))
         })
         .collect();
     format!("{what}: {}{note}", list.join(" · "))
 }
 
+/// A parte à vista em centésimos: nunca 0 de quem a área pega, nem 100 de quem tem um pedaço de fora.
+fn percent(millis: u32) -> u32 {
+    if millis >= 1000 {
+        100
+    } else {
+        ((millis + 5) / 10).clamp(1, 99)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_percentage_never_hides_a_sliver() {
+        let all = [(1, 1), (4, 1), (454, 45), (455, 46), (996, 99), (1000, 100)];
+        for (millis, want) in all {
+            assert_eq!(percent(millis), want, "{millis}");
+        }
+    }
 
     fn body(c: Point) -> Option<Shape> {
         Shape::circle(c, TOKEN_R_CM).ok()
@@ -601,6 +619,7 @@ mod tests {
             flurry_cap: 1,
             ranged: false,
             reload: false,
+            effective: None,
         };
         let plain = crate::fita::Declaration {
             flurry: 1,
@@ -646,6 +665,7 @@ mod tests {
             flurry_cap: 1,
             ranged: false,
             reload: false,
+            effective: None,
         };
         let plain = crate::fita::Declaration {
             flurry: 1,
@@ -868,7 +888,7 @@ mod tests {
         let sight = Board::new(&s).sight().clone();
         let t = area_text(&s, Tool::Burst, &hits(&s, area, None, &sight), true);
         assert!(
-            t.starts_with("explosão de 3 m: c0 inteiro (1000‰ à vista)"),
+            t.starts_with("explosão de 3 m: c0 inteiro (100% à vista)"),
             "{t}"
         );
         assert_eq!(
