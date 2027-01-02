@@ -481,6 +481,18 @@ impl Walk<'_> {
             let Some(cells) =
                 self.search(&marks, &from, (goal, far), &|k| to.iter().any(|t| t.0 == k))
             else {
+                // o centro da célula da ponta pode estar do outro lado de um degrau, de onde não se chega ao resto
+                let center = |list: &[(usize, u32)]| {
+                    let k = list.first()?.0;
+                    clear.spot(k, marks[k])
+                };
+                let first = [start, center(&from).unwrap_or(start)];
+                let last = [center(&to).unwrap_or(goal), goal];
+                let out = self.step_off(&clear, &marks, (&mut from, first), End::From);
+                let into = self.step_off(&clear, &marks, (&mut to, last), End::To);
+                if out || into {
+                    continue;
+                }
                 break;
             };
             // a célula da peça e a do destino, com folga, dão lugar ao ponto exato
@@ -495,21 +507,11 @@ impl Walk<'_> {
             raw.insert(0, start);
             raw.push(goal);
             // a busca confere a subida entre os centros: à beira de uma rampa, do centro ao ponto exato pode haver um degrau
-            let steep = |leg: &[Point]| matches!(self.check(leg), Err(Refusal::Climb(_)));
-            let mut other = false;
-            for (list, at, leg) in [
-                (&mut from, (start, End::From), &raw[..2]),
-                (&mut to, (goal, End::To), &raw[raw.len() - 2..]),
-            ] {
-                if list.len() == 1 && steep(leg) {
-                    let near = self.around_point(&clear, &marks, at);
-                    other |= near.len() > 1;
-                    if near.len() > 1 {
-                        *list = near;
-                    }
-                }
-            }
-            if other {
+            let first = [start, raw[1]];
+            let last = [raw[raw.len() - 2], goal];
+            let out = self.step_off(&clear, &marks, (&mut from, first), End::From);
+            let into = self.step_off(&clear, &marks, (&mut to, last), End::To);
+            if out || into {
                 continue;
             }
             let draw = |raw: &[Point]| {
@@ -628,6 +630,29 @@ impl Walk<'_> {
             return vec![(k, 0)];
         }
         self.around_point(clear, marks, at)
+    }
+
+    /// Se um degrau separa a ponta do caminho da única célula dela, pelo trecho `leg`, troca-a pelas de em volta. Diz se trocou.
+    fn step_off(
+        &self,
+        clear: &Clear,
+        marks: &[u8],
+        (list, leg): (&mut Vec<(usize, u32)>, [Point; 2]),
+        end: End,
+    ) -> bool {
+        if list.len() != 1 || !matches!(self.check(&leg), Err(Refusal::Climb(_))) {
+            return false;
+        }
+        let at = match end {
+            End::From => leg[0],
+            End::To => leg[1],
+        };
+        let near = self.around_point(clear, marks, (at, end));
+        if near.len() > 1 {
+            *list = near;
+            return true;
+        }
+        false
     }
 
     /// As células em volta de um ponto a que o motor deixa a peça ir dele, ou de que a deixa chegar a ele, em linha reta. Se um
