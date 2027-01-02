@@ -4,18 +4,19 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use centelha_supabase::{DrawingsApi, OpenedTable, TableDrawing};
+use centelha_supabase::{DrawingsApi, GuideApi, GuideFile, OpenedTable, TableDrawing};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
     Blob, BlobPropertyBag, Document, Element, File, HtmlAnchorElement, HtmlButtonElement,
-    HtmlElement, HtmlInputElement, HtmlSelectElement, Url, Window,
+    HtmlElement, HtmlImageElement, HtmlInputElement, HtmlSelectElement, Url, Window,
 };
 
 use crate::dom::{date_text, here, listen, new_uuid, site_text};
 use crate::ui_dialog::{self, Dialog, Field};
 
+use super::spare::SpareAct;
 use super::{Act, Desk, FILE_MAX, Page, Table, ids, refuse, studio};
 
 pub(super) struct DomPage {
@@ -39,8 +40,10 @@ impl Page for DomPage {
     }
 
     fn tools(&self, on: bool) {
-        if let Some(e) = self.by_id::<HtmlElement>(ids::TOOLS) {
-            e.set_hidden(!on);
+        for id in [ids::TOOLS, ids::SPARE] {
+            if let Some(e) = self.by_id::<HtmlElement>(id) {
+                e.set_hidden(!on);
+            }
         }
     }
 
@@ -134,6 +137,56 @@ impl Page for DomPage {
         new_uuid(&self.window)
     }
 
+    fn spare_said(&self, text: &str) {
+        if let Some(e) = self.doc.get_element_by_id(ids::SPARE_SAID) {
+            e.set_text_content(Some(text));
+        }
+    }
+
+    fn spares(&self, html: &str) {
+        let Some(list) = self.doc.get_element_by_id(ids::SPARE_LIST) else {
+            return;
+        };
+        // o foco que estava na lista velha iria para o começo da página
+        let inside = self.doc.active_element();
+        let inside = inside.is_some_and(|e| list.contains(Some(&e)));
+        list.set_inner_html(html);
+        if let (true, Some(b)) = (inside, self.by_id::<HtmlElement>(ids::SPARE_FIND)) {
+            let _ = b.focus();
+        }
+    }
+
+    fn picture(&self, file: &str, bytes: &[u8]) {
+        let at = format!("#{} [data-imagem=\"{file}\"]", ids::SPARE_LIST);
+        let Some(row) = self.doc.query_selector(&at).ok().flatten() else {
+            return;
+        };
+        let options = BlobPropertyBag::new();
+        options.set_type("image/webp");
+        let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
+        let url = Blob::new_with_u8_array_sequence_and_options(&parts, &options)
+            .and_then(|blob| Url::create_object_url_with_blob(&blob));
+        let (Ok(url), Ok(image)) = (url, HtmlImageElement::new()) else {
+            return;
+        };
+        image.set_class_name("mapa-sobra");
+        image.set_alt("A imagem de fundo");
+        for name in ["load", "error"] {
+            let url = url.clone();
+            listen(&image, name, move |_| {
+                let _ = Url::revoke_object_url(&url);
+            });
+        }
+        image.set_src(&url);
+        let _ = row.append_child(&image);
+    }
+
+    fn day_old(&self, iso: &str) -> bool {
+        // o que não é data dá NaN, e nenhuma comparação com ele vale
+        let sent = js_sys::Date::new(&JsValue::from_str(iso)).get_time();
+        js_sys::Date::now() - sent > 86_400_000.0
+    }
+
     fn replace(&self, url: &str) {
         let _ = self.window.location().replace(url);
     }
@@ -152,17 +205,26 @@ fn clicked(e: &web_sys::Event) -> Option<(String, Act)> {
     Some((row.get_attribute("data-mapa")?, act))
 }
 
+/// O botão clicado de uma imagem sem uso: a linha dela e o que ele faz.
+fn spare_clicked(e: &web_sys::Event) -> Option<(Element, SpareAct)> {
+    let target = e.target()?.dyn_into::<Element>().ok()?;
+    let button = target.closest("[data-sobra]").ok()??;
+    let act = SpareAct::read(&button.get_attribute("data-sobra")?)?;
+    Some((button.closest("[data-imagem]").ok()??, act))
+}
+
 /// A tela montada.
 struct Screen<A> {
     page: DomPage,
     api: Rc<A>,
     table: Table,
     rows: RefCell<Vec<TableDrawing>>,
+    spares: RefCell<Vec<GuideFile>>,
     /// Um pedido por vez: o segundo clique espera o primeiro acabar.
     busy: Cell<bool>,
 }
 
-impl<A: DrawingsApi + 'static> Screen<A> {
+impl<A: DrawingsApi + GuideApi + 'static> Screen<A> {
     fn desk(&self) -> Desk<'_, DomPage, A> {
         Desk {
             page: &self.page,
@@ -196,7 +258,57 @@ impl<A: DrawingsApi + 'static> Screen<A> {
         });
     }
 
+    /// As imagens sem uso: o botão que as confere, e os de cada uma.
+    fn wire_spares(self: &Rc<Self>) {
+        if let Some(find) = self.page.doc.get_element_by_id(ids::SPARE_FIND) {
+            let me = Rc::clone(self);
+            listen(&find, "click", move |_| {
+                me.run(async |s: &Self| {
+                    let now = s.desk().spares().await;
+                    s.spares.replace(now.map(|n| n.old).unwrap_or_default());
+                    None
+                });
+            });
+        }
+        let Some(list) = self.page.doc.get_element_by_id(ids::SPARE_LIST) else {
+            return;
+        };
+        let me = Rc::clone(self);
+        listen(&list, "click", move |e| {
+            let Some((row, act)) = spare_clicked(&e) else {
+                return;
+            };
+            // o segundo clique em Ver guarda a imagem
+            if let (SpareAct::See, Ok(Some(image))) = (act, row.query_selector("img")) {
+                image.remove();
+                return;
+            }
+            let id = row.get_attribute("data-imagem");
+            let file = me
+                .spares
+                .borrow()
+                .iter()
+                .find(|f| id.as_ref() == Some(&f.file))
+                .cloned();
+            let Some(file) = file else {
+                return;
+            };
+            me.run(async move |s: &Self| {
+                match act {
+                    SpareAct::See => s.desk().see_spare(&file).await,
+                    SpareAct::Delete => {
+                        if let Some(now) = s.desk().delete_spare(&file).await {
+                            s.spares.replace(now.old);
+                        }
+                    }
+                }
+                None
+            });
+        });
+    }
+
     fn wire(self: &Rc<Self>) {
+        self.wire_spares();
         if let Some(list) = self.page.doc.get_element_by_id(ids::LIST) {
             let me = Rc::clone(self);
             listen(&list, "click", move |e| {
@@ -261,7 +373,7 @@ async fn read_file(file: &File) -> Option<String> {
 }
 
 /// Monta a página, depois do cabeçalho da mesa. Só o Mestre chega ao banco.
-pub async fn montar<A: DrawingsApi + 'static>(
+pub async fn montar<A: DrawingsApi + GuideApi + 'static>(
     doc: &Document,
     base: &str,
     table: &OpenedTable,
@@ -297,6 +409,7 @@ pub async fn montar<A: DrawingsApi + 'static>(
             id: table.id.clone(),
         },
         rows: RefCell::default(),
+        spares: RefCell::default(),
         busy: Cell::new(false),
     });
     screen.wire();

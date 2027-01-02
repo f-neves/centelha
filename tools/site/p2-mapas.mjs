@@ -14,6 +14,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { checkEditor } from './p2-editor.mjs';
+import { addGuideRoutes, checkGuide } from './p2-guia.mjs';
 
 const READY = readFileSync(new URL('../../crates/centelha-web/art/grid/mapas/sala-com-porta.json', import.meta.url), 'utf8');
 const DRAWN = '60000000-0000-4000-8000-000000000001';
@@ -27,7 +28,7 @@ const BLANK = '{"desenho":1,"largura":2000,"altura":1500,"regioes":[],"muros":[]
  */
 const banks = new WeakMap();
 const bankOf = (session) => {
-  if (!banks.has(session)) banks.set(session, { off: false, next: {}, rows: [] });
+  if (!banks.has(session)) banks.set(session, { off: false, next: {}, rows: [], guides: null, sent: new Map() });
   return banks.get(session);
 };
 
@@ -68,11 +69,12 @@ export function addMapRoutes(fakeAuth, table, denied) {
   rpc('grid_renomear_desenho', (a, d) => { d.nome = a.p_nome; return { status: 204 }; });
   rpc('grid_apagar_desenho', (_, d, my) => { my.rows = my.rows.filter((r) => r !== d); return { status: 204 }; });
   rpc('grid_guardar_mapa', () => ({ json: DRAWN }));
+  addGuideRoutes(fakeAuth, rpc, bankOf, table, denied);
 }
 
 export async function checkMaps({ ctx, wasmAsked, base, open, ev, ready, dialogOpen, press, problem, calls, tables: { master, player }, session }) {
   const my = bankOf(session);
-  const maps = () => calls.filter((c) => /\/rpc\/grid_|mesa-intencao|grid_mapa/.test(c.path));
+  const maps = () => calls.filter((c) => /\/rpc\/grid_|mesa-intencao|grid_mapa|mapas-guia/.test(c.path));
   const bodies = (name) => calls.filter((c) => c.path === `/rest/v1/rpc/${name}`).map((c) => JSON.parse(c.body));
   const LIST = "[...document.querySelectorAll('#mapas-lista [data-mapa] b')].map((b) => b.textContent)";
   const form = "!document.getElementById('mapas-novo').hidden";
@@ -173,6 +175,8 @@ export async function checkMaps({ ctx, wasmAsked, base, open, ev, ready, dialogO
   const bank = { rows: () => my.rows, fail: (name, how) => { my.next[name] = how; }, bodies };
   const edited = await checkEditor({ ctx, open, ev, ready, dialogOpen, press, problem, bank, master });
 
+  const guided = await checkGuide({ ctx, open, ev, ready, dialogOpen, press, problem, bank, my, calls, base, master });
+
   // o jogador: a frase, e nenhum pedido dos desenhos
   const shown = (p) => ev(p, `({ text: document.getElementById('mapas-lista').textContent, form: ${form}, erro: !document.getElementById('mesa-erro').hidden })`);
   let asked = maps().length;
@@ -201,7 +205,7 @@ export async function checkMaps({ ctx, wasmAsked, base, open, ev, ready, dialogO
   my.off = false;
   if (none.text !== 'Os mapas da mesa ainda não estão ligados no site.' || none.form || none.erro) problem(`sem as funções no banco: ${JSON.stringify(none)}`);
   for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_desenhos_da_mesa/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
-  return `ilhas em ${hydrateMs} ms; ${edited}`;
+  return `ilhas em ${hydrateMs} ms; ${edited}; ${guided}`;
 }
 
 /** "Meus mapas" no Escudo, na página que a prova dos combates já usou (`checkCombats`), com a mesa sem nenhum mapa. */

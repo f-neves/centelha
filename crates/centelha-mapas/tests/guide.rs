@@ -12,7 +12,7 @@ mod common;
 
 use centelha_mapas::edit::Refusal;
 use centelha_mapas::guide::{APART_MIN, FileId, PLACE_MAX, SCALE_MAX, SIDE_MAX};
-use centelha_mapas::{Board, Drawing, Guide, file};
+use centelha_mapas::{Board, Drawing, Guide, Part, Tool, file};
 use common::{any_guide, p};
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -213,6 +213,174 @@ fn the_guide_undoes_and_redoes() {
     // a mesma outra vez não é passo
     b.set_guide(Some(first)).unwrap();
     assert!(b.undo() && !b.undo());
+}
+
+/// Um quadro de 20 × 15 m com a imagem na escala dada, visto a 1 pixel por cm a partir do canto.
+fn hand(g: Option<Guide>) -> Board {
+    let d = Drawing {
+        guide: g,
+        ..Drawing::blank(2000, 1500)
+    };
+    let mut b = Board::open(file::read(&file::write(&d, None)).unwrap(), (800.0, 600.0));
+    (b.view.scale, b.view.x, b.view.y) = (1.0, 0.0, 0.0);
+    b
+}
+
+fn of(b: &Board) -> Guide {
+    b.editor().drawing().guide.unwrap()
+}
+
+#[test]
+fn dragging_moves_the_image_without_snapping() {
+    let mut b = hand(Some(guide(0, 0, 1000)));
+    b.take(Tool::MoveGuide).unwrap();
+    b.press((100.0, 100.0), false, false).unwrap();
+    assert!(b.busy());
+    b.point((37.0, 113.0), false);
+    // no meio do gesto já se vê, e ainda não é mudança
+    assert_eq!(b.shown().drawing.guide.unwrap().corner(), (-63, 13));
+    assert_eq!(b.shown().mark, None);
+    assert!(!b.editor().dirty());
+    b.release((37.0, 113.0), false).unwrap();
+    assert_eq!(of(&b).corner(), (-63, 13));
+    // as setas andam com ela, e não com o que se escolhe
+    b.nudge(10, 0).unwrap();
+    assert_eq!(of(&b).corner(), (-53, 13));
+    assert!(b.undo() && b.undo() && !b.undo());
+    assert_eq!(of(&b).corner(), (0, 0));
+    // o clique sem andar não move
+    b.press((100.0, 100.0), false, false).unwrap();
+    b.release((101.0, 101.0), false).unwrap();
+    assert!(!b.editor().dirty());
+    // de mais longe que o limite, fica onde estava
+    b.press((0.0, 0.0), false, false).unwrap();
+    assert_eq!(b.release((3e6, 0.0), false), Err(Refusal::OffMap));
+    assert!(!b.editor().dirty());
+    // com outra ferramenta, as setas não mexem nela
+    b.take(Tool::Choose).unwrap();
+    let _ = b.nudge(10, 0);
+    assert_eq!(of(&b).corner(), (0, 0));
+}
+
+#[test]
+fn two_clicks_and_the_distance_set_the_scale() {
+    let mut b = hand(Some(guide(0, 0, 1000)));
+    assert_eq!(b.scale_guide(500), Err(Refusal::GuidePoints));
+    b.take(Tool::ScaleGuide).unwrap();
+    // fora do mapa também se clica: a imagem passa dele
+    b.press((-100.0, 20.0), false, false).unwrap();
+    assert_eq!(b.span(), [p(-100, 20)]);
+    b.point((50.0, 20.0), false);
+    assert_eq!(b.shown().line, [p(-100, 20), p(50, 20)]);
+    assert_eq!(b.scale_guide(500), Err(Refusal::GuidePoints));
+    b.press((100.0, 20.0), false, false).unwrap();
+    b.point((700.0, 700.0), false);
+    assert_eq!(b.shown().line, [p(-100, 20), p(100, 20)]);
+    assert!(!b.editor().dirty());
+    // a distância que não serve deixa os pontos
+    assert_eq!(b.scale_guide(0), Err(Refusal::GuideSize));
+    assert_eq!(b.span().len(), 2);
+    b.scale_guide(400).unwrap();
+    assert_eq!((of(&b).scale(), of(&b).corner()), (2000, (100, -20)));
+    assert_eq!((b.tool(), b.span().len()), (Tool::Choose, 0));
+    assert!(b.undo() && !b.undo());
+
+    // o terceiro clique recomeça; desfazer tira um ponto por vez; Esc e a troca de ferramenta tiram todos
+    b.take(Tool::ScaleGuide).unwrap();
+    for x in [0.0, 50.0, 90.0] {
+        b.press((x, 0.0), false, false).unwrap();
+    }
+    assert_eq!(b.span(), [p(90, 0)]);
+    b.press((0.0, 0.0), false, false).unwrap();
+    assert!(b.undo());
+    assert_eq!(b.span(), [p(90, 0)]);
+    b.take(Tool::MoveGuide).unwrap();
+    assert!(b.span().is_empty());
+    b.take(Tool::ScaleGuide).unwrap();
+    b.press((0.0, 0.0), false, false).unwrap();
+    b.escape().unwrap();
+    assert!(b.span().is_empty() && b.tool() == Tool::Choose);
+
+    // trocar de imagem no meio, ou refazer, larga os pontos: eles eram da imagem como ela estava
+    b.take(Tool::ScaleGuide).unwrap();
+    b.press((0.0, 0.0), false, false).unwrap();
+    b.set_guide(Some(guide(5, 5, 1000))).unwrap();
+    assert!(b.span().is_empty() && b.tool() == Tool::ScaleGuide);
+    b.undo();
+    b.press((0.0, 0.0), false, false).unwrap();
+    assert!(b.redo() && b.span().is_empty());
+}
+
+/// A parte escolhida pelo teclado ou pela lista de avisos é a que as setas movem: a imagem sai da mão.
+#[test]
+fn choosing_a_part_lets_go_of_the_image() {
+    for tool in [Tool::MoveGuide, Tool::ScaleGuide] {
+        for pick in [Board::next, |b: &mut Board| b.choose(Part::Wall(0))] {
+            let mut b = hand(Some(guide(0, 0, 1000)));
+            b.take(Tool::Wall).unwrap();
+            for x in [100.0, 300.0] {
+                b.press((x, 200.0), false, false).unwrap();
+                b.release((x, 200.0), false).unwrap();
+            }
+            b.finish().unwrap();
+            b.take(tool).unwrap();
+            if tool == Tool::ScaleGuide {
+                b.press((0.0, 0.0), false, false).unwrap();
+            }
+            pick(&mut b);
+            assert_eq!((b.tool(), b.span().len()), (Tool::Choose, 0));
+            assert_eq!(
+                b.chosen().iter().copied().collect::<Vec<_>>(),
+                [Part::Wall(0)]
+            );
+            let was = b.editor().drawing().walls[0].a;
+            b.nudge(0, 10).unwrap();
+            assert_eq!(b.editor().drawing().walls[0].a, p(was.x(), was.y() + 10));
+            assert_eq!(of(&b).corner(), (0, 0));
+        }
+    }
+}
+
+/// Sem a imagem não há o que mover: a ferramenta cai da mão com ela.
+#[test]
+fn the_tools_go_with_the_image() {
+    for tool in [Tool::MoveGuide, Tool::ScaleGuide] {
+        let mut b = hand(None);
+        b.take(tool).unwrap();
+        assert_eq!(b.press((9.0, 9.0), false, false), Err(Refusal::Missing));
+        let mut b = hand(None);
+        b.set_guide(Some(guide(0, 0, 1000))).unwrap();
+        b.take(tool).unwrap();
+        b.press((0.0, 0.0), false, false).unwrap();
+        b.drop_drag();
+        b.undo();
+        if tool == Tool::ScaleGuide {
+            // o primeiro desfazer foi o ponto
+            b.undo();
+        }
+        assert_eq!((b.editor().drawing().guide, b.tool()), (None, Tool::Choose));
+        b.redo();
+        b.take(tool).unwrap();
+        b.set_guide(None).unwrap();
+        assert_eq!(b.tool(), Tool::Choose);
+    }
+    // e no desenho trancado nada começa
+    let text = with(&json!({ "arquivo": ID, "x": 0, "y": 0, "escala": 9, "luz": 1 }));
+    let mut b = Board::open(file::read(&text).unwrap(), (800.0, 600.0));
+    assert!(b.editor().drawing().guide.is_some());
+    b.take(Tool::MoveGuide).unwrap();
+    assert_eq!(b.press((9.0, 9.0), false, false), Err(Refusal::Locked));
+}
+
+#[test]
+fn the_image_leaves_a_text_that_stays_as_it_was() {
+    let rest = "{\"desenho\":2,\"luzes\":[1.5,{\"b\":1,\"a\":2}],\"largura\":5}";
+    let image = format!("{{\"desenho\":2,\"imagem\":{{\"arquivo\":\"{ID}\"}},");
+    let text = rest.replacen("{\"desenho\":2,", &image, 1);
+    assert_eq!(file::without_guide(&text).unwrap(), rest);
+    for other in [rest, "[1]", "não é nada"] {
+        assert_eq!(file::without_guide(other), None);
+    }
 }
 
 proptest! {

@@ -64,7 +64,7 @@ pub struct Guide {
 }
 
 /// O inteiro mais perto.
-fn whole(v: f64) -> i32 {
+pub(crate) fn whole(v: f64) -> i32 {
     // a conversão satura, e o que passa da faixa o `new` recusa; o NaN vira 0
     #[allow(clippy::cast_possible_truncation)]
     {
