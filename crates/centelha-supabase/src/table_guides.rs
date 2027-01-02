@@ -29,6 +29,9 @@ pub const GUIDE_BYTES_MAX: usize = 3_145_728;
 /// O `statusCode` do arquivo que já está lá.
 const DUPLICATE: &str = "409";
 
+/// A recusa de `grid_reservar_guia` ao pedido sem arquivo.
+const NO_FILE: &str = "guia_invalida";
+
 /// Por que um pedido da imagem não deu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuideFault {
@@ -104,8 +107,10 @@ impl From<&Error> for GuideError {
             "conta_cheia" => {
                 "As suas imagens de fundo já ocupam todo o seu espaço, de 100 MB. Apague as sem uso, na lista dos mapas de cada mesa."
             }
-            // a função que o PostgREST não conhece
-            _ if code.as_deref() == Some("PGRST202") => return Self::not_yet(),
+            // a função ou a tabela que o PostgREST não conhece
+            _ if matches!(code.as_deref(), Some("PGRST202" | "PGRST205")) => {
+                return Self::not_yet();
+            }
             _ if *status >= 500 => return Self::unsure(),
             other => return Self::refused(other),
         };
@@ -253,7 +258,8 @@ impl<T: Transport> Client<T> {
         Err(GuideError::from(&api_error(status, &text)))
     }
 
-    /// As imagens da mesa.
+    /// As imagens da mesa. A lista de um balde que não existe também chega vazia: aí se pergunta ao banco se ele já tem a função
+    /// das imagens, com um pedido sem arquivo, que não guarda nada.
     pub async fn guides(
         &self,
         session: &Session,
@@ -263,7 +269,18 @@ impl<T: Transport> Client<T> {
         let r = send(self, request)
             .await
             .map_err(|e| GuideError::from(&e))?;
-        guide_files(&r.body).ok_or_else(GuideError::unsure)
+        let found = guide_files(&r.body).ok_or_else(GuideError::unsure)?;
+        if found.is_empty() {
+            let bare = json!({ "p_mesa": table_id, "p_arquivo": null, "p_bytes": null });
+            let ask = Mutation::rpc("grid_reservar_guia", Some(bare));
+            match self.write(session, &ask).await {
+                // ligado: a resposta ao pedido sem arquivo
+                Err(Error::Http { message, .. }) if message == NO_FILE => {}
+                Err(e) => return Err(GuideError::from(&e)),
+                Ok(_) => {}
+            }
+        }
+        Ok(found)
     }
 
     /// Pede ao banco que apague a imagem. Ele deixa no lugar, calado, a que um mapa usa: quem diz se ela se foi é

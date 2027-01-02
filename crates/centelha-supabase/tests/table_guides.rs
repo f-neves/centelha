@@ -264,6 +264,48 @@ fn the_list_has_only_the_images_of_the_table() {
     }
 }
 
+/// O site novo entra no ar antes da migração: o balde que não existe também lista vazio, e isso não é "nenhuma imagem".
+#[test]
+fn the_empty_list_asks_if_the_images_are_on() {
+    let list = |replies: &[(u16, Value)]| run(replies, async |c, s| c.guides(s, TABLE).await);
+    let empty = || (200, json!([]));
+    let (out, asked) = list(&[empty(), refusal(400, "22023", "guia_invalida")]);
+    assert_eq!((out, asked.len()), (Ok(Vec::new()), 2));
+    assert!(asked[1].url.ends_with("/rest/v1/rpc/grid_reservar_guia"));
+    // sem arquivo, o banco não guarda lugar nenhum
+    let body: Value = serde_json::from_str(asked[1].body.as_ref().unwrap()).unwrap();
+    assert_eq!(
+        body,
+        json!({ "p_mesa": TABLE, "p_arquivo": null, "p_bytes": null })
+    );
+    for code in ["PGRST202", "PGRST205"] {
+        let no = list(&[
+            empty(),
+            refusal(404, code, "Could not find it in the schema cache"),
+        ])
+        .0
+        .unwrap_err();
+        assert_eq!(no.fault, GuideFault::NotYet);
+        assert_eq!(
+            no.text,
+            "As imagens de fundo ainda não estão ligadas no site."
+        );
+    }
+    for (reply, fault) in [
+        (
+            refusal(500, "P0002", "mesa_inexistente"),
+            GuideFault::Refused,
+        ),
+        (refusal(503, "x", "x"), GuideFault::Unsure),
+    ] {
+        assert_eq!(list(&[empty(), reply]).0.unwrap_err().fault, fault);
+    }
+    assert_eq!(list(&[empty()]).0.unwrap_err().fault, GuideFault::Unsure);
+    // com uma imagem, não há o que perguntar
+    let one = (200, json!([{ "name": format!("{FILE}.webp") }]));
+    assert_eq!(list(&[one]).1.len(), 1);
+}
+
 #[test]
 fn only_the_named_image_is_deleted() {
     let (out, asked) = run(&[(200, json!([]))], async |c, s| {

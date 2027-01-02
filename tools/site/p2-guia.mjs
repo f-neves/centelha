@@ -1,6 +1,6 @@
 // A imagem de fundo do editor dos mapas na Prova 2 (ADR 0023, parte 6). Quem chama é o `p2-mapas.mjs`.
 //
-//   desligada   sem o balde no banco, a página diz isso, e o resto do editor segue igual;
+//   desligada   sem o balde no banco, o editor e a lista dizem isso, e o resto segue igual;
 //   pôr         o que sai do computador é webp, sem os dados do arquivo nem o nome dele, e cabe no balde;
 //   mexer       a escala por dois pontos, mover, esconder, tirar e desfazer; salvar guarda o lugar, e reabrir a mostra;
 //   o sigilo    nem o texto do combate nem o arquivo baixado a levam, e os pacotes do combate não conhecem o balde;
@@ -17,6 +17,7 @@ export function addGuideRoutes(fakeAuth, rpc, bankOf, table, denied) {
   const off = { status: 404, json: { code: 'PGRST202', details: null, hint: null, message: 'Could not find the function public.grid_reservar_guia' } };
   rpc('grid_reservar_guia', (a, d, my) => {
     if (!my.guides) return off;
+    if (!a.p_arquivo) return { status: 400, json: { code: '22023', details: null, hint: null, message: 'guia_invalida' } };
     my.place = `${table}/${a.p_arquivo}.webp`;
     return { json: { caminho: my.place } };
   });
@@ -101,6 +102,12 @@ export async function checkGuide({ ctx, open, ev, ready, dialogOpen, press, prob
 
   // o balde desligado: a frase, e o resto igual
   my.guides = null;
+  const { page: early } = await open(`mesa/mapas?id=${master}`);
+  await ready(early);
+  await early.waitFor("!document.getElementById('mapas-sobras').hidden", 15000).catch(() => problem('com o balde desligado, a lista dos mapas não abriu'));
+  await press(early, '#mapas-sobras-ver');
+  await early.waitFor("document.getElementById('mapas-sobras-fala').textContent === 'As imagens não se conferiram. As imagens de fundo ainda não estão ligadas no site.'", 8000).catch(async () => problem(`com o balde desligado, a lista diz ${JSON.stringify(await ev(early, "document.getElementById('mapas-sobras').textContent"))}`));
+  if (await ev(early, "document.getElementById('mapas-sobras-lista').childElementCount")) problem('com o balde desligado, a lista mostra algo');
   const page = await load();
   if (!(await panel(page)).includes('Só o Mestre a vê')) problem(`o quadro não oferece a imagem: ${await panel(page)}`);
   if (!(await give(page))) problem('a imagem da prova saiu sem os dados que ela devia trazer');

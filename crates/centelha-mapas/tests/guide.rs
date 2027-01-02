@@ -12,7 +12,7 @@ mod common;
 
 use centelha_mapas::edit::Refusal;
 use centelha_mapas::guide::{APART_MIN, FileId, PLACE_MAX, SCALE_MAX, SIDE_MAX};
-use centelha_mapas::{Board, Drawing, Guide, Tool, file};
+use centelha_mapas::{Board, Drawing, Guide, Part, Tool, file};
 use common::{any_guide, p};
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -309,6 +309,36 @@ fn two_clicks_and_the_distance_set_the_scale() {
     b.undo();
     b.press((0.0, 0.0), false, false).unwrap();
     assert!(b.redo() && b.span().is_empty());
+}
+
+/// A parte escolhida pelo teclado ou pela lista de avisos é a que as setas movem: a imagem sai da mão.
+#[test]
+fn choosing_a_part_lets_go_of_the_image() {
+    for tool in [Tool::MoveGuide, Tool::ScaleGuide] {
+        for pick in [Board::next, |b: &mut Board| b.choose(Part::Wall(0))] {
+            let mut b = hand(Some(guide(0, 0, 1000)));
+            b.take(Tool::Wall).unwrap();
+            for x in [100.0, 300.0] {
+                b.press((x, 200.0), false, false).unwrap();
+                b.release((x, 200.0), false).unwrap();
+            }
+            b.finish().unwrap();
+            b.take(tool).unwrap();
+            if tool == Tool::ScaleGuide {
+                b.press((0.0, 0.0), false, false).unwrap();
+            }
+            pick(&mut b);
+            assert_eq!((b.tool(), b.span().len()), (Tool::Choose, 0));
+            assert_eq!(
+                b.chosen().iter().copied().collect::<Vec<_>>(),
+                [Part::Wall(0)]
+            );
+            let was = b.editor().drawing().walls[0].a;
+            b.nudge(0, 10).unwrap();
+            assert_eq!(b.editor().drawing().walls[0].a, p(was.x(), was.y() + 10));
+            assert_eq!(of(&b).corner(), (0, 0));
+        }
+    }
 }
 
 /// Sem a imagem não há o que mover: a ferramenta cai da mão com ela.

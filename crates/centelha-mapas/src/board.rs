@@ -596,6 +596,13 @@ impl Board {
         let d = self.editor.drawing();
         self.chosen.retain(|p| d.has(*p));
         if self.tool.on_guide() && d.guide.is_none() {
+            self.leave_guide();
+        }
+    }
+
+    /// Larga a ferramenta da imagem, com os pontos da escala. Quem escolhe uma parte passa a mexer nela, e não na imagem.
+    fn leave_guide(&mut self) {
+        if self.tool.on_guide() {
             self.span.clear();
             self.tool = Tool::Choose;
         }
@@ -704,11 +711,13 @@ impl Board {
         let at = all.iter().position(|p| Some(p) == now);
         let next = at.and_then(|i| all.get(i + 1)).or_else(|| all.first());
         self.chosen = next.copied().into_iter().collect();
+        self.leave_guide();
     }
 
     /// Escolhe só esta parte, se ela existe.
     pub fn choose(&mut self, part: Part) {
         self.chosen = Chosen::from([part]);
+        self.leave_guide();
         self.prune();
     }
 

@@ -1014,7 +1014,9 @@ fn an_image_goes_only_after_the_question() {
     assert!(bank.asked.borrow().is_empty());
     assert_eq!(
         *page.asked.borrow(),
-        ["Apagar a imagem|Apagar a imagem de <velha> (5 KB)? Não dá para desfazer.|Apagar"]
+        [
+            "Apagar a imagem|Apagar a imagem de <velha> (5 KB)? Não dá para desfazer. Um mapa aberto e ainda não salvo que a use, ou um Desfazer que a traria de volta, fica sem ela.|Apagar"
+        ]
     );
     let page = sure();
     let now = remove(&page, &bank, LEFT).unwrap();

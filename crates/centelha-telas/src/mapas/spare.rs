@@ -173,7 +173,7 @@ impl<P: Page, A: DrawingsApi + GuideApi> Desk<'_, P, A> {
     /// Apaga a imagem, com a pergunta, e confere tudo de novo: é a lista nova que diz se ela se foi.
     pub async fn delete_spare(&self, f: &GuideFile) -> Option<Spares> {
         let message = format!(
-            "Apagar a imagem de {} ({})? Não dá para desfazer.",
+            "Apagar a imagem de {} ({})? Não dá para desfazer. Um mapa aberto e ainda não salvo que a use, ou um Desfazer que a traria de volta, fica sem ela.",
             self.page.date(&f.created),
             size_text(f.size)
         );
