@@ -206,12 +206,20 @@ pub(super) fn grounded(board: &Board, role: Role, intent: &Intent) -> Result<(),
 }
 
 /// Os passos da peça para a ordem de passo `floor`, no chão e na parede.
-fn rate(board: &Board, clock: &Clock, id: u32, floor: i32) -> Option<Rate> {
+pub(super) fn rate(board: &Board, clock: &Clock, id: u32, floor: i32) -> Option<Rate> {
     let (p, c) = (board.pieces.get(id)?, board.climbers.get(id)?);
     Some(Rate {
         floor,
         climb: clock.climb_cm(id, (&p.pace, &c.climbing.pace), floor),
     })
+}
+
+/// Se cada muro de `map`, o mapa sem os objetos, serve de apoio agora.
+pub(super) fn plain(board: &Board, map: &Map) -> impl Fn(usize) -> bool + use<> {
+    let mut doors: Vec<usize> = map.openings().iter().map(|o| o.wall()).collect();
+    doors.retain(|&wall| !holds::is_plain(board, map, wall));
+    doors.sort_unstable();
+    move |wall| doors.binary_search(&wall).is_err()
 }
 
 /// Quem está fora do chão e quem anda por trechos com as ordens `orders`, já com o passo da fase. `None` sem ninguém assim, e o Tick é o
@@ -227,10 +235,7 @@ fn with_ups<T>(
         return run(None);
     }
     let map = &*map.bare();
-    let mut doors: Vec<usize> = map.openings().iter().map(|o| o.wall()).collect();
-    doors.retain(|&wall| !holds::is_plain(board, map, wall));
-    doors.sort_unstable();
-    let plain = |wall: usize| doors.binary_search(&wall).is_err();
+    let plain = plain(board, map);
     let (room, runs) = (map.room(), Runs::new(map.walls()));
     let site = Site {
         map,

@@ -51,6 +51,7 @@ pub mod objects;
 mod one;
 pub mod preview;
 mod prone;
+pub mod seek;
 mod shown;
 pub mod view;
 mod vitals;

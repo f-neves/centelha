@@ -31,7 +31,7 @@ fn hit<T>(list: &[T], last: &mut usize, bars: impl Fn(&T) -> bool) -> bool {
 }
 
 /// A peça de raio `radius` que vai de `p` a `q` invade a forma `s`. A mesma conta do [`check_path`], curta para o círculo.
-fn meets(radius: i32, s: &Shape, (p, q): (Point, Point)) -> bool {
+pub(super) fn meets(radius: i32, s: &Shape, (p, q): (Point, Point)) -> bool {
     let (c, end) = s.axis();
     if c != end {
         return check_path(radius, &[p, q], &[], std::slice::from_ref(s), &[]).is_err();

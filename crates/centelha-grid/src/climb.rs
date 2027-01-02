@@ -195,7 +195,7 @@ pub(crate) struct Solid {
     low: i32,
     high: i32,
     /// O mais longe do `pos` a que o corpo chega, em cm.
-    reach: i64,
+    pub(crate) reach: i64,
 }
 
 impl Solid {
@@ -376,6 +376,89 @@ pub(crate) fn whole(
     (!far).then_some(w)
 }
 
+/// O caminho inteiro, com o gasto na conta dos passos de `rate`, e não na do limite. `None` se ele não chega ao fim.
+pub(crate) fn priced(
+    site: &Site<'_>,
+    who: (&Body, bool),
+    start: Pose,
+    route: &[Way],
+    rate: Rate,
+) -> Option<Vec<Stop>> {
+    let mut w = Walker::new(site, who, start, rate);
+    w.walk.total = w
+        .walk
+        .total
+        .saturating_mul(u64::from(REACH_MAX.unsigned_abs()));
+    route.iter().try_for_each(|way| w.along(way)).ok()?;
+    Some(w.walk.stops)
+}
+
+/// Um lugar ao longo de uma face: o ponto do chão embaixo dele, o muro que apoia ali, e de que altura a que altura.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Lean {
+    pub(crate) at: Point,
+    pub(crate) part: Part,
+    pub(crate) low: i32,
+    pub(crate) high: i32,
+}
+
+/// O que se pergunta de um lugar sozinho, sem andar até ele: é com isto que a busca se guia.
+pub(crate) struct Probe<'a>(Walker<'a>);
+
+impl<'a> Probe<'a> {
+    pub(crate) fn new(site: &'a Site<'a>, who: (&'a Body, bool), start: Pose, rate: Rate) -> Self {
+        Self(Walker::new(site, who, start, rate))
+    }
+
+    /// O lugar `along` da face `face` da parede. Na emenda, o do primeiro muro que apoia.
+    pub(crate) fn lean(&self, run: &Run, face: Face, along: i32) -> Option<Lean> {
+        let parts = run.at(along).filter(|p| (self.0.site.holds)(p.wall));
+        let part = *parts.min_by_key(|p| (p.span, p.wall))?;
+        let at = foot(&run.axis, face, along, self.0.body.pass_radius())?;
+        let (low, high) = self.0.span(part.wall, at).ok()?;
+        Some(Lean {
+            at,
+            part,
+            low,
+            high,
+        })
+    }
+
+    /// O apoio na face `face` da parede, no lugar `along` dela e na altura `z`.
+    pub(crate) fn pose(&self, lean: &Lean, face: Face, (along, z): (i32, i32)) -> Option<Pose> {
+        let hold = Hold::Wall {
+            wall: lean.part.wall,
+            face: lean.part.shift.face(face),
+            along: lean.part.shift.back(along),
+            z,
+            facing: lean.part.shift.look(Dir::new(0, 1).ok()?),
+        };
+        Some(Pose {
+            at: lean.at,
+            hold: Some(hold),
+        })
+    }
+
+    /// O apoio serve ali, e nenhum muro entra no corpo.
+    pub(crate) fn stands(&self, pose: Pose) -> bool {
+        self.0.fits(pose)
+    }
+
+    /// Nenhum muro entra no corpo que vai em reta de `from` a `to`, no chão ou no teto.
+    pub(crate) fn slides(&self, from: Point, to: Pose) -> bool {
+        let high = match to.hold {
+            None => (i32::MIN, i32::MAX),
+            Some(_) => heights(self.0.site, self.0.body, to),
+        };
+        self.0.clear((from, to.at), high, &[])
+    }
+
+    /// Nenhum muro, alto ou baixo, invade a base no chão.
+    pub(crate) fn is_open(&self, at: Point) -> bool {
+        self.0.clear((at, at), (i32::MIN, i32::MAX), &[])
+    }
+}
+
 /// Se a peça pode ficar no lugar `k` do caminho. No chão, o ponto inteiro de quem passa rente a um muro torto pode estar a menos de
 /// 1 cm dentro dele: quem para antes do fim confere, pela mesma conta do Tick do chão.
 pub(crate) fn rests(site: &Site<'_>, body: &Body, walk: &Walk, k: usize) -> bool {
@@ -417,33 +500,37 @@ pub(crate) fn walk(
     route: &[Way],
     rate: Rate,
 ) -> Walk {
-    let (total, floor, climb) = rate.worth();
-    let first = Stop {
-        pose: start,
-        spent: 0,
-        passed: 0,
-        group: 0,
-        turn: true,
-    };
-    let mut w = Walker {
-        site,
-        body,
-        ceiling,
-        climb,
-        floor,
-        walk: Walk {
-            stops: vec![first],
-            total,
-            end: End::There,
-        },
-        close: RefCell::new((start.at, -1, Vec::new())),
-    };
+    let mut w = Walker::new(site, (body, ceiling), start, rate);
     let went = route.iter().try_for_each(|way| w.along(way));
     w.walk.end = went.err().unwrap_or(End::There);
     w.walk
 }
 
-impl Walker<'_> {
+impl<'a> Walker<'a> {
+    fn new(site: &'a Site<'a>, (body, ceiling): (&'a Body, bool), start: Pose, rate: Rate) -> Self {
+        let (total, floor, climb) = rate.worth();
+        let first = Stop {
+            pose: start,
+            spent: 0,
+            passed: 0,
+            group: 0,
+            turn: true,
+        };
+        Self {
+            site,
+            body,
+            ceiling,
+            climb,
+            floor,
+            walk: Walk {
+                stops: vec![first],
+                total,
+                end: End::There,
+            },
+            close: RefCell::new((start.at, -1, Vec::new())),
+        }
+    }
+
     fn last(&self) -> Stop {
         // a lista nunca fica vazia: o começo está nela desde o `walk`
         self.walk.stops[self.walk.stops.len() - 1]
