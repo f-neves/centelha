@@ -15,6 +15,7 @@ use centelha_grid::clock::{Mode, Pace};
 use centelha_grid::door::DoorAction;
 use centelha_grid::geometry::Dir;
 use centelha_grid::map::Map;
+use centelha_grid::path::check_path;
 use centelha_grid::tick::Order;
 use proptest::prelude::*;
 use table::{bad, p, piece};
@@ -71,7 +72,10 @@ impl World {
     }
 
     fn of(map: &str) -> Self {
-        let m = Map::from_json(map).unwrap_or_else(|e| bad(&format!("{e}")));
+        Self::on(Map::from_json(map).unwrap_or_else(|e| bad(&format!("{e}"))))
+    }
+
+    fn on(m: Map) -> Self {
         let board = Board::new(&m, Mode::Pgr);
         let view = project_with(&board, &m, Audience::Players, Memory::Floor);
         let told = vec![wire::view_to_json(&view).unwrap_or_default()];
@@ -180,7 +184,7 @@ impl World {
     }
 
     /// O apoio no muro do Mestre `wall`, e o lugar dele.
-    fn on(&self, wall: usize, face: Face, along: i32, z: i32) -> (Point, Option<Hold>) {
+    fn spot(&self, wall: usize, face: Face, along: i32, z: i32) -> (Point, Option<Hold>) {
         let at = foot_on(&self.m, wall, face, along, 25).unwrap_or_else(|| bad("pé"));
         let facing = Dir::new(1, 2).unwrap_or_else(|_| bad("direção"));
         let hold = Hold::Wall {
@@ -199,6 +203,29 @@ fn place() -> impl Strategy<Value = i32> {
     let edge = prop::sample::select(vec![131_068, 131_069, 131_000, 130_700, i32::MAX]);
     let far = (edge, any::<bool>()).prop_map(|(s, minus)| if minus { -s } else { s });
     prop_oneof![12 => 0..400_i32, 2 => -100..900_i32, 1 => far, 1 => Just(i32::MIN)]
+}
+
+fn bits(many: std::ops::Range<usize>) -> impl Strategy<Value = Vec<Bit>> {
+    let low = prop::bool::weighted(0.3);
+    let one = (
+        1..=1000_i32,
+        any::<bool>(),
+        prop::bool::weighted(0.2),
+        low,
+        any::<bool>(),
+    );
+    let one = one.prop_map(|(cut, secret, shown, low, turned)| Bit {
+        cut,
+        secret,
+        shown,
+        low,
+        turned,
+    });
+    // sem nenhum muro comum, não há parede em que começar
+    prop::collection::vec(one, many).prop_map(|mut bits| {
+        bits[0].shown = false;
+        bits
+    })
 }
 
 /// Uma altura, às vezes impossível.
@@ -227,7 +254,7 @@ fn what_the_players_see() {
             .is_some_and(|q| q.hold.is_none() && q.own.is_none())
     );
     // a secreta vai de 640 a 500: a direção dela é a contrária da do muro que o grupo vê
-    let (at, hold) = w.on(1, Face::Left, 40, 200);
+    let (at, hold) = w.spot(1, Face::Left, 40, 200);
     w.hang(3, at, hold);
     let ends = (p(100, 100), p(1400, 100));
     let look = Dir::new(-1, 2).ok();
@@ -512,6 +539,158 @@ fn same_told(maps: &[String; 2], run: impl Fn(&mut World, &Map)) -> Result<(), S
     }
 }
 
+/// Um pedaço de uma parede: até que ponto dela vai, se é uma secreta (e se já se revelou), se é baixo, e se vai ao contrário.
+#[derive(Debug, Clone, Copy)]
+struct Bit {
+    cut: i32,
+    secret: bool,
+    shown: bool,
+    low: bool,
+    turned: bool,
+}
+
+/// Uma parede de `n` passos `(dx, dy)` nos pedaços `bits`, com um muro atravessado na emenda ou na ponta `cross.0`, de um lado ou do outro. Devolve o mapa e os números das que se revelam.
+fn wall_of((dx, dy): (i32, i32), n: i32, bits: &[Bit], cross: (usize, bool)) -> (Map, Vec<usize>) {
+    let at = |k: i32| (600 + k * dx, if dy < 0 { 850 } else { 250 } + k * dy);
+    // de um corte ao outro: os que caem no mesmo ponto são um só
+    let mut bits = bits.to_vec();
+    bits.iter_mut().for_each(|b| b.cut = b.cut * n / 1000);
+    bits.sort_by_key(|b| b.cut);
+    bits.dedup_by_key(|b| b.cut);
+    bits.retain(|b| b.cut > 0);
+    bits.last_mut().into_iter().for_each(|b| b.cut = n);
+    let (mut walls, mut shown, mut from) = (Vec::new(), Vec::new(), 0);
+    for (i, b) in bits.iter().enumerate() {
+        let (mut a, mut z) = (at(from), at(b.cut));
+        if b.turned {
+            (a, z) = (z, a);
+        }
+        let kind = if b.secret {
+            r#""tipo": "porta", "estado": "fechada", "secreta": true, "quem_abre": "mestre""#
+                .to_owned()
+        } else {
+            r#""tapa": true"#.to_owned()
+        };
+        // a secreta baixa é a do muro baixo
+        let top = if b.low { r#", "topo": 150"# } else { "" };
+        walls.push(format!(
+            r#"{{"de": [{}, {}], "ate": [{}, {}], "espessura": 20, {kind}{top}}}"#,
+            a.0, a.1, z.0, z.1
+        ));
+        if b.secret && b.shown {
+            shown.push(i);
+        }
+        from = b.cut;
+    }
+    let k = cross.0 % (bits.len() + 1);
+    let (x, y) = at(if k == 0 { 0 } else { bits[k - 1].cut });
+    let m = 150 / dx.abs().max(dy.abs()) * if cross.1 { 1 } else { -1 };
+    walls.push(format!(
+        r#"{{"de": [{x}, {y}], "ate": [{}, {}], "espessura": 20, "tapa": true}}"#,
+        x - m * dy,
+        y + m * dx
+    ));
+    let text = format!(
+        r#"{{"version": 7, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1600, "altura": 1200, "regioes": [
+        {{"tipo": "piso", "pontos": [[0, 0], [1600, 0], [1600, 1200], [0, 1200]], "teto": 300}}], "beiras": [], "muros": [{}]}}"#,
+        walls.join(",")
+    );
+    let m = Map::from_json(&text).unwrap_or_else(|e| bad(&format!("{e} {text}")));
+    (m, shown)
+}
+
+fn long(w: &centelha_grid::path::Wall) -> i32 {
+    let d = |a: i32, b: i32| i64::from(a - b).pow(2);
+    let far = d(w.a().x(), w.b().x()) + d(w.a().y(), w.b().y());
+    i32::try_from(far.unsigned_abs().isqrt()).unwrap_or(0)
+}
+
+/// O lugar do mapa `m` que é o `(wall, face, along)` do mapa `seen`, o do grupo, num dos muros `from`, que aquele cobre.
+fn same_place(
+    (m, from): (&Map, &[usize]),
+    seen: &Map,
+    (wall, face, along): (usize, Face, i32),
+) -> Option<(usize, Face, i32)> {
+    let to = foot_on(seen, wall, face, along, 25)?;
+    from.iter().find_map(|&i| {
+        [Face::Left, Face::Right].into_iter().find_map(|f| {
+            // as pontas arredondam na parede inteira: o pedaço pode ter 1 cm a mais
+            let mut places = -1..=long(&m.walls()[i]) + 1;
+            let s = places.find(|&s| foot_on(m, i, f, s, 25) == Some(to));
+            s.map(|s| (i, f, s))
+        })
+    })
+}
+
+/// Uma ordem pelas paredes do mapa `seen`, a partir de `(wall, face, s)`: pela mesma face, também além das pontas dela, por cima do muro, a outro muro,
+/// ao chão e ao teto.
+fn stroll(
+    seen: &Map,
+    (mut wall, mut face, mut s): (usize, Face, i32),
+    steps: &[(u8, prop::sample::Index, i32, i32, bool)],
+) -> Vec<Way> {
+    let mut route = vec![Way::Wall {
+        wall,
+        face,
+        points: vec![(s, 20)],
+    }];
+    for &(kind, at, far, z, side) in steps {
+        let len = long(&seen.walls()[wall]);
+        let add =
+            |route: &mut Vec<Way>, wall: usize, face: Face, q: (i32, i32)| match route.last_mut() {
+                Some(Way::Wall {
+                    wall: w,
+                    face: f,
+                    points,
+                }) if (*w, *f) == (wall, face) => points.push(q),
+                _ => route.push(Way::Wall {
+                    wall,
+                    face,
+                    points: vec![q],
+                }),
+            };
+        match kind {
+            0..=3 => {
+                s = far * (len + 120) / 1000 - 60;
+                add(&mut route, wall, face, (s, z));
+            }
+            4 | 5 => {
+                // por cima, no mesmo lugar
+                add(&mut route, wall, face, (s, 150));
+                face = if face == Face::Left {
+                    Face::Right
+                } else {
+                    Face::Left
+                };
+                add(&mut route, wall, face, (s, 150));
+            }
+            6..=8 => {
+                // ao outro muro, na quina: a ponta, ou onde a base encosta nos dois
+                let ends = [0, 35, len - 35, len];
+                add(&mut route, wall, face, (ends[far as usize % 4], z));
+                wall = at.index(seen.walls().len());
+                let len = long(&seen.walls()[wall]);
+                s = [0, 35, len - 35, len][far as usize / 4 % 4];
+                face = if side { Face::Left } else { Face::Right };
+                add(&mut route, wall, face, (s, z));
+            }
+            _ => {
+                let Some(q) = foot_on(seen, wall, face, s, 25) else {
+                    continue;
+                };
+                let there = p(q.x() + far % 50, q.y());
+                route.push(if side {
+                    Way::Floor(vec![q, there, q])
+                } else {
+                    Way::Ceiling(vec![q, there, q])
+                });
+                add(&mut route, wall, face, (s, z));
+            }
+        }
+    }
+    route
+}
+
 /// A recusa não conta a secreta: o lugar além de tudo se confere pelo número que o jogador mandou.
 #[test]
 fn the_far_place_tells_nothing() {
@@ -565,6 +744,76 @@ fn the_order_across_the_secret_is_shown() {
 
 proptest! {
     #![proptest_config(ProptestConfig { cases: 400, ..ProptestConfig::default() })]
+
+    /// Nenhuma secreta que o grupo não conhece se nota, em paredes de muitos pedaços: duas seguidas, na ponta e na quina, com muro atravessado na
+    /// emenda, com pedaços de outro topo, abertas ou fechadas, e com outras já reveladas. O outro mundo é o mapa do grupo. Com a secreta aberta, a ordem
+    /// e a resposta são iguais; no Tick a peça para nela.
+    #[test]
+    fn no_secret_is_told_by_the_walls(
+        (dx, dy) in prop::sample::select(vec![(1, 0), (0, 1), (1, 1), (1, -1), (2, 1), (1, 3), (5, 2), (7, 11), (13, -4)]),
+        size in 300..600_i32, cross in (any::<usize>(), any::<bool>()), open in prop::bool::weighted(0.15),
+        bits in prop_oneof![4 => bits(2..7), 1 => bits(30..90)],
+        (start, face, s) in (any::<prop::sample::Index>(), any::<bool>(), 0..=1000_i32),
+        steps in prop::collection::vec((0..11_u8, any::<prop::sample::Index>(), 0..=1000_i32, 10..140_i32, any::<bool>()), 1..7),
+        theirs in prop::option::of((any::<prop::sample::Index>(), any::<bool>(), 0..=1000_i32, 30..140_i32)), ticks in 1..7_usize,
+    ) {
+        let n = size / i32::max(i32::abs(dx), i32::abs(dy));
+        let (m, shown) = wall_of((dx, dy), n, &bits, cross);
+        let side = |left: bool| if left { Face::Left } else { Face::Right };
+        let run = |m: &Map, shown: &[usize]| -> (Vec<String>, Map, bool) {
+            let mut w = World::on(m.clone());
+            for &wall in shown {
+                let action = DoorAction::Reveal;
+                assert_eq!(w.act(Role::Master, &Intent::Door { piece: None, wall, action }), Ok(()));
+            }
+            // as que o grupo não conhece se abrem sem ele ver
+            let hidden = m.openings().iter().filter(|o| open && o.secret()).map(|o| o.wall()).filter(|i| !shown.contains(i));
+            for wall in hidden.collect::<Vec<_>>() {
+                let action = DoorAction::Open;
+                assert_eq!(w.act(Role::Master, &Intent::Door { piece: None, wall, action }), Ok(()));
+            }
+            let (seen, from_wall) = w.board.doors().players_map(m);
+            w.told.clear();
+            let plain: Vec<usize> = (0..seen.walls().len()).filter(|i| seen.openings().iter().all(|o| o.wall() != *i)).collect();
+            let place = |(at, left, s): (prop::sample::Index, bool, i32)| {
+                let wall = plain[at.index(plain.len())];
+                (wall, side(left), s * long(&seen.walls()[wall]) / 1000)
+            };
+            let from = place((start, face, s));
+            let Some(at) = foot_on(&seen, from.0, from.1, from.2, 25) else { return (w.told, seen, false) };
+            if check_path(25, &[at, at], seen.walls(), &[], &[]).is_err() {
+                return (w.told, seen, false); // embaixo do muro atravessado
+            }
+            w.put(1, small(at.x(), at.y(), Owner::Player(7)), climbs(200));
+            if let Some((i, left, s, z)) = theirs {
+                let there = place((i, left, s));
+                let to = foot_on(&seen, there.0, there.1, there.2, 25).unwrap_or_else(|| bad("pé"));
+                // na diagonal, dois lugares seguidos podem dar o mesmo pé, e o do Mestre não seria o mesmo nos dois mapas
+                let twice = [-1, 1].iter().any(|d| foot_on(&seen, there.0, there.1, there.2 + d, 25) == Some(to));
+                let (wall, face, along) = same_place((m, &from_wall[there.0]), &seen, there).unwrap_or_else(|| bad("lugar"));
+                let facing = Dir::new(0, 1).unwrap_or_else(|_| bad("direção"));
+                // aberta, não segura quem o Mestre põe
+                let holds = !open || m.openings().iter().all(|o| o.wall() != wall);
+                if (to.x() - at.x()).pow(2) + (to.y() - at.y()).pow(2) > 2500 && holds && !twice {
+                    w.put(3, small(1500, 1100, Owner::Master), climbs(170));
+                    w.hang(3, to, Some(Hold::Wall { wall, face, along, z, facing }));
+                }
+            }
+            let _ = w.order(ANA, 1, stroll(&seen, from, &steps));
+            let mut up = false;
+            for _ in 0..if open { 0 } else { ticks } {
+                w.close();
+                up |= w.seen(1).is_some_and(|q| q.hold.is_some());
+            }
+            (w.told, seen, up)
+        };
+        let (told, seen, _) = run(&m, &shown);
+        // com a secreta aberta, o Mestre pode não achar onde pôr a dele
+        prop_assume!(!open || theirs.is_none());
+        let (plain, same, _) = run(&seen, &[]);
+        prop_assert_eq!(seen.walls(), same.walls());
+        prop_assert_eq!(told, plain);
+    }
 
     /// O mesmo com a parede em qualquer direção, os pedaços virados para qualquer lado, e os lugares e as alturas também nos extremos.
     #[test]
@@ -627,7 +876,7 @@ proptest! {
                 (true, s) if s <= 540 => (1, Face::Left, 540 - s),
                 (true, s) => (2, Face::Left, 1300 - s),
             };
-            let (at, Some(Hold::Wall { wall, face, along, z: high, .. })) = w.on(wall, face, along, top) else {
+            let (at, Some(Hold::Wall { wall, face, along, z: high, .. })) = w.spot(wall, face, along, top) else {
                 bad("apoio")
             };
             let facing = Dir::new(0, 1).unwrap_or_else(|_| bad("direção"));

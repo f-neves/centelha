@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use super::climbs::is_up;
 use super::intent::{blockers, clock, master, on_top, own, walls_for};
+use super::lots::{Floor, Lots};
 use super::view::{Audience, Seen, seen_now};
 use super::{Board, Bump, EventKind, Owner, Piece, Refusal, Role};
 use crate::clock::{Action, ActionKind, ById, ClockEvent, OffBeat};
@@ -18,6 +19,47 @@ use crate::map::{DoorState, Map};
 use crate::path::{Wall, check_path};
 use crate::tick::{PATH_POINTS_MAX, TICK_END, TickOutcome};
 use crate::timing::{STAND_TIMING, TimingPhase};
+
+/// Se algum da lista satisfaz `bars`, a começar pelo último que satisfez.
+fn hit<T>(list: &[T], last: &mut usize, bars: impl Fn(&T) -> bool) -> bool {
+    if list.get(*last).is_some_and(&bars) {
+        return true;
+    }
+    let found = list.iter().position(bars);
+    *last = found.unwrap_or(*last);
+    found.is_some()
+}
+
+/// A peça de raio `radius` que vai de `p` a `q` invade a forma `s`. A mesma conta do [`check_path`], curta para o círculo.
+fn meets(radius: i32, s: &Shape, (p, q): (Point, Point)) -> bool {
+    let (c, end) = s.axis();
+    if c != end {
+        return check_path(radius, &[p, q], &[], std::slice::from_ref(s), &[]).is_err();
+    }
+    let d = |a: i32, b: i32| i64::from(a) - i64::from(b);
+    let (ux, uy) = (d(q.x(), p.x()), d(q.y(), p.y()));
+    let (vx, vy) = (d(c.x(), p.x()), d(c.y(), p.y()));
+    let limit = (i64::from(radius) + i64::from(s.radius())).pow(2);
+    let (along, len) = (ux * vx + uy * vy, ux * ux + uy * uy);
+    if along <= 0 {
+        vx * vx + vy * vy < limit
+    } else if along >= len {
+        d(c.x(), q.x()).pow(2) + d(c.y(), q.y()).pow(2) < limit
+    } else {
+        let off = i128::from(ux * vy - uy * vx);
+        off * off < i128::from(limit) * i128::from(len)
+    }
+}
+
+/// O trecho de `p` a `q` corta o eixo do muro. É só a conta barata: quem não corta ainda pode encostar.
+fn crosses(w: &Wall, p: Point, q: Point) -> bool {
+    let side = |a: Point, b: Point, c: Point| {
+        let d = |a: i32, b: i32| i64::from(a) - i64::from(b);
+        (d(b.x(), a.x()) * d(c.y(), a.y()) - d(b.y(), a.y()) * d(c.x(), a.x())).signum()
+    };
+    let (a, b) = (w.a(), w.b());
+    side(a, b, p) * side(a, b, q) < 0 && side(p, q, a) * side(p, q, b) < 0
+}
 
 /// Como a peça se levanta.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -316,8 +358,8 @@ impl<'a> Spots<'a> {
     ///
     /// Sem lugar livre, ela fica Caída embaixo de onde estava, por baixo de quem está de pé. Dentro de muro ou de objeto não se fica: a
     /// procura vai mais longe, e depois aceita, Caída, o lugar de quem está de pé. Só se nem assim há lugar ela fica onde estava.
-    fn landing(&self, low: i32) -> (Point, bool) {
-        let at = self.p.pos;
+    fn landing(&self, low: i32, lots: &mut Lots) -> (Point, bool) {
+        let (at, r) = (self.p.pos, self.p.pass_radius());
         let bare = self.map.bare();
         let under = self.board.objects.standing(&bare);
         let under = under.filter(|s| !s.is_broken() && crate::map::covers(s.outline, at));
@@ -326,29 +368,96 @@ impl<'a> Spots<'a> {
         let inside = far.max();
         let around = self.around(false);
         let stands = inside.is_none()
-            && !self.sight.map(false).is_solid(at)
-            && check_path(self.p.pass_radius(), &[at, at], &around.walls, &[], &[]).is_ok();
-        if stands {
-            let free = self.clear().then_some(at);
-            let free = free.or_else(|| self.search(&around));
-            return free.map_or((at, true), |to| (to, false));
+            && !self.map.is_solid(at)
+            && check_path(r, &[at, at], &around.walls, &[], &[]).is_ok();
+        if stands && self.clear() {
+            return (at, false);
         }
-        let around = |more: i32| {
+        let over = |w: &Wall| stands || w.heights().is_none_or(|(_, top)| top > low);
+        let (mut past, mut down) = (0, stands.then_some(at));
+        // de onde se pode ficar, a procura é a do levantar-se
+        let rings = if stands { &WIDER[..1] } else { &WIDER[..] };
+        for &more in rings {
+            // já caíram peças demais neste evento: só os lugares mais perto
+            if lots.is_late() && past > 0 {
+                break;
+            }
             let mut around = self.around_to(false, inside.unwrap_or(0) + more);
-            let over = |w: &Wall| w.heights().is_none_or(|(_, top)| top > low);
             around.way.retain(over);
-            around
+            let free = self.ring(&around, past, lots, &mut down);
+            if let Some(to) = free {
+                return (to, false);
+            }
+            past = around.reach;
+        }
+        (down.unwrap_or(at), true)
+    }
+
+    /// O primeiro lugar livre de quem cai, de `past` cm até onde vai `around`. Em `down`, se ainda não há, o primeiro em que só há peça de pé.
+    fn ring(
+        &self,
+        around: &Around,
+        past: i32,
+        lots: &mut Lots,
+        down: &mut Option<Point>,
+    ) -> Option<Point> {
+        let (from, r) = (self.p.pos, self.p.pass_radius());
+        let blind = !self.sight.has(self.piece);
+        let floor = Floor {
+            walls: self.sight.walls(blind, false),
+            solids: self.map.solids().collect(),
         };
-        let free = |more: &i32| Some((self.search(&around(*more))?, false));
-        let under = |more: &i32| {
-            let mut around = around(*more);
-            around.others.clear();
-            around.on_way.clear();
-            Some((self.search(&around)?, true))
-        };
-        let far = || WIDER.iter();
-        let found = far().find_map(free).or_else(|| far().find_map(under));
-        found.unwrap_or((at, true))
+        let inside = |v: i32, size: i32| v >= r && v <= size - r;
+        // quem está na parede ou no teto e desce até o corpo dela
+        let up = around.others.iter().filter(|o| is_up(self.board, o.0));
+        let up: Vec<Shape> = up.map(|o| o.1).collect();
+        let swarm = self.p.swarm.is_some();
+        // de perto para longe: quem está perto barra mais
+        let mut on_way = around.on_way.clone();
+        on_way.sort_by_key(|s| {
+            let (q, d) = (s.axis().0, |a: i32, b: i32| i64::from(a - b).pow(2));
+            d(q.x(), from.x()) + d(q.y(), from.y())
+        });
+        // o que barrou o último quase sempre barra o seguinte
+        let (mut wall, mut token) = (0, 0);
+        let mut free = None;
+        let late = lots.is_late();
+        lots.find(
+            &floor,
+            (from, r, blind),
+            (past, around.reach),
+            |at, taken| {
+                let taken = taken && !swarm;
+                if (taken && down.is_some())
+                    || !inside(at.x(), self.map.width())
+                    || !inside(at.y(), self.map.height())
+                {
+                    return false;
+                }
+                let bars = |w: &Wall| {
+                    crosses(w, from, at)
+                        || check_path(r, &[from, at], std::slice::from_ref(w), &[], &[]).is_err()
+                };
+                if hit(&around.way, &mut wall, bars) {
+                    return false;
+                }
+                let steps = self.p.body().steps();
+                let climbs = || self.sight.ground().check_climb(steps, &[from, at]).is_ok();
+                let taken = taken
+                    || up.iter().any(|s| meets(r, s, (at, at)))
+                    || hit(&on_way, &mut token, |s| meets(r, s, (from, at)));
+                if (taken && down.is_some()) || !climbs() {
+                    return false;
+                }
+                if taken {
+                    *down = Some(at);
+                    return late;
+                }
+                free = Some(at);
+                true
+            },
+        );
+        free
     }
 
     /// O que o grupo não vê e ocupa o lugar que ele acharia livre. `None` se também para ele não há lugar.
@@ -408,15 +517,12 @@ impl<'a> Spots<'a> {
             walls.filter(near).copied().collect::<Vec<Wall>>()
         };
         let way = walls(!blind);
-        let close = |id: u32| {
-            self.board.pieces.get(id).is_some_and(|q| {
-                let long = if is_up(self.board, id) { q.height } else { 0 };
-                let far = i64::from(reach + r + q.radius + long);
-                let (x, y) = (q.pos.x() - at.x(), q.pos.y() - at.y());
-                i64::from(x).abs() <= far && i64::from(y).abs() <= far
-            })
+        let close = |s: &Shape| {
+            let ((a, b), far) = (s.axis(), reach + r + s.radius());
+            let apart = |a: i32, b: i32, c: i32| a.min(b) > c + far || a.max(b) < c - far;
+            !apart(a.x(), b.x(), at.x()) && !apart(a.y(), b.y(), at.y())
         };
-        let others = self.others.iter().filter(|o| close(o.0));
+        let others = self.others.iter().filter(|o| close(&o.1));
         let others: Vec<_> = others.filter(|o| !known || knows(o.0)).copied().collect();
         let on: Vec<u32> = on_top(r, at, &others).collect();
         Around {
@@ -546,6 +652,10 @@ pub(super) fn land(mut after: Board, map: &Map, low: &[(u32, i32)]) -> Vec<Lande
     let who = in_order(&after, map, low.iter().map(|l| l.0).collect());
     let before = after.clone();
     let sight = Sight::new(&before, map);
+    let base = |p: &Piece| Shape::circle(p.pos, p.radius).ok();
+    let stands = after.pieces.iter();
+    let stands = stands.filter(|&(&id, p)| p.body().solid() && !is_up(&after, id));
+    let mut lots = Lots::new(stands.filter_map(|(&id, p)| Some((id, base(p)?))).collect());
     let mut out = Vec::with_capacity(who.len());
     for id in who {
         let Some(&p) = after.pieces.get(id) else {
@@ -554,16 +664,21 @@ pub(super) fn land(mut after: Board, map: &Map, low: &[(u32, i32)]) -> Vec<Lande
         let Some(&(_, low)) = low.iter().find(|l| l.0 == id) else {
             continue;
         };
-        let (to, down) = Spots::new(&after, map, (id, &p), &sight).landing(low);
+        lots.put(id, None);
+        let spots = Spots::new(&after, map, (id, &p), &sight);
+        let (to, down) = spots.landing(low, &mut lots);
         if let Some(q) = after.pieces.get_mut(id) {
             q.pos = to;
         }
+        let down = down && apply_down(&mut after, id);
+        let now = after.pieces.get(id).filter(|q| q.body().solid());
+        lots.put(id, now.and_then(base));
         out.push(Landed {
             piece: id,
             from: p.pos,
             to,
             low,
-            down: down && apply_down(&mut after, id),
+            down,
         });
     }
     out
