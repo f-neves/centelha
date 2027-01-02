@@ -1,7 +1,7 @@
 //! O caminho por trechos (ADR 0024, seções 2 a 4): quem anda no chão, na parede e no teto, no mesmo Tick.
 //!
-//! Aqui só se confere o caminho que se recebe: [`walk`] anda por ele até onde o passo leva ou até o que barra, de posição em posição
-//! inteira. O trecho de chão é o mesmo trajeto de sempre ([`floor_walk`]). Na parede a posição é `(s, z)`: quanto ao longo do muro, da
+//! Aqui só se confere o caminho que se recebe: `walk` anda por ele até onde o passo leva ou até o que barra, de posição em posição
+//! inteira. O trecho de chão é o mesmo trajeto de sempre (`floor_walk`). Na parede a posição é `(s, z)`: quanto ao longo do muro, da
 //! ponta `de`, e a altura do centro da base.
 //!
 //! O Tick se gasta em frações, com inteiros: de quem faz `c` no chão e `p` na parede, ele vale `c · p`; cada cm de chão gasta `p`, e
