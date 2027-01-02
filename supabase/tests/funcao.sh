@@ -128,6 +128,7 @@ P -f "$mig/grid-pedido.sql"
 P -f "$mig/grid-desenhos.sql"
 # Depois do `grid-combates.sql`, que traz o teto antigo dos mapas.
 P -f "$mig/grid-mapa-copia.sql"
+P -f "$mig/grid-canal-do-mestre.sql"
 # O dano da ficha é do site: pede o que o molde do site tem a mais.
 P -f "$aqui/site_apoio.sql"
 P -f "$mig/personagem-dano.sql"

@@ -984,7 +984,8 @@ impl Mesa {
         let pending = if placing {
             self.transport.place(text, id)
         } else {
-            self.transport.send(text, id)
+            let tick = m::tick_to_close(&text, self.table.board());
+            self.transport.send(text, id, tick)
         };
         spawn_local(async move {
             let res = pending.await;
@@ -1037,6 +1038,10 @@ impl Mesa {
                         if let Some(on_gap) = self.on_gap.clone() {
                             on_gap();
                         }
+                    }
+                    None if code == m::TICK_GONE => {
+                        self.say(phrase);
+                        self.ask_missing();
                     }
                     None => {
                         let line = self.table.refused(&sent.text, &phrase);

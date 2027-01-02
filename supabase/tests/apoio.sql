@@ -142,7 +142,7 @@ language sql stable security definer as $$
            'topico', m.topic, 'evento', m.event, 'privado', m.private, 'payload', m.payload)
            order by m.ordem), '[]'::jsonb)
     from realtime.messages m
-   where m.topic like '%' || p_combate::text || '%'
+   where m.topic like '%' || p_combate::text || '%' and m.topic not like '%:mestre'
 $$;
 
 -- Também só para os testes da função: um comando como o dono do banco, para pôr o

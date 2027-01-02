@@ -100,6 +100,9 @@
 //                   (200 ms só nesta entrada) o traz, sem aviso na tela. Na entrada `rede`, a resposta de um pedido que
 //                   chega com buraco de número (o evento de fora ainda não entrou) pede a conferência na hora, e a tela
 //                   fica igual à do servidor sem esperar o pulso;
+//   rede duas abas
+//                   o canal do Mestre traz na hora o que o grupo não vê, e o Tick que a outra aba já fechou é recusado
+//                   com a frase. Sem o canal e com a função de antes, a tela segue como era, sem aviso: o pulso traz;
 //   rede entrada recusada depois do ok
 //                   a plataforma diz `ok` à entrada e manda o erro de sistema logo depois: sem a partição do dia, a
 //                   tela espera a janela, tenta de novo e entra; recusada pela política (`Unauthorized`), não repete
@@ -205,7 +208,7 @@ import { MASTER_PETITIONS, checkMasterAsks, holdAnswers, installFakePetitions } 
 export const COMBAT_REL = 'mesa/combate/';
 /** O que se diz da linha escolhida depois que a mesa mudou. */
 const STALE = 'A mesa mudou com o menu aberto: abra de novo e escolha.';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'traçar', 'traçar na luta', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'golpear', 'régua', 'objetos', 'vida', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede imagem', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede vida', 'rede passar dano', 'rede cartão da peça', 'rede declarar', 'explica', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'traçar', 'traçar na luta', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'golpear', 'régua', 'objetos', 'vida', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'rede duas abas', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede imagem', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede vida', 'rede passar dano', 'rede cartão da peça', 'rede declarar', 'explica', 'celular'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -2446,15 +2449,15 @@ async function runCombatPart(env, rel, ctx, viewer) {
 
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { 'rede cartão da peça': '00000000-0000-4000-8000-000000000197', 'rede passar dano': '00000000-0000-4000-8000-000000000196', 'rede vida': '00000000-0000-4000-8000-000000000195', 'rede imagem': '00000000-0000-4000-8000-000000000150', 'rede pedidos': '00000000-0000-4000-8000-000000000190', rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede que volta': '00000000-0000-4000-8000-000000000180', 'rede entrada demorada': '00000000-0000-4000-8000-000000000182', 'rede das quedas do ensaio': '00000000-0000-4000-8000-000000000181', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152', 'rede pôr': '00000000-0000-4000-8000-000000000174', 'rede pôr sem dados': '00000000-0000-4000-8000-000000000178', 'rede gestos': '00000000-0000-4000-8000-000000000179' }[viewer];
+  const NET_ID = { 'rede cartão da peça': '00000000-0000-4000-8000-000000000197', 'rede passar dano': '00000000-0000-4000-8000-000000000196', 'rede vida': '00000000-0000-4000-8000-000000000195', 'rede imagem': '00000000-0000-4000-8000-000000000150', 'rede pedidos': '00000000-0000-4000-8000-000000000190', rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede que volta': '00000000-0000-4000-8000-000000000180', 'rede entrada demorada': '00000000-0000-4000-8000-000000000182', 'rede das quedas do ensaio': '00000000-0000-4000-8000-000000000181', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152', 'rede pôr': '00000000-0000-4000-8000-000000000174', 'rede pôr sem dados': '00000000-0000-4000-8000-000000000178', 'rede gestos': '00000000-0000-4000-8000-000000000179', 'rede duas abas': '00000000-0000-4000-8000-000000000198' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
   const wait = (cond, ms = 10000) => (async () => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (cond()) return true; return cond(); })();
   const mark = (page, id) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); return e && !e.hidden ? e.textContent : null; })()`);
   // abre o combate de verdade no passo `upto` do roteiro; espera o canal entrar (a janela de 1,5 s depois do `ok`)
-  const openNet = async (upto, { fast = false, beat = false, still = false, joined = true, plan = [], people = [], looks = {}, own = [], book = null, holdNames = false, looksDown = false, sockets = false } = {}) => {
-    mock = fakeMesa.combat(NET_ID, upto, { master: ctx.session.scenario.access, people, looks, own });
+  const openNet = async (upto, { fast = false, beat = false, still = false, joined = true, plan = [], people = [], looks = {}, own = [], book = null, holdNames = false, looksDown = false, sockets = false, masterChannel = false } = {}) => {
+    mock = fakeMesa.combat(NET_ID, upto, { master: ctx.session.scenario.access, people, looks, own, masterChannel });
     mock.planJoins(...plan);
     if (holdNames) mock.holdNames();
     mock.looksDown(looksDown);
@@ -3208,6 +3211,43 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await stopped(page, 'o hash errado', APART);
     await away(page);
     return `${mock.beats} sinais, ${mock.joins.length} entradas`;
+  }
+
+  if (viewer === 'rede duas abas') {
+    // com o canal do Mestre e a função nova
+    let page = await openNet(16, { masterChannel: true });
+    if (!page) return '';
+    if (mock.masterJoins.length !== 1 || !mock.masterJoins[0].private) problem(`as entradas no canal do Mestre: ${JSON.stringify(mock.masterJoins)}`);
+    const tickOf = async () => Number(await ev(page, "document.getElementById('mesa-tick-n').textContent"));
+    mock.quiet(true);
+    await arrives(page, 17, 'a outra aba, pelo canal do Mestre (passo 17)', 2000);
+    await arrives(page, 18, 'a outra aba desfaz (passo 18)', 2000);
+    const before = await tickOf();
+    mock.failNext({ fechou: 19 });
+    await press(page, 'mesa-tick');
+    if (!(await until(page, `${STATE}.hash === ${JSON.stringify(hashAt(19))} && !${STATE}.esperando`, 2000))) problem('a tela recusada não buscou o Tick que a outra aba fechou');
+    const s = await ev(page, STATE);
+    if (mock.calls.at(-1)?.tick !== String(before)) problem(`o pedido de fechar diz o Tick ${mock.calls.at(-1)?.tick}, e a tela mostrava ${before}`);
+    if ((await tickOf()) !== before + 1) problem(`o Tick foi de ${before} a ${await tickOf()}`);
+    if (!s.registro.includes('Outra tela já fechou este Tick.')) problem(`o registro não diz a frase: ${JSON.stringify(s.registro.slice(-3))}`);
+    if ((await mark(page, 'mesa-rede')) !== null) problem(`o canal do Mestre pôs aviso na tela: ${JSON.stringify(await mark(page, 'mesa-rede'))}`);
+    await away(page);
+    await page.send('Page.navigate', { url: 'about:blank' });
+    await sleep(400);
+    // sem o canal do Mestre e com a função de antes, que não lê o Tick do pedido
+    page = await openNet(16, { fast: true });
+    if (!page) return '';
+    if (mock.masterJoins.length !== 1) problem(`sem o canal do Mestre, a tela pediu ${mock.masterJoins.length} vezes`);
+    if (mock.joins.length !== 1 || mock.liveSockets !== 1) problem(`a recusa do canal do Mestre mexeu no outro: ${mock.joins.length} entradas, ${mock.liveSockets} de pé`);
+    if ((await mark(page, 'mesa-rede')) !== null) problem(`sem o canal do Mestre, a tela avisa: ${JSON.stringify(await mark(page, 'mesa-rede'))}`);
+    const old = await tickOf();
+    await press(page, 'mesa-tick');
+    await settle(page);
+    if ((await tickOf()) !== old + 1 || (await ev(page, STATE)).hash !== hashAt(17)) problem('com a função de antes, o Tick não fechou');
+    mock.quiet(true);
+    await arrives(page, 18, 'a outra aba, pelo pulso (passo 18)', 6000);
+    await away(page);
+    return `Tick ${before} e ${old}`;
   }
 
   if (viewer === 'rede entrada recusada depois do ok') {

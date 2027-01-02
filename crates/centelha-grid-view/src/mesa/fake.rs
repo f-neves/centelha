@@ -339,7 +339,7 @@ impl FakeServer {
 }
 
 impl Transport for FakeServer {
-    fn send(&self, intent: String, id: String) -> Pending {
+    fn send(&self, intent: String, id: String, _: Option<u32>) -> Pending {
         let reply = self.answer(&intent, &id);
         Box::pin(std::future::ready(Ok(reply)))
     }

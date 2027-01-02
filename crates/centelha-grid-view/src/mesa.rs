@@ -524,7 +524,8 @@ pub fn held(stuck: Option<&'static str>, closed: bool, busy: bool) -> Option<&'s
 /// repetição devolver a mesma resposta) e recebe o corpo da resposta. O servidor de mentira das provas responde no navegador; o
 /// transporte de verdade fala com a função `mesa-intencao`.
 pub trait Transport {
-    fn send(&self, intent: String, id: String) -> Pending;
+    /// `tick`: o Tick que a tela mostra, no pedido de fechá-lo ([`tick_to_close`]).
+    fn send(&self, intent: String, id: String, tick: Option<u32>) -> Pending;
     /// Pede a peça nova ([`place::Placing::request`]), com o identificador do cliente. A resposta traz os eventos, como a
     /// de um gesto, e a peça ([`place::read_placed`]).
     fn place(&self, request: String, id: String) -> Pending;
@@ -651,12 +652,20 @@ pub fn close_tick_intent() -> Intent {
     Intent::CloseTick
 }
 
+/// O Tick que a intenção pede para fechar, se ela é o fechamento. Ela não diz qual é: sem isto, duas telas que fecham juntas fecham
+/// dois.
+pub fn tick_to_close(intent: &str, board: &Board) -> Option<u32> {
+    matches!(wire::intent_from_json(intent), Ok(Intent::CloseTick)).then(|| board.clock().tick())
+}
+
 pub fn undo_intent(seq: u64) -> Intent {
     Intent::Undo { seq, until: None }
 }
 
 /// A recusa da peça nova cujo dono não é jogador da mesa. É da função do servidor, e não do motor.
 pub const OWNER_GONE: &str = "dono_invalido";
+/// A recusa de fechar um Tick que outra tela já fechou. Também é da função do servidor.
+pub const TICK_GONE: &str = "tick_ja_fechado";
 /// O código da recusa de desfazer um evento que não é o último que vale.
 pub const NOT_LAST: &str = "nao_e_o_ultimo";
 
@@ -901,7 +910,7 @@ pub(crate) mod tests {
             }
             let fake = FakeServer::new(&map(), Mode::Pgr, &log_through(i - 1)).unwrap();
             let intent = serde_json::to_string(&s["intencao"]).unwrap();
-            let got = block_on(fake.send(intent.clone(), uid(i))).unwrap();
+            let got = block_on(fake.send(intent.clone(), uid(i), None)).unwrap();
             let got: serde_json::Value = serde_json::from_str(&got).unwrap();
             let want = &s["resposta"];
             if let Some(events) = want.get("eventos") {
@@ -1492,6 +1501,15 @@ pub(crate) mod tests {
         assert_eq!(step_log(&steps, 99).unwrap(), step_log(&steps, 4).unwrap());
         assert!(step_log(&["[]"], 0).is_err());
         assert!(step_log(&[r#"{"chamada":"intencao"}"#], 0).is_err());
+    }
+
+    #[test]
+    fn only_closing_the_tick_says_which_one_the_screen_shows() {
+        let t = Table::open(&map(), Mode::Pgr, &log_through(14)).unwrap();
+        let tell = |i: &Intent| tick_to_close(&intent_text(i).unwrap(), t.board());
+        assert_eq!(tell(&close_tick_intent()), Some(t.board().clock().tick()));
+        assert_eq!(tell(&undo_intent(14)), None);
+        assert_eq!(tick_to_close("não é JSON", t.board()), None);
     }
 
     #[test]
