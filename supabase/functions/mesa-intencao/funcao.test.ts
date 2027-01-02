@@ -330,7 +330,7 @@ Deno.test("os combates da mesa: o Mestre mostra, o jogador lista, e a mesa cheia
       assertEquals((await rpcComo(quem, nome, { p_mesa: mesa })).corpo.code, "P0002", nome);
     }
 
-    // Faltando um lugar: o combate 100 abre, o 101 não. O mesmo com os 50 mapas, direto pelo PostgREST.
+    // Faltando um lugar: o combate 100 abre, o 101 não. O mesmo com os 200 mapas, direto pelo PostgREST.
     const outros = Array.from({ length: 98 }, () => ({
       mesa_id: mesa, mapa_id: mapa, sistema: "pgr", mestre_id: U.mestre, instantaneo: "\\x01", hash: "0123456789abcdef",
     }));
@@ -340,7 +340,7 @@ Deno.test("os combates da mesa: o Mestre mostra, o jogador lista, e a mesa cheia
     const cheia = await abre();
     assertEquals([cheia.status, cheia.corpo], [413, { erro: "combates_demais" }]);
     const mapas = (n: number) => Array.from({ length: n }, () => ({ mesa_id: mesa, nome: "m", texto: "{}", criado_por: U.mestre }));
-    assertEquals((await porComo(U.mestre, "/grid_mapa", mapas(49))).status, 201);
+    assertEquals((await porComo(U.mestre, "/grid_mapa", mapas(199))).status, 201);
     const demais = await porComo(U.mestre, "/grid_mapa", mapas(1));
     assertEquals([demais.status, demais.corpo.code, demais.corpo.message], [413, "PT413", "mapas_demais"]);
     assertEquals((await porComo(U.fora, "/grid_mapa", mapas(1))).corpo.code, "42501");

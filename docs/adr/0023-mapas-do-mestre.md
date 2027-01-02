@@ -73,7 +73,7 @@ O autor escolheu A na primeira versão. O B fica para depois: nele, o navegador 
 | Portas e janelas | 200 | o de hoje |
 | Mapas por mesa | 200, com 50 MiB na soma | eram 50, sem soma |
 | Desenhos por mesa | 50 | novo |
-| Imagem | 1 por desenho, até 4.096 pontos de lado e 5 MB | novo |
+| Imagem | 1 por desenho, até 4.096 pontos de lado e 3 MB | novo |
 
 **A medida (01/01/2027).** Um mapa de 100 m com 200 portas e uns 2.500 pedaços de muro dá 180 KB de texto:
 
