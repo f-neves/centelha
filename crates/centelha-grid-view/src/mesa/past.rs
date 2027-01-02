@@ -76,6 +76,7 @@ impl Table {
             }
             for e in now {
                 rows.extend(then.going_told(e).into_iter().map(aside));
+                rows.extend(then.fall_lines(&e.kind).into_iter().map(aside));
                 rows.extend(then.door_lines(&e.kind).into_iter().map(aside));
                 rows.extend(then.held_lines(e.seq).into_iter().map(aside));
             }
@@ -142,7 +143,12 @@ mod tests {
                 rows.push(row);
             }
             for e in &fresh {
-                let lines = [t.going_told(e), t.door_lines(&e.kind), t.held_lines(e.seq)];
+                let lines = [
+                    t.going_told(e),
+                    t.fall_lines(&e.kind),
+                    t.door_lines(&e.kind),
+                    t.held_lines(e.seq),
+                ];
                 rows.extend(lines.concat().into_iter().map(aside));
             }
             let closed = |e: &Event| matches!(e.kind, EventKind::TickClosed { .. });

@@ -52,6 +52,18 @@ const GROUPS: &[Group] = &[
                 about: "34 × 22 m, um rio de 1 m de fundo, com rampas, pedras e uma ponte",
                 text: include_str!("../../art/grid/mapas/vau-do-rio.json"),
             },
+            ReadyMap {
+                id: "oasis-no-deserto",
+                name: "Oásis no deserto",
+                about: "36 × 26 m, a água no meio, palmeiras, duas dunas, tendas e uma ruína",
+                text: include_str!("../../art/grid/mapas/oasis-no-deserto.json"),
+            },
+            ReadyMap {
+                id: "lago-gelado",
+                name: "Lago gelado",
+                about: "36 × 26 m, o gelo aberto, dois buracos, uma ilha, a cabana e um barco preso",
+                text: include_str!("../../art/grid/mapas/lago-gelado.json"),
+            },
         ],
     },
     Group {
@@ -86,6 +98,18 @@ const GROUPS: &[Group] = &[
                 name: "Cemitério",
                 about: "28 × 22 m, túmulos, um mausoléu e um muro com falha",
                 text: include_str!("../../art/grid/mapas/cemiterio.json"),
+            },
+            ReadyMap {
+                id: "aldeia",
+                name: "Aldeia",
+                about: "40 × 30 m, cinco casas em volta do poço, hortas cercadas e um outeiro",
+                text: include_str!("../../art/grid/mapas/aldeia.json"),
+            },
+            ReadyMap {
+                id: "biblioteca",
+                name: "Biblioteca",
+                about: "28 × 20 m, fileiras de estantes, um mezanino com duas escadas e duas salas",
+                text: include_str!("../../art/grid/mapas/biblioteca.json"),
             },
         ],
     },
@@ -122,6 +146,12 @@ const GROUPS: &[Group] = &[
                 about: "32 × 26 m, um patamar a 2 m e uma gruta atrás de uma passagem apertada",
                 text: include_str!("../../art/grid/mapas/caverna.json"),
             },
+            ReadyMap {
+                id: "labirinto",
+                name: "Labirinto",
+                about: "32 × 26 m, corredores sem beco, quatro entradas, a câmara no meio e uma porta secreta",
+                text: include_str!("../../art/grid/mapas/labirinto.json"),
+            },
         ],
     },
     Group {
@@ -156,6 +186,12 @@ const GROUPS: &[Group] = &[
                 name: "Praia com rochedos",
                 about: "36 × 24 m, rochedos de várias alturas, mar raso e uma gruta de duas bocas",
                 text: include_str!("../../art/grid/mapas/praia-com-rochedos.json"),
+            },
+            ReadyMap {
+                id: "salao-do-trono",
+                name: "Salão do trono",
+                about: "32 × 22 m, o estrado, duas galerias a 2,5 m e uma passagem secreta atrás do trono",
+                text: include_str!("../../art/grid/mapas/salao-do-trono.json"),
             },
         ],
     },

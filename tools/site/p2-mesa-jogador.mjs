@@ -279,6 +279,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const s = await state(page);
     const view = JSON.parse(reply.vista);
     if (!s.desenho) problem('o desenho não ligou');
+    if (!(await page.eval("(() => { const d = document.querySelector('.mesa-ajuda'); return !!d && !d.open && d.querySelectorAll('li').length >= 8; })()"))) problem('a ajuda recolhida não está na página');
     // o publicado não mostra o hash nem os números de controle
     const inner = await page.eval("JSON.stringify([...Object.keys(JSON.parse(window.centelhaJogador.estado())), ...Object.keys(window.centelhaJogador)])");
     if (/hash|aseq|nseq|mseq/.test(inner)) problem(`o pacote publicado mostra ${inner}`);
@@ -707,9 +708,9 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const fighter = view.pecas.find((p) => p.dono === 7 && p.tempo);
     const foe = view.pecas.find((p) => !('dono' in p));
     await tap(page, await seekPiece(page, fighter.peca));
-    // ao lado da peça do Mestre não cabe outra: a régua avisa
+    // ao lado da peça do Mestre não cabe outra: a régua avisa, e o clique não manda nada
     const beside = await hover(page, await seekGoal(page, `tela(${foe.pos[0] + 40}, ${foe.pos[1]})`));
-    if (beside.previa?.texto !== 'Algo à vista barra o caminho: a peça deve parar antes') problem(`a prévia do lugar tomado: ${JSON.stringify(beside.previa)}`);
+    if (beside.previa?.texto !== 'A peça não cabe aí: escolha outro lugar.') problem(`a prévia do lugar tomado: ${JSON.stringify(beside.previa)}`);
     const near = await seekGoal(page, `tela(${fighter.pos[0]}, ${fighter.pos[1] - 120})`);
     s = await hover(page, near);
     if (!/^O caminho custa \d,\d\d m de movimento: pode chegar neste Tick, se nada barrar$/.test(s.previa?.texto ?? '')) problem(`a prévia da ordem: ${JSON.stringify(s.previa)}`);

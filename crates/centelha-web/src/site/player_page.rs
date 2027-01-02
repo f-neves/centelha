@@ -45,6 +45,29 @@ pub fn mount_script(base: &str) -> String {
     )
 }
 
+/// A ajuda da página, fechada até quem joga a abrir.
+#[component]
+fn HowToUse() -> impl IntoView {
+    view! {
+        <details class="mesa-ajuda">
+            <summary>"Como usar"</summary>
+            <ul>
+                <li>"Clique na sua peça para escolhê-la. Depois, clique no chão para andar, ou numa porta para abrir ou fechar. Fora da luta, a peça precisa alcançar a porta."</li>
+                <li>"Na luta, a peça vai até a porta e gasta 2 Ticks para abrir ou fechar. Fechar depressa, com Shift e clique (sem caminho começado) ou pelo menu da porta, gasta 1 Tick e faz barulho."</li>
+                <li>"Fora da luta, a peça anda na hora. Na luta, o clique dá a ordem, e ela anda quando o Mestre fecha o Tick. Se não chegou, segue no Tick seguinte. Uma ordem nova troca a anterior. O caminho dela fica tracejado no tabuleiro, e o botão Parar, na peça escolhida ou sob o ponteiro, a cancela."</li>
+                <li>"Para escolher por onde a peça passa: o botão “Traçar caminho”, no canto do tabuleiro, faz cada clique no chão pôr um ponto. “Ir” manda a peça por todos eles, e “Limpar caminho” os tira. Arraste um ponto para mudá-lo de lugar, ou clique nele, com o botão ligado, para tirá-lo. Sem o botão, Shift e clique no chão põe um ponto. Com um ponto posto, Shift também o põe sobre uma porta. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
+                <li>"Para saltar de uma beira de mais de 2 m, na luta: o botão “Saltar para baixo”, no canto do tabuleiro, e um clique no chão lá embaixo. A régua diz a altura, o teste e o dano para um corpo Médio, antes da Centelha. Até 2 m, a peça desce andando."</li>
+                <li>"Clique com o botão da direita numa peça, numa porta ou no chão, ou segure o dedo ali, e o menu mostra o que a sua peça pode fazer e quanto custa. O que não dá agora fica apagado, com o motivo. Na luta, o clique comum na peça de outro também abre o menu, para segui-la ou ir ao encontro dela."</li>
+                <li>"Para tentar o que o menu não tem, escolha nele “Outra coisa…” e escreva ao Mestre. Ele pode recusar, deixar de graça ou pôr um preço em Ticks. O preço só se gasta quando você confirma, embaixo do tabuleiro."</li>
+                <li>"Para ver a ficha da sua peça, clique nela com o botão da direita e escolha “Ver a ficha”. A Vida que vale no combate é a do tabuleiro."</li>
+                <li>"A régua conta só o que o grupo vê: a peça pode parar antes."</li>
+                <li>"Arraste para girar o tabuleiro, com a tecla Shift para mover, e use a roda do mouse para aproximar. No toque, dois dedos movem e aproximam. O botão Tela cheia, no canto do tabuleiro, faz ele ocupar a tela toda, e o mesmo botão sai. Nela, o botão Fita mostra a fita do tempo."</li>
+                <li>"Pelo teclado, com o foco no tabuleiro: N escolhe a sua peça, as setas levam o ponto de chegada pelo chão (com Shift, ele anda mais), Enter fecha o caminho, e Shift e Enter põe um ponto de passagem. A tecla de menu, ou Shift e F10, abre o menu do que o ponto alcançou, ou da sua peça; nele, as setas andam, Enter escolhe e Esc fecha."</li>
+            </ul>
+        </details>
+    }
+}
+
 /// `mesa/jogador/`.
 #[component]
 #[expect(
@@ -57,6 +80,7 @@ pub fn PlayerPage(base: String) -> impl IntoView {
         <div class="grid-jogo mesa-jogador">
             <div class="grid-topo">
                 <h1>{TITLE}</h1>
+                <HowToUse/>
                 <p class="mesa-aviso" id=ids::NOTICE role="status">"Abrindo o combate…"</p>
                 <p class="muted mesa-rede" id=ids::NET_NOTE role="status" hidden></p>
                 <div class="grid-ordens">
@@ -81,6 +105,7 @@ pub fn PlayerPage(base: String) -> impl IntoView {
                     <button type="button" class="btn" id=ids::WAY[1] aria-pressed="false" title="Cada clique no chão põe um ponto por onde a peça passa">"Traçar caminho"</button>
                     <button type="button" class="btn" id=ids::WAY[2] aria-disabled="true" title="Manda a peça até o último ponto">"Ir"</button>
                     <button type="button" class="btn" id=ids::WAY[3] aria-disabled="true">"Limpar caminho"</button>
+                    <button type="button" class="btn" id=ids::WAY[4] aria-pressed="false" title="O próximo clique no chão é um salto da beira" hidden>"Saltar para baixo"</button>
                 </div>
                 <button type="button" class="btn grid-cheia" disabled>{centelha_grid_view::ids::FULL_ENTER}</button>
                 <DrawerButton label="Fita"/>
@@ -104,18 +129,6 @@ pub fn PlayerPage(base: String) -> impl IntoView {
             </section>
         </Drawer>
         <PieceCardBox base=base.clone()/>
-        <ul class="muted">
-            <li>"Clique na sua peça para escolhê-la. Depois, clique no chão para andar, ou numa porta para abrir ou fechar. Fora da luta, a peça precisa alcançar a porta."</li>
-            <li>"Na luta, a peça vai até a porta e gasta 2 Ticks para abrir ou fechar. Fechar depressa, com Shift e clique (sem caminho começado) ou pelo menu da porta, gasta 1 Tick e faz barulho."</li>
-            <li>"Fora da luta, a peça anda na hora. Na luta, o clique dá a ordem, e ela anda quando o Mestre fecha o Tick. Se não chegou, segue no Tick seguinte. Uma ordem nova troca a anterior. O caminho dela fica tracejado no tabuleiro, e o botão Parar, na peça escolhida ou sob o ponteiro, a cancela."</li>
-            <li>"Para escolher por onde a peça passa: o botão “Traçar caminho”, no canto do tabuleiro, faz cada clique no chão pôr um ponto. “Ir” manda a peça por todos eles, e “Limpar caminho” os tira. Arraste um ponto para mudá-lo de lugar, ou clique nele, com o botão ligado, para tirá-lo. Sem o botão, Shift e clique no chão põe um ponto. Com um ponto posto, Shift também o põe sobre uma porta. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
-            <li>"Clique com o botão da direita numa peça, numa porta ou no chão, ou segure o dedo ali, e o menu mostra o que a sua peça pode fazer e quanto custa. O que não dá agora fica apagado, com o motivo. Na luta, o clique comum na peça de outro também abre o menu, para segui-la ou ir ao encontro dela."</li>
-            <li>"Para tentar o que o menu não tem, escolha nele “Outra coisa…” e escreva ao Mestre. Ele pode recusar, deixar de graça ou pôr um preço em Ticks. O preço só se gasta quando você confirma, embaixo do tabuleiro."</li>
-            <li>"Para ver a ficha da sua peça, clique nela com o botão da direita e escolha “Ver a ficha”. A Vida que vale no combate é a do tabuleiro."</li>
-            <li>"A régua conta só o que o grupo vê: a peça pode parar antes."</li>
-            <li>"Arraste para girar o tabuleiro, com a tecla Shift para mover, e use a roda do mouse para aproximar. No toque, dois dedos movem e aproximam. O botão Tela cheia, no canto do tabuleiro, faz ele ocupar a tela toda, e o mesmo botão sai. Nela, o botão Fita mostra a fita do tempo."</li>
-            <li>"Pelo teclado, com o foco no tabuleiro: N escolhe a sua peça, as setas levam o ponto de chegada pelo chão (com Shift, ele anda mais), Enter fecha o caminho, e Shift e Enter põe um ponto de passagem. A tecla de menu, ou Shift e F10, abre o menu do que o ponto alcançou, ou da sua peça; nele, as setas andam, Enter escolhe e Esc fecha."</li>
-        </ul>
         <script type="module" inner_html=script></script>
     }
 }

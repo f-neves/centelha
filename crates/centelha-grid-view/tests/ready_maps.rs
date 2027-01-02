@@ -93,6 +93,8 @@ fn entrance(id: &str) -> Spot {
         "desfiladeiro" => (100, 950),
         "patio-do-castelo" => (100, 2500),
         "praia-com-rochedos" => (100, 1250),
+        "labirinto" => (50, 50),
+        "lago-gelado" => (100, 1250),
         _ => (100, 100),
     }
 }
@@ -173,8 +175,10 @@ fn every_ready_map_opens_and_says_what_it_is() {
         names,
         [
             "acampamento-na-estrada",
+            "aldeia",
             "arena",
             "beco-e-telhados",
+            "biblioteca",
             "cais-do-porto",
             "caverna",
             "celas-da-prisao",
@@ -187,7 +191,10 @@ fn every_ready_map_opens_and_says_what_it_is() {
             "esgoto",
             "fazenda-com-celeiro",
             "floresta-fechada",
+            "labirinto",
+            "lago-gelado",
             "mina-abandonada",
+            "oasis-no-deserto",
             "pantano",
             "passo-da-montanha",
             "patio-do-castelo",
@@ -199,6 +206,7 @@ fn every_ready_map_opens_and_says_what_it_is() {
             "ruinas-na-mata",
             "sala-com-porta",
             "salao-com-galeria",
+            "salao-do-trono",
             "taverna",
             "templo-subterraneo",
             "terreno-aberto",
@@ -339,6 +347,29 @@ fn closed_places(id: &str) -> &'static [(Spot, Spot)] {
             ((2100, 700), (100, 100)),
         ],
         "arena" => &[((1700, 1600), (100, 1400))],
+        "salao-do-trono" => &[
+            ((1300, 1100), (100, 100)),
+            ((2800, 1500), (100, 100)),
+            ((2800, 1500), (1300, 1100)),
+        ],
+        "biblioteca" => &[
+            ((1000, 1200), (100, 1900)),
+            ((2300, 850), (1000, 1200)),
+            ((2300, 1450), (1000, 1200)),
+            ((2300, 850), (2300, 1450)),
+            ((2300, 1450), (100, 1900)),
+        ],
+        "aldeia" => &[
+            ((800, 600), (2000, 1700)),
+            ((2100, 600), (2000, 1700)),
+            ((3000, 800), (2000, 1700)),
+            ((3550, 700), (2000, 1700)),
+            ((3000, 800), (3550, 700)),
+            ((900, 2400), (2000, 1700)),
+            ((3300, 2250), (2000, 1700)),
+        ],
+        "lago-gelado" => &[((2900, 550), (100, 1250))],
+        "labirinto" => &[((1600, 1200), (50, 50))],
         "patio-do-castelo" => &[((1300, 150), (1300, 500)), ((1600, 1600), (1600, 2400))],
         _ => &[],
     }
@@ -495,7 +526,7 @@ fn the_players_map_does_not_tell_of_the_secret_door() {
 /// Também nas masmorras: o mapa dos jogadores é o da parede que nunca teve a porta.
 #[test]
 fn the_dungeons_do_not_tell_of_their_secret_doors() {
-    for id in ["cripta", "celas-da-prisao"] {
+    for id in ["cripta", "celas-da-prisao", "salao-do-trono", "labirinto"] {
         let map = map_of(id);
         let mut plain: Value = serde_json::from_str(&map.to_json()).unwrap();
         let walls = plain["muros"].as_array_mut().unwrap();
@@ -518,7 +549,7 @@ fn the_other_maps_hold_no_secret() {
     for (id, m) in ready() {
         let secrets = m.openings().iter().filter(|o| o.secret()).count();
         let want = match id.as_str() {
-            "corredor-com-duas-salas" | "celas-da-prisao" => 1,
+            "corredor-com-duas-salas" | "celas-da-prisao" | "salao-do-trono" | "labirinto" => 1,
             "cripta" => 2,
             _ => 0,
         };
@@ -825,6 +856,19 @@ fn a_large_creature_crosses() {
         ("passo-da-montanha", (100, 900), (2200, 500)),
         ("torre-em-ruinas", (100, 100), (1500, 900)),
         ("torre-em-ruinas", (100, 100), (900, 1150)),
+        ("salao-do-trono", (100, 100), (2300, 1000)),
+        ("salao-do-trono", (100, 100), (1400, 350)),
+        ("salao-do-trono", (100, 100), (2800, 1500)),
+        ("biblioteca", (100, 100), (1400, 350)),
+        ("biblioteca", (100, 100), (2300, 850)),
+        ("aldeia", (100, 1500), (3900, 2300)),
+        ("aldeia", (2000, 100), (3200, 2250)),
+        ("oasis-no-deserto", (60, 1700), (3540, 900)),
+        ("oasis-no-deserto", (60, 1700), (700, 700)),
+        ("lago-gelado", (60, 1250), (3500, 1330)),
+        ("lago-gelado", (1700, 60), (1900, 2540)),
+        ("labirinto", (50, 50), (3150, 2550)),
+        ("labirinto", (50, 50), (1600, 1180)),
     ] {
         assert!(
             on_foot_of(&map_of(id), LARGE, from, false).contains(&to),
@@ -1738,4 +1782,274 @@ fn the_tower_has_two_doors_and_a_breach() {
     for door in doors {
         assert!(enters(&whole, &only_open(&whole, door)), "{door}");
     }
+}
+
+/// A cada galeria do salão do trono se sobe por qualquer das duas escadas dela. O estrado e a passagem de trás se sobem a pé, e
+/// pela falha do parapeito se salta.
+#[test]
+fn each_gallery_of_the_throne_room_has_two_stairs() {
+    let id = "salao-do-trono";
+    let text = map_of(id).to_json();
+    let (hall, galleries) = ((1300, 950), [(1400, 400), (1400, 1800)]);
+    let (north, south) = ([(400, 355), (2400, 355)], [(400, 1845), (2400, 1845)]);
+    for (gone, want) in [
+        (&north[..1], [true, true]),
+        (&north[1..], [true, true]),
+        (&north, [false, true]),
+        (&south[..1], [true, true]),
+        (&south[1..], [true, true]),
+        (&south, [true, false]),
+    ] {
+        let out = on_foot(&without_ramps(&text, gone), hall);
+        assert_eq!(galleries.map(|p| out.contains(&p)), want, "{gone:?}");
+    }
+    let map = map_of(id);
+    let (walls, ground) = (barriers(&map, DoorState::Open), map.ground());
+    let heights = [(2150, 1100), (2300, 990), (2560, 990), (2640, 990)];
+    assert_eq!(
+        heights.map(|(x, y)| ground.floor_at(at(x, y))),
+        [50, 100, 50, 0]
+    );
+    let behind = [at(2000, 990), at(2640, 990)];
+    assert!(check_path(PERSON, &behind, &walls, &[], &[]).is_ok());
+    let back = [at(2640, 990), at(2000, 990)];
+    for leg in [behind, back] {
+        assert!(ground.check_climb(HEIGHT, &leg).is_ok());
+    }
+    for (y, to) in [(400, 620), (1800, 1580)] {
+        let leg = [at(1400, y), at(1400, to)];
+        assert!(check_path(PERSON, &leg, &walls, &[], &[]).is_ok());
+        assert!(ground.check_climb(HEIGHT, &leg).is_err());
+        assert!(ground.check_climb_jump(HEIGHT, &leg).unwrap().is_some());
+        let barred = [at(1000, y), at(1000, to)];
+        assert!(check_path(PERSON, &barred, &walls, &[], &[]).is_err());
+    }
+}
+
+/// À sala do conselho se vai pelas duas portas ao lado do estrado, pela de fora e, revelada, pela de trás do trono. A mesa do
+/// banquete deixa ver, e a parede não.
+#[test]
+fn the_council_room_has_four_doors() {
+    let id = "salao-do-trono";
+    let map = map_of(id);
+    let (hall, council) = ((1300, 950), (2800, 1500));
+    let inner: Vec<usize> = doors_of(&map)
+        .into_iter()
+        .filter(|&w| map.walls()[w].a().x() == 2500)
+        .collect();
+    assert_eq!(inner.len(), 3);
+    for door in inner {
+        assert!(reach(&map, &only_open(&map, door), PERSON, hall).contains(&council));
+    }
+    let seen = seen_from(id, (700, 1100), &[(1980, 1100), council, (100, 1100)]);
+    assert_eq!(seen, [(1980, 1100)]);
+}
+
+/// Ao mezanino da biblioteca se sobe por qualquer das duas escadas, e por nenhum outro lugar; pela falha se salta. A estante
+/// esconde quem está atrás, e a mesa não.
+#[test]
+fn the_library_has_two_stairs_and_tall_shelves() {
+    let id = "biblioteca";
+    let text = map_of(id).to_json();
+    let (hall, upper) = ((1000, 1200), (1400, 350));
+    let stairs = [(305, 900), (1995, 900)];
+    for (gone, climbs) in [(&stairs[..1], true), (&stairs[1..], true), (&stairs, false)] {
+        let map = without_ramps(&text, gone);
+        assert_eq!(map.ground().floor_at(at(upper.0, upper.1)), 250);
+        assert_eq!(on_foot(&map, hall).contains(&upper), climbs, "{gone:?}");
+    }
+    let map = map_of(id);
+    let (walls, ground) = (barriers(&map, DoorState::Open), map.ground());
+    let leg = [at(1150, 400), at(1150, 550)];
+    assert!(check_path(PERSON, &leg, &walls, &[], &[]).is_ok());
+    assert!(ground.check_climb_jump(HEIGHT, &leg).unwrap().is_some());
+    assert!(check_path(PERSON, &[at(800, 400), at(800, 550)], &walls, &[], &[]).is_err());
+    assert_eq!(
+        seen_from(id, (720, 680), &[(960, 680), (720, 1150)]),
+        [(720, 1150)]
+    );
+    assert_eq!(seen_from(id, (1200, 1150), &[(1200, 900)]), [(1200, 900)]);
+    // a sala dos mapas e o arquivo: cada um tem a sua porta para o salão, e outra liga os dois
+    let (maps, files) = ((2300, 560), (2250, 1420));
+    let ways = |from: (i32, i32), to: (i32, i32)| {
+        let opens = |&door: &usize| reach(&map, &only_open(&map, door), PERSON, from).contains(&to);
+        doors_of(&map).iter().filter(|d| opens(d)).count()
+    };
+    assert_eq!(
+        [ways(hall, maps), ways(hall, files), ways(maps, files)],
+        [1, 1, 1]
+    );
+}
+
+/// Cada casa da aldeia tem duas portas ou mais, e cada uma basta. Do poço não se vê dentro das casas; do salão, pela janela, sim.
+/// A cerca deixa ver e barra.
+#[test]
+fn every_house_of_the_village_has_two_doors() {
+    let id = "aldeia";
+    let map = map_of(id);
+    let square = (2000, 1700);
+    let homes = [
+        (800, 600),
+        (2100, 600),
+        (3000, 800),
+        (3550, 700),
+        (900, 2400),
+        (3300, 2250),
+    ];
+    let mut ways = [0; 6];
+    for door in doors_of(&map) {
+        let out = reach(&map, &only_open(&map, door), PERSON, square);
+        for (n, home) in ways.iter_mut().zip(homes) {
+            *n += usize::from(out.contains(&home));
+        }
+    }
+    // a casa de dois cômodos tem uma porta para fora em cada um, e outra entre eles
+    assert_eq!(ways, [2, 2, 1, 1, 2, 3]);
+    assert_eq!(seen_from(id, (2000, 1550), &homes[..5]), []);
+    let garden = (1800, 2085);
+    assert_eq!(seen_from(id, (1800, 1750), &[garden]), [garden]);
+    assert_eq!(cost(&map, [(2000, 1750), (2000, 2085)]), None);
+    assert_eq!(cost(&map, [(1600, 2085), (2000, 2085)]), Some(400));
+    assert_eq!(cost(&map, [(1600, 2000), (2000, 2000)]), Some(800));
+    let hill = [at(3000, 1400), at(3350, 1400)];
+    assert_eq!(map.ground().floor_at(hill[1]), 100);
+    assert!(map.ground().check_climb(HEIGHT, &hill).is_ok());
+}
+
+/// As dunas se sobem de qualquer lado, em três degraus. A água custa o dobro, e dela se sai por qualquer lado.
+#[test]
+fn the_dunes_and_the_pool_are_walked_from_every_side() {
+    let id = "oasis-no-deserto";
+    let map = map_of(id);
+    let ground = map.ground();
+    for (top, height, sides) in [
+        (
+            (780, 600),
+            150,
+            [(100, 600), (1400, 600), (780, 60), (780, 1100)],
+        ),
+        (
+            (2830, 2080),
+            150,
+            [(2150, 2080), (3560, 2080), (2830, 1500), (2830, 2560)],
+        ),
+        (
+            (1800, 1400),
+            -80,
+            [(1150, 1400), (2480, 1400), (1800, 800), (1800, 1800)],
+        ),
+    ] {
+        assert_eq!(ground.floor_at(at(top.0, top.1)), height);
+        for from in sides {
+            let (out, back) = (
+                [at(from.0, from.1), at(top.0, top.1)],
+                [at(top.0, top.1), at(from.0, from.1)],
+            );
+            assert_eq!(ground.floor_at(out[0]), 0, "{from:?}");
+            for leg in [out, back] {
+                assert!(ground.check_climb(HEIGHT, &leg).is_ok(), "{from:?}");
+            }
+        }
+    }
+    assert_eq!(cost(&map, [(1500, 1400), (2100, 1400)]), Some(1200));
+    assert_eq!(cost(&map, [(1400, 1960), (2000, 1960)]), Some(600));
+}
+
+/// A tenda esconde quem está dentro, menos pela boca. Do alto da duna se vê longe.
+#[test]
+fn the_dune_sees_far_and_the_tents_hide() {
+    let id = "oasis-no-deserto";
+    let inside = (2710, 330);
+    assert_eq!(seen_from(id, (2710, 620), &[inside]), [inside]);
+    assert_eq!(seen_from(id, (2200, 330), &[inside]), []);
+    assert_eq!(seen_from(id, (800, 500), &[(1700, 560)]), [(1700, 560)]);
+}
+
+/// O gelo é liso e limpo, a neve funda custa o dobro, e do buraco se sai por qualquer lado. As quatro trilhas chegam ao lago sem
+/// passar por ela.
+#[test]
+fn the_ice_is_clear_and_the_drifts_are_slow() {
+    let map = map_of("lago-gelado");
+    let ground = map.ground();
+    let heights = [
+        (100, 1250),
+        (800, 1250),
+        (1820, 1120),
+        (2700, 1660),
+        (1150, 1620),
+        (2480, 980),
+    ];
+    assert_eq!(
+        heights.map(|(x, y)| ground.floor_at(at(x, y))),
+        [50, 0, 50, 50, -80, -80]
+    );
+    for (from, to, size) in [
+        ((60, 1250), (700, 1250), 640),
+        ((3540, 1330), (2950, 1330), 590),
+        ((1720, 60), (1720, 600), 540),
+        ((1900, 2540), (1900, 2050), 490),
+    ] {
+        assert_eq!(cost(&map, [from, to]), Some(size), "{from:?}");
+        assert!(
+            ground
+                .check_climb(HEIGHT, &[at(from.0, from.1), at(to.0, to.1)])
+                .is_ok()
+        );
+    }
+    assert_eq!(cost(&map, [(350, 1800), (550, 1800)]), Some(400));
+    for hole in [(1150, 1620), (2480, 980)] {
+        for (dx, dy) in [(300, 0), (-300, 0), (0, 250), (0, -250)] {
+            let leg = [at(hole.0, hole.1), at(hole.0 + dx, hole.1 + dy)];
+            assert!(ground.check_climb(HEIGHT, &leg).is_ok());
+            assert_eq!(ground.floor_at(leg[1]), 0);
+        }
+    }
+}
+
+/// No meio do gelo se é visto de longe; dentro da cabana, não. Atrás da amurada do barco preso, quem está de pé aparece.
+#[test]
+fn the_ice_is_open_to_the_eye() {
+    let id = "lago-gelado";
+    let (middle, boat, hut) = ((1400, 1300), (1200, 1070), (2900, 550));
+    assert_eq!(
+        seen_from(id, (700, 1200), &[middle, boat, hut]),
+        [middle, boat]
+    );
+}
+
+/// No labirinto se entra pelos quatro lados, e cada entrada leva às outras e às duas portas da câmara. Não há beco sem saída.
+#[test]
+fn the_maze_has_four_mouths_and_no_dead_end() {
+    let map = map_of("labirinto");
+    let text = map.to_json();
+    let mouths = [
+        ((100, 700), (100, 1000)),
+        ((3100, 1600), (3100, 1900)),
+        ((1900, 100), (2200, 100)),
+        ((1000, 2500), (1300, 2500)),
+    ];
+    each_way_is_enough(&text, &mouths, [(50, 50), (1600, 1180)]);
+    // cada casa dos corredores tem duas saídas ou mais
+    let shut = barriers(&map, DoorState::Closed);
+    for (i, j) in (0..8).flat_map(|j| (0..10).map(move |i| (i, j))) {
+        if (4..=5).contains(&i) && (3..=4).contains(&j) {
+            continue;
+        }
+        let (x, y) = (250 + 300 * i, 250 + 300 * j);
+        let ways = [(300, 0), (-300, 0), (0, 300), (0, -300)].into_iter();
+        let free = ways.filter(|(dx, dy)| {
+            let to = at((x + dx).clamp(50, 3150), (y + dy).clamp(50, 2550));
+            check_path(PERSON, &[at(x, y), to], &shut, &[], &[]).is_ok()
+        });
+        assert!(free.count() >= 2, "a casa ({i}, {j})");
+    }
+    let doors = doors_of(&map);
+    assert_eq!(doors.len(), 3);
+    for door in doors {
+        assert!(reach(&map, &only_open(&map, door), PERSON, (50, 50)).contains(&(1600, 1180)));
+    }
+    assert_eq!(
+        seen_from("labirinto", (250, 850), &[(1600, 1180), (1750, 2350)]),
+        []
+    );
 }

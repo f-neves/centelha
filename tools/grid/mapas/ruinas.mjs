@@ -6,14 +6,14 @@ const ALL = (width, height) => floor(rect(0, 0, width, height));
 const gate = (em, largura = 200) => ({ ...door(em), largura });
 const tall = (topo, walls) => walls.map((w) => ({ ...w, topo }));
 /** Um bloco: caixote, pedra caída, banco. O eixo segue o lado maior, pois a ponta do muro é redonda na colisão: um décimo da grossura fica de fora. */
-const block = (x, y, w, h, topo = 90) => {
+export const block = (x, y, w, h, topo = 90) => {
   const [long, espessura] = [Math.max(w, h), Math.min(w, h)];
   const half = Math.round(long / 2 - espessura / 10);
   const [dx, dy] = w >= h ? [half, 0] : [0, half];
   return { de: [x - dx, y - dy], ate: [x + dx, y + dy], espessura, tapa: true, topo };
 };
 /** Uma amurada ou parapeito ao longo dos pontos, até a altura `topo`. */
-const sill = (topo, ...points) => points.slice(1).map((ate, i) => ({ de: points[i], ate, espessura: THICK, tapa: true, topo }));
+export const sill = (topo, ...points) => points.slice(1).map((ate, i) => ({ de: points[i], ate, espessura: THICK, tapa: true, topo }));
 
 // o navio: o convés entre os castelos de popa e de proa, duas pranchas para o barco ao lado e, do outro lado, o bote e a escada de
 // costado, por onde se sai da água

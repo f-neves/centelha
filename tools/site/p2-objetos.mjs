@@ -68,7 +68,11 @@ export async function checkMasterObjects({ page, kit, problem }) {
   const seen = (await hover(page, await at(250, 290))).previa;
   if (!seen?.ok) problem(`a prévia de tombar: ${q(seen)}`);
   await tap(page, await at(250, 290));
-  await sent({ tipo: 'ajustar_objeto', objeto: 0, tombado: [-1, 0], resta: null }, 'Mesa: no chão, de lado, sem estrago.');
+  await settle(page);
+  // o lado é o do clique, que cai num ponto inteiro da tela: para oeste, com a folga desse arredondamento
+  const side = JSON.parse((await state(page)).intencoes.at(-1) ?? '{}').tombado;
+  if (!(side?.[0] < 0 && Math.abs(side[1]) * 20 <= -side[0])) problem(`a mesa não tombou para oeste: ${q(side)}`);
+  await sent({ tipo: 'ajustar_objeto', objeto: 0, tombado: side, resta: null }, 'Mesa: no chão, de lado, sem estrago.');
   await shot(page, 'tombada');
 
   await fromMenu(page, await at(890, 875), 'Quebrar');

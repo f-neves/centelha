@@ -62,17 +62,23 @@ pub fn weapons(content_dir: &Path) -> Result<Vec<fita::Weapon>, SiteError> {
 }
 
 /// As armas no bloco de dados: o nome, a linha `[P, G, R]` ou o motivo da recusa, o teto da Rajada e, com a linha,
-/// `distancia` e `recarga`.
+/// `distancia` e `recarga`; na de longe, a `efetiva`, em cm.
 pub fn weapons_json(list: &[fita::Weapon]) -> Value {
     list.iter()
         .map(|w| match &w.line {
-            Ok((p, g, r)) => json!({
-                "nome": w.name,
-                "linha": [p, g, r],
-                "teto": w.flurry_cap,
-                "distancia": w.ranged,
-                "recarga": w.reload,
-            }),
+            Ok((p, g, r)) => {
+                let mut one = json!({
+                    "nome": w.name,
+                    "linha": [p, g, r],
+                    "teto": w.flurry_cap,
+                    "distancia": w.ranged,
+                    "recarga": w.reload,
+                });
+                if let Some(cm) = w.effective {
+                    one["efetiva"] = json!(cm);
+                }
+                one
+            }
             Err(why) => json!({ "nome": w.name, "recusa": why, "teto": w.flurry_cap }),
         })
         .collect()

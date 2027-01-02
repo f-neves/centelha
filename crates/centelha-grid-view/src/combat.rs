@@ -60,7 +60,7 @@ pub fn scene_of(
             q.tall_cm = p.height;
             q.size_cm = (2 * p.radius, 2 * p.radius);
             q.radius = p.radius;
-            q.swarm = p.swarm.is_some();
+            q.swarm = p.swarm;
             q.support = p.support;
             if let Some(v) = board.vitals().get(id) {
                 q.faint = v.is_faint();
@@ -281,6 +281,38 @@ pub fn floor_intent(board: &Board, piece: u32, route: &[Point], jump: bool) -> O
             route,
         }
     })
+}
+
+/// O que se diz com "Saltar para baixo" ligado e sem salto no caminho.
+pub const NO_JUMP: &str =
+    "Não há salto até ali: aponte o chão logo abaixo de uma beira de mais de 2 m";
+/// E fora da luta.
+const JUMP_IN_FIGHT: &str = "O salto para baixo é uma ordem da luta: a peça precisa estar nela";
+
+/// O salto para baixo pela rota que a régua achou (`Board::route_with`): a ordem de ir até o pouso, onde o movimento acaba.
+/// No erro, por que não há salto.
+pub fn jump_intent(
+    board: &Board,
+    piece: u32,
+    route: Option<&crate::board::Route>,
+) -> Result<Intent, &'static str> {
+    if board.clock().piece(piece).is_none() {
+        return Err(JUMP_IN_FIGHT);
+    }
+    let route = route.filter(|r| r.jump.is_some()).ok_or(NO_JUMP)?;
+    floor_intent(board, piece, &route.points, true).ok_or(NO_JUMP)
+}
+
+/// A prévia do salto: "Saltar para baixo, de 4,00 m · 1 Tick no ar · D10 de pé · 1d6 · sem dano com 16".
+pub fn jump_text(route: Option<&crate::board::Route>) -> String {
+    let Some(j) = route.and_then(|r| r.jump.as_ref()) else {
+        return NO_JUMP.to_owned();
+    };
+    format!(
+        "Saltar para baixo, de {} m · {}",
+        comma(i64::from(j.down.height), 100, 2),
+        crate::board::fall_text(j.fall, false)
+    )
 }
 
 /// O texto exato da intenção (o `intent_to_json` do motor).

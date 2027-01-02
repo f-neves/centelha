@@ -934,6 +934,110 @@ fn the_refusal_of_a_hidden_order_is_not_told() {
     );
 }
 
+/// Quanto a peça pode estar fora da reta do trecho em que anda, em centímetros.
+///
+/// Cada Tick para num centímetro inteiro, arredondado para o lado do começo em cada eixo: o erro tem menos de 1 cm em cada
+/// um, e os dois puxam para lados opostos da reta, então ela sai menos de 1 cm para o lado. O Tick seguinte vai dali
+/// direto à dobra, e o desvio que já havia encolhe na proporção do que falta até ela. Por isso o limite de cada Tick é
+/// `o de antes · falta agora / faltava antes + 1`: ele não cresce sem fim, e some na dobra, de onde o trecho seguinte
+/// parte sem desvio. Em `n` Ticks iguais de um trecho de `N`, dá no máximo perto de `N / e`.
+#[derive(Debug, Default, Clone, Copy)]
+struct Slack {
+    leg: usize,
+    left: f64,
+    off: f64,
+}
+
+impl Slack {
+    /// O limite depois do Tick que deixou a peça no trecho `leg`, a `left` da dobra seguinte.
+    fn after(self, leg: usize, left: f64) -> Self {
+        let kept = if leg == self.leg && self.left > 0.0 {
+            self.off * left / self.left
+        } else {
+            0.0
+        };
+        Self {
+            leg,
+            left,
+            off: kept + 1.0,
+        }
+    }
+}
+
+fn float((x, y): (i32, i32)) -> (f64, f64) {
+    (f64::from(x), f64::from(y))
+}
+
+/// Quanto `at` andou na reta de `a` a `b`, e quanto está para o lado dela.
+fn on_and_off(a: (i32, i32), b: (i32, i32), at: (i32, i32)) -> (f64, f64) {
+    let ((ax, ay), (bx, by), (x, y)) = (float(a), float(b), float(at));
+    let (dx, dy) = (bx - ax, by - ay);
+    let long = dx.hypot(dy).max(1.0);
+    (
+        ((x - ax) * dx + (y - ay) * dy) / long,
+        ((x - ax) * dy - (y - ay) * dx) / long,
+    )
+}
+
+/// A distância de `a` a `b`.
+fn apart(a: (i32, i32), b: (i32, i32)) -> f64 {
+    let ((ax, ay), (bx, by)) = (float(a), float(b));
+    (bx - ax).hypot(by - ay)
+}
+
+/// A peça 1 anda por `route`, com as de `others` paradas. Enquanto a ordem fica, ela está no trecho que leva ao próximo
+/// ponto, sai dele no máximo o que o arredondamento dá ([`Slack`]), e nele só vai para a frente. Devolve o maior desvio.
+fn goes_forward(start: (i32, i32), route: &[(i32, i32)], speed: i32, others: &[(i32, i32)]) -> f64 {
+    let mut pieces = vec![(1, body(start.0, start.1, ME))];
+    pieces.extend(
+        (2..)
+            .zip(others)
+            .map(|(id, &(x, y))| (id, body(x, y, Owner::Master))),
+    );
+    let mut t = Table::new(&pieces);
+    t.order(1, along(route, speed));
+    let mut points = vec![start];
+    points.extend(route);
+    let (mut last, mut slack, mut most) = ((0, 0.0), Slack::default(), 0.0_f64);
+    while t.left(1).is_some() {
+        t.tick();
+        let Some(Order::GoAlong { path, .. }) = t.left(1) else {
+            break;
+        };
+        // o próximo ponto é o `k`: a ordem é sempre o fim da rota dada
+        let k = points.len() - path.len();
+        let rest: Vec<(i32, i32)> = path.iter().map(|q| (q.x(), q.y())).collect();
+        assert_eq!(&rest[..], &points[k..]);
+        let (a, b, at) = (points[k - 1], points[k], t.at(1));
+        let (on, off) = on_and_off(a, b, at);
+        slack = slack.after(k, apart(at, b));
+        assert!(off.abs() <= slack.off + 1e-6, "{k} {on} {off} {slack:?}");
+        assert!(on >= -5.0 && on <= apart(a, b).max(1.0) + 5.0, "{k} {on}");
+        assert!(
+            k > last.0 || on >= last.1 - 2.0,
+            "voltou: {last:?} e {k} {on}"
+        );
+        last = (k, on);
+        most = most.max(off.abs());
+    }
+    most
+}
+
+/// Dois caminhos em que o desvio passa de 5 cm: rente a uma peça parada, que a segura a 1 ou 2 cm por Tick, e sem
+/// ninguém por perto, num trecho longo a passo curto.
+#[test]
+fn the_rounding_adds_up_to_a_limit() {
+    let beside = goes_forward(
+        (300, 250),
+        &[(150, 150), (50, 350), (300, 50)],
+        61,
+        &[(150, 300)],
+    );
+    let alone = goes_forward((500, 187), &[(416, 895)], 30, &[]);
+    assert!((5.0..6.0).contains(&beside), "{beside}");
+    assert!((5.0..6.0).contains(&alone), "{alone}");
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 1500, max_global_rejects: 200_000, ..ProptestConfig::default() })]
 
@@ -1127,30 +1231,7 @@ proptest! {
         for (k, &q) in others.iter().enumerate() {
             prop_assume!(far(start, q) && others[..k].iter().all(|&o| far(o, q)));
         }
-        let mut pieces = vec![(1, body(start.0, start.1, ME))];
-        pieces.extend((2..).zip(&others).map(|(id, &(x, y))| (id, body(x, y, Owner::Master))));
-        let mut t = Table::new(&pieces);
-        t.order(1, along(&route, speed));
-        let mut points = vec![start];
-        points.extend(&route);
-        let mut last = (0, 0.0);
-        while t.left(1).is_some() {
-            t.tick();
-            let Some(Order::GoAlong { path, .. }) = t.left(1) else { break };
-            // o próximo ponto é o `k`: a ordem é sempre o fim da rota dada
-            let k = points.len() - path.len();
-            let rest: Vec<(i32, i32)> = path.iter().map(|q| (q.x(), q.y())).collect();
-            prop_assert_eq!(&rest[..], &points[k..]);
-            let f = |v: (i32, i32)| (f64::from(v.0), f64::from(v.1));
-            let ((ax, ay), (bx, by), (x, y)) = (f(points[k - 1]), f(points[k]), f(t.at(1)));
-            let (dx, dy) = (bx - ax, by - ay);
-            let long = dx.hypot(dy).max(1.0);
-            let on = ((x - ax) * dx + (y - ay) * dy) / long;
-            let off = ((x - ax) * dy - (y - ay) * dx) / long;
-            prop_assert!(off.abs() <= 5.0 && on >= -5.0 && on <= long + 5.0, "{k} {on} {off}");
-            prop_assert!(k > last.0 || on >= last.1 - 2.0, "voltou: {last:?} e {k} {on}");
-            last = (k, on);
-        }
+        goes_forward(start, &route, speed, &others);
     }
 
     /// Sem ninguém no caminho, a ordem de vários Ticks leva a peça ao fim, por cima do caminho, no tempo que o passo
@@ -1166,22 +1247,16 @@ proptest! {
         let mut points = vec![start];
         points.extend(&route);
         let long: f64 = points.windows(2).map(|w| f64::from(w[1].0 - w[0].0).hypot(f64::from(w[1].1 - w[0].1))).sum();
-        let mut ticks = 0;
+        let (mut ticks, mut slack) = (0, Slack::default());
         while t.left(1).is_some() {
             t.tick();
             ticks += 1;
             prop_assert!(ticks <= 120);
-            let (x, y) = t.at(1);
-            let off = points.windows(2).map(|w| {
-                let f = |v: (i32, i32)| (f64::from(v.0), f64::from(v.1));
-                let ((ax, ay), (bx, by), (x, y)) = (f(w[0]), f(w[1]), f((x, y)));
-                let (dx, dy) = (bx - ax, by - ay);
-                let k = (((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy).max(1.0)).clamp(0.0, 1.0);
-                (x - ax - k * dx).hypot(y - ay - k * dy)
-            }).fold(f64::MAX, f64::min);
-            // cada Tick recomeça do centímetro inteiro, e de lá mira a dobra seguinte: o desvio de um Tick soma no
-            // outro
-            prop_assert!(off <= 5.0, "{off} {:?}", (x, y));
+            let Some(Order::GoAlong { path, .. }) = t.left(1) else { break };
+            let k = points.len() - path.len();
+            slack = slack.after(k, apart(t.at(1), points[k]));
+            let (_, off) = on_and_off(points[k - 1], points[k], t.at(1));
+            prop_assert!(off.abs() <= slack.off + 1e-6, "{k} {off} {slack:?}");
         }
         prop_assert_eq!(t.at(1), route[route.len() - 1]);
         // o arredondamento custa menos de 1 cm por Tick

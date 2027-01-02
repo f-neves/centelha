@@ -44,7 +44,7 @@ const OFFERS: [Offer; 3] = [
 
 pub(super) struct Acts {
     /// As armas do livro, na ordem da lista da página.
-    weapons: Vec<Weapon>,
+    pub(super) weapons: Vec<Weapon>,
     /// O último formulário de cada peça.
     forms: Vec<(u32, Form)>,
     /// A peça cujo formulário está na página.
@@ -107,7 +107,7 @@ impl Acts {
         }
     }
 
-    fn form(&self, piece: u32) -> Form {
+    pub(super) fn form(&self, piece: u32) -> Form {
         self.forms
             .iter()
             .find(|(p, _)| *p == piece)
@@ -283,6 +283,8 @@ impl Mesa {
             self.acts.keep(id, form);
             self.refresh_action(&doc);
             self.refresh_fita();
+            // a régua fala da arma do formulário, mesmo com o ponteiro parado sobre o alvo
+            self.stage.request();
         }
     }
 
@@ -461,6 +463,7 @@ impl Mesa {
             .collect();
         let fighting = self.stage.ids.iter().any(|&id| self.table.in_clock(id));
         show(doc, ids::FREE, fighting && !self.closed);
+        super::initiative::order_panels(doc, fighting);
         // o botão da gaveta conta quem falta
         let count = match free.len() {
             n if n == 0 || !fighting || self.closed => crate::ids::DRAWER_LABEL.to_owned(),

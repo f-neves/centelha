@@ -10,13 +10,14 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { CITY } from './mapas/cidade.mjs';
 import { DUNGEON } from './mapas/masmorra.mjs';
+import { PLACES } from './mapas/lugares.mjs';
 import { NATURE } from './mapas/natureza.mjs';
 import { ROAD } from './mapas/estrada.mjs';
 import { RUINS } from './mapas/ruinas.mjs';
 import { SIMPLE } from './mapas/simples.mjs';
 
 const DIR = new URL('../../crates/centelha-web/art/grid/mapas/', import.meta.url);
-const MAPS = { ...SIMPLE, ...NATURE, ...CITY, ...DUNGEON, ...ROAD, ...RUINS };
+const MAPS = { ...SIMPLE, ...NATURE, ...CITY, ...DUNGEON, ...ROAD, ...RUINS, ...PLACES };
 
 let wrong = 0;
 for (const [id, m] of Object.entries(MAPS)) {

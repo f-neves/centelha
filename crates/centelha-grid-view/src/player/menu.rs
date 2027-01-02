@@ -5,11 +5,12 @@
 use centelha_grid::board::preview::{place_to_stand, window_ahead};
 use centelha_grid::board::{Intent, Landing, Rise};
 
-use super::{Aim, Seat};
+use super::Seat;
 use crate::breach::{Struck, lock_uses, strike_line};
 use crate::menu::{
     Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title, rise, strike_title,
 };
+use crate::orders::aim_lines;
 
 impl Seat {
     /// O que se diz do objeto `id`, que é o lugar dele na vista.
@@ -52,6 +53,10 @@ impl Seat {
             let told = self.tell(&i, cost);
             Line::ask(text, i, told, cost)
         };
+        let walk_line = |(i, r): (Intent, &crate::board::Route)| {
+            let told = self.tell_walk(&i, r);
+            Line::ask("Andar até aqui", i, told, r.cost)
+        };
         match under {
             Under::Piece(id) => {
                 let me = chosen.map(|(_, me)| me);
@@ -59,9 +64,9 @@ impl Seat {
                 if self.is_mine(id) && me != Some(id) {
                     lines.push(Line::here("Escolher", Does::Choose(id)));
                 }
-                for (text, how) in [("Seguir", Aim::Follow), ("Ir ao encontro", Aim::Approach)] {
-                    let order = me.and_then(|me| self.aim(me, id, how));
-                    lines.extend(order.map(|i| ask(text, i, None)));
+                if let Some(who) = chosen {
+                    let tell = |i: &Intent, cost| self.tell(i, cost);
+                    lines.extend(aim_lines(self.board(), ground, who, id, &tell));
                 }
                 let stop = crate::orders::stop_intent(self.board(), id);
                 let stop = stop.filter(|_| self.is_mine(id));
@@ -120,8 +125,8 @@ impl Seat {
             Under::Remembered { id, stop } => {
                 let title = self.thing(id)?;
                 let walk = chosen.zip(stop);
-                let walk = walk.and_then(|((_, me), r)| Some((self.go(me, &r.points)?, r.cost)));
-                let walk = walk.map(|(i, cost)| ask("Andar até aqui", i, cost));
+                let walk = walk.and_then(|((_, me), r)| Some((self.go(me, &r.points)?, r)));
+                let walk = walk.map(walk_line);
                 Some(Menu {
                     title,
                     lines: walk.into_iter().collect(),
@@ -130,8 +135,8 @@ impl Seat {
             Under::Floor { at, stop, pass } => {
                 let (_, me) = chosen?;
                 let mut lines = Vec::new();
-                let walk = stop.and_then(|r| Some((self.go(me, &r.points)?, r.cost)));
-                lines.extend(walk.map(|(i, cost)| ask("Andar até aqui", i, cost)));
+                let walk = stop.and_then(|r| Some((self.go(me, &r.points)?, r)));
+                lines.extend(walk.map(walk_line));
                 lines.extend(Line::way_point(at, pass));
                 let face = self.face(me, at);
                 lines.extend(face.map(|i| ask("Virar para cá", i, None)));
@@ -311,7 +316,11 @@ mod tests {
         assert!(!see(None, Under::Piece(3)).contains(&"Ver a ficha".to_owned()));
         assert_eq!(
             see(Some(1), Under::Piece(3)),
-            ["Desconhecido", "Seguir", "Ir ao encontro"]
+            [
+                "Desconhecido",
+                "Seguir, dando a volta | 2,33 m",
+                "Ir ao encontro, dando a volta | 2,33 m"
+            ]
         );
         assert_eq!(
             see(Some(1), Under::Wall(1)),
@@ -339,10 +348,10 @@ mod tests {
             "Virar para cá",
         ];
         assert_eq!(see(Some(1), floor(p(300, 300))), walk);
-        // o muro no meio: a ordem de andar sai e para antes, e o ponto de passagem diz por que não entra
+        // a porta fechada no meio: nem a ordem de andar sai, nem o ponto de passagem entra, e a linha diz por quê
         let barred = [
             "Chão".to_owned(),
-            "Andar até aqui".to_owned(),
+            "Andar até aqui x Não há caminho até aí: escolha outro lugar.".to_owned(),
             format!("Pôr ponto de passagem x {}", crate::way::NO_WAY),
             "Virar para cá".to_owned(),
         ];
@@ -480,7 +489,10 @@ mod tests {
                 for l in m.into_iter().flat_map(|m| m.lines) {
                     let Does::Ask(i) = l.does else { continue };
                     // de longe, a mesa ainda guardaria a ordem pela janela fechada, e a tela já diz que ela está assim
-                    let shut = l.refused.as_deref() == Some("Está fechada");
+                    let shut = l.refused.as_deref().is_some_and(|why| {
+                        // e a ordem de andar sem caminho, que ela também guardaria
+                        why == "Está fechada" || why.ends_with("escolha outro lugar.")
+                    });
                     if shut && matches!(i, Intent::Order { .. }) {
                         continue;
                     }

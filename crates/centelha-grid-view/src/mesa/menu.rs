@@ -18,7 +18,7 @@ use crate::combat::capital;
 use crate::menu::{
     Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title, rise, strike_title,
 };
-use crate::orders::{Aim, aim, stop_intent};
+use crate::orders::{aim_lines, stop_intent};
 use crate::things;
 
 impl Table {
@@ -26,7 +26,7 @@ impl Table {
     /// que fazer ali.
     pub fn menu(&self, ground: Ground, chosen: Option<(usize, u32)>, under: Under) -> Option<Menu> {
         match under {
-            Under::Piece(id) => self.piece_menu(chosen.map(|(_, me)| me), id),
+            Under::Piece(id) => self.piece_menu(ground, chosen, id),
             Under::Wall(wall) => self.wall_menu(ground, chosen, wall),
             // o Mestre vê todos, e não lembra nenhum
             Under::Thing(id) | Under::Remembered { id, .. } => {
@@ -69,8 +69,11 @@ impl Table {
         (at, stop, pass): (Point, Option<&Route>, Option<&Route>),
     ) -> Vec<Line> {
         let mut lines = Vec::new();
-        let walk = stop.and_then(|r| Some((floor_intent(self, me, &r.points, false)?, r.cost)));
-        lines.extend(walk.map(|(i, cost)| self.menu_line("Andar até aqui", i, cost)));
+        let walk = stop.and_then(|r| Some((floor_intent(self, me, &r.points, false)?, r)));
+        lines.extend(walk.map(|(i, r)| {
+            let told = self.tell_walk(&i, r);
+            Line::ask("Andar até aqui", i, told, r.cost)
+        }));
         lines.extend(Line::way_point(at, pass));
         let from = self.piece(me).map(|p| p.pos);
         let face = from.and_then(|from| Dir::between(from, at).ok());
@@ -180,7 +183,8 @@ impl Table {
         lines
     }
 
-    fn piece_menu(&self, me: Option<u32>, id: u32) -> Option<Menu> {
+    fn piece_menu(&self, ground: Ground, chosen: Option<(usize, u32)>, id: u32) -> Option<Menu> {
+        let me = chosen.map(|(_, me)| me);
         let body = self.piece(id)?;
         let board = self.board();
         let mut lines = Vec::new();
@@ -191,9 +195,10 @@ impl Table {
             lines.push(Line::here(card.verb(), Does::See(id)).by_master());
         }
         lines.extend(self.attack_line(id));
-        for (text, how) in [("Seguir", Aim::Follow), ("Ir ao encontro", Aim::Approach)] {
-            let order = me.and_then(|me| aim(board, me, id, how));
-            lines.extend(order.map(|i| self.menu_line(text, i, None)));
+        if let Some(who) = chosen {
+            lines.extend(aim_lines(board, ground, who, id, &|i, cost| {
+                self.tell(i, cost)
+            }));
         }
         let stop = stop_intent(board, id);
         let (ordered, acting) = (stop.is_some(), board.clock().action(id).is_some());
@@ -204,6 +209,10 @@ impl Table {
         if ordered || acting {
             let done = Intent::Complete { piece: id };
             lines.push(self.by_master("Completar a ação", done));
+        }
+        if let Some((rest, i)) = self.fall_rest(id) {
+            let text = format!("Dar a Recuperação da queda ({})", crate::board::ticks(rest));
+            lines.push(self.by_master(&text, i));
         }
         lines.extend(self.rise_lines(id, body));
         if body.standing && body.swarm.is_none() {
@@ -706,8 +715,8 @@ mod tests {
             [
                 "A peça 3",
                 "Escolher",
-                "Seguir",
-                "Ir ao encontro",
+                "Seguir, dando a volta | 2,33 m",
+                "Ir ao encontro, dando a volta | 2,33 m",
                 "*Cair",
                 hides[0],
                 hides[1],
@@ -724,7 +733,12 @@ mod tests {
         assert_eq!(on(&named, None, 3)[0], "Lobo");
         // fora da luta não há ordem com alvo
         assert_eq!(on(&at(12), Some(1), 2), ["A peça 2", "Escolher", "*Cair"]);
-        // seguir dá a ordem, que se para e se completa
+        // seguir, com a linha reta livre, dá a ordem, que se para e se completa
+        let near = Intent::Reposition {
+            piece: 3,
+            to: Point::new(200, 300).unwrap(),
+        };
+        act(&mut t, &near);
         let follow = ask(menu(&t, Some(1), Under::Piece(3)), "Seguir");
         let Intent::Order { piece: 1, order } = &follow else {
             panic!("{follow:?}")
@@ -995,7 +1009,7 @@ mod tests {
     fn the_piece_with_a_card_offers_it() {
         let mut t = at(30);
         let see = |t: &Table, me, id| {
-            let lines = t.piece_menu(me, id).unwrap().lines;
+            let lines = menu(t, me, Under::Piece(id)).unwrap().lines;
             let at = lines.iter().position(|l| l.does == Does::See(id))?;
             assert!(lines[at].master && lines[at].refused.is_none() && lines[at].price.is_none());
             assert!(
@@ -1022,7 +1036,7 @@ mod tests {
             assert_eq!(see(&t, me, 3).as_deref(), Some("Ver o cartão do bestiário"));
             assert_eq!(see(&t, me, 4), None);
         }
-        let free = t.piece_menu(None, 1).unwrap().at_once().unwrap();
+        let free = menu(&t, None, Under::Piece(1)).unwrap().at_once().unwrap();
         assert!(free.lines.iter().any(|l| l.does == Does::See(1)));
     }
 }
