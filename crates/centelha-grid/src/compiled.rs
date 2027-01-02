@@ -4,12 +4,14 @@
 //! Dois arquivos no mesmo formato, um por público ([`Audience`]): o do Mestre, feito do [`Map`], e o dos
 //! jogadores, feito só do [`Map::for_players`]. Nenhum diz se o outro é diferente dele.
 //!
-//! O formato (versão 2):
+//! O formato (versões 2 e 3):
 //! - `CGM` em ASCII e a versão num byte;
 //! - o XXH64 do texto de origem em `u64` little-endian (o `to_json` no do Mestre, o `players_json` no dos
 //!   jogadores), o único campo de largura fixa;
 //! - a largura e a altura do mapa, e um byte de sinais, reservado em 0;
-//! - os pisos, o terreno difícil e as classes de raio.
+//! - os pisos, o terreno difícil e, só na 3, os tetos (a altura de cada um é a da região de origem); e as classes de raio.
+//!
+//! A 3 só se grava com teto (ADR 0024): o mapa sem teto dá os bytes da 2, e a leitura recusa a 3 sem nenhum.
 //!
 //! Todo número depois do cabeçalho é LEB128 (7 bits por byte, o menos significativo primeiro), na escrita mais
 //! curta; os com sinal vão em zigue-zague. Cada lista leva a contagem na frente. Cada contorno grava cada ponto
@@ -30,8 +32,11 @@ use crate::map::{MAX_BYTES, Map};
 /// A marca do começo do arquivo.
 const MAGIC: &[u8; 3] = b"CGM";
 
-/// A versão do formato deste módulo. A 1 foi a da sonda S4 e é recusada.
-pub const VERSION: u8 = 2;
+/// A última versão do formato, a de quem tem teto.
+pub const VERSION: u8 = 3;
+
+/// A versão de quem não tem teto. A 1 foi a da sonda S4 e é recusada.
+const PLAIN_VERSION: u8 = 2;
 
 /// Um ponto do compilado, em cm.
 pub type Vertex = [i32; 2];
@@ -83,6 +88,8 @@ pub struct Compiled {
     pub floors: Vec<Layer>,
     /// O terreno difícil, pela região de origem, crescente.
     pub difficult: Vec<Layer>,
+    /// Os tetos, pela região de origem, crescente.
+    pub ceilings: Vec<Layer>,
     /// As classes de raio, pelo raio, crescente.
     pub classes: Vec<RadiusClass>,
 }
@@ -118,8 +125,10 @@ pub enum CompiledError {
     OutOfBounds,
     /// Região de origem repetida ou fora de ordem.
     RegionOrder,
-    /// Região de origem além das regiões do mapa.
+    /// Região de origem além das regiões do mapa, ou o teto de uma região sem teto.
     UnknownRegion,
+    /// A versão 3 sem nenhum teto.
+    NoCeiling,
     /// Raio menor que 1, repetido ou fora de ordem.
     RadiusOrder,
     /// Número de índices que não é múltiplo de 3.
@@ -135,7 +144,10 @@ impl fmt::Display for CompiledError {
         match self {
             Self::TooBig => write!(f, "o compilado passa de {MAX_BYTES} bytes"),
             Self::Magic => f.write_str("o arquivo não começa com CGM"),
-            Self::Version(v) => write!(f, "o compilado é da versão {v}, e este lê só a {VERSION}"),
+            Self::Version(v) => write!(
+                f,
+                "o compilado é da versão {v}, e este lê a {PLAIN_VERSION} e a {VERSION}"
+            ),
             Self::Flags(v) => write!(f, "o byte de sinais vale {v}, e devia ser 0"),
             Self::Truncated => f.write_str("o compilado acaba no meio"),
             Self::Overflow => f.write_str("um número do compilado não cabe no campo"),
@@ -150,6 +162,7 @@ impl fmt::Display for CompiledError {
                 f.write_str("as regiões do compilado estão repetidas ou fora de ordem")
             }
             Self::UnknownRegion => f.write_str("o compilado cita uma região que o mapa não tem"),
+            Self::NoCeiling => f.write_str("o compilado da versão 3 não tem teto nenhum"),
             Self::RadiusOrder => {
                 f.write_str("os raios do compilado estão repetidos, fora de ordem ou abaixo de 1")
             }
@@ -301,7 +314,7 @@ impl Compiled {
             }
             Ok(())
         };
-        for layers in [&self.floors, &self.difficult] {
+        for layers in [&self.floors, &self.difficult, &self.ceilings] {
             if layers
                 .windows(2)
                 .any(|w| matches!(w, [a, b] if a.region >= b.region))
@@ -344,13 +357,17 @@ impl Compiled {
         self.check()?;
         let mut w = Writer(Vec::new());
         w.0.extend_from_slice(MAGIC);
-        w.0.push(VERSION);
+        let plain = self.ceilings.is_empty();
+        w.0.push(if plain { PLAIN_VERSION } else { VERSION });
         w.0.extend_from_slice(&self.origin.to_le_bytes());
         w.u(u64::try_from(self.width).unwrap_or(0));
         w.u(u64::try_from(self.height).unwrap_or(0));
         w.0.push(0);
         write_layers(&mut w, &self.floors);
         write_layers(&mut w, &self.difficult);
+        if !plain {
+            write_layers(&mut w, &self.ceilings);
+        }
         w.len(self.classes.len());
         for c in &self.classes {
             w.i(i64::from(c.radius));
@@ -383,7 +400,7 @@ impl Compiled {
             return Err(CompiledError::Magic);
         }
         let version = r.byte()?;
-        if version != VERSION {
+        if !(PLAIN_VERSION..=VERSION).contains(&version) {
             return Err(CompiledError::Version(version));
         }
         let mut origin = [0_u8; 8];
@@ -398,6 +415,14 @@ impl Compiled {
         }
         let floors = read_layers(&mut r)?;
         let difficult = read_layers(&mut r)?;
+        let ceilings = if version == VERSION {
+            read_layers(&mut r)?
+        } else {
+            Vec::new()
+        };
+        if version == VERSION && ceilings.is_empty() {
+            return Err(CompiledError::NoCeiling);
+        }
         let n = r.len(CLASS_MIN)?;
         let mut classes: Vec<RadiusClass> = Vec::new();
         for _ in 0..n {
@@ -434,6 +459,7 @@ impl Compiled {
             height,
             floors,
             difficult,
+            ceilings,
             classes,
         };
         c.check()?;
@@ -449,7 +475,11 @@ impl Compiled {
         }
         let regions = map.regions().len();
         let known = |l: &Layer| usize::try_from(l.region).is_ok_and(|r| r < regions);
-        if !c.floors.iter().chain(&c.difficult).all(known) {
+        let high = |l: &Layer| {
+            let region = usize::try_from(l.region).ok();
+            region.is_some_and(|r| map.regions().get(r).is_some_and(|r| r.ceiling().is_some()))
+        };
+        if !c.floors.iter().chain(&c.difficult).all(known) || !c.ceilings.iter().all(high) {
             return Err(CompiledError::UnknownRegion);
         }
         Ok(c)

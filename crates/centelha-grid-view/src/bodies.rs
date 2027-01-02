@@ -16,7 +16,7 @@ use centelha_grid::ground::Support;
 use centelha_grid::map::Map;
 use centelha_grid::path::{Wall, check_path};
 
-use crate::board::{Board, Outcome, Route, floor_along};
+use crate::board::{Board, Outcome, Route};
 use crate::menu::{Does, Under};
 use crate::mesa::{
     NewPiece, Table, body, close_tick_intent, floor_intent, place_intent, reposition_intent,
@@ -347,23 +347,6 @@ fn the_floor_of_the_low_wall_is_read_at_the_exact_point() {
     assert_eq!(tiles.price(&scene, 0, &way), None);
 }
 
-/// Nos centímetros inteiros de um trecho, o chão do trecho é o do motor: nas beiras, nos pisos um sobre o outro e nas rampas.
-#[test]
-fn the_floor_along_the_leg_is_the_floor_of_the_engine() {
-    for id in ["arena", "salao-com-galeria"] {
-        let map = map_of(id);
-        let ground = map.ground();
-        let (w, h) = (map.width(), map.height());
-        for y in (0..=h).step_by(50) {
-            for x in (0..=w).step_by(10) {
-                let walked = u64::from(x.unsigned_abs()) * 1000;
-                let z = floor_along(&ground, (p((0, y)), p((w, y))), walked);
-                assert_eq!(z, ground.floor_at(p((x, y))), "{id} {x} {y}");
-            }
-        }
-    }
-}
-
 /// À beira da rampa da galeria, alta demais para subir de lado: a peça entra pelo pé da rampa, e sai por ele.
 #[test]
 fn the_edge_of_the_ramp_is_reached_from_its_foot() {
@@ -373,6 +356,20 @@ fn the_edge_of_the_ramp_is_reached_from_its_foot() {
         let r = tiles.route(&scene, 0, p(to)).unwrap();
         assert!(offered(&r), "{r:?}");
         assert_eq!(charged(&engine, &map, &r.points), r.cost);
+    }
+}
+
+/// A um ou dois centímetros da beira do paredão, com o centro da célula do outro lado dela: a peça chega e sai.
+#[test]
+fn the_spot_by_the_cliff_is_reached_though_its_cell_is_not() {
+    let map = map_of("passo-da-montanha");
+    for (radius, a, b) in [(15, (2470, 325), (320, 425)), (40, (315, 130), (3350, 420))] {
+        for (from, to) in [(a, b), (b, a)] {
+            let (engine, scene, tiles) = table(&map, &[(from, radius, 0, None)]).unwrap();
+            let r = tiles.route(&scene, 0, p(to)).unwrap();
+            assert!(offered(&r), "{from:?} {to:?}: {r:?}");
+            assert_eq!(charged(&engine, &map, &r.points), r.cost);
+        }
     }
 }
 
@@ -618,8 +615,15 @@ fn the_wolf_leaves_the_trunk_and_goes_around_it() {
     let map = map_of("floresta-fechada");
     for radius in [20, 25, 40] {
         let mut t = fight(&map, radius, &[((470, 1015), 1), ((900, 1250), 0)]);
-        // a reta bate no tronco: o lobo encosta nele e fica
-        let straight = crate::orders::aim(t.board(), 1, 2, crate::orders::Aim::Approach).unwrap();
+        // a ida em reta bate no tronco: o lobo encosta nele e fica
+        let straight = Intent::Order {
+            piece: 1,
+            order: centelha_grid::tick::Order::GoTo {
+                dest: p((900, 1250)),
+                speed: 400,
+                jump: false,
+            },
+        };
         let mut pressed = t.clone();
         act(&mut pressed, &straight);
         for _ in 0..8 {

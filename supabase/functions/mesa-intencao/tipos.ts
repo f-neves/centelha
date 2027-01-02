@@ -70,12 +70,22 @@ export interface CargaParaPor extends Carga {
   peca: PecaDoMestre | null;
 }
 
+/** Os passos na parede, em centímetros, e se ela também anda no teto. */
+export interface Escalada {
+  batalha: number;
+  arranque: number;
+  corrida: number;
+  teto: boolean;
+}
+
 /** Os números que o módulo das fichas dá à peça. O que está fora daqui (os ataques, os avisos) só passa. */
 export interface NumerosDaPeca {
   raciocinio: number;
   prontidao: number;
   destreza: number;
   passos: { batalha: number; arranque: number; corrida: number };
+  /** Como ela anda na parede; falta em quem não escala. */
+  escalada?: Escalada;
   raio: number;
   altura: number;
   apoio: string;
@@ -183,6 +193,18 @@ export interface Gravacao {
 export interface Motor {
   novo_combate(mapaJson: string, sistema: string): string;
   intencao(instantaneo: Uint8Array, mapaJson: string, papel: string, intencaoJson: string): string;
+  /**
+   * A mesma, com a chave do combate e a vista dos jogadores que o servidor guardou, `""` ou `chao`: ao fechar o Tick e ao completar a
+   * ação, a peça deles persegue só pelo chão que o grupo já viu (ADR 0025).
+   */
+  intencao_vista(
+    instantaneo: Uint8Array,
+    mapaJson: string,
+    papel: string,
+    intencaoJson: string,
+    chave: string,
+    vista: string,
+  ): string;
   /**
    * A intenção de um jogador, nos números de peça da audiência dele (ADR 0018, item 11). `vista` é a que o servidor
    * guardou, `""` ou `chao`: com o chão visto nela, o que o grupo não viu do chão corta a rota, e não recusa.

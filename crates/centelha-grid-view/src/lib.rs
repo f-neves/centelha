@@ -9,7 +9,6 @@ pub mod board;
 #[cfg(all(test, feature = "mestre"))]
 mod bodies;
 pub mod camera;
-mod clear;
 pub mod doors;
 pub mod elevation;
 pub mod fita;
@@ -19,6 +18,7 @@ mod levels;
 pub mod math;
 pub mod mesh;
 pub mod num;
+pub mod perch;
 pub mod pick;
 pub mod place;
 pub mod sala;
@@ -204,6 +204,11 @@ pub mod ids {
         pub const PLACE_NAME: &str = "mesa-por-nome";
         pub const PLACE_REACH_ROW: &str = "mesa-por-alcance-linha";
         pub const PLACE_REACH: &str = "mesa-por-alcance";
+        /// A escalada da criatura: se ela escala, o passo na parede e se vai ao teto. À vista só quando o servidor já a mandou.
+        pub const PLACE_CLIMB_ROW: &str = "mesa-por-escalada-linha";
+        pub const PLACE_CLIMBS: &str = "mesa-por-escalada";
+        pub const PLACE_CLIMB_STEP: &str = "mesa-por-escalada-passo";
+        pub const PLACE_CLIMB_CEILING: &str = "mesa-por-escalada-teto";
         pub const PLACE_MANY: &str = "mesa-por-varias";
         pub const PLACE_ARM: &str = "mesa-por-armar";
         pub const PLACE_SAID: &str = "mesa-por-recado";

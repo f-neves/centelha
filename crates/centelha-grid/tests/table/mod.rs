@@ -15,6 +15,7 @@ use centelha_grid::door::{DoorAction, DoorUse, sees_opening};
 use centelha_grid::ground::Support;
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::sight::Viewer;
+use centelha_grid::stance::Stance;
 use centelha_grid::tick::Order;
 use centelha_grid::timing::{Timing, TimingPhase};
 use centelha_grid::{Dir, Point};
@@ -180,6 +181,7 @@ pub(crate) fn sees_corner(b: &Board, m: &Map, ids: &[u32]) -> bool {
             radius: q.radius,
             foot: 0,
             height: q.height,
+            stance: Stance::Upright,
         })
         .collect();
     let near = |v: &Viewer| v.pos.x() < 330 && v.pos.y() < 230;

@@ -169,7 +169,7 @@ if [ "${FUNCAO_MONTADA:-0}" = "1" ]; then
     done
   }
   subir 8788 "" "" "" ""
-  MESA_URL="http://127.0.0.1:8788" "$DENO" test --allow-net --allow-read --allow-env funcao.test.ts jogada.test.ts mapa.test.ts declarar.test.ts por_peca.test.ts varredura.test.ts pedido.test.ts chao.test.ts objetos.test.ts caido.test.ts vida.test.ts
+  MESA_URL="http://127.0.0.1:8788" "$DENO" test --allow-net --allow-read --allow-env funcao.test.ts jogada.test.ts mapa.test.ts declarar.test.ts por_peca.test.ts varredura.test.ts pedido.test.ts chao.test.ts objetos.test.ts caido.test.ts vida.test.ts parede.test.ts
   # As chaves da produção de hoje: o chão ligado, e os objetos e o cair desligados.
   subir 8791 1 "" "" ""
   MESA_URL="http://127.0.0.1:8791" MESA_CHAO=1 "$DENO" test --allow-net --allow-read --allow-env chao.test.ts objetos.test.ts caido.test.ts

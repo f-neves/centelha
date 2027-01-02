@@ -12,6 +12,7 @@
 
 pub mod area;
 pub mod board;
+pub mod climb;
 pub mod clock;
 mod codec;
 pub mod compiled;
@@ -27,9 +28,12 @@ pub mod low;
 pub mod map;
 pub mod path;
 pub mod rules;
+mod run;
 pub mod sight;
+pub mod stance;
 pub mod tick;
 pub mod timing;
+pub mod way;
 pub mod wounds;
 
 pub use error::GridError;

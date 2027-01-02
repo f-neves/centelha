@@ -20,6 +20,7 @@
 use centelha_grid::Point;
 use centelha_grid::ground::Ground;
 use centelha_grid::sight::{Sight, Viewer};
+use centelha_grid::stance::Stance;
 
 use crate::board::{Board, point};
 use crate::fog;
@@ -117,6 +118,7 @@ impl Vision {
             radius: self.radius,
             foot: self.feet[i],
             height: self.tall[i],
+            stance: Stance::Upright,
         })
     }
 

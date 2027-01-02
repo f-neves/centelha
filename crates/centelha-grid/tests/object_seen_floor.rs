@@ -9,6 +9,7 @@ use centelha_grid::clock::{Mode, Pace};
 use centelha_grid::ground::Support;
 use centelha_grid::map::Map;
 use centelha_grid::sight::Viewer;
+use centelha_grid::stance::Stance;
 use centelha_grid::{Dir, Point};
 
 #[allow(clippy::panic)]
@@ -126,6 +127,7 @@ fn over_the_seen_floor_the_screen_says_what_the_server_says() {
                     radius: 25,
                     height: 170,
                     foot: ground.surface_ceil(p(x, y)),
+                    stance: Stance::Upright,
                 };
                 let (cx, cy) = (at.0 + size.0 / 2, at.1 + size.1 / 2);
                 let around = [

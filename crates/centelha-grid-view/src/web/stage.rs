@@ -24,7 +24,7 @@ use crate::num::fixed;
 #[cfg(any(feature = "mestre", feature = "jogador"))]
 use crate::orders::Area;
 use crate::pick::{Hit, pick, ray_region, to_cm};
-use crate::scene::Scene;
+use crate::scene::{Piece, Scene};
 use crate::way::{self, Changed, NO_WAY, Way};
 
 /// A velocidade das peças andando na tela, em metros por segundo (só o desenho).
@@ -102,6 +102,43 @@ fn on_canvas(css: (f64, f64), x: f32, y: f32) -> (f64, f64) {
         ((f64::from(x) * 0.5 + 0.5) * css.0).round(),
         ((0.5 - f64::from(y) * 0.5) * css.1).round(),
     )
+}
+
+/// O que o cartão da peça ocupa na tela, em pixels do canvas de tamanho `css`.
+fn area_of(cam: &Camera, css: (f64, f64), p: &Piece) -> Option<Area> {
+    let c = p.card(cam.sight());
+    let (side, up) = (c.right * (p.width * 0.5), c.up * p.height);
+    let corners = [c.base - side, c.base + side];
+    let mut all: Option<Area> = None;
+    for q in corners.into_iter().flat_map(|q| [q, q + up]) {
+        let (x, y) = cam.project(q)?;
+        let (x, y) = on_canvas(css, x, y);
+        let one = Area {
+            x0: x,
+            y0: y,
+            x1: x,
+            y1: y,
+        };
+        all = Some(all.map_or(one, |a| Area {
+            x0: a.x0.min(x),
+            y0: a.y0.min(y),
+            x1: a.x1.max(x),
+            y1: a.y1.max(y),
+        }));
+    }
+    all
+}
+
+/// O ponto logo acima da peça, para o nome, e a altura do pé dela, em pixels do canvas. Na parede e no teto, são os de cima e de
+/// baixo do cartão como ele aparece.
+fn ends(cam: &Camera, css: (f64, f64), p: &Piece) -> Option<((f64, f64), f64)> {
+    if p.perch.is_some() {
+        let a = area_of(cam, css, p)?;
+        return Some(((f64::midpoint(a.x0, a.x1), a.y0 - 6.0), a.y1));
+    }
+    let px = |q: Vec3| cam.project(q).map(|(x, y)| on_canvas(css, x, y));
+    let top = px(p.pos + Vec3::new(0.0, p.height + 0.12, 0.0))?;
+    Some((top, px(p.pos)?.1))
 }
 
 /// Quanto da altura dela a régua fica abaixo do ponto: o `translate` de `.grid-regua`, na folha.
@@ -206,6 +243,9 @@ pub(super) struct Stage {
     pub(super) dirty_inst: bool,
     /// O objeto sob o ponteiro é outro: os muros se desenham de novo.
     dirty_walls: bool,
+    /// A peça que saiu da parede ou do teto antes da resposta da mesa: o lugar e o apoio, se ela voltar.
+    #[cfg(feature = "mestre")]
+    off: Option<(usize, (i32, i32), crate::perch::Perch)>,
     drag: Option<Drag>,
     /// A peça que o ponteiro pegou, no modo livre do Mestre: ele a leva, e não a câmera.
     taken: Option<u32>,
@@ -321,6 +361,8 @@ impl Stage {
             chained: false,
             dirty_inst: true,
             dirty_walls: false,
+            #[cfg(feature = "mestre")]
+            off: None,
             drag: None,
             taken: None,
             lent: None,
@@ -433,16 +475,29 @@ impl Stage {
             .and_then(|i| self.scene.pieces.get(i))
         {
             let before = self.cam;
-            if self.cam.bring(p.pos + Vec3::new(0.0, p.height * 0.5, 0.0)) {
+            if self.cam.bring(p.middle(before.sight())) {
                 self.lent = Some((before, self.cam));
             }
         }
     }
 
-    /// Põe a peça `i` da cena no ponto, no chão.
+    /// O meio do cartão da peça, como a câmera o vê.
+    #[cfg(feature = "mestre")]
+    pub(super) fn middle_of(&self, p: &Piece) -> Vec3 {
+        p.middle(self.cam.sight())
+    }
+
+    /// Põe a peça `i` da cena no ponto, no chão. De volta ao lugar de que saiu, ela volta ao apoio que tinha.
+    #[cfg(feature = "mestre")]
     pub(super) fn put(&mut self, i: usize, cm: (i32, i32)) {
         let foot = self.scene.foot(cm);
         if let Some(p) = self.scene.pieces.get_mut(i) {
+            if let Some(perch) = p.perch.take() {
+                self.off = Some((i, p.cm, perch));
+            }
+            if let Some((_, _, perch)) = self.off.filter(|o| (o.0, o.1) == (i, cm)) {
+                p.perch = Some(perch);
+            }
             p.cm = cm;
             p.pos = p.lifted(foot);
             self.dirty_inst = true;
@@ -488,7 +543,7 @@ impl Stage {
                 y: p.y,
             });
         }
-        pick(&self.scene, &ray, self.cam.right())
+        pick(&self.scene, &ray, self.cam.sight())
     }
 
     pub(super) fn hover(&mut self, piece: Option<usize>) {
@@ -1147,6 +1202,11 @@ impl Stage {
             }
             self.route_dirty = true;
         }
+        // na parede e no teto ninguém anda na tela: a peça já aparece onde está
+        walks.retain(|w| {
+            let on = scene.pieces.get(w.piece);
+            on.is_none_or(|p| p.perch.is_none())
+        });
         for w in &walks {
             if let Some(&from) = w.via.first() {
                 let foot = scene.foot(from);
@@ -1160,6 +1220,13 @@ impl Stage {
             scene.lit = self.scene.lit;
             scene.told.clone_from(&self.scene.told);
             scene.lit_thing = self.scene.lit_thing;
+        }
+        // o muro sobe e desce com quem está nele
+        let tall = |s: &Scene| s.walls.iter().map(|w| w.height).collect::<Vec<_>>();
+        self.dirty_walls |= tall(&self.scene) != tall(&scene);
+        #[cfg(feature = "mestre")]
+        {
+            self.off = None;
         }
         self.scene = scene;
         self.ids = ids;
@@ -1337,7 +1404,12 @@ impl Stage {
 
     /// Leva o rótulo ao ponto do chão, ou o esconde se ele está fora da câmera.
     pub(super) fn place_on_floor(&self, el: &HtmlElement, cm: (i32, i32)) {
-        let at = self.floor(cm);
+        self.place_at(el, self.scene.foot(cm));
+    }
+
+    /// Leva o rótulo ao ponto `at`.
+    pub(super) fn place_at(&self, el: &HtmlElement, at: Vec3) {
+        let at = self.cam.project(at).map(|(x, y)| self.px(x, y));
         el.set_hidden(at.is_none());
         if let Some((x, y)) = at {
             let _ = el.style().set_property(
@@ -1405,9 +1477,7 @@ impl Stage {
     #[cfg(feature = "jogador")]
     pub(super) fn middle(&self, id: u32) -> Option<(f64, f64)> {
         let p = self.scene.pieces.get(self.index_of(id)?)?;
-        let (x, y) = self
-            .cam
-            .project(p.pos + Vec3::new(0.0, p.height * 0.5, 0.0))?;
+        let (x, y) = self.cam.project(p.middle(self.cam.sight()))?;
         Some(self.px(x, y))
     }
 
@@ -1434,35 +1504,7 @@ impl Stage {
 
     fn card_at(&self, i: usize) -> Option<Area> {
         let p = self.scene.pieces.get(i)?;
-        let side = self.cam.right() * (p.width * 0.5);
-        self.upright([p.pos - side, p.pos + side], p.height)
-    }
-
-    /// O que ocupa na tela o retângulo em pé de altura `height`, com estes dois cantos de baixo.
-    fn upright(&self, corners: [Vec3; 2], height: f32) -> Option<Area> {
-        let up = Vec3::new(0.0, height, 0.0);
-        let mut all: Option<Area> = None;
-        for corner in corners {
-            for q in [corner, corner + up] {
-                let (x, y) = self.cam.project(q)?;
-                let (x, y) = self.px(x, y);
-                all = Some(all.map_or(
-                    Area {
-                        x0: x,
-                        y0: y,
-                        x1: x,
-                        y1: y,
-                    },
-                    |a| Area {
-                        x0: a.x0.min(x),
-                        y0: a.y0.min(y),
-                        x1: a.x1.max(x),
-                        y1: a.y1.max(y),
-                    },
-                ));
-            }
-        }
-        all
+        area_of(&self.cam, self.css, p)
     }
 
     /// O palco mudou de tamanho, ou uma fonte acabou de chegar: os nomes se medem de novo.
@@ -1530,10 +1572,7 @@ impl Stage {
     #[cfg(feature = "mestre")]
     pub(super) fn above(&self, id: u32) -> Option<(f64, f64)> {
         let p = self.scene.pieces.get(self.index_of(id)?)?;
-        let (x, y) = self
-            .cam
-            .project(p.pos + Vec3::new(0.0, p.height + 0.12, 0.0))?;
-        Some(self.px(x, y))
+        ends(&self.cam, self.css, p).map(|e| e.0)
     }
 
     /// Os nomes: o da escolhida, o da peça sob o ponteiro, inteiro, e o curto de cada uma das outras. A ilustração não
@@ -1577,25 +1616,26 @@ impl Stage {
                 } else {
                     (&p.tag, &p.note[1])
                 };
-                if note.is_empty() {
-                    label.write(name, p.hidden);
-                } else {
-                    label.write(&format!("{name} · {note}"), p.hidden);
+                let perch = p.perch.map(|q| q.note()).unwrap_or_default();
+                let short = !whole && !own.contains(&Some(*i));
+                let mut text = name.clone();
+                for part in [&perch[usize::from(short)], note] {
+                    if !part.is_empty() {
+                        text.push_str(" · ");
+                        text.push_str(part);
+                    }
                 }
+                label.write(&text, p.hidden);
             }
         }
         let (cam, css) = (&self.cam, self.css);
-        let px = |p: Vec3| cam.project(p).map(|(x, y)| on_canvas(css, x, y));
         let wants: Vec<Want> = shown
             .iter_mut()
             .map(|(i, label)| {
                 label.measure();
-                let ends = pieces.get(*i).and_then(|p| {
-                    let top = px(p.pos + Vec3::new(0.0, p.height + 0.12, 0.0))?;
-                    Some((top, px(p.pos)?.1))
-                });
+                let both = pieces.get(*i).and_then(|p| ends(cam, css, p));
                 // atrás da câmera: fora da tela
-                let (at, foot) = ends.unwrap_or(((f64::NEG_INFINITY, 0.0), 0.0));
+                let (at, foot) = both.unwrap_or(((f64::NEG_INFINITY, 0.0), 0.0));
                 Want {
                     at,
                     foot,

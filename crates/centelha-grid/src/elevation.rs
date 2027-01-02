@@ -20,6 +20,7 @@ use crate::GridError;
 use crate::geometry::{REACH_MAX, Shape, dist2};
 use crate::ground::{Ground, REFERENCE_HEIGHT_CM};
 use crate::sight::Viewer;
+use crate::stance::Stance;
 
 /// O desnível do terreno alto na referência (CB10), em cm.
 pub const HIGH_GROUND_REF_CM: i32 = 100;
@@ -86,11 +87,28 @@ fn surface(ground: Option<&Ground>, p: Viewer) -> i64 {
 
 /// O pé que conta: o dado, ou o chão sob o centro, se for mais alto.
 fn foot(ground: Option<&Ground>, p: Viewer) -> i64 {
-    i64::from(p.foot).max(surface(ground, p))
+    if p.is_up() {
+        i64::from(p.foot)
+    } else {
+        i64::from(p.foot).max(surface(ground, p))
+    }
 }
 
-/// CB10 (A3): a faixa de voo da peça, pela elevação do pé sobre o chão sob o centro.
+/// De que altura a que altura o corpo vai, com o pé de quem está de pé no chão ou acima dele.
+fn span(ground: Option<&Ground>, p: Viewer) -> (i64, i64) {
+    if p.is_up() {
+        let (low, high) = p.span(ground);
+        return (i64::from(low), i64::from(high));
+    }
+    let foot = foot(ground, p);
+    (foot, foot + i64::from(p.height.max(1)))
+}
+
+/// CB10 (A3): a faixa de voo da peça, pela elevação do pé sobre o chão sob o centro. Quem está na parede ou no teto não voa.
 pub fn flight_band(ground: Option<&Ground>, piece: Viewer) -> FlightBand {
+    if piece.is_up() {
+        return FlightBand::Grounded;
+    }
     let e = i64::from(piece.foot) - surface(ground, piece);
     let low = i64::from(low_band_cm(piece.height));
     if e <= 0 {
@@ -119,6 +137,8 @@ pub fn high_ground(ground: Option<&Ground>, attacker: Viewer, target: Viewer) ->
 /// com piso de 1 cm). Entre dois cilindros em pé, a distância é `√(g² + v²)`: `g` é a folga no plano entre os
 /// círculos (a do [`Shape::within`]) e `v` a folga entre as faixas `[pé, pé + h]` (zero se elas se cruzam). A
 /// conta é exata, em inteiros. Com os dois no mesmo pé, dá o `within`, e o erro de raio ou de alcance é o dele.
+///
+/// Quem está no teto é o mesmo cilindro, para baixo; quem está na parede, a faixa que sai dela (ADR 0024, seção 4).
 pub fn reaches(
     ground: Option<&Ground>,
     attacker: Viewer,
@@ -127,16 +147,17 @@ pub fn reaches(
 ) -> Result<bool, GridError> {
     let a = Shape::circle(attacker.pos, attacker.radius)?;
     let b = Shape::circle(target.pos, target.radius)?;
-    if !a.within(b, reach)? {
+    let flat = |v: Viewer| matches!(v.stance, Stance::Flat { .. });
+    let near = a.within(b, reach)?;
+    let ((fa, ta), (fb, tb)) = (span(ground, attacker), span(ground, target));
+    let v = (fb - ta).max(fa - tb).max(0);
+    if flat(attacker) || flat(target) {
+        return Ok(attacker.within(&target, v, reach));
+    }
+    if !near {
         return Ok(false);
     }
-    let (fa, fb) = (foot(ground, attacker), foot(ground, target));
-    let (ha, hb) = (
-        i64::from(attacker.height.max(1)),
-        i64::from(target.height.max(1)),
-    );
-    let r = i128::from(reach);
-    let v = i128::from((fb - (fa + ha)).max(fa - (fb + hb)).max(0));
+    let (r, v) = (i128::from(reach), i128::from(v));
     if v > r {
         return Ok(false);
     }
@@ -166,6 +187,8 @@ pub fn reaches_jumping(
     if !(0..=REACH_MAX).contains(&jump) {
         return Err(GridError::BadReach);
     }
+    // fora do chão não há de onde saltar
+    let jump = if attacker.is_up() { 0 } else { jump };
     let lifted =
         i32::try_from(foot(ground, attacker) + i64::from(jump)).map_err(|_| GridError::BadReach)?;
     let attacker = Viewer {

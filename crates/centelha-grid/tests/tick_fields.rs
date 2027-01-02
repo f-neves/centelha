@@ -9,8 +9,9 @@ use centelha_grid::board::wire::{
     hash_text, log_from_json,
 };
 use centelha_grid::board::{
-    Board, DoorBlow, Event, EventKind, Going, Intent, Owner, Piece, Role, TICK_END,
-    TICK_PATH_POINTS_MAX, TICK_PATHS_MAX, Through, TickMore, apply, replay, undo, validate,
+    Board, DoorBlow, Event, EventKind, Face, Going, Hold, Intent, Leg, On, Owner, Piece, Rested,
+    Role, TICK_END, TICK_PATH_POINTS_MAX, TICK_PATHS_MAX, Through, TickMore, apply, replay, undo,
+    validate,
 };
 use centelha_grid::clock::{Mode, MoveRefusal, Pace};
 use centelha_grid::door::Weapon;
@@ -206,6 +207,7 @@ fn the_largest_fits() {
             paths: ids(u32::try_from(TICK_PATHS_MAX).unwrap_or(0))
                 .map(|k| (k, path.clone().collect()))
                 .collect(),
+            climbs: Vec::new(),
         },
     };
     let mut sizes = Vec::new();
@@ -233,6 +235,77 @@ fn the_largest_fits() {
     println!("{sizes:?} de {MAX_JSON_BYTES} B");
     // o maior é o de 200 portas que se fecham com barulho sobre alguém, e todas as outras peças saltando
     assert_eq!(sizes[..5].iter().max(), sizes.get(1), "{sizes:?}");
+}
+
+/// E um tabuleiro cheio com todas as peças na parede, cada uma com o apoio mais largo e, as que levam o desenho, com um, dois ou três
+/// trechos; com portas que mudam e fazem barulho, ou sem elas.
+#[test]
+fn everyone_on_the_wall_fits() {
+    let far = p(-32_767, -32_767);
+    let (wall, face, along, z) = (99_999, Face::Left, 131_068, -32_767);
+    let facing = Dir::new(-32_767, -32_767).unwrap_or_else(|_| bad("direção"));
+    let hold = Some(Hold::Wall {
+        wall,
+        face,
+        along,
+        z,
+        facing,
+    });
+    let leg = |n: usize| Leg {
+        on: On::Wall(wall, face),
+        points: vec![(along, z, TICK_END); n],
+    };
+    let first = |n: usize| {
+        let mut leg = leg(n);
+        leg.points[0].2 = 0;
+        leg
+    };
+    let ids = |n: u32| (0..n).map(|k| u32::MAX - 1024 + k);
+    let walls = || (0..200).map(|k| 99_999 - 200 + k);
+    for legs in [
+        vec![first(13)],
+        vec![first(5), leg(6)],
+        vec![first(3), leg(3), leg(3)],
+    ] {
+        // quem age na porta não está na parede
+        for (climbers, doors) in [(1024, 0), (824, 200)] {
+            let drawn = |k: usize| k < TICK_PATHS_MAX;
+            let rested = |k: usize| Rested {
+                hold,
+                legs: if drawn(k) { legs.clone() } else { Vec::new() },
+            };
+            let event = Event {
+                v: 1,
+                seq: 9_007_199_254_740_991,
+                kind: EventKind::TickClosed {
+                    tick: u32::MAX,
+                    positions: ids(1024).map(|k| (k, far)).collect(),
+                    refused: Vec::new(),
+                    drops: Vec::new(),
+                    more: TickMore {
+                        going: ids(climbers)
+                            .map(|piece| Going::Same { piece, passed: 255 })
+                            .collect(),
+                        doors: walls()
+                            .take(doors)
+                            .map(|w| (w, DoorState::Closed, false))
+                            .collect(),
+                        noise: walls().take(doors).zip(ids(1024)).collect(),
+                        in_gap: walls().take(doors).zip(ids(1024)).collect(),
+                        locks: walls().take(doors).map(|w| (w, false, false)).collect(),
+                        climbs: (ids(climbers).enumerate())
+                            .map(|(k, id)| (id, rested(k)))
+                            .collect(),
+                        ..TickMore::default()
+                    },
+                },
+            };
+            let json = spaced(&text(&event));
+            println!("{} trechos, {doors} portas: {} B", legs.len(), json.len());
+            assert!(json.len() <= MAX_JSON_BYTES, "{}", json.len());
+            assert_eq!(event_from_json(&json).as_ref(), Ok(&event));
+        }
+    }
 }
 
 /// Um tabuleiro cheio com todas as peças passando por janelas e caindo do outro lado, no mesmo Tick, também cabe, com as

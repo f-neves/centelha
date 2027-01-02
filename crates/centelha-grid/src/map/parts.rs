@@ -1,8 +1,8 @@
 //! O mapa montado por partes, para quem desenha (o editor): `Map::from_parts` recebe as regiões, os muros e as
 //! beiras já em inteiros e devolve o mesmo `Map` que o `mapa.json` daria. O formato fica só aqui: por dentro, as
 //! partes são escritas pelo mesmo writer do `to_json` e lidas de volta pelo `from_json`, com todas as
-//! conferências dele. O mapa sai na versão 4, na 5 se alguma abertura tem feitio próprio, ou na 6 se há
-//! objeto.
+//! conferências dele. O mapa sai na versão 4, na 5 se alguma abertura tem feitio próprio, na 6 se há
+//! objeto, ou na 7 se há teto.
 
 use super::{
     DoorMake, DoorState, Map, MapError, Object, Opener, Opening, OpeningKind, Region, RegionKind,
@@ -19,6 +19,8 @@ pub struct RegionPart {
     pub points: Vec<Point>,
     /// `altura` ou `rampa` (só no piso).
     pub slope: Option<Slope>,
+    /// `teto` (só no piso, versão 7).
+    pub ceiling: Option<i32>,
 }
 
 /// Uma abertura (CB12): o tipo, o estado inicial, se é secreta e quem abre.
@@ -59,7 +61,7 @@ pub struct Parts {
 }
 
 impl Map {
-    /// O mapa montado pelas partes, na versão 4 (na 5 com feitio próprio, na 6 com objeto), com as mesmas conferências do
+    /// O mapa montado pelas partes, na versão 4 (na 5 com feitio próprio, na 6 com objeto, na 7 com teto), com as mesmas conferências do
     /// [`Map::from_json`] (e os mesmos
     /// erros). Lê de volta pelo `to_json` o mesmo mapa. A beira com espessura, base ou topo é recusada
     /// ([`MapError::EdgeField`]), porque o `mapa.json` não tem onde guardar isso nela.
@@ -98,6 +100,7 @@ impl Map {
         // a 5 só quando alguma abertura precisa dela: o mapa de sempre sai com os mesmos bytes
         let made = |o: &Opening| o.make != DoorMake::usual(o.kind);
         let version = match () {
+            () if parts.regions.iter().any(|r| r.ceiling.is_some()) => 7,
             () if !parts.objects.is_empty() => 6,
             () if openings.iter().any(made) => 5,
             () => 4,
@@ -116,6 +119,7 @@ impl Map {
                     kind: r.kind,
                     points: r.points,
                     slope: r.slope,
+                    ceiling: r.ceiling,
                 })
                 .collect(),
             walls: parts.walls.iter().map(|w| w.wall).collect(),
@@ -145,6 +149,7 @@ impl Map {
                     kind: r.kind,
                     points: r.points.clone(),
                     slope: r.slope,
+                    ceiling: r.ceiling,
                 })
                 .collect(),
             walls: self

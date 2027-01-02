@@ -342,7 +342,15 @@ pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) 
     let mut out = Vec::new();
     for e in events {
         match &e.kind {
-            EventKind::Moved { piece, .. } if party(*piece) => out.push(e.kind.clone()),
+            // sem o apoio: o número do muro é o do mapa do Mestre, e mostraria uma porta secreta
+            EventKind::Moved {
+                piece, path, cost, ..
+            } if party(*piece) => out.push(EventKind::Moved {
+                piece: *piece,
+                path: path.clone(),
+                cost: *cost,
+                hold: None,
+            }),
             // a ação na porta vai com o número dela na vista; a de uma secreta que o grupo não conhece, a vista não traz
             EventKind::Clock(ClockEvent::Declare { piece, action })
                 if matches!(action.kind, ActionKind::Door { .. }) =>
@@ -364,9 +372,11 @@ pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) 
                     Order::Approach { target, .. } | Order::Follow { target, .. } => known(*target),
                     // a de caminho que cruza um muro do grupo a vista não traz
                     Order::GoTo { .. } | Order::GoAlong { .. } => shown(*piece) == Some(order),
-                    // a de usar vai com a porta no número do mapa dos jogadores, o da vista
-                    Order::Use { .. } => {
-                        if let Some(order @ Order::Use { .. }) = shown(*piece) {
+                    // a de usar e a por trechos vão com os muros do mapa dos jogadores, os da vista
+                    Order::Use { .. } | Order::Climb { .. } => {
+                        if let Some(order @ (Order::Use { .. } | Order::Climb { .. })) =
+                            shown(*piece)
+                        {
                             out.push(EventKind::Ordered {
                                 piece: *piece,
                                 order: order.clone(),

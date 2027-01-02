@@ -90,7 +90,7 @@ Hoje a altura da peça não é estado. O motor a tira do chão sob o centro dela
 ### 6. A queda
 
 1. **Cai quem fica Caído ou perde o apoio:** derrubado, desmaiado (Vida a zero, ADR 0021), ou com o apoio desfeito. Ninguém fica Caído na parede nem no teto.
-2. **Onde:** no `pos`. Se há alguém de pé ali, no lugar livre mais perto, pela busca do ADR 0020, com as mesmas regras para o que o grupo não vê.
+2. **Onde:** no `pos`. Se há alguém de pé ali, no lugar livre mais perto, pela busca do ADR 0020, com as mesmas regras para o que o grupo não vê. Sem lugar livre, ela fica Caída; e nunca dentro de muro ou de objeto, se há para onde ir. Quem cai não atravessa porta, janela nem muro mais alto que o lugar de onde caiu.
 3. **De que altura:** da parte mais baixa do corpo ao chão (resposta 1).
 4. **O resto é a queda de hoje:** a tela diz a altura, a Dificuldade e o dano, e a mesa rola. O motor cuida da Recuperação e de quem fica Caído. Quem não pode agir despenca, sem teste.
 5. As condições continuam sendo marcas (ADR 0021): o motor não derruba por elas. O gesto `cair` do Mestre vale para a peça na parede e no teto.
@@ -127,10 +127,12 @@ Tudo depois da 25ª publicação. Cada uma entra sem mudar o combate aberto.
 | 1 | Mapa versão 7 e o compilado com o teto | com a 4 |
 | 2 | O apoio no estado, no instantâneo 8, no hash e nos eventos, sem gesto que o use | com a 4 |
 | 3 | O caminho por trechos, o Tick em frações e quem barra quem | com a 4 |
-| 4 | Alcance, visão, cobertura, terreno alto, queda, a vista do jogador, a tabela e a chave `MESA_PAREDE` desligada | **função** |
+| 4 | Alcance, com o golpear porta ou objeto de quem está na parede, visão, cobertura, terreno alto, queda, a vista do jogador, a tabela e a chave `MESA_PAREDE` desligada | **função** |
 | 5 | A tela: a peça deitada e de cabeça para baixo, o clique na parede e no teto, a régua e a etiqueta da altura | **site** |
 | 6 | Os tetos nos mapas prontos | **mapas** |
 | 7 | Ligar a chave, com a prova real | **chave** |
+
+**Fica para uma tarefa própria:** um limite para o Tick do chão. Com 1.024 peças em ziguezague por 250 pontos, num mapa de 1.056 muros, ele leva de 5 a 12 s, sem ninguém na parede.
 
 A ordem é função, site, mapas e chave. Mapa com teto só vai ao ar depois da função que lê a versão 7.
 

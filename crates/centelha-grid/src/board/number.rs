@@ -235,6 +235,7 @@ fn more_mut(more: &mut TickMore, f: &dyn Fn(u32) -> u32) {
     order_by(&mut more.windows, |w| u64::from(w.0));
     pairs_mut(&mut more.forced, f);
     pairs_mut(&mut more.risen, f);
+    pairs_mut(&mut more.climbs, f);
     for (_, piece) in more.noise.iter_mut().chain(&mut more.in_gap) {
         *piece = f(*piece);
     }
@@ -307,6 +308,12 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
         EventKind::DoorStruck { piece, .. } | EventKind::ObjectStruck { piece, .. } => {
             *piece = f(*piece)
         }
+        EventKind::Fell { falls } => {
+            for fall in falls.iter_mut() {
+                fall.piece = f(fall.piece);
+            }
+            order_by(falls, |fall| u64::from(fall.piece));
+        }
         EventKind::Door { .. }
         | EventKind::DoorAdjusted { .. }
         | EventKind::ObjectSet { .. }
@@ -365,6 +372,7 @@ pub fn renumber_intent(intent: &Intent, f: &dyn Fn(u32) -> u32) -> Intent {
     match &mut out {
         Intent::Place { piece, .. }
         | Intent::PlaceWithHp { piece, .. }
+        | Intent::PlaceClimber { piece, .. }
         | Intent::Hp { piece, .. }
         | Intent::AdjustHp { piece, .. }
         | Intent::StaysUp { piece, .. }

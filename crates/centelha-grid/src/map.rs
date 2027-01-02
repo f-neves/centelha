@@ -1,4 +1,4 @@
-//! O mapa (ADR 0015, item 8): a leitura do `mapa.json`, versões 1 a 6.
+//! O mapa (ADR 0015, item 8): a leitura do `mapa.json`, versões 1 a 7.
 //!
 //! O formato, tudo em centímetros inteiros, com a origem no canto do mapa:
 //!
@@ -51,8 +51,12 @@
 //! de 3 a 8 vértices) e `"altura"`, e, para sair do que é do tipo, `"peso"`, e `"absorcao"` e `"vida"`, as duas juntas. A
 //! versão dos jogadores não traz objeto nenhum e não passa da 4.
 //!
+//! A **versão 7** (ADR 0024) acrescenta o teto da região de piso: `"teto": z`, em cm absolutos, acima do piso dela em todo
+//! ponto (sem `altura` nem `rampa`, o piso dela conta como 0). Onde duas regiões com teto se sobrepõem, vale a última. Ele é só
+//! apoio de quem anda no teto: não tapa a visão nem barra ninguém. É público, e o mapa dos jogadores que o traz é da 7.
+//!
 //! A leitura é estrita: campo desconhecido, campo faltando, campo repetido, tipo errado, número com fração ou
-//! expoente, número fora da faixa, versão fora de 1 a 6, texto vazio, muro ou beira de comprimento zero e
+//! expoente, número fora da faixa, versão fora de 1 a 7, texto vazio, muro ou beira de comprimento zero e
 //! polígono degenerado dão `GridError::Map`, sem arredondar nem saturar. Os tetos, para nenhum mapa aceito
 //! custar memória ou tempo demais: 4 MiB de texto, 16 níveis de aninhamento, 16 chaves por objeto, 1.024
 //! vértices por região, 100 mil muros mais beiras, e os muros que tapam cobrindo até `sight::MAX_CELL_IDS`
@@ -110,7 +114,7 @@ pub const MAX_SEGMENTS: usize = 100_000;
 pub const MAX_OPENINGS: usize = 200;
 
 /// A versão mais nova do formato. A 1 continua sendo lida.
-pub const VERSION: i64 = 6;
+pub const VERSION: i64 = 7;
 
 /// O que está errado no `mapa.json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,7 +140,7 @@ pub enum MapError {
     MissingField(&'static str),
     /// O valor não é do tipo que o campo pede.
     WrongType,
-    /// `version` fora de 1 a 6.
+    /// `version` fora de 1 a 7.
     Version,
     /// Número fora da faixa do campo (ou fora do `i32`), ponto fora do mapa, lista grande demais, ou muros que
     /// tapam cobrindo células demais da grade da visão.
@@ -153,6 +157,8 @@ pub enum MapError {
     CrossingRegion,
     /// Região com `altura` e `rampa` ao mesmo tempo (versão 2).
     HeightAndRamp,
+    /// Região com o `teto` no piso dela, ou abaixo (versão 7).
+    LowCeiling,
     /// Texto que o campo dado (`tipo`, `estado` ou `quem_abre`) não tem entre os valores dele (versão 4).
     BadValue(&'static str),
     /// O campo dado não cabe nesse muro (versão 4): `tapa` numa abertura, ou `estado`, `secreta` ou `quem_abre`
@@ -196,6 +202,7 @@ impl fmt::Display for MapError {
             Self::DegenerateRegion => f.write_str("região degenerada"),
             Self::CrossingRegion => f.write_str("região com lados que se cruzam"),
             Self::HeightAndRamp => f.write_str("região com altura e rampa ao mesmo tempo"),
+            Self::LowCeiling => f.write_str("região com o teto no piso dela, ou abaixo"),
             Self::BadValue(key) => write!(f, "valor desconhecido no campo {key}"),
             Self::OpeningField(key) => write!(f, "o campo {key} não cabe nesse muro"),
             Self::SecretOpening => f.write_str("só a porta fechada pode ser secreta"),
@@ -321,6 +328,7 @@ pub struct Region {
     kind: RegionKind,
     points: Vec<Point>,
     slope: Option<Slope>,
+    ceiling: Option<i32>,
 }
 
 impl Region {
@@ -338,6 +346,33 @@ impl Region {
     /// terreno difícil.
     pub fn slope(&self) -> Option<Slope> {
         self.slope
+    }
+
+    /// A altura do teto (versão 7), em cm absolutos. `None` na região sem teto.
+    pub fn ceiling(&self) -> Option<i32> {
+        self.ceiling
+    }
+
+    /// O teto como um nível liso.
+    fn ceiling_level(&self) -> Option<GroundLevel> {
+        let z = self.ceiling?;
+        Some(GroundLevel::new(self.points.clone(), Slope::Flat(z)))
+    }
+}
+
+/// O chão e os tetos de um mapa.
+pub(crate) struct Room {
+    /// O chão.
+    pub(crate) ground: Ground,
+    /// Os tetos, do último ao primeiro.
+    over: Vec<(GroundLevel, i32)>,
+}
+
+impl Room {
+    /// O mesmo que [`Map::ceiling_at`].
+    pub(crate) fn ceiling_at(&self, p: Point) -> Option<i32> {
+        let over = self.over.iter().find(|(level, _)| level.contains(p));
+        over.map(|o| o.1)
     }
 }
 
@@ -428,6 +463,24 @@ fn slope(g: &Fields<'_>, width: i32, height: i32) -> Result<Option<Slope>, MapEr
             }))
         }
     }
+}
+
+/// O teto da região (versão 7), acima do piso dela em todo ponto. O piso dela é mais alto num dos vértices: a rampa só cresce ao
+/// longo do eixo.
+fn ceiling(
+    g: &Fields<'_>,
+    points: &[Point],
+    slope: Option<Slope>,
+) -> Result<Option<i32>, MapError> {
+    if !g.0.iter().any(|(key, _)| key == "teto") {
+        return Ok(None);
+    }
+    let z = g.int("teto", Z_RANGE.0, Z_RANGE.1)?;
+    let floor = GroundLevel::new(points.to_vec(), slope.unwrap_or(Slope::Flat(0)));
+    if points.iter().any(|&p| floor.floor_at(p) >= z) {
+        return Err(MapError::LowCeiling);
+    }
+    Ok(Some(z))
 }
 
 /// Os muros que tapam.
@@ -603,7 +656,7 @@ impl Map {
             Some((_, Json::Int(_))) => return Err(MapError::Version),
             Some(_) => return Err(MapError::WrongType),
         };
-        // os objetos só existem na versão 6
+        // os objetos só existem da versão 6 em diante
         let keys = [
             "version", "nome", "fonte", "licenca", "largura", "altura", "regioes", "muros",
             "beiras", "objetos",
@@ -617,13 +670,13 @@ impl Map {
         let height = f.int("altura", 1, COORD_MAX)?;
         let mut regions = Vec::new();
         for r in f.list("regioes", MAX_SEGMENTS)? {
-            // a altura do piso só existe na versão 2, e só no piso
+            // a altura do piso só existe na versão 2, o teto na 7, e os dois só no piso
             let floor = matches!(r, Json::Object(o)
                 if o.iter().any(|(k, v)| k == "tipo" && *v == Json::Str("piso".to_owned())));
-            let keys: &[&str] = if version >= 2 && floor {
-                &["tipo", "pontos", "altura", "rampa"]
-            } else {
-                &["tipo", "pontos"]
+            let keys: &[&str] = match version {
+                7.. if floor => &["tipo", "pontos", "altura", "rampa", "teto"],
+                2.. if floor => &["tipo", "pontos", "altura", "rampa"],
+                _ => &["tipo", "pontos"],
             };
             let g = Fields::of(r, "regiao", keys)?;
             let kind = match g.get("tipo")? {
@@ -639,16 +692,21 @@ impl Map {
                 .collect::<Result<Vec<_>, _>>()?;
             check_polygon(&points)?;
             let slope = slope(&g, width, height)?;
+            let ceiling = ceiling(&g, &points, slope)?;
             regions.push(Region {
                 kind,
                 points,
                 slope,
+                ceiling,
             });
         }
-        let levels = regions.iter().filter(|r| r.slope.is_some());
-        if levels.clone().count() > MAX_LEVELS
-            || levels.map(|r| r.points.len()).sum::<usize>() > MAX_LEVEL_VERTICES
-        {
+        // os tetos têm os mesmos limites dos pisos com altura, contados à parte
+        let fits = |has: fn(&Region) -> bool| {
+            let levels = regions.iter().filter(|r| has(r));
+            levels.clone().count() <= MAX_LEVELS
+                && levels.map(|r| r.points.len()).sum::<usize>() <= MAX_LEVEL_VERTICES
+        };
+        if !fits(|r| r.slope.is_some()) || !fits(|r| r.ceiling.is_some()) {
             return Err(MapError::OutOfRange);
         }
         let (walls_in, edges_in) = (
@@ -772,7 +830,7 @@ impl Map {
         })
     }
 
-    /// A versão do arquivo lido (de 1 a 6).
+    /// A versão do arquivo lido (de 1 a 7).
     pub fn version(&self) -> i64 {
         self.version
     }
@@ -787,6 +845,27 @@ impl Map {
                 .collect(),
         )
         .with_seen(self.seen.clone())
+    }
+
+    /// A altura do teto sobre o ponto, borda incluída (versão 7): a da última região com teto que o contém.
+    pub fn ceiling_at(&self, p: Point) -> Option<i32> {
+        let over = |r: &Region| r.ceiling_level().is_some_and(|l| l.contains(p));
+        let over = self.regions.iter().rev().find(|r| over(r));
+        over.and_then(Region::ceiling)
+    }
+
+    /// O chão e os tetos prontos, para quem pergunta muitas vezes.
+    pub(crate) fn room(&self) -> Room {
+        let over = |r: &Region| Some((r.ceiling_level()?, r.ceiling?));
+        Room {
+            ground: self.ground(),
+            over: self.regions.iter().rev().filter_map(over).collect(),
+        }
+    }
+
+    /// Se alguma região tem teto.
+    pub(crate) fn has_ceiling(&self) -> bool {
+        self.regions.iter().any(|r| r.ceiling.is_some())
     }
 
     /// O nome do mapa.
@@ -887,8 +966,13 @@ impl Map {
     /// Se o ponto está dentro de um dos objetos postos por [`Map::with_furniture`]. Os lados só barram quem os toca, e no
     /// meio de um objeto grande não se toca nenhum.
     pub(crate) fn is_solid(&self, at: Point) -> bool {
+        self.solids().any(|outline| covers(outline, at))
+    }
+
+    /// Os contornos dos objetos inteiros postos por [`Map::with_furniture`].
+    pub(crate) fn solids(&self) -> impl Iterator<Item = &[Point]> {
         let solid = self.furnished.iter().flat_map(|f| &f.solid);
-        solid.into_iter().any(|outline| covers(outline, at))
+        solid.map(Vec::as_slice)
     }
 
     /// Este mapa com os lados dos objetos em jogo, cada um com se tapa, os escombros deles e o contorno dos inteiros.
@@ -912,6 +996,7 @@ impl Map {
             kind: RegionKind::Difficult,
             points,
             slope: None,
+            ceiling: None,
         }));
         m
     }

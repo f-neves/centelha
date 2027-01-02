@@ -5,6 +5,7 @@ use centelha_grid::board::{Event, EventKind};
 use centelha_grid::wounds::Harm;
 
 use super::act::{Choice, Form};
+use super::place::{Climb, read_climb};
 use super::{Roll, Rolls, Table, array_items, comma, json_string, object_fields};
 use crate::aim::{Far, With};
 use crate::art::Gallery;
@@ -64,6 +65,8 @@ impl Reach {
 pub struct Numbers {
     /// O passo de batalha, o arranque e a corrida, por Tick.
     pub steps: Option<[i64; 3]>,
+    /// Como ela anda na parede; nada em quem não escala, e em toda peça enquanto o servidor não a manda.
+    pub climb: Option<Climb>,
     pub height: Option<i64>,
     pub reach: Option<i64>,
     /// O que se soma ao 1d6 da Iniciativa: Raciocínio + Prontidão.
@@ -147,6 +150,7 @@ fn read_numbers(f: &[(String, String)]) -> Numbers {
     Numbers {
         life,
         steps,
+        climb: of(f, "escalada").and_then(read_climb),
         height: cm(f, "altura"),
         reach: cm(f, "alcance"),
         initiative: cm(f, "raciocinio")
@@ -381,6 +385,9 @@ impl Table {
                     meters(run)
                 ),
             ));
+        }
+        if let Some(c) = n.climb {
+            out.push(("Escala por Tick", c.told()));
         }
         if let Some(h) = n.height {
             out.push(("Altura", meters(h)));
@@ -902,6 +909,7 @@ mod tests {
             hidden: true,
             origin: Origin::Creature("lobo".to_owned()),
             reach: None,
+            climb: None,
             radius: 16,
         };
         let request = wolf.request(number, Point::new(300, 380).unwrap());

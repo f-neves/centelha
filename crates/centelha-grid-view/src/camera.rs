@@ -87,6 +87,14 @@ impl Camera {
         Vec3::new(cos(self.yaw), 0.0, -sin(self.yaw))
     }
 
+    /// De onde ela olha, para os cartões.
+    pub fn sight(&self) -> crate::perch::Eye {
+        crate::perch::Eye {
+            at: self.eye(),
+            right: self.right(),
+        }
+    }
+
     /// A frente no plano do chão (para onde a câmera olha, sem a inclinação).
     pub fn forward(&self) -> Vec3 {
         Vec3::new(-sin(self.yaw), 0.0, -cos(self.yaw))

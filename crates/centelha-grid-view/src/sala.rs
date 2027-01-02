@@ -576,6 +576,7 @@ mod tests {
     use centelha_grid::area::fraction_inside;
     use centelha_grid::door::{DoorAction, DoorActor, DoorRefusal};
     use centelha_grid::sight::Viewer;
+    use centelha_grid::stance::Stance;
     use centelha_grid::{Point, Shape};
 
     fn arts(n: usize) -> Vec<Art> {
@@ -707,6 +708,7 @@ mod tests {
             radius: TOKEN_R_CM,
             foot: 0,
             height: h,
+            stance: Stance::Upright,
         };
         let g = b.ground();
         assert!(
@@ -1290,13 +1292,13 @@ mod tests {
         let area = Tool::Burst.area(None, at).expect("área");
         let base1 = Shape::circle(point(s.pieces[1].cm).expect("p"), TOKEN_R_CM).expect("s");
         assert!(fraction_inside(base1, area) > 0, "sem muro, a 1 entraria");
-        let h = hits(&s, area, None, v.sight());
+        let h = hits(&s, &b, area, None, v.sight());
         assert!(h.iter().all(|h| h.piece != 1), "o muro tapa: {h:?}");
         assert!(h.iter().any(|h| h.piece == 0));
         // o trecho que não tapa deixa a explosão passar: no centro da 7, ao norte, ela pega a 6, ao sul
         let at = point(s.pieces[7].cm).expect("p");
         let area = Tool::Burst.area(None, at).expect("área");
-        let h = hits(&s, area, None, v.sight());
+        let h = hits(&s, &b, area, None, v.sight());
         assert!(h.iter().any(|h| h.piece == 6), "a grade não tapa: {h:?}");
         // e a visão: a 6 vê a 7 pela grade; a 0 não vê a 1; o jogador não vê a 9, e a régua não a conta
         assert!(v.sees(6, 7));
@@ -1785,6 +1787,7 @@ mod tests {
                 radius: TOKEN_R_CM,
                 foot: 0,
                 height: 170,
+                stance: Stance::Upright,
             },
             100,
         ))
@@ -2062,7 +2065,7 @@ mod tests {
                 origin: crate::math::Vec3::new(x as f32 / 100.0, 20.0, y as f32 / 100.0),
                 dir: crate::math::Vec3::new(0.0, -1.0, 0.0),
             };
-            let hit = crate::pick::pick(&s, &ray, crate::math::Vec3::new(1.0, 0.0, 0.0));
+            let hit = crate::pick::pick(&s, &ray, facing_south(&ray));
             let Some(crate::pick::Hit::Floor { y: got, .. }) = hit else {
                 panic!("({x}, {y}): {hit:?}")
             };
@@ -2091,8 +2094,15 @@ mod tests {
             origin: from,
             dir: middle - from,
         };
-        let hit = crate::pick::pick(&s, &ray, crate::math::Vec3::new(1.0, 0.0, 0.0));
+        let hit = crate::pick::pick(&s, &ray, facing_south(&ray));
         assert_eq!(hit, Some(crate::pick::Hit::Piece(0)));
+    }
+
+    fn facing_south(ray: &crate::camera::Ray) -> crate::perch::Eye {
+        crate::perch::Eye {
+            at: ray.origin,
+            right: crate::math::Vec3::new(1.0, 0.0, 0.0),
+        }
     }
 
     /// As paredes do fosso e os lados da ponte aparecem, e onde a rampa chega ao fundo não há parede.
@@ -2159,7 +2169,7 @@ mod tests {
             origin: crate::math::Vec3::new(11.0, 20.0, 9.0),
             dir: crate::math::Vec3::new(0.0, -1.0, 0.0),
         };
-        let hit = crate::pick::pick(&s, &ray, crate::math::Vec3::new(1.0, 0.0, 0.0));
+        let hit = crate::pick::pick(&s, &ray, facing_south(&ray));
         assert!(
             matches!(hit, Some(crate::pick::Hit::Floor { y, .. }) if y == 0.0),
             "{hit:?}"

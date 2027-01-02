@@ -6,8 +6,8 @@ use centelha_grid::board::batch::filter;
 use centelha_grid::board::number::renumber_kind;
 use centelha_grid::board::view::{Audience, View};
 use centelha_grid::board::{
-    Bump, Event, EventKind, Going, Intent, Refusal, Role, Through, TickMore, apply, history,
-    replay, restore, undo, validate, wire,
+    Bump, Event, EventKind, Going, Intent, Leg, On, Refusal, Rested, Role, Through, TickMore,
+    apply, history, replay, restore, undo, validate, wire,
 };
 use centelha_grid::clock::{ActionKind, Mode};
 use centelha_grid::door::{DoorAction, DoorUse};
@@ -871,6 +871,16 @@ fn the_wire_is_strict() {
             risen: vec![(1, true)],
             paths: vec![(1, vec![(p(3, 4), 0), (p(7, 8), 1000)])],
             users: vec![],
+            climbs: vec![(
+                1,
+                Rested {
+                    hold: None,
+                    legs: vec![Leg {
+                        on: On::Floor,
+                        points: vec![(3, 4, 0), (7, 8, 1000)],
+                    }],
+                },
+            )],
         },
     };
     let json = text(full.clone());
@@ -879,6 +889,7 @@ fn the_wire_is_strict() {
     let moved = renumber_kind(&full, &|n| n + 10);
     let (piece, _, drops, more) = completed(&moved);
     assert_eq!((piece, drops[0].0, more.paths[0].0), (11, 11, 11));
+    assert_eq!(more.climbs[0].0, 11);
     assert_eq!(
         (more.going[0].piece(), more.noise[0], more.in_gap[0]),
         (12, (1, 11), (1, 13))

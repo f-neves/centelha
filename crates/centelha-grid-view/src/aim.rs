@@ -69,7 +69,7 @@ impl Aim {
     ) {
         let swarm = |i: usize| scene.pieces.get(i).is_none_or(|p| p.swarm.is_some());
         self.pair = pair.filter(|&(a, t)| a != t && !swarm(a) && !swarm(t));
-        self.side = self.pair.and_then(|(a, t)| board::side(scene, a, t));
+        self.side = self.pair.and_then(|(a, t)| board::side(scene, board, a, t));
         self.high = self
             .pair
             .and_then(|(a, t)| elevation::high(scene, board, a, t));
@@ -116,7 +116,7 @@ impl Aim {
     }
 
     /// Lê a área da ferramenta ligada, lançada pela peça escolhida, e põe a forma dela na cena.
-    pub fn read_area(&mut self, scene: &mut Scene, sight: &Sight) {
+    pub fn read_area(&mut self, scene: &mut Scene, board: &Board, sight: &Sight) {
         let caster = scene
             .selected
             .and_then(|i| scene.pieces.get(i))
@@ -127,7 +127,7 @@ impl Aim {
             .zip(self.at)
             .and_then(|(t, at)| t.area(caster, at));
         self.hits = area
-            .map(|a| tick::hits(scene, a, scene.selected, sight))
+            .map(|a| tick::hits(scene, board, a, scene.selected, sight))
             .unwrap_or_default();
         self.origin = area.map(centelha_grid::area::Area::origin);
         scene.areas = area.map(tick::shape).into_iter().collect();
@@ -154,6 +154,18 @@ impl Aim {
         let mut text = board::side_text(self.side?).to_owned();
         if self.high == Some(true) {
             text.push_str(" · terreno alto");
+        }
+        for (i, who) in self
+            .pair
+            .map_or([None; 2], |(a, t)| {
+                [Some((t, "alvo")), Some((a, "quem golpeia"))]
+            })
+            .into_iter()
+            .flatten()
+        {
+            if let Some(p) = scene.pieces.get(i).and_then(|p| p.perch) {
+                text.push_str(&format!(" · {who} {}", p.note()[0]));
+            }
         }
         if let Some(t) = self.target {
             text.push_str(" · ");

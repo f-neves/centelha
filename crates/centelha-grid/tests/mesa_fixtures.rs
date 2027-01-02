@@ -15,9 +15,10 @@ use centelha_grid::board::wire::{
     self, event_from_json, event_to_json, intent_from_json, intent_to_json,
 };
 use centelha_grid::board::{
-    Board, Bump, ConditionMark, DoorBlow, Entering, Event, EventKind, Going, HpGesture, Intent,
-    Owner, Piece, PieceState, Rise, Role, TickMore, Vitals, apply, validate,
+    Board, Bump, Climbing, ConditionMark, DoorBlow, Entering, Event, EventKind, Face, Fall, Going,
+    HpGesture, Intent, Owner, Piece, PieceState, Rise, Role, TickMore, Vitals, apply, validate,
 };
+use centelha_grid::climb::Way;
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, Mode, MoveRefusal, OffBeat, Pace,
 };
@@ -132,6 +133,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 piece: 1,
                 body: piece(300, 200, Owner::Player(7)),
                 hp: None,
+                climbing: None,
             },
         ),
         ("retirada".into(), EventKind::Removed { piece: 3 }),
@@ -141,6 +143,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 piece: 1,
                 path: vec![p(300, 200), p(440, 450)],
                 cost: 286_532,
+                hold: None,
             },
         ),
         (
@@ -148,6 +151,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
             EventKind::Repositioned {
                 piece: 3,
                 to: p(700, 300),
+                hold: None,
             },
         ),
         (
@@ -295,6 +299,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
                     ..piece(700, 450, Owner::Master)
                 },
                 hp: None,
+                climbing: None,
             },
         ),
         ("restaurado".into(), EventKind::Restored { seq: 18 }),
@@ -512,6 +517,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 piece: 3,
                 body: piece(400, 300, Owner::Master),
                 hp: Some(hp(30, 0, 0, 0)),
+                climbing: None,
             },
         ),
         (
@@ -601,6 +607,31 @@ fn event_examples() -> Vec<(String, EventKind)> {
             "vida-dos-inimigos".into(),
             EventKind::FoesShown { on: true },
         ),
+        (
+            "despencou".into(),
+            EventKind::Fell {
+                falls: vec![
+                    Fall {
+                        piece: 1,
+                        height: 267,
+                        to: None,
+                        down: false,
+                    },
+                    Fall {
+                        piece: 3,
+                        height: 130,
+                        to: Some(p(250, 200)),
+                        down: false,
+                    },
+                    Fall {
+                        piece: 4,
+                        height: 90,
+                        to: None,
+                        down: true,
+                    },
+                ],
+            },
+        ),
     ]
 }
 
@@ -689,6 +720,15 @@ fn whole_piece() -> PieceState {
         }
     }
     PieceState::of(&board, 3).unwrap_or_else(|| bad("sem a peça"))
+}
+
+fn climbing(ceiling: bool) -> Climbing {
+    let pace = Pace {
+        movement_cm: 200,
+        dash_cm: 200,
+        run_cm: 200,
+    };
+    Climbing { pace, ceiling }
 }
 
 /// Um exemplo de cada intenção, com o nome do arquivo (a ordem, uma de cada tipo).
@@ -969,6 +1009,40 @@ fn intent_examples() -> Vec<(String, Intent)> {
             },
         ),
         ("mostrar-vida".into(), Intent::ShowFoes { on: true }),
+        (
+            "por-que-escala".into(),
+            Intent::PlaceClimber {
+                piece: 3,
+                body: piece(400, 300, Owner::Master),
+                climbing: climbing(true),
+                hp: None,
+                hidden: false,
+            },
+        ),
+        (
+            "por-escondida-que-escala".into(),
+            Intent::PlaceClimber {
+                piece: 3,
+                body: piece(400, 300, Owner::Master),
+                climbing: climbing(false),
+                hp: Some(hp(30, 0, 0, 0)),
+                hidden: true,
+            },
+        ),
+        order(
+            "trechos",
+            Order::Climb {
+                route: vec![
+                    Way::Floor(vec![p(300, 130)]),
+                    Way::Wall {
+                        wall: 0,
+                        face: Face::Right,
+                        points: vec![(200, 150), (300, 200)],
+                    },
+                ],
+                speed: 200,
+            },
+        ),
     ]
 }
 
@@ -3100,6 +3174,8 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(others(&s));
     files.extend(players_maps(&s));
     files.extend(seen_floor());
+    files.extend(the_chase());
+    files.extend(chase_over_the_floor());
     files.extend(s.files);
     files.extend(completing_reveals(&map_json));
     files.extend(one_piece_back(&map_json));
@@ -3259,6 +3335,147 @@ fn one_piece_back(map_json: &str) -> BTreeMap<String, String> {
     let all = Intent::Undo { seq, until: None };
     turn(&mut s, "desfazer-a-volta", &all, None);
     set_apart(s, "cenario-uma-peca/")
+}
+
+/// Outra partida curta, `cenario-perseguicao/`, no mapa dela: quatro peças do Mestre saem de dentro de um beco atrás da 1, e a de
+/// jogador, atrás da 1 também, dá a volta pelo outro lado do muro (ADR 0025). O Mestre completa a ordem de uma, e três Ticks fecham.
+fn the_chase() -> BTreeMap<String, String> {
+    let map_json = Map::from_json(CHASE_MAP)
+        .unwrap_or_else(|e| bad(&format!("{e}")))
+        .to_json();
+    let mut s = Scene::new(&map_json);
+    let reply = wire::new_combat(&map_json, "pgr");
+    s.record(
+        "novo-combate",
+        format!(
+            r#"{{"chamada":"novo_combate","mapa":"mapa-perseguicao.json","sistema":"pgr","resposta":{reply}}}"#
+        ),
+        &reply,
+    );
+    let all = [
+        (1, piece(800, 500, Owner::Player(7))),
+        (2, piece(480, 420, Owner::Master)),
+        (3, piece(480, 500, Owner::Master)),
+        (4, piece(480, 580, Owner::Master)),
+        (5, piece(400, 500, Owner::Master)),
+        (6, piece(200, 200, Owner::Player(8))),
+    ];
+    for (id, body) in all {
+        let put = Intent::Place { piece: id, body };
+        s.intent(&format!("por-a-peca-{id}"), "mestre", &put, None);
+    }
+    let rolls = (1..7).map(|id| (id, 12, 6)).collect();
+    s.intent("iniciativa", "mestre", &Intent::Initiative { rolls }, None);
+    for id in 2..7 {
+        let order = if id == 6 {
+            Order::Follow {
+                target: 1,
+                speed: 250,
+            }
+        } else {
+            Order::Approach {
+                target: 1,
+                speed: 250,
+                jump: false,
+            }
+        };
+        let give = Intent::Order { piece: id, order };
+        s.intent(&format!("a-peca-{id}-persegue"), "mestre", &give, None);
+    }
+    for _ in 0..3 {
+        s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+    }
+    let done = s.intent("completar", "mestre", &Intent::Complete { piece: 2 }, None);
+    assert_eq!(done["eventos"][0]["tipo"], "completada");
+    let mut files = set_apart(s, "cenario-perseguicao/");
+    files.insert("mapa-perseguicao.json".to_string(), map_json);
+    files
+}
+
+/// O mapa da perseguição: um beco aberto para a esquerda e um muro solto.
+const CHASE_MAP: &str = r#"{"version":4,"nome":"perseguicao","fonte":"Centelha","licenca":"x","largura":1000,"altura":1000,
+"regioes":[{"tipo":"piso","pontos":[[0,0],[1000,0],[1000,1000],[0,1000]]}],
+"muros":[{"de":[300,300],"ate":[600,300],"espessura":10,"tapa":true},
+{"de":[600,300],"ate":[600,700],"espessura":10,"tapa":true},
+{"de":[300,700],"ate":[600,700],"espessura":10,"tapa":true},
+{"de":[700,0],"ate":[700,300],"espessura":10,"tapa":false}],"beiras":[]}"#;
+
+/// O mapa do chão que o grupo não viu: um biombo, e do outro lado um fosso no caminho mais curto.
+const UNSEEN_MAP: &str = r#"{"version":4,"nome":"fosso","fonte":"Centelha","licenca":"x","largura":1000,"altura":600,
+"regioes":[{"tipo":"piso","pontos":[[0,0],[1000,0],[1000,600],[0,600]]},
+{"tipo":"piso","pontos":[[520,0],[640,0],[640,190],[520,190]],"altura":-400}],
+"muros":[{"de":[500,200],"ate":[500,600],"espessura":10,"tapa":true},
+{"de":[400,190],"ate":[500,190],"espessura":10,"tapa":true}],"beiras":[]}"#;
+
+/// O fechamento do Tick com a vista guardada, `chao-perseguicao/`: a peça de jogador persegue uma que outro do grupo vê, e no caminho
+/// há um fosso que ninguém viu. Com o chão na vista ela vai por ele, como se não houvesse; sem o chão (`""`), a resposta é a da
+/// `intencao`; a vista que não se lê recusa, e o Tick sem perseguição não a lê.
+fn chase_over_the_floor() -> BTreeMap<String, String> {
+    let close = intent_to_json(&Intent::CloseTick).unwrap_or_else(|e| bad(&format!("{e}")));
+    let start = |map_json: &str, chase: bool| {
+        let first = json(&wire::new_combat(map_json, "pgr"));
+        let mut now = b64_decode(first["instantaneo"].as_str().unwrap_or_default());
+        let place = |id, x, y, owner| Intent::Place {
+            piece: id,
+            body: piece(x, y, owner),
+        };
+        let mut steps = vec![
+            place(1, 300, 300, Owner::Player(7)),
+            place(2, 800, 300, Owner::Player(8)),
+            place(3, 700, 400, Owner::Master),
+            Intent::Initiative {
+                rolls: vec![(1, 12, 6), (2, 12, 6), (3, 12, 6)],
+            },
+        ];
+        if chase {
+            let order = Order::Follow {
+                target: 3,
+                speed: 100,
+            };
+            steps.push(Intent::Order { piece: 1, order });
+        }
+        for i in steps {
+            let i = intent_to_json(&i).unwrap_or_else(|e| bad(&format!("{e}")));
+            let reply = wire::intent(&now, map_json, "mestre", &i);
+            now = b64_decode(
+                json(&reply)["instantaneo"]
+                    .as_str()
+                    .unwrap_or_else(|| bad(&reply)),
+            );
+        }
+        now
+    };
+    let map_json = Map::from_json(UNSEEN_MAP)
+        .unwrap_or_else(|e| bad(&format!("{e}")))
+        .to_json();
+    let mut files = BTreeMap::from([("mapa-fosso.json".to_string(), map_json.clone())]);
+    let (chasing, still) = (start(&map_json, true), start(&map_json, false));
+    let mut told = Vec::new();
+    for (case, snapshot, view) in [
+        ("com-o-chao", &chasing, "chao"),
+        ("sem-o-chao-na-vista", &chasing, ""),
+        ("vista-invalida", &chasing, "{}"),
+        ("ninguem-persegue", &still, "{}"),
+    ] {
+        let reply = wire::intent_seen(snapshot, &map_json, "mestre", &close, KEY, view);
+        let plain = wire::intent(snapshot, &map_json, "mestre", &close);
+        assert_eq!(
+            reply == plain,
+            matches!(case, "sem-o-chao-na-vista" | "ninguem-persegue"),
+            "{case}: {reply}"
+        );
+        told.push(reply.contains("vista_invalida"));
+        let view = serde_json::to_string(view).unwrap_or_else(|e| bad(&format!("{e}")));
+        files.insert(
+            format!("chao-perseguicao/{case}.json"),
+            format!(
+                r#"{{"chamada":"intencao_vista","instantaneo_base64":"{}","papel":"mestre","chave":"{KEY}","intencao":{close},"vista_texto":{view},"resposta":{reply}}}"#,
+                wire::base64(snapshot)
+            ),
+        );
+    }
+    assert_eq!(told, [false, false, true, false]);
+    files
 }
 
 /// Outra partida curta, `cenario-janela/`: o jogador passa a peça 1 pela janela que o Mestre abriu, em 2 Ticks; o Mestre

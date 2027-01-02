@@ -379,7 +379,8 @@ fn the_hide_and_the_mark() {
             Change::Marked(LastSeen {
                 piece: 3,
                 pos: p(700, 450),
-                tick
+                tick,
+                hold: None,
             })
         ]
     );
@@ -509,7 +510,8 @@ fn the_changes() {
             Change::Marked(LastSeen {
                 piece: 3,
                 pos: p(700, 450),
-                tick: 1
+                tick: 1,
+                hold: None,
             })
         ]
     );
@@ -680,6 +682,7 @@ fn the_narration_table() {
         piece,
         path: vec![p(1, 1), p(2, 2)],
         cost: 9,
+        hold: None,
     };
     let clock = |piece| EventKind::Clock(ClockEvent::GiveUp { piece });
     let events: Vec<Event> = [
@@ -714,11 +717,13 @@ fn the_narration_table() {
             piece: 9,
             body: piece(1, 1, Owner::Player(7)),
             hp: None,
+            climbing: None,
         },
         EventKind::Removed { piece: 1 },
         EventKind::Repositioned {
             piece: 1,
             to: p(3, 3),
+            hold: None,
         },
         EventKind::Faced {
             piece: 1,
@@ -1098,6 +1103,7 @@ fn the_batch_that_does_not_fit() {
         piece: 9,
         pos: p(10, 10),
         tick: 1,
+        hold: None,
     });
     let one = v.pieces[0].clone();
     let mut moved = one.clone();
@@ -1265,6 +1271,7 @@ fn the_batch_json() {
                 piece: 2,
                 pos: p(5, 6),
                 tick: 2,
+                hold: None,
             }),
             Change::Doors(vec![KnownDoor {
                 wall: 1,
@@ -1499,12 +1506,15 @@ fn arb_view() -> impl Strategy<Value = View> {
                                 jump: false,
                             }),
                             passes: (side == 2).then_some(1 + k),
+                            climbing: None,
                         }),
+                        hold: None,
                     }),
                     _ => v.marks.push(LastSeen {
                         piece: id,
                         pos: p(10 * k, 5),
                         tick: side + 1,
+                        hold: None,
                     }),
                 }
             }

@@ -7,6 +7,7 @@ use centelha_grid::Point;
 use centelha_grid::ground::{Ground, GroundLevel, Slope};
 use centelha_grid::path::Wall;
 use centelha_grid::sight::{Bystander, CoverLevel, Sight, Viewer};
+use centelha_grid::stance::Stance;
 
 #[allow(clippy::panic)]
 fn bad<T>(what: &str) -> T {
@@ -23,6 +24,7 @@ fn body(x: i32, y: i32, radius: i32, foot: i32, height: i32) -> Viewer {
         radius,
         foot,
         height,
+        stance: Stance::Upright,
     }
 }
 

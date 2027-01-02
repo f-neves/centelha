@@ -24,6 +24,8 @@
 //!   escondida à vista deixa a marca só se o Mestre escolheu (a `marca` da `escondida`); a escondida longe da vista
 //!   mantém a marca que havia.
 //!
+//! - **o apoio** ([`SeenHold`], ADR 0024) de quem está na parede ou no teto vai com a peça e com a marca, com as pontas do muro do mapa
+//!   dos jogadores. Como ela escala, só na peça de jogador;
 //! - **o chão** ([`SeenFloor`], `board::floor`), só no combate que nasceu com ele ([`Memory::Floor`]): quem liga é a
 //!   própria vista anterior, e a de um combate de antes segue sem ele até o fim.
 //!
@@ -44,12 +46,14 @@ use std::collections::BTreeSet;
 
 use super::floor::{FLOOR_BYTES, FLOOR_BYTES_MAX, FLOOR_WORK, Glance, SeenFloor};
 use super::objects::KnownObject;
+use super::shown::Faces;
 use super::{
-    Board, Owner, Piece,
+    Board, Climbing, Owner, Piece, foot,
     intent::{at_hand, viewer},
     vitals::is_faint,
     write_order,
 };
+use crate::climb::Way;
 use crate::clock::{ActionKind, Clock, Mode, Pace, PieceClock};
 use crate::door::Wear;
 use crate::door::sees_gap_middle;
@@ -59,6 +63,7 @@ use crate::hash::Canonical;
 use crate::known::FloorEye;
 use crate::map::{DoorState, Map, Opening};
 use crate::path::{Wall, check_path};
+use crate::run::Runs;
 use crate::sight::{Eye, Sight, Viewer};
 use crate::tick::Order;
 use crate::timing::TimingPhase;
@@ -98,6 +103,27 @@ pub struct Own {
     /// O raio do indivíduo, só no enxame ([`SeenPiece::swarm`]): por onde a peça passa. Fica nos campos do dono porque,
     /// com o bestiário público, diria ao grupo qual é a criatura.
     pub passes: Option<i32>,
+    /// Como a peça escala, só na do jogador: na do Mestre, com o bestiário público, diria qual é a criatura (ADR 0024, item 7).
+    pub climbing: Option<Climbing>,
+}
+
+/// O apoio de quem está fora do chão, como o grupo o vê (ADR 0024, item 7). O lado da parede é o do `pos`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeenHold {
+    /// Numa parede.
+    Wall {
+        /// As pontas do muro no mapa dos jogadores. O número do muro do Mestre diria onde está uma secreta.
+        ends: (Point, Point),
+        /// A altura do centro da base, em cm absolutos.
+        z: i32,
+        /// Para onde a peça olha no plano da parede: ao longo do muro, da primeira ponta à segunda, e para cima.
+        look: Dir,
+    },
+    /// No teto.
+    Ceiling {
+        /// A altura do teto, em cm absolutos.
+        z: i32,
+    },
 }
 
 /// O que o grupo sabe da Vida e das condições de uma peça que vê (ADR 0021, item 6).
@@ -136,6 +162,8 @@ pub struct SeenPiece {
     pub swarm: bool,
     /// A Vida e as condições.
     pub vitals: SeenVitals,
+    /// O apoio, na parede ou no teto.
+    pub hold: Option<SeenHold>,
     /// Os campos do dono: nas peças de jogador e nos aliados com `mostra_intencoes`.
     pub own: Option<Own>,
 }
@@ -166,6 +194,8 @@ pub struct LastSeen {
     pub pos: Point,
     /// O Tick da vista em que ela foi vista por último.
     pub tick: u32,
+    /// O apoio em que ela estava.
+    pub hold: Option<SeenHold>,
 }
 
 /// A vista de uma audiência: as peças em ordem de número, as portas em ordem de muro e as marcas em ordem de peça.
@@ -237,6 +267,9 @@ fn own(board: &Board, id: u32, p: &Piece) -> Own {
         time: clock.piece(id).cloned(),
         order: board.orders().get(id).cloned(),
         passes: p.swarm,
+        climbing: matches!(p.owner, Owner::Player(_))
+            .then(|| board.climbers().get(id).map(|c| c.climbing))
+            .flatten(),
     }
 }
 
@@ -276,6 +309,8 @@ fn body(board: &Board, (id, p): (u32, &Piece), ally: bool, own: Option<Own>) -> 
         ally,
         swarm: p.swarm.is_some(),
         vitals: seen_vitals(board, id, p),
+        // quem o diz é o `project_with`, que tem os muros dos jogadores
+        hold: None,
         own,
     }
 }
@@ -296,7 +331,8 @@ pub(super) fn visible<'a>(
     let ground = players.ground();
     let eyes = board.pieces().iter();
     let eyes = eyes.filter(|&(&id, p)| is_eye(audience, board, id, p));
-    let party: Vec<Viewer> = eyes.map(|(_, p)| viewer(&ground, p)).collect();
+    let party = eyes.map(|(&id, p)| viewer(board, (&bare, &ground), (id, p)));
+    let party: Vec<Viewer> = party.collect();
     let ids = board.objects().seen(&bare, &sight, &party);
     let with = board
         .objects()
@@ -304,11 +340,17 @@ pub(super) fn visible<'a>(
     (Cow::Owned(with.into_owned()), ids)
 }
 
+/// Muros de altura cheia tapam toda a silhueta de `to` do olho `eye`, que é o de `from`.
+fn covers(eye: &mut Eye, (from, to): (&Viewer, &Viewer)) -> bool {
+    let (center, half) = to.outline(from.eye_at());
+    eye.covers(center, half)
+}
+
 /// As peças que a audiência vê, das que `only` aceita, e os olhos do grupo, que são todos, com o chão e a visão do mapa dos
-/// jogadores já montados. É a parte da vista que não depende das portas conhecidas nem da vista anterior.
+/// jogadores já montados. `map` é o do Mestre. É a parte da vista que não depende das portas conhecidas nem da vista anterior.
 fn sighted_with(
     board: &Board,
-    (ground, sight): (&Ground, &Sight),
+    (map, ground, sight): (&Map, &Ground, &Sight),
     audience: Audience,
     only: &dyn Fn(u32) -> bool,
 ) -> (Vec<SeenPiece>, Vec<Viewer>) {
@@ -316,10 +358,10 @@ fn sighted_with(
         .pieces()
         .iter()
         .filter(|&(&id, p)| is_eye(audience, board, id, p))
-        .map(|(_, p)| viewer(ground, p))
+        .map(|(&id, p)| viewer(board, (map, ground), (id, p)))
         .collect();
     // o índice de cada olho do grupo; o de cada peça de fora, só quando a ida já saiu tapada
-    let mut eyes: Vec<Eye> = party.iter().map(|w| sight.eye(w.pos)).collect();
+    let mut eyes: Vec<Eye> = party.iter().map(|w| sight.eye(w.eye_at())).collect();
     let mut pieces = Vec::new();
     for (&id, p) in board.pieces().iter() {
         if !only(id) {
@@ -333,14 +375,15 @@ fn sighted_with(
             let own = shows_intents.then(|| own(board, id, p));
             pieces.push(body(board, (id, p), true, own));
         } else {
-            let v = viewer(ground, p);
+            let v = viewer(board, (map, ground), (id, p));
             let mut own_eye: Option<Eye> = None;
             let seen = party.iter().zip(eyes.iter_mut()).any(|(&w, eye)| {
                 // os dois sentidos atrás de muros de altura cheia: não se veem, sem a conta dos raios
-                let hidden = eye.covers(v.pos, v.radius)
-                    && own_eye
-                        .get_or_insert_with(|| sight.eye(v.pos))
-                        .covers(w.pos, w.radius);
+                let hidden = covers(eye, (&w, &v))
+                    && covers(
+                        own_eye.get_or_insert_with(|| sight.eye(v.eye_at())),
+                        (&v, &w),
+                    );
                 !hidden && sight.sees_with_height(Some(ground), w, v)
             });
             if seen {
@@ -396,7 +439,7 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
         Cow::Owned(m) => Cow::Owned(board.doors().players_map(m).0),
     };
     let (ground, sight) = (players.ground(), solid_map.sight_with(&states));
-    let (mut pieces, party) = sighted_with(board, (&ground, &sight), audience, &|_| true);
+    let (mut pieces, party) = sighted_with(board, (map, &ground, &sight), audience, &|_| true);
     let clock = board.clock();
     let seen: BTreeSet<u32> = pieces.iter().map(|q| q.piece).collect();
     // a ordem que mira uma peça que o grupo não vê não vai: nem na narração, nem aqui. Nem a de caminho que cruza um muro
@@ -407,11 +450,31 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
         let mut known = players.openings().iter().map(Opening::wall);
         known.find(|&w| origin.get(w).is_some_and(|from| from[..] == [wall]))
     };
+    let faces = Faces::new(map, &players, &origin);
     for q in &mut pieces {
+        let hold = board.climbers().get(q.piece).and_then(|c| c.hold);
+        q.hold = hold.and_then(|h| faces.hold(h));
         let Some(own) = q.own.as_mut() else { continue };
         door_numbers(own, clock, number);
         let Some(order) = &own.order else { continue };
         let (line, speed) = match order {
+            Order::Climb { route, speed } => {
+                let solid = solid.get_or_insert_with(|| solid_walls(&players));
+                let hides = passes_through(map, faces.runs(), solid, (q.pos, q.radius), route);
+                let told = faces.order_out(route, hold).filter(|_| !hides);
+                let speed = *speed;
+                let parked = Order::GoAlong {
+                    path: vec![q.pos],
+                    speed,
+                    jump: false,
+                };
+                let own_piece = matches!(own.owner, Owner::Player(_));
+                own.order = match told {
+                    Some(route) => Some(Order::Climb { route, speed }),
+                    None => own_piece.then_some(parked),
+                };
+                continue;
+            }
             Order::Approach { target, .. } | Order::Follow { target, .. } => {
                 if !seen.contains(target) {
                     own.order = None;
@@ -452,6 +515,7 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
                     piece: q.piece,
                     pos: q.pos,
                     tick: prev.tick,
+                    hold: q.hold,
                 }),
         );
         marks.sort_by_key(|m| m.piece);
@@ -495,7 +559,7 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
             key: condition.is_some_and(|c| c.2.make.key && at_hand(board, &furnished, c.1)),
         });
     }
-    let place = (&*solid_map, &ground, &states[..]);
+    let place = (map, &*solid_map, &ground, &states[..]);
     for wall in doors_given_away(board, place, &pieces, &doors) {
         if let Some(d) = doors.iter_mut().find(|d| d.wall == wall) {
             d.state = DoorState::Open;
@@ -507,7 +571,7 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
         Memory::Nothing => None,
         Memory::Floor | Memory::View(_) => floor_now(
             board,
-            (&players, &solid_map, &ground),
+            (map, &players, &solid_map, &ground),
             (&pieces, &doors, open),
             memory,
         ),
@@ -560,10 +624,10 @@ fn shown_open(players: &Map, eyes: &[FloorEye], mut open: Vec<usize>) -> Vec<(us
 /// atrás de muros de altura cheia. Se podia ser vista por outra porta, nenhuma das duas sai daqui.
 ///
 /// A resposta sai só do que a vista mostra: o lugar e o raio das peças, os olhos à vista e as portas. A altura da peça não
-/// entra, porque a vista não a diz. O estado verdadeiro só poupa trabalho: a porta de que a peça precisa está sempre aberta.
+/// entra, porque a vista não a diz: na parede, onde ela muda o que se vê de cima, conta a que a vista dá. O estado verdadeiro só poupa trabalho: a porta de que a peça precisa está sempre aberta.
 fn doors_given_away(
     board: &Board,
-    (players, ground, states): (&Map, &Ground, &[(usize, DoorState)]),
+    (map, players, ground, states): (&Map, &Map, &Ground, &[(usize, DoorState)]),
     pieces: &[SeenPiece],
     doors: &[KnownDoor],
 ) -> Vec<usize> {
@@ -582,7 +646,12 @@ fn doors_given_away(
             continue;
         };
         let ours = is_eye(Audience::Players, board, q.piece, p);
-        if ours { &mut eyes } else { &mut met }.push(viewer(ground, p));
+        let mut body = *p;
+        if q.own.is_none() && board.climbers().contains(q.piece) {
+            body.height = q.height;
+        }
+        let v = viewer(board, (map, ground), (q.piece, &body));
+        if ours { &mut eyes } else { &mut met }.push(v);
     }
     // a que só um aliado escondido vê não conta: a porta diria que ele está ali
     let sight = players.sight_with(states);
@@ -593,11 +662,12 @@ fn doors_given_away(
     // as que ficam tapadas de todos os olhos com as aberturas nestes estados
     let covered = |states: &[(usize, DoorState)], met: &[Viewer]| -> Vec<Viewer> {
         let sight = players.sight_with(states);
-        let mut from: Vec<(Viewer, Eye)> = eyes.iter().map(|&w| (w, sight.eye(w.pos))).collect();
+        let mut from: Vec<(Viewer, Eye)> =
+            eyes.iter().map(|&w| (w, sight.eye(w.eye_at()))).collect();
         let hidden = |v: &Viewer| {
-            let mut back = sight.eye(v.pos);
+            let mut back = sight.eye(v.eye_at());
             from.iter_mut()
-                .all(|(w, eye)| eye.covers(v.pos, v.radius) && back.covers(w.pos, w.radius))
+                .all(|(w, eye)| covers(eye, (w, v)) && covers(&mut back, (v, w)))
         };
         met.iter().copied().filter(hidden).collect()
     };
@@ -616,7 +686,7 @@ fn doors_given_away(
 /// O chão visto de agora: o de antes, com o que as peças à vista ensinam. `None` se a vista anterior não o leva.
 fn floor_now(
     board: &Board,
-    (players, solid, ground): (&Map, &Map, &Ground),
+    (map, players, solid, ground): (&Map, &Map, &Map, &Ground),
     (pieces, doors, open): (&[SeenPiece], &[KnownDoor], Vec<usize>),
     memory: Memory<'_>,
 ) -> Option<SeenFloor> {
@@ -625,7 +695,7 @@ fn floor_now(
         Some(v) => v.floor.clone()?,
         None => SeenFloor::new(players),
     };
-    let (eyes, others) = floor_eyes(board, ground, pieces, previous);
+    let (eyes, others) = floor_eyes(board, (map, ground), pieces, previous);
     let tick = board.clock().tick();
     let glance = Glance {
         players,
@@ -644,7 +714,7 @@ fn floor_now(
 /// vista, com as desmaiadas do grupo, só pelo chão embaixo delas. O aliado escondido não está em nenhuma das duas listas.
 fn floor_eyes(
     board: &Board,
-    ground: &Ground,
+    (map, ground): (&Map, &Ground),
     pieces: &[SeenPiece],
     previous: Option<&View>,
 ) -> (Vec<FloorEye>, Vec<(Point, i32)>) {
@@ -654,7 +724,10 @@ fn floor_eyes(
             continue;
         };
         if !is_eye(Audience::Players, board, q.piece, p) {
-            others.push((q.pos, q.radius));
+            // quem está na parede ou no teto não mostra o chão de baixo
+            if q.hold.is_none() {
+                others.push((q.pos, q.radius));
+            }
             continue;
         }
         let stood = previous.and_then(|v| {
@@ -663,13 +736,14 @@ fn floor_eyes(
             // a peça do Mestre que já estava à vista e virou aliada começa a ver agora, e a que acordou, de novo
             let ours = b.ally || matches!(&b.own, Some(o) if matches!(o.owner, Owner::Player(_)));
             let was_eye = ours && !b.vitals.faint;
-            Some(was_eye && (b.pos, b.standing, b.height) == (q.pos, q.standing, q.height))
+            let was = (b.pos, b.standing, b.height, b.hold);
+            Some(was_eye && was == (q.pos, q.standing, q.height, q.hold))
         });
         eyes.push(FloorEye {
             viewer: Viewer {
                 // o corpo inteiro, também no enxame: é o chão debaixo dele que conta
                 radius: p.radius,
-                ..viewer(ground, p)
+                ..viewer(board, (map, ground), (q.piece, p))
             },
             moved: stood != Some(true),
         });
@@ -697,6 +771,52 @@ pub fn solid_walls(players: &Map) -> Vec<Wall> {
         open.binary_search(&(at - 1)).is_err()
     });
     walls
+}
+
+/// Se a ordem por trechos, da peça que está em `at`, passa no chão ou no teto por um dos muros `walls`, que pode ser uma secreta. No teto,
+/// por cima do muro que não chega até ele passa qualquer um.
+fn passes_through(
+    map: &Map,
+    runs: &Runs<'_>,
+    walls: &[Wall],
+    (mut at, radius): (Point, i32),
+    route: &[Way],
+) -> bool {
+    for way in route {
+        let points = match way {
+            Way::Floor(points) | Way::Ceiling(points) => points,
+            Way::Wall { wall, face, points } => {
+                // o fim do trecho pode ficar em outro muro da mesma parede. Além dela, a peça não passa dali
+                let end = runs.get(*wall).and_then(|(run, part)| {
+                    let shift = part.shift;
+                    let along = shift.at(points.last()?.0);
+                    foot(&run.axis, shift.face(*face), along, radius)
+                });
+                let Some(end) = end else {
+                    return false;
+                };
+                at = end;
+                continue;
+            }
+        };
+        let line: Vec<Point> = std::iter::once(at).chain(points.iter().copied()).collect();
+        let full = |w: &Wall| {
+            let top = w.heights().map_or(i32::MAX, |h| h.1);
+            map.ceiling_at(at).is_none_or(|z| top >= z)
+        };
+        let hit = match way {
+            Way::Ceiling(_) => {
+                let walls: Vec<Wall> = walls.iter().copied().filter(full).collect();
+                crosses(&walls, &line)
+            }
+            _ => crosses(walls, &line),
+        };
+        if hit {
+            return true;
+        }
+        at = line.last().copied().unwrap_or(at);
+    }
+    false
 }
 
 /// Se a linha `line`, da largura da menor peça (1 cm de raio), cruza ou encosta num dos muros `walls`.
@@ -746,7 +866,7 @@ pub(crate) fn seen_among(
     let states = board.doors().players_states(map);
     let (ground, sight) = (players.ground(), players.sight_with(&states));
     let only = |id| ids.contains(&id);
-    let (pieces, _) = sighted_with(board, (&ground, &sight), audience, &only);
+    let (pieces, _) = sighted_with(board, (map, &ground, &sight), audience, &only);
     pieces.iter().map(|q| q.piece).collect()
 }
 
@@ -769,7 +889,7 @@ pub fn seen_now(board: &Board, map: &Map, audience: Audience) -> Seen {
     let (players, origin) = board.doors().players_map(map);
     let states = board.doors().players_states(map);
     let (ground, sight) = (players.ground(), players.sight_with(&states));
-    let (pieces, party) = sighted_with(board, (&ground, &sight), audience, &|_| true);
+    let (pieces, party) = sighted_with(board, (map, &ground, &sight), audience, &|_| true);
     let doors = players
         .openings()
         .iter()
@@ -793,10 +913,9 @@ pub(super) fn sees_floor(board: &Board, players: &Map, audience: Audience, at: P
     let z = ground.surface_ceil(at);
     let mut eyes = board.pieces().iter();
     eyes.any(|(&id, p)| {
-        let v = viewer(&ground, p);
-        let foot = v.foot.max(ground.surface_ceil(v.pos));
-        let eye = foot.saturating_add(v.height);
-        is_eye(audience, board, id, p) && sight.clear_with_height(Some(&ground), v.pos, eye, at, z)
+        let v = viewer(board, (players, &ground), (id, p));
+        let (from, eye) = v.eye(Some(&ground));
+        is_eye(audience, board, id, p) && sight.clear_with_height(Some(&ground), from, eye, at, z)
     })
 }
 
@@ -806,6 +925,24 @@ fn len32(n: usize) -> u32 {
 
 fn point(c: &mut Canonical, p: Point) {
     c.i32(p.x()).i32(p.y());
+}
+
+impl SeenHold {
+    /// 1 na parede, com as pontas, a altura e a direção; 2 no teto, com a altura.
+    fn write(&self, c: &mut Canonical) {
+        match self {
+            Self::Wall { ends, z, look } => {
+                let (dx, dy) = look.components();
+                c.u8(1);
+                point(c, ends.0);
+                point(c, ends.1);
+                c.i32(*z).i32(dx).i32(dy);
+            }
+            Self::Ceiling { z } => {
+                c.u8(2).i32(*z);
+            }
+        }
+    }
 }
 
 impl SeenVitals {
@@ -849,9 +986,13 @@ impl View {
     /// - A porta: o muro (`u32`), as pontas (x e y de cada uma, `i32`) e o estado (`u8`, 0 aberta, 1 fechada, 2 e 3 as
     ///   danificadas, 4 quebrada; mais 8 na que o grupo tem por trancada, e mais 16 com a chave à vista).
     /// - A marca: a peça (`u32`), x e y (`i32`) e o Tick (`u32`).
+    /// - Na peça fora do chão, mais 32 no `u8` de pé, e o apoio no fim dela (`u8` 1 na parede, com as pontas, a altura e a direção em
+    ///   `i32`; 2 no teto, com a altura). Na que diz como escala, mais 2 no `u8` dos campos do dono, e os três passos (`i32`) e se vai
+    ///   ao teto (`u8`) no fim deles.
     ///
     /// Com o chão visto, seguem um `u8` 1 e os bytes dele. Com objetos, um `u8` 2, a contagem (`u32`) e cada um
-    /// (o tipo, os sinais, a altura e os pontos). Sem um e sem outro, nada: a vista de antes tem os bytes de antes.
+    /// (o tipo, os sinais, a altura e os pontos). Com marca de quem estava fora do chão, um `u8` 3, a contagem (`u32`) e, de cada uma, a
+    /// peça (`u32`) e o apoio. Sem nenhum, nada: a vista de antes tem os bytes de antes.
     pub fn write(&self, c: &mut Canonical) {
         c.u8(VIEW_VERSION);
         c.u8(match self.audience {
@@ -872,14 +1013,20 @@ impl View {
                 .i32(q.radius)
                 .i32(q.height)
                 .u32(q.side)
-                .u8(u8::from(q.standing) + 2 * u8::from(q.swarm) + q.vitals.bits())
+                .u8(u8::from(q.standing)
+                    + 2 * u8::from(q.swarm)
+                    + q.vitals.bits()
+                    + 32 * u8::from(q.hold.is_some()))
                 .u8(match q.support {
                     Support::Biped => 0,
                     Support::Quadruped => 1,
                     Support::Other => 2,
                 })
                 .u8(u8::from(q.ally))
-                .u8(u8::from(q.own.is_some()));
+                .u8(match &q.own {
+                    None => 0,
+                    Some(o) => 1 + 2 * u8::from(o.climbing.is_some()),
+                });
             if let Some(o) = &q.own {
                 match o.owner {
                     Owner::Master => c.u8(0),
@@ -920,8 +1067,17 @@ impl View {
                         write_order(order, c);
                     }
                 }
+                if let Some(k) = o.climbing {
+                    c.i32(k.pace.movement_cm)
+                        .i32(k.pace.dash_cm)
+                        .i32(k.pace.run_cm)
+                        .u8(u8::from(k.ceiling));
+                }
             }
             q.vitals.write(c);
+            if let Some(h) = &q.hold {
+                h.write(c);
+            }
         }
         c.u32(len32(self.doors.len()));
         for d in &self.doors {
@@ -951,6 +1107,15 @@ impl View {
             c.u8(2).u32(len32(self.objects.len()));
             for k in &self.objects {
                 k.write(c);
+            }
+        }
+        let up = self.marks.iter().filter_map(|m| Some((m.piece, m.hold?)));
+        let up: Vec<(u32, SeenHold)> = up.collect();
+        if !up.is_empty() {
+            c.u8(3).u32(len32(up.len()));
+            for (piece, hold) in up {
+                c.u32(piece);
+                hold.write(c);
             }
         }
     }

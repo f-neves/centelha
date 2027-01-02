@@ -11,7 +11,7 @@ use centelha_grid::map::{Object, ObjectKind, OpeningKind, RegionKind};
 use crate::drawing::{Drawing, Gap, Part};
 use crate::edit::{self, Chosen, Refusal, WallLook};
 use crate::editor::Editor;
-use crate::guide::Guide;
+use crate::guide::{Guide, whole};
 use crate::snap::{GRID, Snapped};
 use crate::view::View;
 use crate::{Opened, hit, objects, snap};
@@ -44,6 +44,10 @@ pub enum Tool {
     Edge,
     /// Um objeto do tipo, a cada clique.
     Object(ObjectKind),
+    /// Arrastar a imagem por baixo do desenho, sem encaixe.
+    MoveGuide,
+    /// Dois cliques na imagem. A distância entre eles vem depois ([`Board::scale_guide`]).
+    ScaleGuide,
 }
 
 impl Tool {
@@ -55,6 +59,11 @@ impl Tool {
     /// Se o clique sem arrasto começa um polígono.
     fn polygon(self) -> bool {
         matches!(self, Self::Floor | Self::Difficult | Self::Level)
+    }
+
+    /// Se ela mexe na imagem, e não no desenho.
+    pub fn on_guide(self) -> bool {
+        matches!(self, Self::MoveGuide | Self::ScaleGuide)
     }
 }
 
@@ -77,6 +86,8 @@ enum Drag {
         gap: usize,
         hold: i32,
     },
+    /// A imagem por baixo do desenho.
+    Guide,
 }
 
 /// O quadro como está agora, com o gesto pela metade.
@@ -104,6 +115,8 @@ pub struct Board {
     tool: Tool,
     chosen: Chosen,
     line: Vec<Point>,
+    /// Os pontos da escala da imagem: até dois.
+    span: Vec<Point>,
     drag: Option<Drag>,
     /// O ponteiro: onde desceu, e onde está, em pixels.
     down: (f64, f64),
@@ -142,6 +155,7 @@ impl Board {
             tool: Tool::Choose,
             chosen: Chosen::new(),
             line: Vec::new(),
+            span: Vec::new(),
             drag: None,
             down: (0.0, 0.0),
             at: None,
@@ -167,6 +181,11 @@ impl Board {
 
     pub fn chosen(&self) -> &Chosen {
         &self.chosen
+    }
+
+    /// Os pontos já postos da escala da imagem.
+    pub fn span(&self) -> &[Point] {
+        &self.span
     }
 
     /// Se há um gesto ou uma linha pela metade.
@@ -198,9 +217,10 @@ impl Board {
         let end = self.finish();
         self.show_group(None);
         // o quadro ao lado é o do objeto novo, e não o do que estava escolhido
-        if matches!(tool, Tool::Object(_)) {
+        if matches!(tool, Tool::Object(_)) || tool.on_guide() {
             self.chosen.clear();
         }
+        self.span.clear();
         self.tool = tool;
         end
     }
@@ -216,6 +236,9 @@ impl Board {
 
     /// O ponteiro encaixado, para desenhar.
     fn mark(&self) -> Option<Snapped> {
+        if self.tool.on_guide() {
+            return None;
+        }
         let p = self.view.map(self.at?);
         if matches!(self.tool, Tool::Object(_)) {
             return snap::step(self.editor.drawing(), p, self.off);
@@ -240,11 +263,14 @@ impl Board {
         if self.editor.locked() {
             return Err(Refusal::Locked);
         }
+        if self.tool.on_guide() {
+            return self.press_guide(at);
+        }
         let Some(mark) = self.mark() else {
             return Ok(());
         };
         match self.tool {
-            Tool::Choose => {}
+            Tool::Choose | Tool::MoveGuide | Tool::ScaleGuide => {}
             Tool::Room | Tool::Ramp => self.drag = Some(Drag::New(mark.at)),
             tool if tool.polygon() && self.line.is_empty() => {
                 self.drag = Some(Drag::New(mark.at));
@@ -267,6 +293,29 @@ impl Board {
             }
         }
         Ok(())
+    }
+
+    /// O clique na imagem: começa a movê-la, ou põe um ponto da escala. O terceiro ponto recomeça.
+    fn press_guide(&mut self, at: (f64, f64)) -> Done {
+        if self.editor.drawing().guide.is_none() {
+            return Err(Refusal::Missing);
+        }
+        if self.tool == Tool::MoveGuide {
+            self.drag = Some(Drag::Guide);
+            return Ok(());
+        }
+        let p = self.free(at).ok_or(Refusal::OffMap)?;
+        if self.span.len() > 1 {
+            self.span.clear();
+        }
+        self.span.push(p);
+        Ok(())
+    }
+
+    /// O centímetro sob o ponteiro, dentro do mapa ou fora: a imagem pode passar dele.
+    fn free(&self, at: (f64, f64)) -> Option<Point> {
+        let (x, y) = self.view.map(at);
+        Point::new(whole(x), whole(y)).ok()
     }
 
     fn opening(&self) -> OpeningKind {
@@ -416,6 +465,12 @@ impl Board {
                 edit::shift(d, &self.chosen, to.x() - anchor.x(), to.y() - anchor.y())?;
                 Ok(self.chosen.clone())
             }
+            Drag::Guide => {
+                let start = self.view.map(self.down);
+                let g = d.guide.ok_or(Refusal::Missing)?;
+                d.guide = Some(g.moved(whole(p.0 - start.0), whole(p.1 - start.1))?);
+                Ok(self.chosen.clone())
+            }
             Drag::Vertex(part, i) => {
                 let skip = Chosen::from([part]);
                 let to = self.snapped(p, &skip).ok_or(Refusal::OffMap)?.at;
@@ -511,14 +566,15 @@ impl Board {
         if self.tool == Tool::Choose {
             self.chosen.clear();
         }
+        self.span.clear();
         self.tool = Tool::Choose;
         Ok(())
     }
 
-    /// Desfaz: o último ponto da linha, se há uma; senão, o último passo.
+    /// Desfaz: o último ponto da linha ou da escala, se há um; senão, o último passo.
     pub fn undo(&mut self) -> bool {
         self.show_group(None);
-        if self.line.pop().is_some() {
+        if self.line.pop().is_some() || self.span.pop().is_some() {
             return true;
         }
         let done = self.editor.undo();
@@ -529,15 +585,27 @@ impl Board {
     /// Refaz.
     pub fn redo(&mut self) -> bool {
         self.show_group(None);
+        self.span.clear();
         let done = self.line.is_empty() && self.editor.redo();
         self.prune();
         done
     }
 
-    /// Tira da escolha o que não existe mais.
+    /// Tira da escolha o que não existe mais, e da mão a ferramenta da imagem, se ela se foi.
     fn prune(&mut self) {
         let d = self.editor.drawing();
         self.chosen.retain(|p| d.has(*p));
+        if self.tool.on_guide() && d.guide.is_none() {
+            self.leave_guide();
+        }
+    }
+
+    /// Larga a ferramenta da imagem, com os pontos da escala. Quem escolhe uma parte passa a mexer nela, e não na imagem.
+    fn leave_guide(&mut self) {
+        if self.tool.on_guide() {
+            self.span.clear();
+            self.tool = Tool::Choose;
+        }
     }
 
     /// Uma mudança no que está escolhido, feita de uma vez. O que ela devolve passa a ser a escolha.
@@ -597,12 +665,16 @@ impl Board {
         })
     }
 
-    /// Empurra o que está escolhido, em cm. A abertura sozinha anda pelo muro dela.
+    /// Empurra o que está escolhido, em cm. A abertura sozinha anda pelo muro dela. Com a ferramenta que move a imagem, é ela
+    /// que anda.
     ///
     /// # Errors
     ///
-    /// As de [`edit::shift`] e de [`edit::set_opening`].
+    /// As de [`edit::shift`], de [`edit::set_opening`] e de [`Guide::moved`].
     pub fn nudge(&mut self, dx: i32, dy: i32) -> Done {
+        if let (Tool::MoveGuide, Some(g)) = (self.tool, self.editor.drawing().guide) {
+            return self.set_guide(Some(g.moved(dx, dy)?));
+        }
         self.change(|d, chosen| {
             let (Some(&Part::Gap(wall, gap)), 1) = (chosen.first(), chosen.len()) else {
                 edit::shift(d, chosen, dx, dy)?;
@@ -639,11 +711,13 @@ impl Board {
         let at = all.iter().position(|p| Some(p) == now);
         let next = at.and_then(|i| all.get(i + 1)).or_else(|| all.first());
         self.chosen = next.copied().into_iter().collect();
+        self.leave_guide();
     }
 
     /// Escolhe só esta parte, se ela existe.
     pub fn choose(&mut self, part: Part) {
         self.chosen = Chosen::from([part]);
+        self.leave_guide();
         self.prune();
     }
 
@@ -701,7 +775,26 @@ impl Board {
         self.change(|d, chosen| {
             d.guide = guide;
             Ok(chosen.clone())
-        })
+        })?;
+        // os pontos eram da imagem como ela estava
+        self.span.clear();
+        self.prune();
+        Ok(())
+    }
+
+    /// Acerta a escala da imagem: entre os dois pontos postos há `cm`. Depois, volta a escolher.
+    ///
+    /// # Errors
+    ///
+    /// Sem imagem ou sem os dois pontos, e as de [`Guide::scaled`]. Os pontos ficam, para tentar outra distância.
+    pub fn scale_guide(&mut self, cm: i32) -> Done {
+        let g = self.editor.drawing().guide.ok_or(Refusal::Missing)?;
+        let &[a, b] = self.span.as_slice() else {
+            return Err(Refusal::GuidePoints);
+        };
+        self.set_guide(Some(g.scaled(a, b, cm)?))?;
+        self.tool = Tool::Choose;
+        Ok(())
     }
 
     /// Muda o tamanho do mapa.
@@ -776,6 +869,12 @@ impl Board {
             match objects::put(&mut next, kind, self.turned, mark.at) {
                 Ok(_) => out.drawing = next,
                 Err(why) => out.refused = Some(why),
+            }
+        }
+        if self.tool == Tool::ScaleGuide {
+            out.line.clone_from(&self.span);
+            if let ([_], Some(at)) = (self.span.as_slice(), self.at) {
+                out.line.extend(self.free(at));
             }
         }
         if let (Some(last), Some(mark)) = (self.line.last(), out.mark) {

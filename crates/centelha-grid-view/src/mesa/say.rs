@@ -310,6 +310,10 @@ impl Table {
                 };
                 format!("{} esbarrou {into} e parou.", self.who(*piece))
             }
+            EventKind::Fell { falls } => {
+                let each: Vec<String> = falls.iter().map(|f| self.fell(f)).collect();
+                each.join(" ")
+            }
             EventKind::BumpsOmitted { count } => {
                 format!("esbarrões deste Tick fora da lista: {count}.")
             }

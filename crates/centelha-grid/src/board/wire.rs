@@ -30,19 +30,22 @@ use std::fmt;
 use super::batch::{
     Change, ViewBatch, apply_batch as apply_view_batch, canonical, filter_with as filter_view,
 };
+use super::climbs::drawn_fits;
+use super::falls::{Fall, HEIGHT_MAX};
 use super::number::{Key, renumber_batch, renumber_intent, renumber_view, to_audience, to_engine};
 use super::objects::{Arranged, Kept, KnownObject};
 use super::view::{
-    Audience, KnownDoor, LastSeen, Memory, Own, SeenPiece, SeenVitals, VIEW_VERSION, View,
-    project_with,
+    Audience, KnownDoor, LastSeen, Memory, Own, SeenHold, SeenPiece, SeenVitals, VIEW_VERSION,
+    View, project_with,
 };
 use super::vitals::{CONDITIONS_MAX, is_condition_id};
 use super::{
-    ApplyError, Board, BoardError, Bump, ConditionMark, DoorBlow, EVENT_VERSION, Entering, Event,
-    EventKind, Going, HpGesture, Intent, MAX_PIECES, Owner, PIECE_LOG_BYTES_MAX, Piece, PieceState,
-    ROUTE_MAX, Refusal, Rise, Role, TICK_END, TICK_PATH_POINTS_MAX, TICK_PATHS_MAX, Through,
-    TickMore, Vitals,
+    ApplyError, Board, BoardError, Bump, Climber, Climbing, ConditionMark, DoorBlow, EVENT_VERSION,
+    Entering, Event, EventKind, Face, Going, Hold, HpGesture, Intent, Leg, MAX_PIECES, On, Owner,
+    PIECE_LOG_BYTES_MAX, Piece, PieceState, ROUTE_MAX, Refusal, Rested, Rise, Role, TICK_END,
+    TICK_PATH_POINTS_MAX, TICK_PATHS_MAX, Through, TickMore, Vitals,
 };
+use crate::climb::Way;
 use crate::clock::{
     Action, ActionKind, ById, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal,
     OffBeat, Pace, PieceClock, Running,
@@ -156,6 +159,9 @@ impl From<JsonError> for WireError {
 // As palavras do formato
 
 const SUPPORTS: [&str; 3] = ["bipede", "quadrupede", "outro"];
+const HOLDS: [&str; 2] = ["parede", "teto"];
+const WAYS: [&str; 3] = ["chao", "parede", "teto"];
+const FACES: [&str; 2] = ["esquerda", "direita"];
 const DOOR_STATES: [&str; 2] = ["aberta", "fechada"];
 const DOOR_WEAR: [&str; 2] = ["danificada", "quebrada"];
 const DOOR_ACTIONS: [&str; 6] = [
@@ -462,12 +468,105 @@ fn read_condition(f: &Fields<'_>) -> Result<String, WireError> {
     }
 }
 
-/// O corpo da peça que entra, com a `vida` só se ela a tem.
-fn write_body(o: &mut Out, p: &Piece, hp: Option<Wounds>) {
+/// Como a peça escala, só se escala.
+fn write_climbing(o: &mut Out, climbing: Option<Climbing>) {
+    if let Some(c) = climbing {
+        o.key("escalada")
+            .open()
+            .key("batalha")
+            .int(i64::from(c.pace.movement_cm))
+            .key("arranque")
+            .int(i64::from(c.pace.dash_cm))
+            .key("corrida")
+            .int(i64::from(c.pace.run_cm))
+            .key("teto")
+            .flag(c.ceiling)
+            .close();
+    }
+}
+
+fn read_climbing(f: &Fields<'_>) -> Result<Option<Climbing>, WireError> {
+    if !f.has("escalada") {
+        return Ok(None);
+    }
+    let keys = &["batalha", "arranque", "corrida", "teto"];
+    let g = Fields::of(f.get("escalada")?, "escalada", keys, &[])?;
+    let pace = Pace {
+        movement_cm: g.i32("batalha")?,
+        dash_cm: g.i32("arranque")?,
+        run_cm: g.i32("corrida")?,
+    };
+    let ceiling = g.flag("teto")?;
+    let climbing = Climbing { pace, ceiling };
+    let fits = climbing.is_valid().then_some(climbing);
+    fits.map(Some).ok_or(WireError::OutOfRange("escalada"))
+}
+
+/// O apoio fora do chão, só se a peça está num.
+fn write_hold(o: &mut Out, hold: Option<Hold>) {
+    let Some(hold) = hold else {
+        return;
+    };
+    o.key("apoio").open().key("em");
+    match hold {
+        Hold::Wall {
+            wall,
+            face,
+            along,
+            z,
+            facing,
+        } => {
+            o.word(HOLDS[0]).key("muro").index(wall);
+            o.key("lado").word(match face {
+                Face::Left => FACES[0],
+                Face::Right => FACES[1],
+            });
+            o.key("s").int(i64::from(along)).key("z").int(i64::from(z));
+            o.key("direcao").dir(facing);
+        }
+        Hold::Ceiling { z } => {
+            o.word(HOLDS[1]).key("z").int(i64::from(z));
+        }
+    }
+    o.close();
+}
+
+fn read_hold(f: &Fields<'_>) -> Result<Option<Hold>, WireError> {
+    if !f.has("apoio") {
+        return Ok(None);
+    }
+    let v = f.get("apoio")?;
+    let g = match peek(v, "em") {
+        Some("parede") => &["em", "muro", "lado", "s", "z", "direcao"][..],
+        _ => &["em", "z"],
+    };
+    let g = Fields::of(v, "apoio", g, &[])?;
+    let kind = g.word("em", &HOLDS)?;
+    let high = i64::from(COORD_MAX);
+    let z = i32::try_from(g.int("z", -high, high)?).map_err(|_| WireError::OutOfRange("z"))?;
+    Ok(Some(if kind == 1 {
+        Hold::Ceiling { z }
+    } else {
+        Hold::Wall {
+            wall: usize::try_from(g.u32("muro")?).map_err(|_| WireError::OutOfRange("muro"))?,
+            face: match g.word("lado", &FACES)? {
+                0 => Face::Left,
+                _ => Face::Right,
+            },
+            along: g.i32("s")?,
+            z,
+            facing: g.dir("direcao")?,
+        }
+    }))
+}
+
+/// O corpo da peça que entra, com a `vida` e a `escalada` só se ela as tem.
+fn write_body(o: &mut Out, p: &Piece, hp: Option<Wounds>, climbing: Option<Climbing>) {
     write_numbers(o, p);
     if hp.is_some() {
         write_hp(o, hp);
     }
+    write_climbing(o, climbing);
     o.close();
 }
 
@@ -628,8 +727,105 @@ fn write_order(o: &mut Out, order: &Order) {
                 .int(i64::from(*target));
             o.key("passo").int(i64::from(*speed));
         }
+        Order::Climb { route, speed } => {
+            o.key("tipo").word("trechos").key("trechos").list();
+            for way in route {
+                o.open();
+                match way {
+                    Way::Floor(path) => {
+                        write_on(o, On::Floor);
+                        o.key("pontos").points(path);
+                    }
+                    Way::Ceiling(path) => {
+                        write_on(o, On::Ceiling);
+                        o.key("pontos").points(path);
+                    }
+                    Way::Wall { wall, face, points } => {
+                        write_on(o, On::Wall(*wall, *face));
+                        o.key("pontos").list();
+                        for (s, z) in points {
+                            o.list().int(i64::from(*s)).int(i64::from(*z)).end();
+                        }
+                        o.end();
+                    }
+                }
+                o.close();
+            }
+            o.end().key("passo").int(i64::from(*speed));
+        }
     }
     o.close();
+}
+
+/// O apoio de um trecho: `em` e, na parede, `muro` e `lado`.
+fn write_on(o: &mut Out, on: On) {
+    o.key("em").word(match on {
+        On::Floor => WAYS[0],
+        On::Wall(..) => WAYS[1],
+        On::Ceiling => WAYS[2],
+    });
+    if let On::Wall(wall, face) = on {
+        o.key("muro").index(wall).key("lado").word(match face {
+            Face::Left => FACES[0],
+            Face::Right => FACES[1],
+        });
+    }
+}
+
+/// O inverso do [`write_on`], com os `pontos` do trecho, cada um com dois números.
+fn read_way(v: &Json, key: &'static str) -> Result<(On, Vec<[i32; 2]>), WireError> {
+    let keys: &[&str] = match peek(v, "em") {
+        Some("parede") => &["em", "muro", "lado", "pontos"],
+        _ => &["em", "pontos"],
+    };
+    let f = Fields::of(v, key, keys, &[])?;
+    let on = match f.word("em", &WAYS)? {
+        0 => On::Floor,
+        2 => On::Ceiling,
+        _ => {
+            let face = match f.word("lado", &FACES)? {
+                0 => Face::Left,
+                _ => Face::Right,
+            };
+            On::Wall(wall(&f)?, face)
+        }
+    };
+    let list = f.list("pontos")?;
+    if list.len() > ROUTE_MAX {
+        return Err(WireError::OutOfRange("pontos"));
+    }
+    Ok((
+        on,
+        list.iter()
+            .map(|v| pair(v, "pontos"))
+            .collect::<Result<_, _>>()?,
+    ))
+}
+
+/// Os trechos da ordem. Os limites quem confere é o [`super::climbs::shape`], na leitura do evento e no pedido.
+fn read_route(f: &Fields<'_>) -> Result<Vec<Way>, WireError> {
+    let list = f.list("trechos")?;
+    if list.len() > ROUTE_MAX {
+        return Err(WireError::OutOfRange("trechos"));
+    }
+    let ways = list.iter().map(|v| {
+        let (on, pairs) = read_way(v, "trechos")?;
+        let points = || {
+            let point = |&[x, y]: &[i32; 2]| Point::new(x, y);
+            let all: Result<Vec<_>, _> = pairs.iter().map(point).collect();
+            all.map_err(|_| WireError::OutOfRange("pontos"))
+        };
+        Ok(match on {
+            On::Floor => Way::Floor(points()?),
+            On::Ceiling => Way::Ceiling(points()?),
+            On::Wall(wall, face) => Way::Wall {
+                wall,
+                face,
+                points: pairs.iter().map(|&[s, z]| (s, z)).collect(),
+            },
+        })
+    });
+    ways.collect()
 }
 
 /// O feitio da porta. A Absorção e a Vida próprias são `null` na que tem as do material.
@@ -847,6 +1043,7 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::Moved { .. } => "movida",
         EventKind::Repositioned { .. } => "reposicionada",
         EventKind::Downed { .. } => "caida",
+        EventKind::Fell { .. } => "despencou",
         EventKind::Stood { .. } => "de_pe",
         EventKind::Faced { .. } => "virada",
         EventKind::Clock(_) => "relogio",
@@ -964,9 +1161,14 @@ fn stored_len(json: &str) -> usize {
 fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
     o.key("tipo").word(event_name(kind));
     match kind {
-        EventKind::Placed { piece, body, hp } => {
+        EventKind::Placed {
+            piece,
+            body,
+            hp,
+            climbing,
+        } => {
             o.key("peca").int(i64::from(*piece)).key("corpo");
-            write_body(o, body, *hp);
+            write_body(o, body, *hp, *climbing);
         }
         EventKind::HpSet {
             piece,
@@ -1028,6 +1230,21 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             };
             o.close().key("pos").point(*pos);
         }
+        EventKind::Fell { falls } => {
+            o.key("quedas").list();
+            for f in falls {
+                o.open().key("peca").int(i64::from(f.piece));
+                o.key("altura").int(i64::from(f.height));
+                if let Some(to) = f.to {
+                    o.key("lugar").point(to);
+                }
+                if f.down {
+                    o.key("caida").flag(true);
+                }
+                o.close();
+            }
+            o.end();
+        }
         EventKind::BumpsOmitted { count } => {
             o.key("quantos").int(i64::from(*count));
         }
@@ -1042,15 +1259,22 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
                 .key("marca")
                 .flag(*mark);
         }
-        EventKind::Moved { piece, path, cost } => {
+        EventKind::Moved {
+            piece,
+            path,
+            cost,
+            hold,
+        } => {
             o.key("peca").int(i64::from(*piece));
             o.key("caminho").points(path).key("custo").big(*cost);
+            write_hold(o, *hold);
         }
-        EventKind::Repositioned { piece, to } => {
+        EventKind::Repositioned { piece, to, hold } => {
             o.key("peca")
                 .int(i64::from(*piece))
                 .key("destino")
                 .point(*to);
+            write_hold(o, *hold);
         }
         EventKind::Faced { piece, facing } => {
             o.key("peca")
@@ -1249,7 +1473,7 @@ fn write_going(o: &mut Out, going: &[Going]) {
 }
 
 /// A peça inteira do `peca_devolvida`: o `corpo`, e o `tempo`, a `ordem`, a `escondida` (a marca) e a `aliada` (as
-/// intenções), a `vida` e as `condicoes` só se ela os tem.
+/// intenções), a `vida`, as `condicoes`, a `escalada` e o `apoio` só se ela os tem.
 fn write_whole(o: &mut Out, s: &PieceState) {
     o.open().key("corpo");
     write_piece(o, &s.body);
@@ -1280,6 +1504,8 @@ fn write_whole(o: &mut Out, s: &PieceState) {
         }
         o.end();
     }
+    write_climbing(o, s.climber.map(|c| c.climbing));
+    write_hold(o, s.climber.and_then(|c| c.hold));
     o.close();
 }
 
@@ -1292,6 +1518,8 @@ fn read_whole(v: &Json) -> Result<PieceState, WireError> {
         "vida",
         "nao_desmaia",
         "condicoes",
+        "escalada",
+        "apoio",
     ];
     let f = Fields::of(v, "estado", &["corpo"], more)?;
     let mut vitals = Vitals {
@@ -1315,6 +1543,12 @@ fn read_whole(v: &Json) -> Result<PieceState, WireError> {
         }
     }
     let flag = |key| f.has(key).then(|| f.flag(key)).transpose();
+    let hold = read_hold(&f)?;
+    let climber = read_climbing(&f)?.map(|climbing| Climber { climbing, hold });
+    // só quem escala sai do chão
+    if hold.is_some() && climber.is_none() {
+        return Err(WireError::MissingField("escalada"));
+    }
     Ok(PieceState {
         body: read_piece(f.get("corpo")?)?,
         time: f
@@ -1328,6 +1562,7 @@ fn read_whole(v: &Json) -> Result<PieceState, WireError> {
         hidden: flag("escondida")?,
         ally: flag("aliada")?,
         vitals,
+        climber,
     })
 }
 
@@ -1409,6 +1644,143 @@ fn write_more(o: &mut Out, more: &TickMore) {
         }
         o.end();
     }
+    if !more.climbs.is_empty() {
+        o.key("apoios").list();
+        for (id, r) in &more.climbs {
+            o.list().int(i64::from(*id)).list();
+            match r.hold {
+                None => {}
+                Some(Hold::Ceiling { z }) => {
+                    o.int(i64::from(z));
+                }
+                Some(Hold::Wall {
+                    wall,
+                    face,
+                    along,
+                    z,
+                    facing,
+                }) => {
+                    o.index(wall).word(face_word(face)).int(i64::from(along));
+                    o.int(i64::from(z)).dir(facing);
+                }
+            }
+            o.end();
+            if !r.legs.is_empty() {
+                o.list();
+                for leg in &r.legs {
+                    o.list();
+                    match leg.on {
+                        On::Floor => o.word(WAYS[0]),
+                        On::Ceiling => o.word(WAYS[2]),
+                        On::Wall(wall, face) => o.index(wall).word(face_word(face)),
+                    };
+                    o.list();
+                    for (a, b, at) in &leg.points {
+                        o.list().int(i64::from(*a)).int(i64::from(*b));
+                        o.int(i64::from(*at)).end();
+                    }
+                    o.end().end();
+                }
+                o.end();
+            }
+            o.end();
+        }
+        o.end();
+    }
+}
+
+fn face_word(face: Face) -> &'static str {
+    match face {
+        Face::Left => FACES[0],
+        Face::Right => FACES[1],
+    }
+}
+
+/// Os `apoios`, que faltam quando ninguém passou pela parede nem pelo teto: a peça, onde se apoia (nada no chão, a altura no teto, e na
+/// parede o muro, o lado, o lugar, a altura e a direção) e os trechos. Se cada um serve no mapa, quem confere é o `apply`.
+fn read_climbs(
+    f: &Fields<'_>,
+    positions: &[(u32, Point)],
+) -> Result<Vec<(u32, Rested)>, WireError> {
+    const KEY: &str = "apoios";
+    let rows = |v: &Json| match v {
+        Json::List(parts) => Ok(parts.clone()),
+        _ => Err(WireError::WrongType(KEY)),
+    };
+    let high = i64::from(COORD_MAX);
+    let height = |v: &Json| {
+        i32::try_from(int_of(v, KEY, -high, high)?).map_err(|_| WireError::OutOfRange(KEY))
+    };
+    let face = |wall: &Json, face: &Json| -> Result<(usize, Face), WireError> {
+        let wall = usize::try_from(u32_of(wall, KEY)?).map_err(|_| WireError::OutOfRange(KEY))?;
+        Ok((wall, [Face::Left, Face::Right][word_of(face, KEY, &FACES)?]))
+    };
+    let leg = |v: &Json| {
+        let parts = rows(v)?;
+        let (on, points) = match parts.as_slice() {
+            [word, points] => match word_of(word, KEY, &WAYS)? {
+                0 => (On::Floor, points),
+                2 => (On::Ceiling, points),
+                _ => return Err(WireError::BadValue(KEY)),
+            },
+            [wall, side, points] => {
+                let (wall, face) = face(wall, side)?;
+                (On::Wall(wall, face), points)
+            }
+            _ => return Err(WireError::BadValue(KEY)),
+        };
+        let point = |v: &Json| match rows(v)?.as_slice() {
+            [a, b, at] => {
+                let at = u16::try_from(u32_of(at, KEY)?);
+                let at = at.map_err(|_| WireError::OutOfRange(KEY))?;
+                Ok((i32_of(a, KEY)?, i32_of(b, KEY)?, at))
+            }
+            _ => Err(WireError::BadValue(KEY)),
+        };
+        let points = rows(points)?.iter().map(point).collect::<Result<_, _>>()?;
+        Ok(Leg { on, points })
+    };
+    let mut out: Vec<(u32, Rested)> = Vec::new();
+    let mut drawn = 0;
+    for v in some_list(f, KEY, MAX_PIECES)? {
+        let parts = rows(v)?;
+        let (piece, hold, legs) = match parts.as_slice() {
+            [piece, hold] => (piece, hold, Vec::new()),
+            [piece, hold, legs] => {
+                let legs = rows(legs)?.iter().map(leg).collect::<Result<Vec<_>, _>>()?;
+                if legs.is_empty() {
+                    return Err(WireError::BadValue(KEY));
+                }
+                (piece, hold, legs)
+            }
+            _ => return Err(WireError::BadValue(KEY)),
+        };
+        let piece = u32_of(piece, KEY)?;
+        let hold = match rows(hold)?.as_slice() {
+            [] => None,
+            [z] => Some(Hold::Ceiling { z: height(z)? }),
+            [wall, side, along, z, facing] => {
+                let (wall, face) = face(wall, side)?;
+                let [dx, dy] = pair(facing, KEY)?;
+                Some(Hold::Wall {
+                    wall,
+                    face,
+                    along: i32_of(along, KEY)?,
+                    z: height(z)?,
+                    facing: Dir::new(dx, dy).map_err(|_| WireError::OutOfRange(KEY))?,
+                })
+            }
+            _ => return Err(WireError::BadValue(KEY)),
+        };
+        drawn += usize::from(!legs.is_empty());
+        let at = positions.iter().find(|p| p.0 == piece).map(|p| p.1);
+        let in_order = out.last().is_none_or(|l| l.0 < piece);
+        if !in_order || !drawn_fits(hold, &legs, at) || drawn > TICK_PATHS_MAX {
+            return Err(WireError::BadValue(KEY));
+        }
+        out.push((piece, Rested { hold, legs }));
+    }
+    Ok(out)
 }
 
 /// O evento em JSON canônico. Recusa só o número que passaria de [`MAX_SAFE`] (`Unsafe`).
@@ -1456,8 +1828,12 @@ pub fn intent_name(i: &Intent) -> &'static str {
         Intent::PlaceHidden { .. } => "por_escondida",
         Intent::Ally { .. } => "aliar",
         Intent::Unally { .. } => "desaliar",
-        Intent::PlaceWithHp { hidden: false, .. } => "por",
-        Intent::PlaceWithHp { hidden: true, .. } => "por_escondida",
+        Intent::PlaceWithHp { hidden: false, .. } | Intent::PlaceClimber { hidden: false, .. } => {
+            "por"
+        }
+        Intent::PlaceWithHp { hidden: true, .. } | Intent::PlaceClimber { hidden: true, .. } => {
+            "por_escondida"
+        }
         Intent::Hp { gesture, .. } => match gesture {
             HpGesture::Hurt(..) | HpGesture::KnockOut(_) => "ferir",
             HpGesture::Heal(_) | HpGesture::HealAggravated(_) => "curar",
@@ -1487,7 +1863,17 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
             piece, body, hp, ..
         } => {
             o.key("peca").int(i64::from(*piece)).key("corpo");
-            write_body(&mut o, body, Some(*hp));
+            write_body(&mut o, body, Some(*hp), None);
+        }
+        Intent::PlaceClimber {
+            piece,
+            body,
+            climbing,
+            hp,
+            ..
+        } => {
+            o.key("peca").int(i64::from(*piece)).key("corpo");
+            write_body(&mut o, body, *hp, Some(*climbing));
         }
         Intent::Hp { piece, gesture } => {
             o.key("peca").int(i64::from(*piece));
@@ -1877,7 +2263,7 @@ fn name_version(name: &str) -> u8 {
         | "ajustar_objeto" | "tirar_objeto" | "objeto_golpeado" | "golpear_objeto" | "caida"
         | "de_pe" | "cair" | "levantar" | "vida" | "condicao" | "ferir" | "curar"
         | "ajustar_vida" | "marcar" | "desmarcar" | "nao_desmaia" | "vida_dos_inimigos"
-        | "mostrar_vida" => 2,
+        | "mostrar_vida" | "despencou" => 2,
         _ => EVENT_VERSION,
     }
 }
@@ -1907,19 +2293,25 @@ fn head<'a>(v: &'a Json, within: &'static str, names: &[&str]) -> Result<&'a str
     }
 }
 
-/// O corpo da peça que entra, com a Vida dela, se a tem.
-fn read_body(v: &Json) -> Result<(Piece, Option<Wounds>), WireError> {
-    let piece = read_numbers(v, &["enxame", "vida"])?;
+/// O corpo da peça que entra, com a Vida dela e como ela escala, se os tem.
+fn read_placed(v: &Json) -> Result<(Piece, Option<Wounds>, Option<Climbing>), WireError> {
+    let piece = read_numbers(v, &["enxame", "vida", "escalada"])?;
+    let Json::Object(list) = v else {
+        return Err(WireError::WrongType("corpo"));
+    };
+    Ok((piece, read_body_hp(v)?, read_climbing(&Fields(list))?))
+}
+
+fn read_body_hp(v: &Json) -> Result<Option<Wounds>, WireError> {
     let Json::Object(list) = v else {
         return Err(WireError::WrongType("corpo"));
     };
     let f = Fields(list);
     if !f.has("vida") {
-        return Ok((piece, None));
+        return Ok(None);
     }
     // o `null` escrito daria outro texto para o mesmo evento
-    let hp = read_hp(&f)?.ok_or(WireError::BadValue("vida"))?;
-    Ok((piece, Some(hp)))
+    read_hp(&f)?.ok_or(WireError::BadValue("vida")).map(Some)
 }
 
 fn read_piece(v: &Json) -> Result<Piece, WireError> {
@@ -2040,13 +2432,14 @@ fn read_action(v: &Json) -> Result<Action, WireError> {
 }
 
 fn read_order(v: &Json) -> Result<Order, WireError> {
-    let kinds = ["ir", "caminho", "encontro", "seguir", "usar"];
+    let kinds = ["ir", "caminho", "encontro", "seguir", "usar", "trechos"];
     let keys: &[&str] = match peek(v, "tipo") {
         Some("ir") => &["destino", "passo", "salto"],
         Some("caminho") => &["pontos", "passo", "salto"],
         Some("encontro") => &["alvo", "passo", "salto"],
         Some("seguir") => &["alvo", "passo"],
         Some("usar") => &["muro", "acao", "pontos", "passo"],
+        Some("trechos") => &["trechos", "passo"],
         _ => &[],
     };
     let f = Fields::of(v, "ordem", &["tipo"], keys)?;
@@ -2070,6 +2463,10 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
             target: f.u32("alvo")?,
             speed: f.i32("passo")?,
         },
+        5 => Order::Climb {
+            route: read_route(&f)?,
+            speed: f.i32("passo")?,
+        },
         _ => {
             let (wall, what) = read_use(&f)?;
             Order::Use {
@@ -2082,7 +2479,7 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
     })
 }
 
-const EVENT_NAMES: [&str; 30] = [
+const EVENT_NAMES: [&str; 31] = [
     "colocada",
     "retirada",
     "movida",
@@ -2113,6 +2510,7 @@ const EVENT_NAMES: [&str; 30] = [
     "condicao",
     "nao_desmaia",
     "vida_dos_inimigos",
+    "despencou",
 ];
 
 const CLOCK_NAMES: [&str; 9] = [
@@ -2192,8 +2590,10 @@ fn kind_from(
     let keys: &[&str] = match name {
         "colocada" => &["peca", "corpo"],
         "retirada" => &["peca"],
+        // a narração do lote não diz o apoio: o número do muro é o do mapa do Mestre
+        "movida" if with_positions => &["peca", "caminho", "custo", "apoio"],
         "movida" => &["peca", "caminho", "custo"],
-        "reposicionada" => &["peca", "destino"],
+        "reposicionada" => &["peca", "destino", "apoio"],
         "virada" => &["peca", "direcao"],
         "porta" => &["muro", "estado", "revelou", "sabem"],
         "porta_ajustada" => &["muro", "estado", "revelou", "feitio", "ferida", "sabem"],
@@ -2220,6 +2620,7 @@ fn kind_from(
             "levantaram",
             "sem_lugar",
             "caminhos",
+            "apoios",
         ],
         "tick" => &["tick", "recusas", "saltos"],
         "completada" => &[
@@ -2236,12 +2637,14 @@ fn kind_from(
             "levantaram",
             "sem_lugar",
             "caminhos",
+            "apoios",
         ],
         "peca_devolvida" => &["peca", "evento", "refaz", "estado", "seguem"],
         "desfeito" | "restaurado" => &["evento"],
         "escondida" => &["peca", "marca"],
         "mostrada" | "sem_aliado" | "caida" => &["peca"],
         "de_pe" => &["peca", "lugar"],
+        "despencou" => &["quedas"],
         "vida" => &["peca", "gesto", "valor", "vida", "caiu"],
         "nao_desmaia" => &["peca", "sim", "caiu", "de_pe"],
         "vida_dos_inimigos" => &["a_vista"],
@@ -2257,9 +2660,14 @@ fn kind_from(
         let f = Fields::of(v, "evento", envelope, keys)?;
         match name {
             "colocada" => {
-                let (body, hp) = read_body(f.get("corpo")?)?;
+                let (body, hp, climbing) = read_placed(f.get("corpo")?)?;
                 let piece = f.u32("peca")?;
-                EventKind::Placed { piece, body, hp }
+                EventKind::Placed {
+                    piece,
+                    body,
+                    hp,
+                    climbing,
+                }
             }
             "vida" => EventKind::HpSet {
                 piece: f.u32("peca")?,
@@ -2291,10 +2699,12 @@ fn kind_from(
                 piece: f.u32("peca")?,
                 path: f.points("caminho")?,
                 cost: f.big("custo")?,
+                hold: read_hold(&f)?,
             },
             "reposicionada" => EventKind::Repositioned {
                 piece: f.u32("peca")?,
                 to: f.point("destino")?,
+                hold: read_hold(&f)?,
             },
             "caida" => EventKind::Downed {
                 piece: f.u32("peca")?,
@@ -2305,6 +2715,9 @@ fn kind_from(
                     Json::Null => None,
                     _ => Some(f.point("lugar")?),
                 },
+            },
+            "despencou" => EventKind::Fell {
+                falls: read_falls(&f)?,
             },
             "virada" => EventKind::Faced {
                 piece: f.u32("peca")?,
@@ -2577,6 +2990,28 @@ fn read_going(f: &Fields<'_>, drops: &[(u32, JumpDown)]) -> Result<Vec<Going>, W
     Ok(going)
 }
 
+/// As quedas do `despencou`: pelo menos uma, em ordem de peça e sem repetição.
+fn read_falls(f: &Fields<'_>) -> Result<Vec<Fall>, WireError> {
+    f.get("quedas")?;
+    let one = |v: &Json| {
+        let f = Fields::of(v, "quedas", &["peca", "altura", "lugar", "caida"], &[])?;
+        Ok(Fall {
+            piece: f.u32("peca")?,
+            height: i32::try_from(f.int("altura", 0, i64::from(HEIGHT_MAX))?)
+                .map_err(|_| WireError::OutOfRange("altura"))?,
+            to: f.has("lugar").then(|| f.point("lugar")).transpose()?,
+            down: read_only_true(&f, "caida")?,
+        })
+    };
+    let falls = some_list(f, "quedas", MAX_PIECES)?.iter().map(one);
+    let falls: Vec<Fall> = falls.collect::<Result<_, WireError>>()?;
+    if falls.windows(2).all(|w| w[0].piece < w[1].piece) {
+        Ok(falls)
+    } else {
+        Err(WireError::BadValue("quedas"))
+    }
+}
+
 /// A lista opcional `key` do `tick`, com até `max` itens: vazia quando falta, e a vazia escrita não é canônica.
 fn some_list<'a>(f: &Fields<'a>, key: &'static str, max: usize) -> Result<&'a [Json], WireError> {
     if !f.has(key) {
@@ -2707,6 +3142,7 @@ fn read_more(
     let mut more = TickMore {
         going: read_going(f, drops)?,
         paths: Vec::new(),
+        climbs: read_climbs(f, positions)?,
         ..read_doors_of_tick(f)?
     };
     if !f.has("caminhos") {
@@ -2875,15 +3311,22 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         "por" | "por_escondida" => {
             let piece = f.u32("peca")?;
             let hidden = name == "por_escondida";
-            match read_body(f.get("corpo")?)? {
-                (body, Some(hp)) => Intent::PlaceWithHp {
+            match read_placed(f.get("corpo")?)? {
+                (body, hp, Some(climbing)) => Intent::PlaceClimber {
+                    piece,
+                    body,
+                    climbing,
+                    hp,
+                    hidden,
+                },
+                (body, Some(hp), None) => Intent::PlaceWithHp {
                     piece,
                     body,
                     hp,
                     hidden,
                 },
-                (body, None) if hidden => Intent::PlaceHidden { piece, body },
-                (body, None) => Intent::Place { piece, body },
+                (body, None, None) if hidden => Intent::PlaceHidden { piece, body },
+                (body, None, None) => Intent::Place { piece, body },
             }
         }
         "ferir" => {
@@ -3101,6 +3544,50 @@ pub fn role_to_text(r: Role) -> String {
 // ---------------------------------------------------------------------------------------------------------------
 // A vista (ADR 0018)
 
+/// O apoio na vista, só de quem está fora do chão.
+fn write_seen_hold(o: &mut Out, hold: Option<SeenHold>) {
+    let Some(hold) = hold else {
+        return;
+    };
+    o.key("no_alto").open().key("em");
+    match hold {
+        SeenHold::Wall { ends, z, look } => {
+            o.word(HOLDS[0]).key("pontas").points(&[ends.0, ends.1]);
+            o.key("z").int(i64::from(z)).key("direcao").dir(look);
+        }
+        SeenHold::Ceiling { z } => {
+            o.word(HOLDS[1]).key("z").int(i64::from(z));
+        }
+    }
+    o.close();
+}
+
+fn read_seen_hold(f: &Fields<'_>) -> Result<Option<SeenHold>, WireError> {
+    if !f.has("no_alto") {
+        return Ok(None);
+    }
+    let v = f.get("no_alto")?;
+    let keys = match peek(v, "em") {
+        Some("parede") => &["em", "pontas", "z", "direcao"][..],
+        _ => &["em", "z"],
+    };
+    let g = Fields::of(v, "no_alto", keys, &[])?;
+    let kind = g.word("em", &HOLDS)?;
+    let high = i64::from(COORD_MAX);
+    let z = i32::try_from(g.int("z", -high, high)?).map_err(|_| WireError::OutOfRange("z"))?;
+    if kind == 1 {
+        return Ok(Some(SeenHold::Ceiling { z }));
+    }
+    match g.points("pontas")?[..] {
+        [a, b] if a != b => Ok(Some(SeenHold::Wall {
+            ends: (a, b),
+            z,
+            look: g.dir("direcao")?,
+        })),
+        _ => Err(WireError::BadValue("pontas")),
+    }
+}
+
 fn write_seen(o: &mut Out, q: &SeenPiece) {
     o.open().key("peca").int(i64::from(q.piece));
     o.key("pos").point(q.pos);
@@ -3127,6 +3614,7 @@ fn write_seen(o: &mut Out, q: &SeenPiece) {
         }
         o.end();
     }
+    write_seen_hold(o, q.hold);
     if let Some(own) = &q.own {
         o.key("dono");
         owner_word(o, own.owner);
@@ -3177,6 +3665,7 @@ fn write_seen(o: &mut Out, q: &SeenPiece) {
         if let Some(r) = own.passes {
             o.key("passa").int(i64::from(r));
         }
+        write_climbing(o, own.climbing);
     }
     o.close();
 }
@@ -3391,6 +3880,7 @@ fn write_view(o: &mut Out, v: &View) {
         o.open().key("peca").int(i64::from(m.piece));
         o.key("pos").point(m.pos);
         o.key("tick").int(i64::from(m.tick));
+        write_seen_hold(o, m.hold);
         o.close();
     }
     o.end();
@@ -3514,6 +4004,9 @@ const SEEN_SWARM: [&str; 2] = ["enxame", "passa"];
 /// A Vida e as condições, cada campo só quando há o que dizer.
 const SEEN_VITALS: [&str; 3] = ["vida", "desmaiada", "condicoes"];
 
+/// O apoio de quem está fora do chão, e como a peça do jogador escala.
+const SEEN_CLIMB: [&str; 2] = ["no_alto", "escalada"];
+
 fn read_seen_vitals(f: &Fields<'_>) -> Result<SeenVitals, WireError> {
     let mut out = SeenVitals {
         hp: None,
@@ -3543,7 +4036,7 @@ fn read_seen_vitals(f: &Fields<'_>) -> Result<SeenVitals, WireError> {
 }
 
 fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
-    let rest = [&SEEN_OWN[..], &SEEN_SWARM, &SEEN_VITALS].concat();
+    let rest = [&SEEN_OWN[..], &SEEN_SWARM, &SEEN_VITALS, &SEEN_CLIMB].concat();
     let f = Fields::of(v, "peca_vista", &SEEN_BODY, &rest)?;
     let swarm = f.has("enxame");
     if swarm && !f.flag("enxame")? {
@@ -3609,8 +4102,13 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
                     _ => return Err(WireError::OutOfRange("passa")),
                 },
             },
+            climbing: read_climbing(&f)?,
         })
-    } else if !SEEN_OWN.iter().chain(&["passa"]).any(|k| f.has(k)) {
+    } else if !SEEN_OWN
+        .iter()
+        .chain(&["passa", "escalada"])
+        .any(|k| f.has(k))
+    {
         None
     } else {
         return Err(WireError::UnknownField("peca_vista"));
@@ -3627,6 +4125,7 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
         ally: f.flag("aliado")?,
         swarm,
         vitals: read_seen_vitals(&f)?,
+        hold: read_seen_hold(&f)?,
         own,
     })
 }
@@ -3682,11 +4181,12 @@ fn read_view(v: &Json) -> Result<View, WireError> {
     let doors = read_doors(f.list("portas")?)?;
     let mut marks = Vec::new();
     for m in f.list("marcas")? {
-        let g = Fields::of(m, "marca", &["peca", "pos", "tick"], &[])?;
+        let g = Fields::of(m, "marca", &["peca", "pos", "tick"], &["no_alto"])?;
         marks.push(LastSeen {
             piece: g.u32("peca")?,
             pos: g.point("pos")?,
             tick: g.u32("tick")?,
+            hold: read_seen_hold(&g)?,
         });
     }
     let in_view = |id: u32| pieces.binary_search_by_key(&id, |q| q.piece).is_ok();
@@ -3754,6 +4254,7 @@ fn write_change(o: &mut Out, c: &Change) {
         Change::Marked(m) => {
             o.word("marca").key("peca").int(i64::from(m.piece));
             o.key("pos").point(m.pos).key("tick").int(i64::from(m.tick));
+            write_seen_hold(o, m.hold);
         }
         Change::Doors(list) => {
             o.word("portas").key("portas");
@@ -3828,7 +4329,7 @@ fn read_change(v: &Json) -> Result<Change, WireError> {
     let keys: &[&str] = match op {
         "tick" => &["tick"],
         "sumiu" | "apareceu" | "mudou" | "sem_marca" => &["peca"],
-        "marca" => &["peca", "pos", "tick"],
+        "marca" => &["peca", "pos", "tick", "no_alto"],
         "portas" => &["portas"],
         "chao" => &["chao"],
         "objetos" => &["objetos"],
@@ -3845,6 +4346,7 @@ fn read_change(v: &Json) -> Result<Change, WireError> {
             piece: f.u32("peca")?,
             pos: f.point("pos")?,
             tick: f.u32("tick")?,
+            hold: read_seen_hold(&f)?,
         }),
         "objetos" => Change::Objects(read_known_objects(f.list("objetos")?)?),
         "chao" => Change::Floor(floor::read_gain(f.get("chao")?)?),
@@ -4004,6 +4506,7 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::NothingToRedo => "nada_a_refazer",
         Refusal::LongHistory => "historia_longa",
         Refusal::TakenBy { .. } => "lugar_de_outra",
+        Refusal::OffTheFloor => "fora_do_chao",
         Refusal::NothingToComplete => "nada_a_completar",
         Refusal::NotLastUndone => "nao_e_o_ultimo_desfeito",
         Refusal::AlreadyHidden => "ja_escondida",
@@ -4192,14 +4695,42 @@ pub fn new_combat(map_json: &str, system: &str) -> String {
 ///
 /// O evento que a leitura recusaria pelo tamanho ([`MAX_JSON_BYTES`]) dá `evento_grande`, sem estado novo.
 pub fn intent(snapshot: &[u8], map_json: &str, role: &str, intent_json: &str) -> String {
-    intent_within(snapshot, map_json, role, intent_json, MAX_JSON_BYTES)
+    let call = (snapshot, map_json, role, intent_json);
+    intent_within(call, None, MAX_JSON_BYTES)
 }
 
-fn intent_within(
+/// A [`intent`] com a vista dos jogadores que o servidor guardou (`view_json`, como a `previous_json` da [`view`]) e a chave do
+/// combate. Ao fechar o Tick e ao completar a ação, a peça que só sabe o que o grupo sabe persegue pelo chão que está na vista
+/// (ADR 0025). Sem o chão nela, a resposta é a da [`intent`], byte a byte. A vista que não se lê dá `vista_invalida`. Só se lê se alguma
+/// peça que se move persegue outra: nos outros pedidos, qualquer texto dá a resposta da [`intent`].
+pub fn intent_seen(
     snapshot: &[u8],
     map_json: &str,
     role: &str,
     intent_json: &str,
+    key_hex: &str,
+    view_json: &str,
+) -> String {
+    let call = (snapshot, map_json, role, intent_json);
+    intent_within(call, Some((key_hex, view_json)), MAX_JSON_BYTES)
+}
+
+/// O chão que o grupo já viu, pela vista guardada; nada, se ela não o traz.
+fn read_floor(
+    view_json: &str,
+    key: &Key,
+    map: &Map,
+) -> Result<Option<super::floor::SeenFloor>, Fail> {
+    Ok(match read_previous(view_json, key, Audience::Players)? {
+        (Some(v), _) => v.floor,
+        (None, true) => Some(super::floor::SeenFloor::new(map)),
+        (None, false) => None,
+    })
+}
+
+fn intent_within(
+    (snapshot, map_json, role, intent_json): (&[u8], &str, &str, &str),
+    seen: Option<(&str, &str)>,
     cap: usize,
 ) -> String {
     let run = || -> Result<String, Fail> {
@@ -4207,7 +4738,17 @@ fn intent_within(
         let map = read_map(map_json)?;
         let mut board = Board::read(snapshot, &map)?;
         let intent = intent_from_json(intent_json)?;
-        let events = super::validate(&board, &map, role, &intent)?;
+        // a leitura da vista com o chão pesa: só quem persegue a paga
+        let floor = match seen {
+            Some((key, view)) if super::intent::moves_a_chaser(&board, &intent) => {
+                read_floor(view, &read_key(key)?, &map)?
+            }
+            _ => None,
+        };
+        let events = match &floor {
+            Some(floor) => super::validate_seen(&board, &map, role, &intent, floor)?,
+            None => super::validate(&board, &map, role, &intent)?,
+        };
         let mut o = Out::default();
         o.open().key("eventos").list();
         for e in &events {
@@ -4250,7 +4791,9 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
                 | Order::GoAlong { .. }
                 | Order::Use { .. }
                 | Order::Approach { .. }
-                | Order::Follow { .. },
+                | Order::Follow { .. }
+                // quem a recusa ao jogador é o motor, como o que é só do Mestre
+                | Order::Climb { .. },
             ..
         }
         | Intent::Face { .. }
@@ -4271,6 +4814,7 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
         | Intent::Unally { .. }
         | Intent::Down { .. }
         | Intent::PlaceWithHp { .. }
+        | Intent::PlaceClimber { .. }
         | Intent::Hp { .. }
         | Intent::AdjustHp { .. }
         | Intent::ShowFoes { .. }
@@ -4417,10 +4961,8 @@ fn player_intent_within(
     } else {
         ""
     };
-    let floor = match read_previous(view_json, &key, Audience::Players) {
-        Ok((Some(v), _)) => v.floor,
-        Ok((None, true)) => Some(super::floor::SeenFloor::new(&map)),
-        Ok((None, false)) => None,
+    let floor = match read_floor(view_json, &key, &map) {
+        Ok(floor) => floor,
         Err(f) => return server(f),
     };
     let answer = match &floor {
@@ -4884,7 +5426,10 @@ mod kept_tests {
         // o evento, sem os colchetes da lista
         let size = spaced.len() - 2;
         assert!(compact.len() < spaced.len());
-        assert_eq!(intent_within(&now, MAP, "mestre", CLOSE, size), whole);
+        assert_eq!(
+            intent_within((&now, MAP, "mestre", CLOSE), None, size),
+            whole
+        );
         let event = &spaced[1..=size];
         assert!(event_from_json(event).is_ok(), "{event}");
         let seq = event_from_json(event).map_or(0, |e| e.seq);
@@ -4893,7 +5438,7 @@ mod kept_tests {
         let after = replay(&now, MAP, &spaced);
         assert_eq!(field(&after, "hash"), field(&whole, "hash"));
 
-        let refused = intent_within(&now, MAP, "mestre", CLOSE, size - 1);
+        let refused = intent_within((&now, MAP, "mestre", CLOSE), None, size - 1);
         assert_eq!(field(&refused, "recusa"), "evento_grande");
         assert!(refused.contains("nada mudou na mesa"));
         assert!(!refused.contains("instantaneo") && !refused.contains("eventos"));
@@ -5013,7 +5558,9 @@ mod tests {
                     time,
                     order: None,
                     passes: None,
+                    climbing: None,
                 }),
+                hold: None,
             }],
             doors: Vec::new(),
             marks: Vec::new(),

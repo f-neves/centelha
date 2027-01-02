@@ -137,6 +137,15 @@ pub struct Paces {
     pub run: u32,
 }
 
+/// Como a peça anda na parede.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Climbing {
+    /// Sem o de Arranque ou o de Corrida na fonte, vale o de Batalha.
+    pub paces: Paces,
+    /// Também anda no teto.
+    pub ceiling: bool,
+}
+
 /// Por que um ataque sai sem alcance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WithoutReach {
@@ -192,6 +201,8 @@ pub struct PieceNumbers {
     pub alertness: u32,
     pub dexterity: u32,
     pub paces: Paces,
+    /// Só na criatura que a fonte diz que escala.
+    pub climbing: Option<Climbing>,
     /// O deslocamento de onde os passos vêm: `terra`, `voo` ou `nado`.
     pub mode: String,
     /// `bipede`, `quadrupede` ou `outro`.
@@ -292,6 +303,7 @@ impl Tables {
             alertness,
             dexterity,
             paces,
+            climbing: None,
             mode: "terra".into(),
             support: "bipede".into(),
             radius: radius_of(ancestry.and_then(|a| a.size).unwrap_or(Size::Medium)),
@@ -668,7 +680,7 @@ fn to_json(n: &PieceNumbers) -> Value {
         }
         out
     });
-    json!({
+    let mut out = json!({
         "v": 1,
         "raciocinio": n.wits,
         "prontidao": n.alertness,
@@ -682,7 +694,11 @@ fn to_json(n: &PieceNumbers) -> Value {
         "alcance": n.reach,
         "ataques": attacks.collect::<Vec<_>>(),
         "avisos": warnings(n),
-    })
+    });
+    if let Some(Climbing { paces, ceiling }) = n.climbing {
+        out["escalada"] = json!({"batalha": paces.battle, "arranque": paces.dash, "corrida": paces.run, "teto": ceiling});
+    }
+    out
 }
 
 /// O que a peça não sabe e o Mestre precisa decidir.

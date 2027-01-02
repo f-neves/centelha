@@ -1634,6 +1634,30 @@ impl Clock {
         }
     }
 
+    /// O passo na parede e no teto de quem faz `climbs` neles, `pace` no chão e, neste Tick, só `floor` cm no chão: o que a fase corta num,
+    /// corta no outro na mesma proporção. Sem Arranque ou Corrida ali, vale o de batalha.
+    pub(crate) fn climb_cm(&self, piece: u32, (pace, climbs): (&Pace, &Pace), floor: i32) -> i32 {
+        let stride = self.pieces.get(piece).and_then(|p| self.stride_of(p));
+        let (full, wall) = match stride {
+            None => (pace.movement_cm, 0),
+            Some(Stride::Dash) => (pace.dash_cm, climbs.dash_cm),
+            Some(Stride::Run) => (pace.run_cm, climbs.run_cm),
+        };
+        let wall = if wall > 0 { wall } else { climbs.movement_cm };
+        if floor >= full {
+            return wall;
+        }
+        let cut = i64::from(wall) * i64::from(floor.max(0)) / i64::from(full.max(1));
+        i32::try_from(cut).unwrap_or(0)
+    }
+
+    /// A corrida da peça não continua contando: ela esteve na parede ou no teto.
+    pub(crate) fn restart_run(&mut self, piece: u32) {
+        if let Some(p) = self.pieces.get_mut(piece) {
+            p.run_streak = 0;
+        }
+    }
+
     /// O relógio anda um Tick: os Ticks correndo contam, a dívida paga um Tick, o que foi pago no Tick some, e a
     /// ação que terminou sai, deixando a Defesa que vale até a próxima.
     pub(crate) fn advance(&mut self) {
@@ -1718,6 +1742,18 @@ pub fn step(
     field: Field<'_>,
     paces: &ById<Pace>,
 ) -> StepOutcome {
+    step_with(clock, orders, paces, &|_, allowed| {
+        resolve_tick_full(bodies, allowed, field)
+    })
+}
+
+/// O [`step`] com o chão por conta de quem chama: `walk` recebe o relógio do Tick e as ordens com o passo que a fase deixa.
+pub(crate) fn step_with(
+    clock: &mut Clock,
+    orders: &BTreeMap<u32, Order>,
+    paces: &ById<Pace>,
+    walk: &dyn Fn(&Clock, &BTreeMap<u32, Order>) -> TickOutcome,
+) -> StepOutcome {
     let mut allowed: BTreeMap<u32, Order> = BTreeMap::new();
     let mut refused = ById::new();
     for (id, order) in orders {
@@ -1733,7 +1769,7 @@ pub fn step(
             }
         }
     }
-    let tick = resolve_tick_full(bodies, &allowed, field);
+    let tick = walk(clock, &allowed);
     clock.advance();
     StepOutcome { tick, refused }
 }

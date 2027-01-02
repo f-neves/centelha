@@ -4,7 +4,7 @@
 
 use centelha_grid::Point;
 use centelha_grid::board::floor::SeenFloor;
-use centelha_grid::board::{Board, Intent, Piece, Refusal, wire};
+use centelha_grid::board::{Board, Hold, Intent, Piece, Refusal, wire};
 use centelha_grid::clock::{ActionKind, ById, Clock, ClockRefusal, MoveRefusal, step};
 use centelha_grid::door::DoorUse;
 use centelha_grid::map::{DoorState, Map};
@@ -13,6 +13,7 @@ use centelha_grid::tick::{Field, Order};
 use centelha_grid::timing::TimingPhase;
 
 use crate::fita::{Cell, Column};
+use crate::perch::{self, Grip};
 use crate::scene::{self, Art, Scene};
 
 /// Os números das peças do tabuleiro, em ordem.
@@ -73,11 +74,33 @@ pub fn scene_of(
     for i in 0..s.pieces.len() {
         s.pieces[i].pos = s.pieces[i].lifted(s.foot(s.pieces[i].cm));
     }
+    for (i, &id) in ids.iter().enumerate() {
+        if let Some(at) = grip(board, map, id) {
+            perch::settle(&mut s, map, i, at);
+        }
+    }
     if let Some(d) = s.doors.as_mut() {
         d.set_now(board.doors().clone());
     }
     s.selected = None;
     (s, ids)
+}
+
+/// Em que a peça se apoia, se está fora do chão. O tabuleiro do jogador o tira da vista.
+fn grip(board: &Board, map: &Map, id: u32) -> Option<Grip> {
+    Some(match board.climbers().get(id)?.hold? {
+        Hold::Ceiling { z } => Grip::Ceiling { z },
+        Hold::Wall {
+            wall, z, facing, ..
+        } => {
+            let w = map.walls().get(wall)?;
+            Grip::Wall {
+                ends: [w.a(), w.b()].map(|p| (p.x(), p.y())),
+                z,
+                look: facing.components(),
+            }
+        }
+    })
 }
 
 /// A linha do registro de uma recusa: a frase do motor.

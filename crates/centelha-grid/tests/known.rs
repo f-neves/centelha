@@ -5,6 +5,7 @@ use centelha_grid::ground::{Ground, GroundLevel, Slope};
 use centelha_grid::known::{CELL_CM, FloorEye, KnownFloor};
 use centelha_grid::path::Wall;
 use centelha_grid::sight::{Sight, Viewer};
+use centelha_grid::stance::Stance;
 use proptest::prelude::*;
 
 const SIDE: i32 = 1000;
@@ -34,6 +35,7 @@ fn eye(ground: &Ground, x: i32, y: i32, moved: bool) -> FloorEye {
             radius: 25,
             foot: ground.surface_ceil(p(x, y)),
             height: 170,
+            stance: Stance::Upright,
         },
         moved,
     }

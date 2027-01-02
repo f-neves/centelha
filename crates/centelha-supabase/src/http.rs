@@ -139,6 +139,18 @@ impl fmt::Debug for Lock {
 pub trait Transport {
     fn send(&self, request: Request) -> impl Future<Output = Result<Response, Error>>;
 
+    /// Como [`Transport::send`], com a situação e o corpo em bytes: o arquivo que não é texto. O padrão dá os bytes do texto, e
+    /// serve ao teste que só grava respostas; os transportes de verdade não passam pelo texto.
+    fn send_for_bytes(
+        &self,
+        request: Request,
+    ) -> impl Future<Output = Result<(u16, Vec<u8>), Error>> {
+        async {
+            let r = self.send(request).await?;
+            Ok((r.status, r.body.into_bytes()))
+        }
+    }
+
     /// Espera `ms` milissegundos: a pausa entre as repetições de uma leitura. Os transportes de verdade
     /// (`FetchTransport` e `ReqwestTransport`) esperam de fato; o padrão não espera, para o teste de quem
     /// só grava respostas não ficar parado 7 s (um teste da repetição troca esta função por uma que anota).

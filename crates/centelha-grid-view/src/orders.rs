@@ -111,6 +111,7 @@ pub(crate) fn order_words(
     Some(match order {
         Order::GoAlong { path, .. } if path.is_empty() => return None,
         Order::GoAlong { .. } | Order::GoTo { .. } => "vai andar".to_owned(),
+        Order::Climb { .. } => "vai escalar".to_owned(),
         Order::Use { wall, what, .. } => named(
             map,
             *wall,
@@ -141,6 +142,8 @@ pub fn shown(
         let (way, target) = match order {
             Order::GoAlong { path, .. } | Order::Use { path, .. } => (path.clone(), None),
             Order::GoTo { dest, .. } => (vec![*dest], None),
+            // a linha na parede e no teto vem com a tela deles
+            Order::Climb { .. } => (Vec::new(), None),
             Order::Follow { target, .. } | Order::Approach { target, .. } => {
                 (Vec::new(), Some(*target))
             }
@@ -331,7 +334,8 @@ pub fn stop_intent(board: &Board, piece: u32) -> Option<Intent> {
         | Order::GoTo { speed, .. }
         | Order::Use { speed, .. }
         | Order::Follow { speed, .. }
-        | Order::Approach { speed, .. } => *speed,
+        | Order::Approach { speed, .. }
+        | Order::Climb { speed, .. } => *speed,
     };
     let order = Order::GoAlong {
         path: Vec::new(),

@@ -20,6 +20,7 @@ use centelha_grid::hash::Canonical;
 use centelha_grid::map::{DoorState, Map, OpeningKind};
 use centelha_grid::path::check_path;
 use centelha_grid::sight::Viewer;
+use centelha_grid::stance::Stance;
 use centelha_grid::tick::Order;
 use centelha_grid::timing::{Timing, TimingPhase};
 use centelha_grid::{Dir, Point};
@@ -228,6 +229,7 @@ fn the_mark_is_born_stays_and_goes() {
         piece: 3,
         pos: p(700, 450),
         tick: 1,
+        hold: None,
     };
     assert_eq!(v2.marks, [mark]);
     // longe da vista, ela anda de novo: a marca não muda
@@ -687,7 +689,8 @@ fn the_bump_names_the_lower_number() {
             EventKind::Moved {
                 piece: 1,
                 path: vec![p(100, 450), p(257, 450)],
-                cost: 157_000
+                cost: 157_000,
+                hold: None
             },
             EventKind::Bumped {
                 piece: 1,
@@ -822,6 +825,7 @@ fn the_door_counts_by_the_middle() {
         radius: 25,
         foot: 0,
         height: 170,
+        stance: Stance::Upright,
     };
     let (players, _) = b.doors().players_map(&m);
     let states = b.doors().players_states(&m);
@@ -2041,6 +2045,7 @@ fn the_unseen_closed_door_cuts_the_route() {
                         _ => None,
                     })
                     .unwrap_or_else(|| bad("custo")),
+                hold: None
             },
             EventKind::Bumped {
                 piece: 20,
@@ -2779,7 +2784,8 @@ fn the_lost_target_by_door_and_by_move() {
         vec![
             EventKind::Repositioned {
                 piece: 3,
-                to: p(700, 800)
+                to: p(700, 800),
+                hold: None
             },
             to_mark.clone()
         ]
@@ -5751,6 +5757,7 @@ fn no_refusal_carries_a_piece_number() {
             | Refusal::NotLast
             | Refusal::UndoUndo
             | Refusal::NothingToRedo
+            | Refusal::OffTheFloor
             | Refusal::NothingToComplete
             | Refusal::LongHistory
             | Refusal::NotLastUndone

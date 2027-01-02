@@ -8,6 +8,7 @@ use centelha_grid::door::Hurt;
 use centelha_grid::map::{Map, Object, ObjectKind, Pose, Toughness};
 use centelha_grid::path::check_path;
 use centelha_grid::sight::{CoverLevel, Viewer};
+use centelha_grid::stance::Stance;
 use centelha_grid::{Dir, Point};
 use proptest::prelude::*;
 
@@ -163,8 +164,8 @@ proptest! {
             for side in [len(0, 1), len(2, 3)] {
                 prop_assert!((side - i64::from(o.height)).abs() <= 2, "{side}");
             }
-            // entre o lado menor e a diagonal do contorno de pé
-            prop_assert!((39..=180).contains(&t.height), "{}", t.height);
+            // entre o lado menor e a diagonal do contorno de pé. Cada canto arredonda até 0,71 cm, e a cadeira de 40 chega a 38
+            prop_assert!((38..=180).contains(&t.height), "{}", t.height);
         }
     }
 
@@ -308,6 +309,7 @@ fn viewer(x: i32, y: i32) -> Viewer {
         radius: 25,
         foot: 0,
         height: 170,
+        stance: Stance::Upright,
     }
 }
 

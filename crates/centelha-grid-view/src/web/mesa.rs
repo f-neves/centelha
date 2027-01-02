@@ -40,7 +40,6 @@ use super::{by_id, listen, request_id, stay_still, typing};
 use crate::board;
 use crate::fita::Weapon;
 use crate::ids::mesa as ids;
-use crate::math::Vec3;
 use crate::mesa::ahead::{Ahead, Arrival, BEHIND, GAVE_UP, HOLE_MS};
 use crate::mesa::{
     self as m, Aside, Batch, CLOSED, Fed, Reply, Table, Transport, ally_intent, close_tick_intent,
@@ -733,10 +732,7 @@ fn expose(win: &Window) {
                 .and_then(|i| a.stage.scene.pieces.get(i))
                 .map_or_else(
                     || "null".to_owned(),
-                    |p| {
-                        a.stage
-                            .screen_json(p.pos + Vec3::new(0.0, p.height * 0.5, 0.0))
-                    },
+                    |p| a.stage.screen_json(a.stage.middle_of(p)),
                 )
         })
         .unwrap_or_default()
@@ -1206,7 +1202,8 @@ impl Mesa {
                     {
                         doors.extend(self.table.doors_told(e.seq));
                     }
-                    for (text, piece) in self.table.door_notices(&e.kind) {
+                    let loose = self.table.loose_notice(&e.kind);
+                    for (text, piece) in self.table.door_notices(&e.kind).into_iter().chain(loose) {
                         self.lines.push(Line::new(text, LineKind::Notice));
                         if !marks.contains(&piece) {
                             marks.push(piece);

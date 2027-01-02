@@ -208,6 +208,7 @@ impl Table {
             !matches!(
                 p.kind,
                 EventKind::Bumped { .. }
+                    | EventKind::Fell { .. }
                     | EventKind::Ordered {
                         order: Order::GoTo { .. },
                         ..
@@ -223,14 +224,21 @@ impl Table {
             (
                 k @ EventKind::Bumped { .. },
                 EventKind::TickClosed { .. } | EventKind::Completed { .. },
-            ) => (self.tick_bumps(c, cause.seq)?.kinds.get(i - c - 1) == Some(k)).then_some(None),
+            ) => {
+                // a queda vem entre o fechamento e eles
+                let list = self.log.get(c + 1..i)?.iter();
+                let nth = list.filter(|e| !matches!(e.kind, EventKind::Fell { .. }));
+                (self.tick_bumps(c, cause.seq)?.kinds.get(nth.count()) == Some(k)).then_some(None)
+            }
+            (EventKind::Fell { .. }, _) => (c + 1 == i).then_some(None),
             // a conta dos que não couberam: fecha a lista dos `esbarrou` do Tick
             (
                 EventKind::BumpsOmitted { .. },
                 EventKind::TickClosed { .. } | EventKind::Completed { .. },
             ) => {
                 let list = self.log.get(c + 1..i)?;
-                let bumps = |e: &Event| matches!(e.kind, EventKind::Bumped { .. });
+                let bumps =
+                    |e: &Event| matches!(e.kind, EventKind::Bumped { .. } | EventKind::Fell { .. });
                 list.iter().all(bumps).then_some(None)
             }
             (EventKind::Ordered { piece, order }, k) if may_hide(k) => {
@@ -345,10 +353,11 @@ impl Table {
         let (own, others): (Vec<_>, Vec<_>) =
             mine.into_iter().partition(|b| players.contains(&b.1));
         // o motor os dá em ordem de peça
-        let mut rows: Vec<Row> = own
-            .chunk_by(|a, b| a.1 == b.1)
-            .filter_map(|g| self.piece_row(g))
-            .collect();
+        let fell = |e: &&Event| matches!(e.kind, EventKind::Fell { .. });
+        let falls = bumps.iter().filter(fell);
+        let mut rows: Vec<Row> = falls.map(|e| self.row(e.seq)).collect();
+        let own = own.chunk_by(|a, b| a.1 == b.1);
+        rows.extend(own.filter_map(|g| self.piece_row(g)));
         if !others.is_empty() {
             let text = format!(
                 "peças do Mestre esbarraram {} vezes no que o grupo não via.",

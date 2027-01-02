@@ -976,6 +976,7 @@ fn out_of_reach_the_action_is_lost() {
         piece: 5,
         path: vec![p(450, 660), p(200, 660)],
         cost: 250_000,
+        hold: None,
     };
     assert_eq!(walked.put(moved.clone()), Ok(()));
     assert!(walked.now(5).2);

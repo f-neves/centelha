@@ -651,6 +651,7 @@ pub fn apply(board: &mut Board, c: Change<'_>) -> Result<(), &'static str> {
             let (width, height) = (d.width, read_metres(c.value).ok_or(BAD_NUMBER)?);
             board.resize(width, height)
         }
+        ("guia-distancia", _) => board.scale_guide(read_metres(c.value).ok_or(BAD_NUMBER)?),
         ("objeto-novo", _) => board.take(Tool::Object(pick(&OBJECTS, c.value).ok_or(BAD_NUMBER)?)),
         (_, Some(Part::Object(i))) => {
             let now = d.objects.get(i).ok_or(Refusal::Missing.text())?;

@@ -179,7 +179,7 @@ Deno.test("o fechamento do Tick com vÃ¡rios esbarrou: um aviso por batida em peÃ
   deps.nucleo.motor = {
     ...real,
     novo_combate: (m, sistema) => (estadoDado = real.novo_combate(m, sistema)),
-    intencao: () => {
+    intencao_vista: () => {
       const { hash, instantaneo } = JSON.parse(estadoDado);
       return JSON.stringify({ eventos: eventos.map((e, i) => ({ ...e, seq: i + 1 })), hash, instantaneo });
     },

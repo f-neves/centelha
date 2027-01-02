@@ -37,7 +37,7 @@ fn last_tick<'a, 'b>(log: &'b [&'a Event]) -> Option<(&'b [&'a Event], &'b [&'a 
         .take_while(|e| {
             matches!(
                 e.kind,
-                EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. }
+                EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. } | EventKind::Fell { .. }
             )
         })
         .count();

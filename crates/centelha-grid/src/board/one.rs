@@ -6,15 +6,20 @@
 
 use std::collections::BTreeSet;
 
+use super::climbs;
 use super::intent::{
     apply_kind, bad_history, blockers, fits_place, history, is_turn, lost_after, marks_were_seen,
     may_hide, may_use, placed_hidden, starts_after, still_going, target, to_mark, use_fits,
 };
 use super::view::{Audience, seen_among};
-use super::{Board, Event, EventKind, Going, MAX_PIECES, Piece, Refusal, Role, Vitals, vitals};
+use super::{
+    Board, Climber, Event, EventKind, Going, Hold, MAX_PIECES, Piece, Refusal, Role, Vitals, holds,
+    vitals,
+};
 use crate::clock::{ActionKind, ClockEvent, PieceClock};
 use crate::map::Map;
 use crate::path::check_path;
+use crate::run::Runs;
 use crate::tick::Order;
 
 /// O histórico mais longo, em bytes de JSON, em que se procura a mudança de uma peça. O custo segue o tamanho do texto, e
@@ -23,7 +28,7 @@ use crate::tick::Order;
 pub const PIECE_LOG_BYTES_MAX: usize = 2_000_000;
 
 /// Uma peça inteira: o corpo, o tempo no relógio, a ordem, se está escondida ou é aliada, com as marcas do
-/// [`Board::hidden`] e do [`Board::allies`], e a Vida e as condições. É só do servidor e do Mestre.
+/// [`Board::hidden`] e do [`Board::allies`], a Vida e as condições, e como escala, com o apoio. É só do servidor e do Mestre.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PieceState {
     /// O corpo.
@@ -38,6 +43,8 @@ pub struct PieceState {
     pub ally: Option<bool>,
     /// A Vida e as condições.
     pub vitals: Vitals,
+    /// Como escala, e em que se apoia.
+    pub climber: Option<Climber>,
 }
 
 impl PieceState {
@@ -50,6 +57,7 @@ impl PieceState {
             hidden: board.hidden.get(id).copied(),
             ally: board.allies.get(id).copied(),
             vitals: board.vitals.get(id).cloned().unwrap_or_default(),
+            climber: board.climbers.get(id).copied(),
         })
     }
 
@@ -75,6 +83,7 @@ impl PieceState {
                     && s.hidden.as_ref() == board.hidden.get(id)
                     && s.ally.as_ref() == board.allies.get(id)
                     && s.vitals == board.vitals.get(id).cloned().unwrap_or_default()
+                    && s.climber.as_ref() == board.climbers.get(id)
             }
             _ => false,
         }
@@ -128,7 +137,8 @@ fn joins(step: &Step, first: Option<&Event>, e: &Event, lost: impl Fn(u32) -> bo
         (
             EventKind::Clock(ClockEvent::OffBeat { .. }),
             EventKind::Moved { .. } | EventKind::Stood { .. },
-        ) => next,
+        )
+        | (_, EventKind::Fell { .. }) => next,
         (_, EventKind::Ordered { order, .. }) => {
             let chased = step.before.state.as_ref().and_then(|s| s.order.as_ref());
             step.open
@@ -226,7 +236,10 @@ fn trail(base: &Board, map: &Map, log: &[Event], id: u32) -> Result<Trail, Refus
         // o que vem na mesma intenção e não mexe na peça: as outras que perdem o alvo, e os esbarrões
         let quiet = matches!(
             e.kind,
-            EventKind::Ordered { .. } | EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. }
+            EventKind::Ordered { .. }
+                | EventKind::Bumped { .. }
+                | EventKind::BumpsOmitted { .. }
+                | EventKind::Fell { .. }
         );
         if let Some(s) = t.done.last_mut().filter(|_| !joined && !quiet) {
             s.open = false;
@@ -306,7 +319,10 @@ fn start(base: &Board, map: &Map, role: Role, log: &[Event], id: u32) -> Result<
 fn may_follow(kind: &EventKind) -> bool {
     match kind {
         EventKind::Hidden { mark, .. } => !mark,
-        EventKind::Moved { .. } | EventKind::Stood { .. } | EventKind::Ordered { .. } => true,
+        EventKind::Moved { .. }
+        | EventKind::Stood { .. }
+        | EventKind::Ordered { .. }
+        | EventKind::Fell { .. } => true,
         EventKind::Clock(ClockEvent::Declare { action, .. }) => {
             matches!(action.kind, ActionKind::Door { .. })
         }
@@ -337,11 +353,22 @@ fn back(
         s.order = s.order.filter(|o| !gone(o));
         s
     });
+    // o apoio pode não existir mais: a porta secreta que o grupo passou a conhecer. A peça volta ao chão, onde estava
+    let state = state.map(|mut s| {
+        let there = (&s.body, s.body.pos);
+        let bare = &*map.bare();
+        let runs = Runs::new(bare.walls());
+        let lost = |c: &Climber| !holds::holds(board, (bare, &runs), there, c);
+        if s.climber.as_ref().is_some_and(lost) {
+            s.climber = s.climber.map(|c| Climber { hold: None, ..c });
+        }
+        s
+    });
     if PieceState::is(state.as_ref(), board, id) {
         return Ok(None);
     }
     if let Some(s) = &state {
-        room(board, map, id, &s.body)?;
+        room(board, map, id, (&s.body, s.climber.and_then(|c| c.hold)))?;
     }
     let event = |state, going| EventKind::PieceBack {
         piece: id,
@@ -378,20 +405,34 @@ fn back(
     Ok(Some((vec![event], after)))
 }
 
+fn hold_of(board: &Board, id: u32) -> Option<Hold> {
+    board.climbers.get(id)?.hold
+}
+
 /// A peça cabe de volta onde estava: sem muro, porta fechada nem peça que a barre. A que não sai do lugar cabe sempre.
-fn room(board: &Board, map: &Map, id: u32, body: &Piece) -> Result<(), Refusal> {
+/// Na parede e no teto, só quem está à altura dela a barra.
+fn room(
+    board: &Board,
+    map: &Map,
+    id: u32,
+    (body, hold): (&Piece, Option<Hold>),
+) -> Result<(), Refusal> {
     let size = |p: &Piece| (p.pos, p.radius, p.standing, p.swarm);
     match board.pieces.get(id) {
-        Some(now) if size(now) == size(body) => return Ok(()),
+        Some(now) if size(now) == size(body) && hold == hold_of(board, id) => return Ok(()),
         None if board.pieces.len() >= MAX_PIECES => return Err(Refusal::TooMany),
         _ => {}
+    }
+    if hold.is_some() {
+        let taken = climbs::taken_by(board, map, (id, body), hold);
+        return taken.map_or(Ok(()), |piece| Err(Refusal::TakenBy { piece }));
     }
     if fits_place(board, map, (Some(id), body), body.pos) {
         return Ok(());
     }
     let there = [body.pos, body.pos];
     let bars = |s| check_path(body.pass_radius(), &there, &[], &[s], &[]).is_err();
-    let mut others = blockers(board, Some(id), body).into_iter();
+    let mut others = blockers(board, map, Some(id), body).into_iter();
     Err(match others.find(|&(_, s)| bars(s)) {
         Some((piece, _)) => Refusal::TakenBy { piece },
         None => Refusal::Occupied,
@@ -442,12 +483,22 @@ pub(super) fn apply_back(
                 b.allies.insert(id, shows);
             }
             vitals::put(&mut b, id, s.vitals.clone());
+            b.climbers.remove(id);
+            if let Some(c) = s.climber {
+                b.climbers.insert(id, c);
+            }
             let door = b.clock.at_doors().find(|d| d.0 == id);
+            let bare = &*map.bare();
+            let runs = Runs::new(bare.walls());
             let fits = (!new || b.pieces.len() <= MAX_PIECES)
                 && s.body.is_valid()
                 && s.time.as_ref().is_none_or(PieceClock::is_valid)
-                && s.order.as_ref().is_none_or(|o| use_fits(&b, map, id, o))
-                && door.is_none_or(|(_, wall, what)| may_use(&b, map, id, (wall, what)));
+                && s.order
+                    .as_ref()
+                    .is_none_or(|o| use_fits(&b, map, id, o) && climbs::serves(&b, map, id, o))
+                && door.is_none_or(|(_, wall, what)| may_use(&b, map, id, (wall, what)))
+                && (s.climber.as_ref())
+                    .is_none_or(|c| holds::holds(&b, (bare, &runs), (&s.body, s.body.pos), c));
             if !fits {
                 return false;
             }

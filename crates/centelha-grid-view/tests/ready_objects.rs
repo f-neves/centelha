@@ -14,6 +14,7 @@ use centelha_grid::board::{Board, wire};
 use centelha_grid::map::{Map, Object, ObjectKind};
 use centelha_grid::path::check_path;
 use centelha_grid::sight::{CoverLevel, Viewer};
+use centelha_grid::stance::Stance;
 use serde_json::{Value, json};
 
 const TAVERN: &str = include_str!("../../centelha-web/art/grid/mapas/taverna.json");
@@ -128,6 +129,7 @@ fn cover(now: &[u8], map: &Map, from: Spot, target: Spot) -> CoverLevel {
         radius: 25,
         foot: 0,
         height: 170,
+        stance: Stance::Upright,
     };
     let ground = map.ground();
     map.sight()
@@ -353,6 +355,7 @@ fn shelter(now: &[u8], map: &Map) -> (usize, usize) {
         radius: 25,
         foot: ground.floor_at(at(spot)),
         height: 170,
+        stance: Stance::Upright,
     };
     let (mut pairs, mut safe, mut bare) = (0, 0, 0);
     for a in &spots {
