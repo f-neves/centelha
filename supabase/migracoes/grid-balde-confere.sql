@@ -23,7 +23,7 @@ select 'política ' || n.nome || ': a de grid-balde.sql, só de authenticated',
 union all
 select 'nenhuma outra política fala do balde grid-pecas',
        not exists (select 1 from pg_policies p
-                    where p.schemaname = 'storage' and concat(p.qual, p.with_check) like '%grid%'
+                    where p.schemaname = 'storage' and concat(p.qual, p.with_check) like '%grid-pecas%'
                       and p.policyname not in (select nome from politicas))
 union all
 select 'toda política de storage.objects se prende a um balde',
