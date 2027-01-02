@@ -133,14 +133,14 @@ Deno.test("a criatura entra com a escalada da fonte ou com a do Mestre, e com a 
       const posta = await d.pede(p, undefined, undefined, "por_peca");
       assert(posta.corpo.eventos && !posta.texto.includes("escalada"), posta.texto);
     }
-    assertEquals(versao((await estado(d.combate)).instantaneo), 1);
+    assertEquals(versao((await estado(d.combate)).instantaneo), 3);
   } finally {
     await d.parar();
   }
 });
 
 Deno.test("o jogador dá a ordem por trechos à peça dele que escala, e a que não escala a recusa", dentro, async () => {
-  const c = await cena({ ...LIGADA, jogador: true });
+  const c = await cena(LIGADA);
   const jwt = await jwtUsuario(U.jogador);
   const numero = (peca: number) => JSON.parse(motor.numero(CHAVE, "jogadores", peca)).numero;
   const ordena = async (peca: number) => {
@@ -151,6 +151,7 @@ Deno.test("o jogador dá a ordem por trechos à peça dele que escala, e a que n
   try {
     await c.faz({ ...PECA_1, corpo: { ...PECA_1.corpo, escalada: ESCALADA } });
     await c.faz({ ...PECA_1, peca: 2, corpo: { ...PECA_1.corpo, pos: [300, 300] } });
+    await c.faz({ v: 1, tipo: "iniciativa", rolagens: [1, 2].map((peca) => ({ peca, iniciativa: 12, d6: 4 })) });
     assertEquals(await ordena(1), { ok: true });
     assertEquals((await ordena(2)).recusa, "ordem_invalida");
   } finally {

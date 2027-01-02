@@ -230,6 +230,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | teto (da região de piso) | `ceiling`, `ceiling_at` / `"teto"` | | ADR 0024, `mapa.json` versão 7: a altura absoluta em que se anda de cabeça para baixo |
 | escalada (como a peça escala) | `Climbing`, `Climber` / `"escalada"` | | ADR 0024: os passos na parede e no teto, e se vai ao teto |
 | apoio fora do chão (parede, teto) | `Hold` (`Wall`, `Ceiling`), `Face` / `"apoio"` no evento | | ADR 0024; não é o `Support`, o apoio do corpo |
+| apoio na vista dos jogadores | `SeenHold` (`Wall`, `Ceiling`) / `"no_alto"` | | ADR 0024, item 7: as pontas do muro no mapa deles, e não o número |
 | postura do corpo no apoio (de pé, pendurado, deitado para fora da parede) | `Stance` (`Upright`, `Hung`, `Flat`) | | ADR 0024: como a visão, o alcance e as áreas leem o corpo; não é a postura da ficha |
 | despencar da parede ou do teto (`despencou`) | `Fell`, `Fall` | | ADR 0024; não é o `Downed`, o ficar Caído |
 | base e topo do muro | `with_heights`, `heights` | | `base` e `topo` no `mapa.json` versão 3 |

@@ -4,7 +4,7 @@
 //! o apoio, e o `pos` sai dele por uma conta só ([`foot`]): a leitura e o evento que não batem com ela são recusados.
 //!
 //! Só se guarda a peça que tem escalada, que é dada ao pôr a peça. Quem a leva de um apoio a outro é a ordem por trechos
-//! ([`super::climbs`]), e a vista não diz nada daqui.
+//! ([`super::climbs`]). O que a vista dos jogadores diz daqui está em `super::shown`.
 
 use super::{Board, BoardError, EventKind, MAX_PIECES, Piece, flag, len_max, vitals};
 use crate::clock::{ById, Pace};

@@ -24,6 +24,8 @@
 //!   escondida à vista deixa a marca só se o Mestre escolheu (a `marca` da `escondida`); a escondida longe da vista
 //!   mantém a marca que havia.
 //!
+//! - **o apoio** ([`SeenHold`], ADR 0024) de quem está na parede ou no teto vai com a peça e com a marca, com as pontas do muro do mapa
+//!   dos jogadores. Como ela escala, só na peça de jogador;
 //! - **o chão** ([`SeenFloor`], `board::floor`), só no combate que nasceu com ele ([`Memory::Floor`]): quem liga é a
 //!   própria vista anterior, e a de um combate de antes segue sem ele até o fim.
 //!
