@@ -37,7 +37,7 @@ use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeMap;
 
 use crate::board::Hold;
-use crate::climb::{End, Pose, Site, Solid, Walk, Way};
+use crate::climb::{self, End, Pose, Site, Solid, Walk, Way};
 use crate::door::DoorUse;
 use crate::geometry::{
     Point, REACH_MAX, Shape, dist2, dist2_segment_segment, length_millis, lerp, prev_turn,
@@ -1355,6 +1355,11 @@ impl<'a, 'b> High<'a, 'b> {
         i64::try_from(u).unwrap_or(i64::MAX)
     }
 
+    /// A peça `i`, que anda por `walk`, pode ficar onde está.
+    fn rests(&self, i: usize, walk: &Walk) -> bool {
+        climb::rests(&self.ups.site, &self.all[i], walk, self.at[i])
+    }
+
     /// Com quem a peça `i` se invade em `pose`, entre as que barram, todas onde estão.
     fn over(&self, i: usize, pose: Pose, cur: &[Point]) -> Vec<usize> {
         if !self.all[i].solid() {
@@ -1414,6 +1419,9 @@ impl<'a, 'b> High<'a, 'b> {
                 if let Some(Some(j)) = by {
                     hits.push((i, j));
                     stopped[i] = true;
+                    while !self.rests(i, walk) {
+                        self.at[i] -= 1;
+                    }
                     break;
                 }
                 self.at[i] += 1;
@@ -1439,10 +1447,10 @@ impl<'a, 'b> High<'a, 'b> {
                 let Some(walk) = self.walks[i] else { continue };
                 while self.at[i] > 0 {
                     let by = self.over(i, self.pose(i, cur), cur);
-                    if by.is_empty() {
+                    if by.is_empty() && self.rests(i, walk) {
                         break;
                     }
-                    if pushes.last().is_none_or(|l| (l.0, &l.1) != (i, &by)) {
+                    if !by.is_empty() && pushes.last().is_none_or(|l| (l.0, &l.1) != (i, &by)) {
                         pushes.push((i, by));
                     }
                     self.at[i] -= 1;

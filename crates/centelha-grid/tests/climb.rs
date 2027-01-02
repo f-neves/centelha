@@ -11,7 +11,9 @@ use centelha_grid::board::{
 };
 use centelha_grid::climb::Way;
 use centelha_grid::clock::{Action, ActionKind, Mode, Pace};
-use centelha_grid::map::Map;
+use centelha_grid::door::DoorUse;
+use centelha_grid::map::{DoorState, Map};
+use centelha_grid::path::check_path;
 use centelha_grid::tick::Order;
 use centelha_grid::timing::Timing;
 use proptest::prelude::*;
@@ -33,7 +35,11 @@ const MAP: &str = r#"{"version": 7, "nome": "m", "fonte": "Centelha", "licenca":
     {"de": [1300, 100], "ate": [1700, 100], "espessura": 20, "tapa": true}]}"#;
 
 fn the_map() -> Map {
-    Map::from_json(MAP).unwrap_or_else(|e| bad(&format!("{e}")))
+    map_of(MAP)
+}
+
+fn map_of(text: &str) -> Map {
+    Map::from_json(text).unwrap_or_else(|e| bad(&format!("{e}")))
 }
 
 /// A mesa com os eventos dela.
@@ -62,7 +68,10 @@ fn pace(movement_cm: i32, dash_cm: i32, run_cm: i32) -> Pace {
 
 impl Mesa {
     fn new() -> Self {
-        let m = the_map();
+        Self::on(the_map())
+    }
+
+    fn on(m: Map) -> Self {
         let base = Board::new(&m, Mode::Pgr);
         Self {
             board: base.clone(),
@@ -610,6 +619,97 @@ fn the_players_are_not_told() {
     }
 }
 
+/// A porta secreta se abre no mesmo Tick em que a peça sobe nela, ou nela se mexe: a peça acaba o Tick no chão, e o combate se lê de
+/// volta. Nas duas ordens de número.
+#[test]
+fn the_secret_door_opens_under_the_climber() {
+    let text = MAP.replace(r#""secreta": false"#, r#""secreta": true"#);
+    for (climber, opener) in [(3, 4), (4, 3)] {
+        for already in [false, true] {
+            let mut t = Mesa::on(map_of(&text));
+            t.put(climber, spider(815, 800), Some(100));
+            t.put(opener, piece(940, 740, Owner::Master), None);
+            let order = Order::Use {
+                wall: 4,
+                what: DoorUse::Open,
+                path: Vec::new(),
+                speed: 0,
+            };
+            t.act(&Intent::Order {
+                piece: opener,
+                order,
+            });
+            // abrir leva um Tick de preparo
+            let up = vec![wall(4, Face::Right, &[(100, 290)])];
+            if already {
+                t.order(climber, up);
+                t.close();
+                assert_eq!(t.spot(climber), Some((4, 100, 100)));
+            } else {
+                t.close();
+                t.order(climber, up);
+            }
+            t.close();
+            let open = t.board.doors().get(4).map(|d| d.state);
+            assert_eq!(open, Some(DoorState::Open));
+            assert_eq!((t.at(climber), t.spot(climber)), ((815, 800), None));
+        }
+    }
+}
+
+/// A ordem de passo 0 não leva a lugar nenhum, também quando o Mestre completa: no chão é assim.
+#[test]
+fn no_pace_no_way() {
+    let mut t = Mesa::new();
+    t.put(3, spider(700, 335), Some(200));
+    let route = vec![floor(&[(700, 185)]), wall(0, Face::Right, &[(600, 300)])];
+    let order = Order::Climb { route, speed: 0 };
+    t.act(&Intent::Order { piece: 3, order });
+    t.act(&Intent::Complete { piece: 3 });
+    assert_eq!((t.at(3), t.spot(3)), ((700, 335), None));
+}
+
+/// Quem esbarra numa peça no trecho de chão, rente a um muro torto, não para no ponto inteiro que entra nele, nem quando recua de um
+/// aliado.
+#[test]
+fn who_is_stopped_beside_a_slanted_wall_is_out_of_it() {
+    let text = MAP.replace(
+        r#"{"de": [1300, 100], "ate": [1700, 100]"#,
+        r#"{"de": [200, 700], "ate": [737, 883]"#,
+    );
+    let m = map_of(&text);
+    let w = m.walls()[5];
+    let at = |s: i32| {
+        let q = foot(&w, Face::Left, s, 75).unwrap_or_else(|| bad("pé"));
+        (q.x(), q.y())
+    };
+    // as duas pontas do trecho mais rentes ao muro
+    let gap = |s: &i32| {
+        let (x, y) = at(*s);
+        (i64::from(x - 200) * 183 - i64::from(y - 700) * 537).abs()
+    };
+    let tight = |from: i32, to: i32| (from..to).min_by_key(gap).unwrap_or(from);
+    let (from, to) = (tight(80, 120), tight(360, 400));
+    let mut stopped = 0;
+    for side in [0, 1] {
+        for along in 150..260 {
+            let mut t = Mesa::on(m.clone());
+            t.put(3, spider(at(from).0, at(from).1), Some(300));
+            let (x, y) = at(along + 100);
+            let mut other = piece(x, y, Owner::Master);
+            other.side = side;
+            t.put(4, other, None);
+            t.order(3, vec![floor(&[at(to)]), wall(5, Face::Left, &[(to, 50)])]);
+            t.close();
+            let here = p(t.at(3).0, t.at(3).1);
+            stopped += i32::from(t.at(3) != at(from) && t.at(3) != at(to));
+            let free = check_path(75, &[here, here], &[w], &[], &[]);
+            assert!(free.is_ok(), "{side} {along}: {here:?}");
+        }
+    }
+    assert!(stopped > 100, "{stopped}");
+}
+
 /// A ordem inteira de uma vez, pelo Mestre.
 #[test]
 fn the_whole_way_at_once() {
@@ -772,7 +872,13 @@ fn all_is_sound(t: &Mesa) {
                 assert!(!body.points().iter().any(inside), "{id} dentro do muro {k}");
             }
         }
-        for &other in ids.iter().filter(|o| **o > id) {
+        // quem perde o apoio na porta que se abre cai no `pos`, mesmo sobre alguém
+        let open = t
+            .board
+            .doors()
+            .get(4)
+            .is_some_and(|d| d.state == DoorState::Open);
+        for &other in ids.iter().filter(|o| **o > id && !open) {
             let meets = Solid::of(t, other).is_some_and(|o| body.meets(&o));
             assert!(
                 !meets,
@@ -853,9 +959,9 @@ fn tour(
     (first, route)
 }
 
-/// Um muro que não é a porta.
+/// Um muro, também a porta secreta.
 fn wall_at() -> impl Strategy<Value = usize> {
-    prop::sample::select(vec![0, 1, 2, 3, 5])
+    0..6_usize
 }
 
 proptest! {
@@ -869,8 +975,9 @@ proptest! {
              prop::collection::vec((0..4_u8, wall_at(), any::<bool>(), 0..1001_i32, 0..301_i32), 1..4)),
             1..4),
         walkers in prop::collection::vec(((130..870_i32, 130..870_i32), (130..870_i32, 130..870_i32), 0..2_u32), 0..3),
+        opens in 0..8_usize,
     ) {
-        let mut t = Mesa::new();
+        let mut t = Mesa::on(map_of(&MAP.replace(r#""secreta": false"#, r#""secreta": true"#)));
         let mut orders = Vec::new();
         for (k, (radius, height, side, cm, start, steps)) in climbers.iter().enumerate() {
             let (at, route) = tour(*radius, *start, steps);
@@ -887,6 +994,11 @@ proptest! {
             t.put(id, body, None);
             orders.push((id, Order::GoTo { dest: p(to.0, to.1), speed: 250, jump: false }));
         }
+        // quem abre a secreta, com o número antes ou depois dos outros
+        if opens < 6 {
+            let id = if opens % 2 == 0 { 20 } else { 0 };
+            t.put(id, piece(940, 740, Owner::Master), None);
+        }
         // quem começa um dentro do outro não conta
         let ids: Vec<u32> = t.board.pieces().iter().map(|p| *p.0).collect();
         let apart = ids.iter().all(|a| ids.iter().filter(|b| *b > a).all(|b| {
@@ -901,7 +1013,12 @@ proptest! {
             prop_assume!(validate(&t.board, &t.m, GM, &intent).is_ok());
             t.act(&intent);
         }
-        for _ in 0..8 {
+        for k in 0..8 {
+            if k == opens && opens < 6 {
+                let id = if opens % 2 == 0 { 20 } else { 0 };
+                let order = Order::Use { wall: 4, what: DoorUse::Open, path: Vec::new(), speed: 0 };
+                t.act(&Intent::Order { piece: id, order });
+            }
             t.close();
             all_is_sound(&t);
         }

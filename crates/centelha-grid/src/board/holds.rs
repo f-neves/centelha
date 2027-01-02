@@ -262,7 +262,7 @@ pub(super) fn held(board: &Board) -> Vec<(u32, Point)> {
         .collect()
 }
 
-/// Depois do evento `kind`, quem estava fora do chão (`before`) e caiu, desmaiou, perdeu o apoio (a porta secreta que o grupo passou a
+/// Depois do evento `kind`, quem estava fora do chão (`before`), ou passou a estar com ele, e caiu, desmaiou, perdeu o apoio (a porta secreta que o grupo passou a
 /// conhecer) ou mudou de lugar está no chão, onde o `pos` diz. Os eventos que dizem o apoio já puseram o novo.
 pub(super) fn let_go(board: &mut Board, map: &Map, kind: &EventKind, before: &[(u32, Point)]) {
     let moved = matches!(
@@ -273,7 +273,10 @@ pub(super) fn let_go(board: &mut Board, map: &Map, kind: &EventKind, before: &[(
         EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. } => &more.climbs[..],
         _ => &[],
     };
-    for &(id, at) in before {
+    // quem subiu neste evento também: o apoio dele serviu antes de a porta se abrir
+    let before = |id: u32| before.iter().find(|b| b.0 == id).map(|b| b.1);
+    for (id, at) in held(board) {
+        let at = before(id).unwrap_or(at);
         let told = moved || climbs.iter().any(|c| c.0 == id);
         let Some(&c) = board.climbers.get(id) else {
             continue;

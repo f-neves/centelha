@@ -127,10 +127,12 @@ Tudo depois da 25ª publicação. Cada uma entra sem mudar o combate aberto.
 | 1 | Mapa versão 7 e o compilado com o teto | com a 4 |
 | 2 | O apoio no estado, no instantâneo 8, no hash e nos eventos, sem gesto que o use | com a 4 |
 | 3 | O caminho por trechos, o Tick em frações e quem barra quem | com a 4 |
-| 4 | Alcance, visão, cobertura, terreno alto, queda, a vista do jogador, a tabela e a chave `MESA_PAREDE` desligada | **função** |
+| 4 | Alcance, com o golpear porta ou objeto de quem está na parede, visão, cobertura, terreno alto, queda, a vista do jogador, a tabela e a chave `MESA_PAREDE` desligada | **função** |
 | 5 | A tela: a peça deitada e de cabeça para baixo, o clique na parede e no teto, a régua e a etiqueta da altura | **site** |
 | 6 | Os tetos nos mapas prontos | **mapas** |
 | 7 | Ligar a chave, com a prova real | **chave** |
+
+**Fica para uma tarefa própria:** um limite para o Tick do chão. Com 1.024 peças em ziguezague por 250 pontos, num mapa de 1.056 muros, ele leva de 5 a 12 s, sem ninguém na parede.
 
 A ordem é função, site, mapas e chave. Mapa com teto só vai ao ar depois da função que lê a versão 7.
 

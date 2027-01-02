@@ -242,14 +242,21 @@ pub(super) fn complete(
     bodies: &BTreeMap<u32, Body>,
     field: Field<'_>,
 ) -> Option<TickOutcome> {
-    let Order::Climb { route, .. } = order else {
+    let Order::Climb { route, speed } = order else {
         return with_ups(board, map, field, &|_| BTreeMap::new(), |ups| {
             resolve_whole(bodies, (id, order), field, ups)
         });
     };
     let walk = |site: &Site<'_>| {
         let (body, ceiling, pose) = start(board, id)?;
-        let rate = rate(board, &board.clock, id, body_pace(board, id))?;
+        let pace = board.pieces.get(id)?.pace.movement_cm;
+        // a ordem que não anda num Tick, pelo passo 0, também não anda de uma vez
+        let step = rate(board, &board.clock, id, *speed)?;
+        let rate = if (step.floor, step.climb) == (0, 0) {
+            step
+        } else {
+            rate(board, &board.clock, id, pace)?
+        };
         climb::whole(site, (&body, ceiling), pose, route, rate)
     };
     let walks = |site: &Site<'_>| walk(site).map(|w| (id, w)).into_iter().collect();
@@ -257,10 +264,6 @@ pub(super) fn complete(
         let ups = ups.filter(|u| u.walks.contains_key(&id))?;
         Some(resolve_tick_up(bodies, &BTreeMap::new(), field, Some(ups)))
     })
-}
-
-fn body_pace(board: &Board, id: u32) -> i32 {
-    board.pieces.get(id).map_or(0, |p| p.pace.movement_cm)
 }
 
 /// Quem passou pela parede ou pelo teto, para o evento; com `drawn`, por onde.

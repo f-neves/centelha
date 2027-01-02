@@ -14,8 +14,9 @@ use std::cell::RefCell;
 
 use crate::board::{Face, Hold, foot, span};
 use crate::geometry::{Dir, Point, REACH_MAX, dist2_segment_segment, length_millis, lerp};
+use crate::low::fits;
 use crate::map::{Map, Room};
-use crate::path::Wall;
+use crate::path::{Astride, Wall, check_path};
 use crate::tick::{Body, Field, floor_walk};
 
 /// Até onde a base pode pular de uma parede à outra, na quina para dentro, em cm: é o arredondamento dos dois lugares ao longo dos
@@ -381,6 +382,38 @@ pub(crate) fn whole(
     w.total = w.stops.last().map_or(0, |s| s.spent).max(1);
     let far = w.end == End::Spent && rate.floor > 0 && rate.climb > 0;
     (!far).then_some(w)
+}
+
+/// Se a peça pode ficar no lugar `k` do caminho. No chão, o ponto inteiro de quem passa rente a um muro torto pode estar a menos de
+/// 1 cm dentro dele: quem para antes do fim confere, pela mesma conta do Tick do chão.
+pub(crate) fn rests(site: &Site<'_>, body: &Body, walk: &Walk, k: usize) -> bool {
+    let (Some(stop), true) = (walk.stops.get(k), k > 0 && k + 1 < walk.stops.len()) else {
+        return true;
+    };
+    if stop.pose.hold.is_some() {
+        return true;
+    }
+    // os pontos do trecho de chão até ali
+    let leg = walk.stops[..k].iter().enumerate();
+    let first = walk.stops.partition_point(|s| s.group < stop.group);
+    let leg: Vec<Point> = leg
+        .filter(|(i, s)| *i == first || (*i > first && s.turn))
+        .map(|(_, s)| s.pose.at)
+        .collect();
+    let (Some(&start), Some(&from)) = (leg.first(), leg.last()) else {
+        return true;
+    };
+    let (r, at, field) = (body.pass_radius(), stop.pose.at, site.field);
+    let astride = Astride::new(r, start, field.walls);
+    let walls = astride.barring(&leg, field.walls);
+    let free = if body.swarm.is_some() {
+        fits(r, (from, at), &walls, field.ground)
+    } else {
+        check_path(r, &[from, at], &walls, &[], &[]).is_ok()
+    };
+    free && field
+        .ground
+        .is_none_or(|g| g.check_climb(body.steps(), &[from, at]).is_ok())
 }
 
 /// Anda pelo caminho `route` a partir de `start`, com os passos de `rate`, até o que barra: o muro, a porta, o objeto, a borda do teto, o
