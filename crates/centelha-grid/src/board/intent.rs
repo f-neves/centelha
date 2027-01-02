@@ -18,6 +18,7 @@ use std::fmt;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::climbs::{self, Rested};
 use super::floor::SeenFloor;
 use super::holds::{self, Climber, Climbing, Hold};
 use super::objects::{Arranged, Kept, ObjectRefusal, Objects};
@@ -27,9 +28,10 @@ use super::view::{Audience, Seen, hides_order, is_eye, seen_among, seen_now, vis
 use super::vitals::{self, HpGesture, Vitals};
 use super::window::{Crossing, Through, Way, barred, crossings, gap, way};
 use super::{Board, MAX_PIECES, Owner, Piece};
+use crate::climb;
 use crate::clock::{
     Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, Entry, MoveRefusal, OffBeat, Pace,
-    capped, entry, step,
+    capped, entry, step_with,
 };
 use crate::door::{
     Condition, DoorAction, DoorActor, DoorNow, DoorRefusal, DoorUse, Doors, Hurt, Weapon,
@@ -46,8 +48,8 @@ use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
 use crate::rules::{OBJECT_MATERIAL, door_damage};
 use crate::sight::{Viewer, lying_height};
 use crate::tick::{
-    Body, Field, Order, PATH_POINTS_MAX, TICK_END, TickOutcome, passed_points, resolve_tick_full,
-    resolve_whole, split_path, swarm_walk,
+    Body, Field, Order, PATH_POINTS_MAX, TICK_END, TickOutcome, passed_points, split_path,
+    swarm_walk,
 };
 use crate::timing::TimingPhase;
 use crate::wounds::Wounds;
@@ -92,6 +94,9 @@ pub struct TickMore {
     /// `caminhos`: por onde andou cada peça, em ordem de peça ([`TickOutcome::paths`]). É só o desenho: nenhuma regra o
     /// lê, e o último trecho pode cruzar um muro, na peça que o assentamento pôs ali.
     pub paths: Vec<(u32, Vec<(Point, u16)>)>,
+    /// `apoios`: quem passou pela parede ou pelo teto neste Tick, em ordem de peça: onde se apoia no fim, e por onde andou. O lugar novo
+    /// vai nas posições. É só do Mestre.
+    pub climbs: Vec<(u32, Rested)>,
 }
 
 /// Uma ordem que continua no Tick seguinte ([`TickMore::going`]).
@@ -869,6 +874,8 @@ pub enum Refusal {
         /// Quem está lá.
         piece: u32,
     },
+    /// A peça está na parede ou no teto, e isso só se faz do chão; ou a ordem mira uma que está.
+    OffTheFloor,
     /// A peça não tem ordem de andar nem ação em curso.
     NothingToComplete,
     /// A peça já está escondida.
@@ -963,6 +970,7 @@ impl fmt::Display for Refusal {
                 Self::LongHistory => {
                     "faz tempo demais que nada mexe nesta peça: desfaça por todos, ou acerte-a no modo livre"
                 }
+                Self::OffTheFloor => "isso só se faz com as peças no chão",
                 Self::NothingToComplete => "a peça não tem ordem nem ação para completar",
                 Self::AlreadyDown => "a peça já está caída",
                 Self::AlreadyUp => "a peça já está de pé",
@@ -2661,7 +2669,8 @@ pub fn asks_floor(intent: &Intent) -> bool {
             Order::GoTo { .. }
             | Order::GoAlong { .. }
             | Order::Approach { .. }
-            | Order::Follow { .. } => false,
+            | Order::Follow { .. }
+            | Order::Climb { .. } => false,
         },
         Intent::Place { .. }
         | Intent::PlaceHidden { .. }
@@ -2719,6 +2728,7 @@ pub(crate) fn validate_with(
         return Err(Refusal::MapMismatch);
     }
     vitals::awake(board, role, intent)?;
+    climbs::grounded(board, role, intent)?;
     // o tabuleiro não muda durante a conferência: o que o grupo vê se procura uma vez só
     let once = OnceCell::new();
     let group: &dyn Fn() -> Seen = &|| once.get_or_init(group).clone();
@@ -3117,6 +3127,16 @@ pub(crate) fn validate_with(
                 {
                     return Err(Refusal::BadOrder);
                 }
+                if matches!(order, Order::Climb { .. }) {
+                    // os números são os do mapa do Mestre, e a vista ainda não diz a parede
+                    master(role)?;
+                    if !climbs::serves(board, bare, *piece, order) {
+                        return Err(Refusal::BadOrder);
+                    }
+                }
+                if target(order).is_some_and(|t| climbs::is_up(board, t)) {
+                    return Err(Refusal::OffTheFloor);
+                }
                 // parar vale em qualquer fase: não anda, e não gasta nem devolve nada
                 if !halts(order) {
                     board
@@ -3404,7 +3424,8 @@ fn change(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
             let fits = board.clock.phase(*piece).is_some()
                 && !vitals::is_faint(board, *piece)
                 && order_fits(*piece, order, &board.pieces)
-                && use_fits(board, map, *piece, order);
+                && use_fits(board, map, *piece, order)
+                && climbs::serves(board, map, *piece, order);
             if fits {
                 board.orders.insert(*piece, order.clone());
             }
@@ -3442,8 +3463,10 @@ fn change(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
             let fits = going
                 && *tick == board.clock.tick()
                 && prone::raised_fits(&more.risen, rising)
-                && positions.iter().all(|(id, _)| board.pieces.contains(*id));
+                && positions.iter().all(|(id, _)| board.pieces.contains(*id))
+                && climbs::fit(board, map, &more.climbs, positions);
             if fits {
+                climbs::settle(board, map, &more.climbs, positions);
                 for (id, at) in positions {
                     if let Some(p) = board.pieces.get_mut(*id) {
                         p.pos = *at;
@@ -3511,7 +3534,9 @@ fn change(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
 pub(super) fn target(o: &Order) -> Option<u32> {
     match o {
         Order::Approach { target, .. } | Order::Follow { target, .. } => Some(*target),
-        Order::GoTo { .. } | Order::GoAlong { .. } | Order::Use { .. } => None,
+        Order::GoTo { .. } | Order::GoAlong { .. } | Order::Use { .. } | Order::Climb { .. } => {
+            None
+        }
     }
 }
 
@@ -3680,6 +3705,11 @@ fn clock_after(
     }
     let mut clock = board.clock.clone();
     clock.advance();
+    // quem esteve fora do chão recomeça os Ticks de Arranque
+    let up = holds::held(board).into_iter().map(|h| h.0);
+    for piece in up.chain(more.climbs.iter().map(|c| c.0)) {
+        clock.restart_run(piece);
+    }
     let ends = |piece: u32| {
         let mut there = *board.pieces.get(piece)?;
         if let Some(moved) = positions.iter().find(|m| m.0 == piece) {
@@ -3717,7 +3747,7 @@ fn clock_after(
 }
 
 /// A ordem de parar: o caminho vazio. A peça fica onde está, e a ordem acaba com o Tick.
-fn halts(o: &Order) -> bool {
+pub(super) fn halts(o: &Order) -> bool {
     matches!(o, Order::GoAlong { path, .. } if path.is_empty())
 }
 
@@ -3752,6 +3782,13 @@ pub(super) fn still_going(board: &Board, going: Going) -> Option<Order> {
                 speed: *speed,
             })
         }
+        (Going::Same { passed, .. }, Order::Climb { route, speed }) => {
+            let route = climb::rest(route, usize::try_from(passed).ok()?);
+            (!route.is_empty()).then_some(Order::Climb {
+                route,
+                speed: *speed,
+            })
+        }
         (Going::Same { passed, .. }, _) => (passed == 0).then(|| order.clone()),
         (Going::ToMark { piece, mark }, _) => {
             let there = board.pieces.get(target(order)?)?.pos;
@@ -3779,10 +3816,12 @@ pub(super) fn order_fits(id: u32, o: &Order, pieces: &ById<Piece>) -> bool {
         | Order::GoAlong { speed, .. }
         | Order::Use { speed, .. }
         | Order::Approach { speed, .. }
-        | Order::Follow { speed, .. } => *speed,
+        | Order::Follow { speed, .. }
+        | Order::Climb { speed, .. } => *speed,
     };
     let path_ok = match o {
         Order::GoAlong { path, .. } | Order::Use { path, .. } => path.len() <= ROUTE_MAX,
+        Order::Climb { route, .. } => climbs::shape(route),
         _ => true,
     };
     (0..=REACH_MAX).contains(&speed)
@@ -3838,7 +3877,8 @@ pub fn stretch(board: &Board, map: &Map, piece: u32, order: &Order) -> Option<St
     let path = match order {
         Order::GoTo { dest, .. } => std::slice::from_ref(dest),
         Order::GoAlong { path, .. } | Order::Use { path, .. } => path.as_slice(),
-        Order::Approach { .. } | Order::Follow { .. } => return None,
+        // o desenho do caminho por trechos vem com a tela
+        Order::Approach { .. } | Order::Follow { .. } | Order::Climb { .. } => return None,
     };
     let order = in_phase(board, piece, &paced(board, piece, order));
     let walls = walls_for(board, map, true, &[]);
@@ -3865,6 +3905,7 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
         .iter()
         // quem mandou parar não tenta andar: a fase não tem o que recusar
         .filter(|(_, o)| !halts(o))
+        .filter(|&(&id, o)| climbs::may_walk(board, id, o))
         .map(|(&id, o)| (id, paced(board, id, o)))
         .collect();
     let walls = walls_for(board, map, true, &[]);
@@ -3876,7 +3917,9 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
         difficult: &difficult,
         ground: Some(ground),
     };
-    let mut out = step(&mut clock, &bodies, &orders, field, &paces);
+    let mut out = step_with(&mut clock, &orders, &paces, &|clock, allowed| {
+        climbs::tick(board, map, (&bodies, allowed), field, clock)
+    });
     let crossed = crossings(board, (map, ground), &out.tick.positions, acting(board));
     cross(board, &mut out.tick, &crossed);
     let mut turned = doors_turned(board, (map, ground), &out.tick);
@@ -3887,6 +3930,9 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
     let going: Vec<Going> = orders
         .iter()
         .filter_map(|(&id, o)| {
+            if let Order::Climb { .. } = o {
+                return climbs::goes_on(board, (id, o), &out.tick);
+            }
             let goes = || goes_on(board, (id, o), &out.tick, field);
             match arrived(board, map, (id, o), &out.tick, (&clock, &turned)) {
                 Arrival::Not => goes(),
@@ -3912,8 +3958,9 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
     let paths = if board.pieces.len() > TICK_PATHS_MAX {
         Vec::new()
     } else {
-        out.tick.paths.clone().into_iter().collect()
+        climbs::with_floor_paths(&out.tick)
     };
+    let drawn = board.pieces.len() <= TICK_PATHS_MAX;
     let mut closed = EventKind::TickClosed {
         tick,
         positions: out
@@ -3929,6 +3976,7 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
             going,
             paths,
             users,
+            climbs: climbs::told(&out.tick, drawn),
             ..turned
         },
     };
@@ -3946,6 +3994,12 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
                 *g = Going::ToMark { piece, mark };
             }
         }
+        // só se vai de encontro a quem está no chão, e só se segue quem está nele
+        more.going.retain(|g| {
+            let aimed = board.orders.get(g.piece()).and_then(target);
+            let same = matches!(g, Going::Same { .. });
+            !(same && aimed.is_some_and(|t| climbs::ends_up(board, &out.tick, t)))
+        });
     }
     let mut bumps = tick_bumps(board, (map, ground), &bodies, &out.tick);
     bumps.extend(window_bumps(board, map, &out.tick, &crossed));
@@ -3975,7 +4029,7 @@ fn risen(
 
 /// Completa já o que a peça tem por fazer (só o Mestre). As outras ficam paradas, e o Tick não muda.
 ///
-/// - A ordem de movimento anda inteira de uma vez ([`resolve_whole`]), com os muros, as portas, o chão e as peças de
+/// - A ordem de movimento anda inteira de uma vez (`resolve_whole`), com os muros, as portas, o chão e as peças de
 ///   agora. A que mira uma peça vai até ela uma vez; a de jogador que mira quem o grupo não vê dá só o passo que a
 ///   fase dela tem neste Tick, e acaba, como no fechamento: ir até lá contaria onde a escondida está. Quem não anda (o passo 0) fica onde está. A ordem acaba.
 /// - A ação em curso conta como feita, e a peça fica livre no Tick de agora (`Clock::finish`).
@@ -3993,11 +4047,20 @@ fn complete(
     let me = board.pieces.get(piece).ok_or(Refusal::UnknownPiece)?;
     let rising = prone::is_rising(board, piece);
     let order = board.orders.get(piece).filter(|o| !halts(o) && !rising);
+    let order = order.filter(|o| climbs::may_walk(board, piece, o));
     if order.is_none() && board.clock.action(piece).is_none() {
         return Err(Refusal::NothingToComplete);
     }
     let bodies: BTreeMap<u32, Body> = board.pieces.iter().map(|(&id, p)| (id, p.body())).collect();
     let mut out = match order {
+        Some(o @ Order::Climb { .. }) => {
+            let field = Field {
+                walls: &walls_for(board, map, true, &[]),
+                difficult: &map.difficult(),
+                ground: Some(ground),
+            };
+            climbs::complete(board, map, (piece, o), &bodies, field).ok_or(Refusal::TooLong)?
+        }
         Some(o) if o.speed().min(me.pace.movement_cm) > 0 => {
             let field = Field {
                 walls: &walls_for(board, map, true, &[]),
@@ -4008,9 +4071,11 @@ fn complete(
             let unseen = |t| is_player(board, piece) && before(&BTreeSet::from([t])).is_empty();
             if target(o).is_some_and(unseen) {
                 let order = in_phase(board, piece, &order);
-                resolve_tick_full(&bodies, &BTreeMap::from([(piece, order)]), field)
+                let orders = BTreeMap::from([(piece, order)]);
+                climbs::tick(board, map, (&bodies, &orders), field, &board.clock)
             } else {
-                resolve_whole(&bodies, (piece, &order), field).ok_or(Refusal::TooLong)?
+                climbs::complete(board, map, (piece, &order), &bodies, field)
+                    .ok_or(Refusal::TooLong)?
             }
         }
         _ => TickOutcome::default(),
@@ -4024,7 +4089,8 @@ fn complete(
     cross(board, &mut out, &crossed);
     let drops: Vec<(u32, JumpDown)> = out.drops.iter().map(|(&id, &d)| (id, d)).collect();
     let mut more = turned(board, (map, ground), &out, used.into_iter());
-    more.paths = out.paths.clone().into_iter().collect();
+    more.paths = climbs::with_floor_paths(&out);
+    more.climbs = climbs::told(&out, true);
     more.windows = told(&crossed);
     let who = rising.then_some(piece).into_iter().collect();
     more.risen = risen(board, map, &mut out, (who, &more));
@@ -4113,6 +4179,13 @@ fn apply_completed(
         && drops.iter().all(|d| d.0 == piece)
         && more.users.is_empty()
         && more.paths.iter().all(|p| p.0 == piece)
+        && more.climbs.iter().all(|c| c.0 == piece)
+        && climbs::fit(
+            board,
+            map,
+            &more.climbs,
+            &Vec::from_iter(to.map(|at| (piece, at))),
+        )
         && more.going.windows(2).all(|w| w[0].piece() < w[1].piece())
         && marks_were_seen(board, map, &more.going);
     let marks = more.going.iter().map(|&g| {
@@ -4146,6 +4219,15 @@ fn apply_completed(
     }
     if order.is_some() {
         board.orders.remove(piece);
+    }
+    climbs::settle(
+        board,
+        map,
+        &more.climbs,
+        &Vec::from_iter(to.map(|at| (piece, at))),
+    );
+    if !more.climbs.is_empty() {
+        board.clock.restart_run(piece);
     }
     if let (Some(p), Some(at)) = (board.pieces.get_mut(piece), to) {
         p.pos = at;
@@ -4864,7 +4946,9 @@ pub(super) fn to_mark(o: &Order, dest: Point) -> Order {
         Order::GoTo { speed, jump, .. }
         | Order::GoAlong { speed, jump, .. }
         | Order::Approach { speed, jump, .. } => (*speed, *jump),
-        Order::Follow { speed, .. } | Order::Use { speed, .. } => (*speed, false),
+        Order::Follow { speed, .. } | Order::Use { speed, .. } | Order::Climb { speed, .. } => {
+            (*speed, false)
+        }
     };
     Order::GoTo { dest, speed, jump }
 }

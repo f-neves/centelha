@@ -12,6 +12,7 @@
 
 pub mod area;
 pub mod board;
+pub mod climb;
 pub mod clock;
 mod codec;
 pub mod compiled;

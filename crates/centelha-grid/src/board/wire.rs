@@ -30,6 +30,7 @@ use std::fmt;
 use super::batch::{
     Change, ViewBatch, apply_batch as apply_view_batch, canonical, filter_with as filter_view,
 };
+use super::climbs::drawn_fits;
 use super::number::{Key, renumber_batch, renumber_intent, renumber_view, to_audience, to_engine};
 use super::objects::{Arranged, Kept, KnownObject};
 use super::view::{
@@ -39,10 +40,11 @@ use super::view::{
 use super::vitals::{CONDITIONS_MAX, is_condition_id};
 use super::{
     ApplyError, Board, BoardError, Bump, Climber, Climbing, ConditionMark, DoorBlow, EVENT_VERSION,
-    Entering, Event, EventKind, Face, Going, Hold, HpGesture, Intent, MAX_PIECES, Owner,
-    PIECE_LOG_BYTES_MAX, Piece, PieceState, ROUTE_MAX, Refusal, Rise, Role, TICK_END,
+    Entering, Event, EventKind, Face, Going, Hold, HpGesture, Intent, Leg, MAX_PIECES, On, Owner,
+    PIECE_LOG_BYTES_MAX, Piece, PieceState, ROUTE_MAX, Refusal, Rested, Rise, Role, TICK_END,
     TICK_PATH_POINTS_MAX, TICK_PATHS_MAX, Through, TickMore, Vitals,
 };
+use crate::climb::Way;
 use crate::clock::{
     Action, ActionKind, ById, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal,
     OffBeat, Pace, PieceClock, Running,
@@ -157,6 +159,7 @@ impl From<JsonError> for WireError {
 
 const SUPPORTS: [&str; 3] = ["bipede", "quadrupede", "outro"];
 const HOLDS: [&str; 2] = ["parede", "teto"];
+const WAYS: [&str; 3] = ["chao", "parede", "teto"];
 const FACES: [&str; 2] = ["esquerda", "direita"];
 const DOOR_STATES: [&str; 2] = ["aberta", "fechada"];
 const DOOR_WEAR: [&str; 2] = ["danificada", "quebrada"];
@@ -723,8 +726,105 @@ fn write_order(o: &mut Out, order: &Order) {
                 .int(i64::from(*target));
             o.key("passo").int(i64::from(*speed));
         }
+        Order::Climb { route, speed } => {
+            o.key("tipo").word("trechos").key("trechos").list();
+            for way in route {
+                o.open();
+                match way {
+                    Way::Floor(path) => {
+                        write_on(o, On::Floor);
+                        o.key("pontos").points(path);
+                    }
+                    Way::Ceiling(path) => {
+                        write_on(o, On::Ceiling);
+                        o.key("pontos").points(path);
+                    }
+                    Way::Wall { wall, face, points } => {
+                        write_on(o, On::Wall(*wall, *face));
+                        o.key("pontos").list();
+                        for (s, z) in points {
+                            o.list().int(i64::from(*s)).int(i64::from(*z)).end();
+                        }
+                        o.end();
+                    }
+                }
+                o.close();
+            }
+            o.end().key("passo").int(i64::from(*speed));
+        }
     }
     o.close();
+}
+
+/// O apoio de um trecho: `em` e, na parede, `muro` e `lado`.
+fn write_on(o: &mut Out, on: On) {
+    o.key("em").word(match on {
+        On::Floor => WAYS[0],
+        On::Wall(..) => WAYS[1],
+        On::Ceiling => WAYS[2],
+    });
+    if let On::Wall(wall, face) = on {
+        o.key("muro").index(wall).key("lado").word(match face {
+            Face::Left => FACES[0],
+            Face::Right => FACES[1],
+        });
+    }
+}
+
+/// O inverso do [`write_on`], com os `pontos` do trecho, cada um com dois números.
+fn read_way(v: &Json, key: &'static str) -> Result<(On, Vec<[i32; 2]>), WireError> {
+    let keys: &[&str] = match peek(v, "em") {
+        Some("parede") => &["em", "muro", "lado", "pontos"],
+        _ => &["em", "pontos"],
+    };
+    let f = Fields::of(v, key, keys, &[])?;
+    let on = match f.word("em", &WAYS)? {
+        0 => On::Floor,
+        2 => On::Ceiling,
+        _ => {
+            let face = match f.word("lado", &FACES)? {
+                0 => Face::Left,
+                _ => Face::Right,
+            };
+            On::Wall(wall(&f)?, face)
+        }
+    };
+    let list = f.list("pontos")?;
+    if list.len() > ROUTE_MAX {
+        return Err(WireError::OutOfRange("pontos"));
+    }
+    Ok((
+        on,
+        list.iter()
+            .map(|v| pair(v, "pontos"))
+            .collect::<Result<_, _>>()?,
+    ))
+}
+
+/// Os trechos da ordem. Os limites quem confere é o [`super::climbs::shape`], na leitura do evento e no pedido.
+fn read_route(f: &Fields<'_>) -> Result<Vec<Way>, WireError> {
+    let list = f.list("trechos")?;
+    if list.len() > ROUTE_MAX {
+        return Err(WireError::OutOfRange("trechos"));
+    }
+    let ways = list.iter().map(|v| {
+        let (on, pairs) = read_way(v, "trechos")?;
+        let points = || {
+            let point = |&[x, y]: &[i32; 2]| Point::new(x, y);
+            let all: Result<Vec<_>, _> = pairs.iter().map(point).collect();
+            all.map_err(|_| WireError::OutOfRange("pontos"))
+        };
+        Ok(match on {
+            On::Floor => Way::Floor(points()?),
+            On::Ceiling => Way::Ceiling(points()?),
+            On::Wall(wall, face) => Way::Wall {
+                wall,
+                face,
+                points: pairs.iter().map(|&[s, z]| (s, z)).collect(),
+            },
+        })
+    });
+    ways.collect()
 }
 
 /// O feitio da porta. A Absorção e a Vida próprias são `null` na que tem as do material.
@@ -1527,6 +1627,143 @@ fn write_more(o: &mut Out, more: &TickMore) {
         }
         o.end();
     }
+    if !more.climbs.is_empty() {
+        o.key("apoios").list();
+        for (id, r) in &more.climbs {
+            o.list().int(i64::from(*id)).list();
+            match r.hold {
+                None => {}
+                Some(Hold::Ceiling { z }) => {
+                    o.int(i64::from(z));
+                }
+                Some(Hold::Wall {
+                    wall,
+                    face,
+                    along,
+                    z,
+                    facing,
+                }) => {
+                    o.index(wall).word(face_word(face)).int(i64::from(along));
+                    o.int(i64::from(z)).dir(facing);
+                }
+            }
+            o.end();
+            if !r.legs.is_empty() {
+                o.list();
+                for leg in &r.legs {
+                    o.list();
+                    match leg.on {
+                        On::Floor => o.word(WAYS[0]),
+                        On::Ceiling => o.word(WAYS[2]),
+                        On::Wall(wall, face) => o.index(wall).word(face_word(face)),
+                    };
+                    o.list();
+                    for (a, b, at) in &leg.points {
+                        o.list().int(i64::from(*a)).int(i64::from(*b));
+                        o.int(i64::from(*at)).end();
+                    }
+                    o.end().end();
+                }
+                o.end();
+            }
+            o.end();
+        }
+        o.end();
+    }
+}
+
+fn face_word(face: Face) -> &'static str {
+    match face {
+        Face::Left => FACES[0],
+        Face::Right => FACES[1],
+    }
+}
+
+/// Os `apoios`, que faltam quando ninguém passou pela parede nem pelo teto: a peça, onde se apoia (nada no chão, a altura no teto, e na
+/// parede o muro, o lado, o lugar, a altura e a direção) e os trechos. Se cada um serve no mapa, quem confere é o `apply`.
+fn read_climbs(
+    f: &Fields<'_>,
+    positions: &[(u32, Point)],
+) -> Result<Vec<(u32, Rested)>, WireError> {
+    const KEY: &str = "apoios";
+    let rows = |v: &Json| match v {
+        Json::List(parts) => Ok(parts.clone()),
+        _ => Err(WireError::WrongType(KEY)),
+    };
+    let high = i64::from(COORD_MAX);
+    let height = |v: &Json| {
+        i32::try_from(int_of(v, KEY, -high, high)?).map_err(|_| WireError::OutOfRange(KEY))
+    };
+    let face = |wall: &Json, face: &Json| -> Result<(usize, Face), WireError> {
+        let wall = usize::try_from(u32_of(wall, KEY)?).map_err(|_| WireError::OutOfRange(KEY))?;
+        Ok((wall, [Face::Left, Face::Right][word_of(face, KEY, &FACES)?]))
+    };
+    let leg = |v: &Json| {
+        let parts = rows(v)?;
+        let (on, points) = match parts.as_slice() {
+            [word, points] => match word_of(word, KEY, &WAYS)? {
+                0 => (On::Floor, points),
+                2 => (On::Ceiling, points),
+                _ => return Err(WireError::BadValue(KEY)),
+            },
+            [wall, side, points] => {
+                let (wall, face) = face(wall, side)?;
+                (On::Wall(wall, face), points)
+            }
+            _ => return Err(WireError::BadValue(KEY)),
+        };
+        let point = |v: &Json| match rows(v)?.as_slice() {
+            [a, b, at] => {
+                let at = u16::try_from(u32_of(at, KEY)?);
+                let at = at.map_err(|_| WireError::OutOfRange(KEY))?;
+                Ok((i32_of(a, KEY)?, i32_of(b, KEY)?, at))
+            }
+            _ => Err(WireError::BadValue(KEY)),
+        };
+        let points = rows(points)?.iter().map(point).collect::<Result<_, _>>()?;
+        Ok(Leg { on, points })
+    };
+    let mut out: Vec<(u32, Rested)> = Vec::new();
+    let mut drawn = 0;
+    for v in some_list(f, KEY, MAX_PIECES)? {
+        let parts = rows(v)?;
+        let (piece, hold, legs) = match parts.as_slice() {
+            [piece, hold] => (piece, hold, Vec::new()),
+            [piece, hold, legs] => {
+                let legs = rows(legs)?.iter().map(leg).collect::<Result<Vec<_>, _>>()?;
+                if legs.is_empty() {
+                    return Err(WireError::BadValue(KEY));
+                }
+                (piece, hold, legs)
+            }
+            _ => return Err(WireError::BadValue(KEY)),
+        };
+        let piece = u32_of(piece, KEY)?;
+        let hold = match rows(hold)?.as_slice() {
+            [] => None,
+            [z] => Some(Hold::Ceiling { z: height(z)? }),
+            [wall, side, along, z, facing] => {
+                let (wall, face) = face(wall, side)?;
+                let [dx, dy] = pair(facing, KEY)?;
+                Some(Hold::Wall {
+                    wall,
+                    face,
+                    along: i32_of(along, KEY)?,
+                    z: height(z)?,
+                    facing: Dir::new(dx, dy).map_err(|_| WireError::OutOfRange(KEY))?,
+                })
+            }
+            _ => return Err(WireError::BadValue(KEY)),
+        };
+        drawn += usize::from(!legs.is_empty());
+        let at = positions.iter().find(|p| p.0 == piece).map(|p| p.1);
+        let in_order = out.last().is_none_or(|l| l.0 < piece);
+        if !in_order || !drawn_fits(hold, &legs, at) || drawn > TICK_PATHS_MAX {
+            return Err(WireError::BadValue(KEY));
+        }
+        out.push((piece, Rested { hold, legs }));
+    }
+    Ok(out)
 }
 
 /// O evento em JSON canônico. Recusa só o número que passaria de [`MAX_SAFE`] (`Unsafe`).
@@ -2170,13 +2407,14 @@ fn read_action(v: &Json) -> Result<Action, WireError> {
 }
 
 fn read_order(v: &Json) -> Result<Order, WireError> {
-    let kinds = ["ir", "caminho", "encontro", "seguir", "usar"];
+    let kinds = ["ir", "caminho", "encontro", "seguir", "usar", "trechos"];
     let keys: &[&str] = match peek(v, "tipo") {
         Some("ir") => &["destino", "passo", "salto"],
         Some("caminho") => &["pontos", "passo", "salto"],
         Some("encontro") => &["alvo", "passo", "salto"],
         Some("seguir") => &["alvo", "passo"],
         Some("usar") => &["muro", "acao", "pontos", "passo"],
+        Some("trechos") => &["trechos", "passo"],
         _ => &[],
     };
     let f = Fields::of(v, "ordem", &["tipo"], keys)?;
@@ -2198,6 +2436,10 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
         },
         3 => Order::Follow {
             target: f.u32("alvo")?,
+            speed: f.i32("passo")?,
+        },
+        5 => Order::Climb {
+            route: read_route(&f)?,
             speed: f.i32("passo")?,
         },
         _ => {
@@ -2352,6 +2594,7 @@ fn kind_from(
             "levantaram",
             "sem_lugar",
             "caminhos",
+            "apoios",
         ],
         "tick" => &["tick", "recusas", "saltos"],
         "completada" => &[
@@ -2368,6 +2611,7 @@ fn kind_from(
             "levantaram",
             "sem_lugar",
             "caminhos",
+            "apoios",
         ],
         "peca_devolvida" => &["peca", "evento", "refaz", "estado", "seguem"],
         "desfeito" | "restaurado" => &["evento"],
@@ -2846,6 +3090,7 @@ fn read_more(
     let mut more = TickMore {
         going: read_going(f, drops)?,
         paths: Vec::new(),
+        climbs: read_climbs(f, positions)?,
         ..read_doors_of_tick(f)?
     };
     if !f.has("caminhos") {
@@ -4143,6 +4388,7 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::NothingToRedo => "nada_a_refazer",
         Refusal::LongHistory => "historia_longa",
         Refusal::TakenBy { .. } => "lugar_de_outra",
+        Refusal::OffTheFloor => "fora_do_chao",
         Refusal::NothingToComplete => "nada_a_completar",
         Refusal::NotLastUndone => "nao_e_o_ultimo_desfeito",
         Refusal::AlreadyHidden => "ja_escondida",
@@ -4389,7 +4635,9 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
                 | Order::GoAlong { .. }
                 | Order::Use { .. }
                 | Order::Approach { .. }
-                | Order::Follow { .. },
+                | Order::Follow { .. }
+                // quem a recusa ao jogador é o motor, como o que é só do Mestre
+                | Order::Climb { .. },
             ..
         }
         | Intent::Face { .. }

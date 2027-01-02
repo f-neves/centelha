@@ -3,7 +3,8 @@
 //! O `pos` continua sendo um ponto do chão: na parede, onde a base encosta nela; no teto, embaixo do centro. Na parede quem manda é
 //! o apoio, e o `pos` sai dele por uma conta só ([`foot`]): a leitura e o evento que não batem com ela são recusados.
 //!
-//! Só se guarda a peça que tem escalada, que é dada ao pôr a peça. Nenhum gesto usa o apoio ainda, e a vista não diz nada daqui.
+//! Só se guarda a peça que tem escalada, que é dada ao pôr a peça. Quem a leva de um apoio a outro é a ordem por trechos
+//! ([`super::climbs`]), e a vista não diz nada daqui.
 
 use super::{Board, BoardError, EventKind, MAX_PIECES, Piece, flag, len_max, vitals};
 use crate::clock::{ById, Pace};
@@ -142,7 +143,7 @@ pub fn foot(wall: &Wall, face: Face, along: i32, radius: i32) -> Option<Point> {
 }
 
 /// De que altura a que altura o muro serve de apoio, para quem tem o `pos` em `at`.
-fn span(map: &Map, wall: &Wall, at: Point) -> (i32, i32) {
+pub(crate) fn span(map: &Map, wall: &Wall, at: Point) -> (i32, i32) {
     let ground = map.ground().surface_ceil(at);
     let (base, top) = wall.heights().unwrap_or((i32::MIN, i32::MAX));
     let ceiling = map.ceiling_at(at);
@@ -152,6 +153,13 @@ fn span(map: &Map, wall: &Wall, at: Point) -> (i32, i32) {
         top
     };
     (ground.max(base), bare.min(ceiling.unwrap_or(i32::MAX)))
+}
+
+/// Se o muro serve de apoio: não é porta nem janela que o grupo conheça.
+pub(super) fn is_plain(board: &Board, map: &Map, wall: usize) -> bool {
+    let opens = map.openings().iter().any(|o| o.wall() == wall);
+    let shut = |d: crate::door::DoorNow| d.state == DoorState::Closed;
+    !opens || (board.doors.unknown(map, wall) && board.doors.get(wall).is_some_and(shut))
 }
 
 /// Se o apoio serve à peça em `at`: o muro existe, não é porta nem janela que o grupo conheça, vai até ali e bate com o `pos`; ou o teto
@@ -182,12 +190,8 @@ pub(super) fn holds(
             let Some(w) = map.walls().get(wall) else {
                 return false;
             };
-            let opens = map.openings().iter().any(|o| o.wall() == wall);
-            let shut = |d: crate::door::DoorNow| d.state == DoorState::Closed;
-            let plain = !opens
-                || (board.doors.unknown(map, wall) && board.doors.get(wall).is_some_and(shut));
             let (low, high) = span(map, w, at);
-            plain
+            is_plain(board, map, wall)
                 && (low..=high).contains(&z)
                 && foot(w, face, along, body.pass_radius()) == Some(at)
         }
@@ -244,11 +248,16 @@ pub(super) fn held(board: &Board) -> Vec<(u32, Point)> {
 /// Depois do evento `kind`, quem estava fora do chão (`before`) e caiu, desmaiou, perdeu o apoio (a porta secreta que o grupo passou a
 /// conhecer) ou mudou de lugar está no chão, onde o `pos` diz. Os eventos que dizem o apoio já puseram o novo.
 pub(super) fn let_go(board: &mut Board, map: &Map, kind: &EventKind, before: &[(u32, Point)]) {
-    let told = matches!(
+    let moved = matches!(
         kind,
         EventKind::Moved { .. } | EventKind::Repositioned { .. } | EventKind::PieceBack { .. }
     );
+    let climbs = match kind {
+        EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. } => &more.climbs[..],
+        _ => &[],
+    };
     for &(id, at) in before {
+        let told = moved || climbs.iter().any(|c| c.0 == id);
         let Some(&c) = board.climbers.get(id) else {
             continue;
         };

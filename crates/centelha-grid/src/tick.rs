@@ -36,6 +36,8 @@ use std::borrow::Cow;
 use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeMap;
 
+use crate::board::Hold;
+use crate::climb::{End, Pose, Site, Solid, Walk, Way};
 use crate::door::DoorUse;
 use crate::geometry::{
     Point, REACH_MAX, Shape, dist2, dist2_segment_segment, length_millis, lerp, prev_turn,
@@ -172,6 +174,13 @@ pub enum Order {
         /// Quanto anda neste Tick, em centímetros.
         speed: i32,
     },
+    /// Ir por um caminho que passa pela parede ou pelo teto (ADR 0024), sem interferir em ninguém. Só a peça que escala a recebe.
+    Climb {
+        /// Os trechos, em ordem, cada um num apoio.
+        route: Vec<Way>,
+        /// Quanto anda neste Tick no chão, em centímetros. O passo na parede se corta na mesma proporção.
+        speed: i32,
+    },
 }
 
 impl Order {
@@ -181,7 +190,8 @@ impl Order {
             | Self::GoAlong { speed, .. }
             | Self::Use { speed, .. }
             | Self::Approach { speed, .. }
-            | Self::Follow { speed, .. } => (*speed).max(0),
+            | Self::Follow { speed, .. }
+            | Self::Climb { speed, .. } => (*speed).max(0),
         }
     }
 
@@ -192,7 +202,8 @@ impl Order {
             | Self::GoAlong { speed, .. }
             | Self::Use { speed, .. }
             | Self::Approach { speed, .. }
-            | Self::Follow { speed, .. } => *speed = cm,
+            | Self::Follow { speed, .. }
+            | Self::Climb { speed, .. } => *speed = cm,
         }
         self
     }
@@ -203,7 +214,7 @@ impl Order {
             Self::GoTo { jump, .. } | Self::GoAlong { jump, .. } | Self::Approach { jump, .. } => {
                 *jump = false;
             }
-            Self::Follow { .. } | Self::Use { .. } => {}
+            Self::Follow { .. } | Self::Use { .. } | Self::Climb { .. } => {}
         }
         self
     }
@@ -213,7 +224,7 @@ impl Order {
             Self::GoTo { jump, .. } | Self::GoAlong { jump, .. } | Self::Approach { jump, .. } => {
                 *jump
             }
-            Self::Follow { .. } | Self::Use { .. } => false,
+            Self::Follow { .. } | Self::Use { .. } | Self::Climb { .. } => false,
         }
     }
 }
@@ -947,13 +958,17 @@ fn path_of(order: &Order, start: &BTreeMap<u32, Body>, own: Point) -> Vec<Point>
         Order::Approach { target, .. } | Order::Follow { target, .. } => {
             vec![start.get(target).map_or(own, |t| t.pos)]
         }
+        // anda à parte ([`Ups::walks`])
+        Order::Climb { .. } => Vec::new(),
     }
 }
 
 /// A distância de parada contra o alvo: o alcance em `Approach`, encostar em `Follow`.
 fn stop_distance(order: &Order, body: &Body) -> Option<(u32, i32)> {
     match order {
-        Order::GoTo { .. } | Order::GoAlong { .. } | Order::Use { .. } => None,
+        Order::GoTo { .. } | Order::GoAlong { .. } | Order::Use { .. } | Order::Climb { .. } => {
+            None
+        }
         Order::Approach { target, .. } => Some((*target, body.reach.max(0))),
         Order::Follow { target, .. } => Some((*target, 0)),
     }
@@ -1178,6 +1193,295 @@ pub struct TickOutcome {
     /// dobra em que ela invadiria quem terminou ali, diria que há alguém. É o desenho, e nenhuma regra o lê. Falta quem
     /// teria mais de [`PATH_POINTS_MAX`] pontos no passo da ordem.
     pub paths: BTreeMap<u32, Vec<(Point, u16)>>,
+    /// Quem andou por trechos ([`Order::Climb`]): onde se apoia no fim, e por onde passou.
+    pub climbs: BTreeMap<u32, Climbed>,
+}
+
+/// O fim do Tick de quem andou por trechos.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Climbed {
+    /// Onde se apoia. `None` no chão.
+    pub hold: Option<Hold>,
+    /// Quantos pontos da ordem já passaram.
+    pub passed: u32,
+    /// Saiu do lugar.
+    pub moved: bool,
+    /// Os lugares por onde passou, com o instante de cada um: o começo, as dobras, as trocas de apoio e o fim. O número é o do trecho.
+    pub trail: Vec<(u32, Point, Option<Hold>, u16)>,
+}
+
+/// Quem está fora do chão no começo do Tick, e quem anda por trechos nele.
+pub(crate) struct Ups<'a> {
+    pub(crate) site: Site<'a>,
+    /// O apoio de cada um, no começo.
+    pub(crate) holds: BTreeMap<u32, Hold>,
+    /// Até onde cada um iria, se ninguém o barrasse.
+    pub(crate) walks: BTreeMap<u32, Walk>,
+}
+
+/// Um lugar do trecho de chão de quem anda por trechos: o ponto, os milésimos gastos até ele e quantos pontos do caminho já passaram.
+pub(crate) struct FloorStop {
+    pub(crate) at: Point,
+    pub(crate) millis: u64,
+    pub(crate) passed: usize,
+}
+
+/// Por onde a peça anda no chão com `millis` milésimos de passo, de ponto inteiro em ponto inteiro, com o que o trajeto de sempre
+/// barra e cobra, e onde para.
+pub(crate) fn floor_walk(
+    body: &Body,
+    path: &[Point],
+    field: Field<'_>,
+    millis: u64,
+) -> (Vec<FloorStop>, End) {
+    let mut t = Track::new(body.pos, path, 0, field, body.climber());
+    (t.cap, t.speed_millis) = (millis, millis);
+    t.astride = Astride::new(body.pass_radius(), body.pos, field.walls);
+    if body.swarm.is_some() {
+        t.climb_over(body.pass_radius(), field);
+    }
+    t.limit(body.pass_radius(), body.steps(), field, false);
+    let passed = |spent: u64| {
+        let leg = t.leg_at(spent);
+        let there = t.points.get(leg + 1) == Some(&t.at_cost(spent));
+        let src = t.src.get(leg).and_then(|&k| usize::try_from(k).ok());
+        src.map_or(0, |k| k + usize::from(there))
+    };
+    let as_time = |spent: u64| i64::try_from(spent).unwrap_or(i64::MAX);
+    let (units, top) = (as_time(millis), as_time(t.cap));
+    let mut out = Vec::new();
+    let mut u = 0;
+    while let Some(next) = t.next_point(u, top, units) {
+        let spent = next.unsigned_abs();
+        out.push(FloorStop {
+            at: t.at_cost(spent),
+            millis: spent,
+            passed: passed(spent),
+        });
+        u = next;
+    }
+    let end = t.points.last().copied().unwrap_or(body.pos);
+    let last = t.legs.len().saturating_sub(1);
+    let there = t.at_cost(t.cap) == end && t.leg_at(t.cap) >= last;
+    let end = if there && path.last().is_none_or(|q| *q == end) {
+        End::There
+    } else if t.cap < millis {
+        End::Barred
+    } else {
+        End::Spent
+    };
+    (out, end)
+}
+
+/// As peças do Tick fora do chão ou andando por trechos: onde cada uma está, e quem elas barram.
+struct High<'a, 'b> {
+    ups: &'b Ups<'a>,
+    all: &'b [Body],
+    /// O apoio do começo.
+    held: Vec<Option<Hold>>,
+    walks: Vec<Option<&'b Walk>>,
+    /// O lugar de cada uma no seu caminho.
+    at: Vec<usize>,
+    /// As paradas que cada uma pode encontrar.
+    near: Vec<Vec<(usize, Solid)>>,
+}
+
+impl<'a, 'b> High<'a, 'b> {
+    fn new(ups: &'b Ups<'a>, ids: &[u32], all: &'b [Body]) -> Self {
+        Self {
+            ups,
+            all,
+            held: ids.iter().map(|id| ups.holds.get(id).copied()).collect(),
+            walks: ids.iter().map(|id| ups.walks.get(id)).collect(),
+            at: vec![0; ids.len()],
+            near: vec![Vec::new(); ids.len()],
+        }
+    }
+
+    /// Se o assentamento do chão não cuida da peça.
+    fn is(&self, i: usize) -> bool {
+        self.held[i].is_some() || self.walks[i].is_some()
+    }
+
+    fn pose(&self, i: usize, cur: &[Point]) -> Pose {
+        let stop = self.walks[i].and_then(|w| w.stops.get(self.at[i]));
+        stop.map_or(
+            Pose {
+                at: cur[i],
+                hold: self.held[i],
+            },
+            |s| s.pose,
+        )
+    }
+
+    fn solid(&self, i: usize, pose: Pose) -> Solid {
+        Solid::new(&self.ups.site, &self.all[i], pose)
+    }
+
+    /// Quanto do caminho a peça já pode ter andado no instante `u`.
+    fn stop_at(walk: &Walk, u: i64, units: i64) -> usize {
+        let (u, units) = (
+            u128::from(u.max(0).unsigned_abs()),
+            u128::from(units.max(1).unsigned_abs()),
+        );
+        let now = u128::from(walk.total) * u / units;
+        let n = walk.stops.partition_point(|s| u128::from(s.spent) <= now);
+        n.saturating_sub(1)
+    }
+
+    /// O instante em que a peça chega ao lugar `k` do caminho.
+    fn when(walk: &Walk, k: usize, units: i64) -> i64 {
+        let spent = walk.stops.get(k).map_or(0, |s| u128::from(s.spent));
+        let units = u128::from(units.max(0).unsigned_abs());
+        let u = (spent * units).div_ceil(u128::from(walk.total.max(1)));
+        i64::try_from(u).unwrap_or(i64::MAX)
+    }
+
+    /// Com quem a peça `i` se invade em `pose`, entre as que barram, todas onde estão.
+    fn over(&self, i: usize, pose: Pose, cur: &[Point]) -> Vec<usize> {
+        if !self.all[i].solid() {
+            return Vec::new();
+        }
+        let me = self.solid(i, pose);
+        let meets = |j: &usize| {
+            *j != i && self.all[*j].solid() && me.meets(&self.solid(*j, self.pose(*j, cur)))
+        };
+        (0..self.all.len()).filter(meets).collect()
+    }
+
+    /// Anda com quem vai por trechos até o instante `to`. Devolve quem parou numa peça, e em qual.
+    fn advance(
+        &mut self,
+        (to, units): (i64, i64),
+        (stopped, fresh): (&mut [bool], &[usize]),
+        lets_pass: &dyn Fn(usize, usize) -> bool,
+        cur: &mut [Point],
+    ) -> Vec<(usize, usize)> {
+        let fresh: Vec<(usize, Solid)> = fresh
+            .iter()
+            .map(|&j| (j, self.solid(j, self.pose(j, cur))))
+            .collect();
+        let mut hits = Vec::new();
+        for i in 0..self.all.len() {
+            let Some(walk) = self.walks[i].filter(|_| !stopped[i]) else {
+                continue;
+            };
+            let bars = |j: usize| j != i && self.all[i].solid() && !lets_pass(i, j);
+            self.near[i].extend(fresh.iter().filter(|f| bars(f.0)));
+            let end = Self::stop_at(walk, to, units);
+            while self.at[i] < end {
+                let pose = walk.stops[self.at[i] + 1].pose;
+                let by = (!self.near[i].is_empty()).then(|| {
+                    let me = self.solid(i, pose);
+                    self.near[i].iter().find(|(_, s)| me.meets(s)).map(|n| n.0)
+                });
+                if let Some(Some(j)) = by {
+                    hits.push((i, j));
+                    stopped[i] = true;
+                    break;
+                }
+                self.at[i] += 1;
+            }
+            stopped[i] |= self.at[i] + 1 >= walk.stops.len();
+            cur[i] = self.pose(i, cur).at;
+        }
+        hits
+    }
+
+    /// Ninguém termina sobre ninguém: quem andou por trechos recua pelo próprio caminho até o último lugar livre. Se ainda sobra alguém
+    /// sobre quem está fora do chão, volta ao começo do Tick quem andou. No começo ninguém se invadia.
+    fn settle(
+        &mut self,
+        floor: &[Body],
+        trails: &mut [Trail],
+        cur: &mut [Point],
+        pushes: &mut Vec<(usize, Vec<usize>)>,
+    ) {
+        loop {
+            let mut still = true;
+            for i in 0..self.all.len() {
+                let Some(walk) = self.walks[i] else { continue };
+                while self.at[i] > 0 {
+                    let by = self.over(i, self.pose(i, cur), cur);
+                    if by.is_empty() {
+                        break;
+                    }
+                    if pushes.last().is_none_or(|l| (l.0, &l.1) != (i, &by)) {
+                        pushes.push((i, by));
+                    }
+                    self.at[i] -= 1;
+                    cur[i] = walk.stops[self.at[i]].pose.at;
+                    still = false;
+                }
+            }
+            for i in 0..self.all.len() {
+                if self.is(i) || cur[i] == self.all[i].pos {
+                    continue;
+                }
+                let mut by = self.over(i, self.pose(i, cur), cur);
+                by.retain(|&j| self.is(j));
+                if !by.is_empty() {
+                    pushes.push((i, by));
+                    let mut taken = Vec::new();
+                    let (mut place, field) = (cur.to_vec(), self.ups.site.field);
+                    let under = |q: Point| {
+                        let me = self.solid(i, Pose { at: q, hold: None });
+                        let high = |j: usize| self.is(j) && j != i && self.all[j].solid();
+                        (0..self.all.len())
+                            .any(|j| high(j) && me.meets(&self.solid(j, self.pose(j, cur))))
+                    };
+                    retreat(floor, (i, &under), field, trails, &mut place, &mut taken);
+                    cur[i] = place[i];
+                    still = false;
+                }
+            }
+            if still {
+                return;
+            }
+            send_back(floor, trails, cur, pushes);
+        }
+    }
+
+    /// O que cada uma fez.
+    fn climbed(&self, ids: &[u32]) -> BTreeMap<u32, Climbed> {
+        let one = |(i, &id): (usize, &u32)| {
+            let walk = self.walks[i]?;
+            let now = walk.stops.get(..=self.at[i])?;
+            let last = now.last()?;
+            let when = |spent: u64| {
+                let at = u128::from(spent) * u128::from(TICK_END) / u128::from(walk.total.max(1));
+                u16::try_from(at).unwrap_or(TICK_END).min(TICK_END)
+            };
+            let mut trail: Vec<(u32, Point, Option<Hold>, u16)> = Vec::new();
+            for (k, s) in now.iter().enumerate() {
+                if k > 0 && k + 1 < now.len() && !s.turn {
+                    continue;
+                }
+                let same = |t: &(u32, Point, Option<Hold>, u16)| {
+                    t.0 == s.group && t.1 == s.pose.at && spot(t.2) == spot(s.pose.hold)
+                };
+                if !trail.last().is_some_and(same) {
+                    trail.push((s.group, s.pose.at, s.pose.hold, when(s.spent)));
+                }
+            }
+            let climbed = Climbed {
+                hold: last.pose.hold,
+                passed: last.passed,
+                moved: now.len() > 1,
+                trail,
+            };
+            Some((id, climbed))
+        };
+        ids.iter().enumerate().filter_map(one).collect()
+    }
+}
+
+/// O lugar no apoio, sem a direção.
+fn spot(hold: Option<Hold>) -> Option<(i32, i32)> {
+    hold.map(|h| match h {
+        Hold::Wall { along, z, .. } => (along, z),
+        Hold::Ceiling { z } => (0, z),
+    })
 }
 
 /// O máximo de pontos no caminho de uma peça em [`TickOutcome::paths`], com o começo e o fim.
@@ -1243,6 +1547,7 @@ pub(crate) fn resolve_whole(
     bodies: &BTreeMap<u32, Body>,
     (id, order): (u32, &Order),
     field: Field<'_>,
+    ups: Option<&Ups<'_>>,
 ) -> Option<TickOutcome> {
     let body = bodies.get(&id)?;
     let legs = unbarred(body, order, &path_of(order, bodies, body.pos), field).legs;
@@ -1251,7 +1556,8 @@ pub(crate) fn resolve_whole(
     // o passo justo do caminho: os instantes do desenho vão do começo ao fim
     let speed = i32::try_from(cost.div_ceil(1000)).ok()?;
     let order = order.clone().at_speed(speed.max(1));
-    (speed <= REACH_MAX).then(|| resolve_tick_full(bodies, &BTreeMap::from([(id, order)]), field))
+    let orders = BTreeMap::from([(id, order)]);
+    (speed <= REACH_MAX).then(|| resolve_tick_up(bodies, &orders, field, ups))
 }
 
 /// Quantos pontos do caminho da ordem já passaram para a peça que terminou o Tick em `at`: todos, se ela chegou ao fim.
@@ -1264,7 +1570,7 @@ pub(crate) fn passed_points(body: &Body, order: &Order, at: Point, field: Field<
         Order::GoAlong { path, .. } | Order::Use { path, .. } => path.as_slice(),
         Order::GoTo { dest, .. } => std::slice::from_ref(dest),
         // quem mira uma peça não tem pontos
-        Order::Approach { .. } | Order::Follow { .. } => return 0,
+        Order::Approach { .. } | Order::Follow { .. } | Order::Climb { .. } => return 0,
     };
     let track = unbarred(body, order, path, field);
     let end = track.at_cost(track.cap);
@@ -1338,15 +1644,38 @@ pub fn resolve_tick_full(
     orders: &BTreeMap<u32, Order>,
     field: Field<'_>,
 ) -> TickOutcome {
+    resolve_tick_up(bodies, orders, field, None)
+}
+
+/// O [`resolve_tick_full`] com quem está fora do chão e quem anda por trechos. As ordens por trechos não vêm em `orders`: o caminho
+/// delas já vem andado em [`Ups::walks`]. Quem para numa peça parada recua pelo próprio caminho, sem ir para o lado: só no chão, e
+/// entre ordens de chão, se disputa o lugar.
+pub(crate) fn resolve_tick_up(
+    bodies: &BTreeMap<u32, Body>,
+    orders: &BTreeMap<u32, Order>,
+    field: Field<'_>,
+    ups: Option<&Ups<'_>>,
+) -> TickOutcome {
     // Por dentro, as peças vão por posição na lista, na ordem dos números (a do mapa de entrada): listas e não
     // mapas, para o pacote não levar uma cópia do código do mapa para cada tipo guardado.
     let ids: Vec<u32> = bodies.keys().copied().collect();
-    let all: Vec<Body> = bodies.values().copied().collect();
+    let real: Vec<Body> = bodies.values().copied().collect();
+    let mut all = real.clone();
+    let mut high = ups.map(|u| High::new(u, &ids, &real));
+    if let Some(h) = &high {
+        // para as contas do chão, quem está no alto não barra: quem confere é o [`High`]
+        for (i, b) in all.iter_mut().enumerate() {
+            b.standing &= !h.is(i);
+        }
+    }
+    let all = all;
     let index = |id: u32| ids.binary_search(&id).ok();
     let mut cur: Vec<Point> = all.iter().map(|b| b.pos).collect();
     let mut moving: Vec<(usize, &Order, Vec<Point>)> = Vec::new();
     for (id, o) in orders {
-        if let Some(i) = index(*id) {
+        // a por trechos já vem andada em [`Ups::walks`]
+        let floor = !matches!(o, Order::Climb { .. });
+        if let Some(i) = index(*id).filter(|_| floor) {
             moving.push((i, o, path_of(o, bodies, all[i].pos)));
         }
     }
@@ -1376,6 +1705,14 @@ pub fn resolve_tick_full(
                 .is_none_or(|t| t.at_cost(t.cap) == b.pos && t.leg_at(t.cap) == 0)
         })
         .collect();
+    if let Some(h) = &high {
+        for (i, s) in stopped.iter_mut().enumerate() {
+            *s &= h.walks[i].is_none_or(|w| w.stops.len() < 2);
+        }
+    }
+    // quem está no alto e já parou, com o corpo, para quem anda no chão
+    let mut above: Vec<(usize, Solid)> = Vec::new();
+    let mut known_high: Vec<bool> = vec![false; all.len()];
 
     // a aliada de pé deixa passar (o livro, Atravessar o espaço de outra criatura), salvo a que a ordem mira
     let mut aims: Vec<Option<usize>> = vec![None; all.len()];
@@ -1399,6 +1736,20 @@ pub fn resolve_tick_full(
             .collect();
         for &j in &fresh {
             known[j] = true;
+        }
+        if let Some(h) = &mut high {
+            let now: Vec<usize> = (0..all.len())
+                .filter(|&i| real[i].solid() && is_stopped(i) && !known_high[i])
+                .collect();
+            for &j in &now {
+                known_high[j] = true;
+                if h.is(j) {
+                    above.push((j, h.solid(j, h.pose(j, &cur))));
+                }
+            }
+            for (i, j) in h.advance((to, units), (&mut stopped, &now), &lets_pass, &mut cur) {
+                hit[i] = Some(j);
+            }
         }
         // quem anda neste subpasso, e até onde, se ninguém mais parar antes
         let active: Vec<(usize, &Order)> = moving
@@ -1468,7 +1819,11 @@ pub fn resolve_tick_full(
             let mut stop = ahead[i].filter(|a| a.lo <= to).map(|a| (a.lo, a.by));
             // a colada barra a posição arredondada: a peça para no instante anterior ao primeiro em que o ponto
             // inteiro a invadiria. Assim ela pode se afastar, e nunca termina sobre a colada
-            if !glued[i].is_empty() {
+            // quem está no alto também: barra quando o corpo dele chega à altura do dela
+            let high_up = high
+                .as_ref()
+                .filter(|_| above.iter().any(|a| !lets_pass(i, a.0)));
+            if !glued[i].is_empty() || high_up.is_some() {
                 let top = stop.map_or(to, |s| s.0);
                 // o ponto inteiro muda poucas vezes no subpasso: só confere quando ele muda
                 let mut u = from;
@@ -1477,7 +1832,13 @@ pub fn resolve_tick_full(
                     let over = glued[i].iter().find(|&&j| {
                         matches!((me, shape(&all[j], snapshot[j])), (Some(x), Some(y)) if x.overlaps(y))
                     });
-                    if let Some(&j) = over {
+                    let under = || {
+                        let at = track.at(next, units);
+                        let me = high_up?.solid(i, Pose { at, hold: None });
+                        let bars = |a: &&(usize, Solid)| !lets_pass(i, a.0) && me.meets(&a.1);
+                        above.iter().find(bars).map(|a| &a.0)
+                    };
+                    if let Some(&j) = over.or_else(under) {
                         stop = Some((next - 1, j));
                         break;
                     }
@@ -1506,17 +1867,40 @@ pub fn resolve_tick_full(
                 {
                     let (tb, tpos) = (&all[ti], snapshot[ti]);
                     let moving_target = tracks[ti].as_ref().filter(|_| !is_stopped(ti));
+                    // o alvo que anda por trechos: de ponto inteiro em ponto inteiro, até onde ele para neste subpasso
+                    let climbing = high.as_ref().and_then(|h| Some((h.walks[ti]?, h.at[ti])));
+                    let climbing = climbing.filter(|_| !is_stopped(ti));
+                    let walked = |u: i64| {
+                        climbing.map_or(tpos, |(w, end)| {
+                            w.stops[High::stop_at(w, u, units).min(end)].pose.at
+                        })
+                    };
                     let cap_u = fixed[ti].map(|f| f.0);
                     let capped = |u: i64| cap_u.map_or(u, |c| u.min(c));
-                    let target_at = |u: i64| moving_target.map_or(tpos, |t| t.at(capped(u), units));
-                    let still_fine = (i128::from(tpos.x()) * SUB_CM, i128::from(tpos.y()) * SUB_CM);
-                    let target_fine =
-                        |u: i64| moving_target.map_or(still_fine, |t| t.fine(capped(u), units));
-                    let target_next =
-                        |u: i64| moving_target.and_then(|t| t.next_point(u, to, units));
+                    let target_at = |u: i64| {
+                        moving_target.map_or_else(|| walked(u), |t| t.at(capped(u), units))
+                    };
+                    let whole = |p: Point| (i128::from(p.x()) * SUB_CM, i128::from(p.y()) * SUB_CM);
+                    let target_fine = |u: i64| {
+                        moving_target.map_or_else(|| whole(walked(u)), |t| t.fine(capped(u), units))
+                    };
+                    let target_next = |u: i64| match climbing {
+                        Some((w, end)) => {
+                            let k = High::stop_at(w, u, units);
+                            (k < end)
+                                .then(|| High::when(w, k + 1, units))
+                                .filter(|&v| v <= to)
+                        }
+                        None => moving_target.and_then(|t| t.next_point(u, to, units)),
+                    };
                     let mut tk = Vec::new();
                     if let Some(t) = moving_target {
                         kinks(t, units, from, to, &mut tk);
+                    }
+                    if let Some((w, end)) = climbing {
+                        let first = High::stop_at(w, from, units) + 1;
+                        let turns = (first..=end).map(|k| High::when(w, k, units));
+                        tk.extend(turns.flat_map(|u| [u - 1, u]));
                     }
                     if let Some(c) = cap_u {
                         // Pendente de teste: o alvo que para no meio do subpasso dobra o caminho relativo
@@ -1604,10 +1988,10 @@ pub fn resolve_tick_full(
     let mut trails: Vec<Trail> = tracks
         .iter()
         .zip(&spent)
-        .zip(&all)
-        .map(|((t, &s), b)| {
+        .zip(&cur)
+        .map(|((t, &s), &at)| {
             t.as_ref().map_or_else(
-                || Trail::new(vec![b.pos]),
+                || Trail::new(vec![at]),
                 |t| Trail {
                     astride: t.astride.clone(),
                     ..Trail::new(t.walked_path(s))
@@ -1617,6 +2001,10 @@ pub fn resolve_tick_full(
         .collect();
     let stood = cur.clone();
     pushes.extend(settle(&all, field, &mut trails, &mut cur));
+    if let Some(h) = &mut high {
+        h.settle(&all, &mut trails, &mut cur, &mut pushes);
+    }
+    let climbs = high.as_ref().map(|h| h.climbed(&ids)).unwrap_or_default();
     let mut drops = BTreeMap::new();
     if let Some(ground) = field.ground {
         for (i, t) in tracks.iter().enumerate() {
@@ -1682,6 +2070,7 @@ pub fn resolve_tick_full(
         pushes,
         walled,
         paths,
+        climbs,
     }
 }
 
@@ -2274,7 +2663,7 @@ fn displace(
         trails[loser].moved(&[from, spot], l.height, field.ground);
         cur[loser] = spot;
     } else {
-        retreat(all, loser, field, trails, cur, &mut taken);
+        retreat(all, (loser, &|_| false), field, trails, cur, &mut taken);
     }
     taken
 }
@@ -2304,10 +2693,10 @@ fn on_spot(all: &[Body], cur: &[Point], i: usize, q: Point) -> Vec<usize> {
 
 /// Recua a peça `i` pelo caminho que ela fez no Tick, de centímetro em centímetro, até o primeiro ponto livre de muro e de
 /// peça, a no máximo 1 m além do que ela andou ([`near_enough`]). O começo do Tick sempre serve. Junta a `taken`
-/// quem ocupava cada ponto recusado só por causa de peças.
+/// quem ocupava cada ponto recusado só por causa de peças. `under` recusa o ponto pelo que não é do chão.
 fn retreat(
     all: &[Body],
-    i: usize,
+    (i, under): (usize, &dyn Fn(Point) -> bool),
     field: Field<'_>,
     trails: &mut [Trail],
     cur: &mut [Point],
@@ -2335,6 +2724,9 @@ fn retreat(
                 && check_path(all[i].radius, &[q, q], &walls, &[], &[]).is_ok()
                 && open_line(a, q, &walls);
             if !dry {
+                continue;
+            }
+            if there.is_empty() && under(q) {
                 continue;
             }
             if there.is_empty() {
@@ -2695,7 +3087,7 @@ mod tests {
         let mut cur = [spot, spot];
         retreat(
             &all,
-            0,
+            (0, &|_| false),
             Field::default(),
             &mut trails,
             &mut cur,
@@ -2745,7 +3137,14 @@ mod tests {
                 walls,
                 ..Field::default()
             };
-            retreat(&all, 0, field, &mut trails, &mut cur, &mut Vec::new());
+            retreat(
+                &all,
+                (0, &|_| false),
+                field,
+                &mut trails,
+                &mut cur,
+                &mut Vec::new(),
+            );
             assert_eq!(trails[0].points, [start, cur[0]]);
             cur[0]
         };
