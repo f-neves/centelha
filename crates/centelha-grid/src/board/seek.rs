@@ -19,7 +19,7 @@ use std::rc::Rc;
 use super::holds::{Face, Hold};
 use super::intent::walls_for;
 use super::prone::meets;
-use super::{Board, climbs};
+use super::{Board, ROUTE_MAX, climbs};
 use crate::climb::{Lean, Pose, Probe, Rate, Site, Solid, Stop, Way, priced};
 use crate::geometry::{Point, Shape, length_millis, point_in_polygon};
 use crate::map::Map;
@@ -190,9 +190,15 @@ pub fn seek(
         route: route.to_vec(),
         speed,
     };
-    let fits = found.route.is_empty()
-        || found.on_floor().is_some()
-        || (climbs::shape(&found.route) && climbs::serves(board, map, piece, &order(&found.route)));
+    let fits = match found.on_floor() {
+        Some(points) => points.len() <= ROUTE_MAX,
+        None => {
+            // pendurada, e já onde se quer
+            found.route.is_empty()
+                || climbs::shape(&found.route)
+                    && climbs::serves(board, map, piece, &order(&found.route))
+        }
+    };
     fits.then_some(found)
 }
 
@@ -254,7 +260,8 @@ impl Desk<'_> {
     }
 
     /// O caminho andado pelo motor, a partir de `from`. `None` se algo o barra, também uma peça inimiga fora do chão ou embaixo de quem está.
-    fn go(&self, from: Pose, route: &[Way]) -> Option<Vec<Stop>> {
+    /// `ruled` diz se o trecho de número dado veio da busca do chão, que já o conferiu com as peças.
+    fn go(&self, from: Pose, route: &[Way], ruled: &dyn Fn(usize) -> bool) -> Option<Vec<Stop>> {
         let stops = priced(
             self.site,
             (&self.body, self.ceiling),
@@ -263,11 +270,12 @@ impl Desk<'_> {
             self.rate,
         )?;
         let free = self.foes.is_empty() || stops.iter().all(|s| !self.meets(&self.foes, s.pose));
-        (free && !self.treads(&stops)).then_some(stops)
+        (free && !self.treads(&stops, ruled)).then_some(stops)
     }
 
     /// O caminho passa no chão por cima de uma das peças que a régua desvia. Da que já está em cima da peça no começo, ela pode sair.
-    fn treads(&self, stops: &[Stop]) -> bool {
+    /// O trecho da régua vale como ela o deu, mesmo rente à peça.
+    fn treads(&self, stops: &[Stop], ruled: &dyn Fn(usize) -> bool) -> bool {
         let radius = self.body.radius;
         let ends = stops.first().zip(stops.last());
         let Some((first, last)) = ends.filter(|_| self.body.swarm.is_none()) else {
@@ -284,7 +292,8 @@ impl Desk<'_> {
                     let (a, b) = (w[0].pose, w[1].pose);
                     // na troca de apoio a peça já pisa embaixo dela
                     let from = if a.hold.is_none() { a.at } else { b.at };
-                    b.hold.is_none() && meets(radius, t, (from, b.at))
+                    let own = || !ruled(size(w[1].group.cast_signed()));
+                    b.hold.is_none() && meets(radius, t, (from, b.at)) && own()
                 })
         })
     }
@@ -358,6 +367,8 @@ impl Desk<'_> {
         let at = self.start.at;
         let stuck = self.start.hold.is_none() && self.walk.passes(&[at, at]).is_err();
         let level = self.start.hold.is_none() && to.pose.hold.is_none() && self.rate.floor > 0;
+        // a ordem de hoje. Quem está pendurado no caminho a barra, e então se procura outra; se não há, vale ela
+        let mut today = None;
         let by_floor = level
             .then(|| self.by_floor(self.start.at, to.pose.at))
             .flatten()
@@ -368,16 +379,14 @@ impl Desk<'_> {
                     self.walk.check(&points).is_ok_and(|c| c.0 <= plain)
                 };
                 let route = vec![Way::Floor(points.get(1..)?.to_vec())];
-                // de dentro de um muro só se sai pelo chão, e quem mede é a régua
-                let spent = if stuck {
-                    self.walk.check(&points).ok()?.0.saturating_mul(floor)
-                } else {
-                    self.go(self.start, &route)?.last()?.spent
-                };
+                let spent = self.walk.check(&points).ok()?.0.saturating_mul(floor);
+                today = Some((route.clone(), spent));
+                let spent = self.go(self.start, &route, &|_| true)?.last()?.spent;
                 Some(((route, spent), straight))
             });
+        // de dentro de um muro só se sai pelo chão
         if self.rate.climb < 1 || stuck || matches!(by_floor, Some((_, true))) {
-            return by_floor.map(|f| done(f.0));
+            return by_floor.map(|f| f.0).or(today).map(done);
         }
         // só se escala para chegar num Tick antes; a grade conta um pouco a mais que a reta
         let mut best = by_floor.map(|f| f.0);
@@ -435,7 +444,7 @@ impl Desk<'_> {
         {
             best = Some(found);
         }
-        best.map(done)
+        best.or(today).map(done)
     }
 
     /// Os pontos do chão de `from` a `to`, com as duas pontas. O enxame passa por cima do muro baixo ou dá a volta, o que custar menos.
@@ -511,6 +520,8 @@ enum Joint {
 struct Leg {
     on: On,
     inner: Vec<(i32, i32)>,
+    /// O desenho saiu da busca do chão.
+    ruled: bool,
 }
 
 /// Aonde se vai de um nó, com o gasto, e se é preciso perguntar ao motor se dá para ir.
@@ -1266,6 +1277,7 @@ impl<'a> Grid<'a> {
                 legs.push(Leg {
                     on,
                     inner: Vec::new(),
+                    ruled: false,
                 });
             }
             legs.last_mut()?.inner.push(at);
@@ -1482,7 +1494,7 @@ impl<'a> Grid<'a> {
             Some(vec![self.way(on.0, &[u])?, self.way(on.1, &[v, q])?])
         };
         let went = from.zip(route());
-        went.is_some_and(|(pose, route)| self.desk.go(pose, &route).is_some())
+        went.is_some_and(|(pose, route)| self.desk.go(pose, &route, &|_| false).is_some())
     }
 
     /// As passagens do caminho que o motor recusa, nó a nó. A do começo ao primeiro nó e a do último ao destino também.
@@ -1501,8 +1513,10 @@ impl<'a> Grid<'a> {
             first.map_or(pair(self.desk.start.at), |h| h.1),
             to.on_wall.unwrap_or(pair(to.pose.at)),
         ];
-        let went = |route: &[Way]| {
-            let stops = self.desk.go(self.desk.start, route)?;
+        let went = |route: &[Way], legs: &[Leg]| {
+            // cada troca de apoio começa um trecho
+            let ruled = |leg: usize| legs.get(leg).is_some_and(|l| l.ruled);
+            let stops = self.desk.go(self.desk.start, route, &ruled)?;
             stops
                 .last()
                 .filter(|s| self.desk.same(s.pose, to.pose))
@@ -1513,7 +1527,7 @@ impl<'a> Grid<'a> {
             let Some((route, drawn)) = self.build(Some(marks), &legs, &joints, ends) else {
                 break;
             };
-            match went(&route) {
+            match went(&route, &drawn) {
                 Some(s) if best.as_ref().is_none_or(|b| s < b.1) => best = Some((route, s)),
                 None if best.is_none() && round < 1 => {}
                 _ => break,
@@ -1526,8 +1540,8 @@ impl<'a> Grid<'a> {
         } else {
             // nem esticado nem com as trocas no lugar delas: como a grade o achou
             (legs, joints) = self.split(nodes)?;
-            let (route, _) = self.build(None, &legs, &joints, ends)?;
-            let spent = went(&route)?;
+            let (route, drawn) = self.build(None, &legs, &joints, ends)?;
+            let spent = went(&route, &drawn)?;
             (route, spent)
         };
         // a grade entra e sai de um apoio por pouco: o que não ganha um Tick com isso fica num trecho só
@@ -1542,7 +1556,7 @@ impl<'a> Grid<'a> {
                 links.drain(k..k + span);
                 fewer[k].inner.clear();
                 let (route, drawn) = self.build(Some(marks), &fewer, &links, ends)?;
-                let spent = went(&route).filter(|&s| s <= most)?;
+                let spent = went(&route, &drawn).filter(|&s| s <= most)?;
                 Some(((route, spent), drawn, links))
             });
             if let Some(found) = shorter {
@@ -1588,7 +1602,9 @@ impl<'a> Grid<'a> {
                 Some(&j) => self.at(j, (leg.on, legs[k + 1].on))?[0],
             };
             let on_floor = marks.filter(|_| leg.on == On::Floor);
-            let line = match (on_floor.and_then(|_| self.line([from, to])), marks) {
+            let ruler = on_floor.and_then(|_| self.line([from, to]));
+            let ruled = ruler.is_some();
+            let line = match (ruler, marks) {
                 (Some(line), _) => line.into_iter().map(pair).collect(),
                 // no chão, a busca dele quer mais folga que esta grade
                 (None, Some(marks)) => self.stretched(marks, leg, from, to),
@@ -1603,6 +1619,7 @@ impl<'a> Grid<'a> {
             drawn.push(Leg {
                 on: leg.on,
                 inner: inner.to_vec(),
+                ruled,
             });
             // o lugar em que a peça já está não se diz
             let mut line = if before.is_none() {
@@ -1699,7 +1716,9 @@ impl<'a> Grid<'a> {
             }
             let way = self.way(leg.on, &[b]);
             let pose = self.pose_on(leg.on, a);
-            let stops = pose.zip(way).and_then(|(p, w)| self.desk.go(p, &[w]));
+            let stops = pose
+                .zip(way)
+                .and_then(|(p, w)| self.desk.go(p, &[w], &|_| false));
             stops.is_some()
         };
         let mut out = vec![from];
