@@ -30,6 +30,7 @@ pub mod rules;
 pub mod sight;
 pub mod tick;
 pub mod timing;
+pub mod way;
 pub mod wounds;
 
 pub use error::GridError;
