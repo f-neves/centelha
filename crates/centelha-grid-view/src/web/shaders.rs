@@ -280,15 +280,20 @@ layout(location = 4) in vec4 i_out;
 out vec2 v_uv;
 flat out vec2 v_face;
 flat out float v_state;
+flat out float v_shade;
 void main() {
   vec2 off = a_c * u_card.y * 1.3;
   v_uv = a_c * 1.3;
   v_face = i_fs.xy;
   v_state = i_fs.z;
   vec3 p = i_pos + vec3(off.x, dot(off, i_slope) + 0.03, off.y);
+  // no teto não há o que escurecer, e a mancha cairia por cima da figura
+  v_shade = i_out.y < -0.5 ? 0.0 : 0.38;
   if (i_fs.z > 128.5) {
     v_uv = vec2(a_c.x, (a_c.y * 0.5 + 0.5) * i_out.y);
     p = i_pos + vec3(u_right.x, 0.0, u_right.z) * (a_c.x * 0.02) + vec3(0.0, v_uv.y, 0.0);
+    // por trás de quem está de pé embaixo
+    p.xz -= normalize(u_eye.xz - i_pos.xz) * 0.06;
   } else if (i_out.y < -0.5) {
     p = i_pos + vec3(off.x, -0.03, off.y);
   } else if (dot(i_out.xz, i_out.xz) > 0.5) {
@@ -307,6 +312,7 @@ pub(crate) const RING_FS: &str = "
 in vec2 v_uv;
 flat in vec2 v_face;
 flat in float v_state;
+flat in float v_shade;
 out vec4 o;
 void main() {
   // o fio de quem está na parede ou no teto, tracejado de 25 em 25 cm
@@ -326,7 +332,7 @@ void main() {
     o = vec4(vec3(0.98, 0.93, 0.70) * rim, a);
     return;
   }
-  float shadow = 0.38 * (1.0 - smoothstep(0.25, 1.15, r));
+  float shadow = v_shade * (1.0 - smoothstep(0.25, 1.15, r));
   float hid = step(63.5, v_state);
   float all = v_state - 64.0 * hid;
   float bandv = floor(all / 16.0 + 0.001);
