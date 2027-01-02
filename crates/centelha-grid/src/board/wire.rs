@@ -1825,8 +1825,12 @@ pub fn intent_name(i: &Intent) -> &'static str {
         Intent::PlaceHidden { .. } => "por_escondida",
         Intent::Ally { .. } => "aliar",
         Intent::Unally { .. } => "desaliar",
-        Intent::PlaceWithHp { hidden: false, .. } => "por",
-        Intent::PlaceWithHp { hidden: true, .. } => "por_escondida",
+        Intent::PlaceWithHp { hidden: false, .. } | Intent::PlaceClimber { hidden: false, .. } => {
+            "por"
+        }
+        Intent::PlaceWithHp { hidden: true, .. } | Intent::PlaceClimber { hidden: true, .. } => {
+            "por_escondida"
+        }
         Intent::Hp { gesture, .. } => match gesture {
             HpGesture::Hurt(..) | HpGesture::KnockOut(_) => "ferir",
             HpGesture::Heal(_) | HpGesture::HealAggravated(_) => "curar",
@@ -1857,6 +1861,16 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
         } => {
             o.key("peca").int(i64::from(*piece)).key("corpo");
             write_body(&mut o, body, Some(*hp), None);
+        }
+        Intent::PlaceClimber {
+            piece,
+            body,
+            climbing,
+            hp,
+            ..
+        } => {
+            o.key("peca").int(i64::from(*piece)).key("corpo");
+            write_body(&mut o, body, *hp, Some(*climbing));
         }
         Intent::Hp { piece, gesture } => {
             o.key("peca").int(i64::from(*piece));
@@ -2276,13 +2290,7 @@ fn head<'a>(v: &'a Json, within: &'static str, names: &[&str]) -> Result<&'a str
     }
 }
 
-/// O corpo da peça que entra, com a Vida dela, se a tem.
-fn read_body(v: &Json) -> Result<(Piece, Option<Wounds>), WireError> {
-    let piece = read_numbers(v, &["enxame", "vida"])?;
-    Ok((piece, read_body_hp(v)?))
-}
-
-/// O corpo no evento `colocada`, que também diz como a peça escala. Nenhuma intenção o pede ainda.
+/// O corpo da peça que entra, com a Vida dela e como ela escala, se os tem.
 fn read_placed(v: &Json) -> Result<(Piece, Option<Wounds>, Option<Climbing>), WireError> {
     let piece = read_numbers(v, &["enxame", "vida", "escalada"])?;
     let Json::Object(list) = v else {
@@ -3299,15 +3307,22 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         "por" | "por_escondida" => {
             let piece = f.u32("peca")?;
             let hidden = name == "por_escondida";
-            match read_body(f.get("corpo")?)? {
-                (body, Some(hp)) => Intent::PlaceWithHp {
+            match read_placed(f.get("corpo")?)? {
+                (body, hp, Some(climbing)) => Intent::PlaceClimber {
+                    piece,
+                    body,
+                    climbing,
+                    hp,
+                    hidden,
+                },
+                (body, Some(hp), None) => Intent::PlaceWithHp {
                     piece,
                     body,
                     hp,
                     hidden,
                 },
-                (body, None) if hidden => Intent::PlaceHidden { piece, body },
-                (body, None) => Intent::Place { piece, body },
+                (body, None, None) if hidden => Intent::PlaceHidden { piece, body },
+                (body, None, None) => Intent::Place { piece, body },
             }
         }
         "ferir" => {
@@ -4757,6 +4772,7 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
         | Intent::Unally { .. }
         | Intent::Down { .. }
         | Intent::PlaceWithHp { .. }
+        | Intent::PlaceClimber { .. }
         | Intent::Hp { .. }
         | Intent::AdjustHp { .. }
         | Intent::ShowFoes { .. }

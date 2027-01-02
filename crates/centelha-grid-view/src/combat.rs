@@ -86,7 +86,7 @@ pub fn scene_of(
     (s, ids)
 }
 
-/// Em que a peça se apoia, se está fora do chão. Só o tabuleiro do Mestre o sabe.
+/// Em que a peça se apoia, se está fora do chão. O tabuleiro do jogador o tira da vista.
 fn grip(board: &Board, map: &Map, id: u32) -> Option<Grip> {
     Some(match board.climbers().get(id)?.hold? {
         Hold::Ceiling { z } => Grip::Ceiling { z },

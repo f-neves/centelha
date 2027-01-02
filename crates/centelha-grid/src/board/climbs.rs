@@ -93,9 +93,9 @@ pub(super) fn shape(route: &[Way]) -> bool {
         Way::Wall { wall, face, .. } => On::Wall(*wall, *face),
     };
     let fits = |w: &Way| match w {
-        Way::Wall { points, .. } => points
-            .iter()
-            .all(|(s, z)| (0..=4 * COORD_MAX).contains(s) && (-COORD_MAX..=COORD_MAX).contains(z)),
+        Way::Wall { points, .. } => points.iter().all(|(s, z)| {
+            (-4 * COORD_MAX..=4 * COORD_MAX).contains(s) && (-COORD_MAX..=COORD_MAX).contains(z)
+        }),
         _ => true,
     };
     !route.is_empty()
@@ -122,7 +122,11 @@ pub(super) fn serves(board: &Board, map: &Map, id: u32, order: &Order) -> bool {
     route.iter().all(|w| match w {
         Way::Floor(_) => true,
         Way::Ceiling(_) => c.climbing.ceiling,
-        Way::Wall { wall, .. } => *wall < map.walls().len() && holds::is_plain(board, map, *wall),
+        // a secreta aberta também: o jogador que não a conhece a pede como muro, e o Tick para a peça nela
+        Way::Wall { wall, .. } => {
+            *wall < map.walls().len()
+                && (holds::is_plain(board, map, *wall) || board.doors.unknown(map, *wall))
+        }
     })
 }
 
@@ -135,7 +139,12 @@ pub(super) fn asked<'a>(
     (id, order): (u32, &'a Order),
 ) -> Result<Cow<'a, Order>, Refusal> {
     let (Order::Climb { route, speed }, Role::Player(_)) = (order, role) else {
-        let fits = serves(board, map, id, order);
+        // ao Mestre, que sabe dela, a secreta aberta se recusa
+        let bare = map.bare();
+        let plain =
+            |w: &Way| !matches!(w, Way::Wall { wall, .. } if !holds::is_plain(board, &bare, *wall));
+        let plain = !matches!(order, Order::Climb { route, .. } if !route.iter().all(plain));
+        let fits = plain && serves(board, map, id, order);
         return fits
             .then_some(Cow::Borrowed(order))
             .ok_or(Refusal::BadOrder);
@@ -144,10 +153,8 @@ pub(super) fn asked<'a>(
     let high = route.iter().any(|w| matches!(w, Way::Ceiling(_)));
     let (players, origin) = board.doors.players_map(map);
     let faces = Faces::new(map, &players, &origin);
-    let route = faces.order_in(route, c.hold).filter(|r| {
-        // o caminho de um trecho só, partido nas emendas, continua a caber
-        (c.climbing.ceiling || !high) && shape(r)
-    });
+    let route = faces.order_in(route, c.hold);
+    let route = route.filter(|r| (c.climbing.ceiling || !high) && shape(r));
     let (route, speed) = (route.ok_or(Refusal::BadOrder)?, *speed);
     Ok(Cow::Owned(Order::Climb { route, speed }))
 }

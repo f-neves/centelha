@@ -372,6 +372,7 @@ pub fn renumber_intent(intent: &Intent, f: &dyn Fn(u32) -> u32) -> Intent {
     match &mut out {
         Intent::Place { piece, .. }
         | Intent::PlaceWithHp { piece, .. }
+        | Intent::PlaceClimber { piece, .. }
         | Intent::Hp { piece, .. }
         | Intent::AdjustHp { piece, .. }
         | Intent::StaysUp { piece, .. }

@@ -533,10 +533,12 @@ fn the_wire_is_strict() {
         assert_ne!(wrong, placed);
         assert!(wire::event_from_json(&wrong).is_err(), "{wrong}");
     }
-    // o pedido de pôr não diz como ela escala
+    // o pedido de pôr diz como ela escala, ou não diz nada
     let asked = placed.replace("\"seq\":2,", "").replace("colocada", "por");
-    assert!(wire::intent_from_json(&asked).is_err());
-    assert!(wire::intent_from_json(&asked.replace(climbs, "")).is_ok());
+    for good in [asked.clone(), asked.replace(climbs, "")] {
+        let i = wire::intent_from_json(&good).unwrap_or_else(|e| bad(&format!("{good}: {e}")));
+        assert_eq!(wire::intent_to_json(&i), Ok(good));
+    }
     // o apoio sem a escalada, na peça devolvida
     let body = placed
         .split_once("\"corpo\":")
@@ -551,40 +553,6 @@ fn the_wire_is_strict() {
     assert!(wire::event_from_json(&back("")).is_ok(), "{}", back(""));
     assert!(wire::event_from_json(&back(&format!("{climbs}{on}"))).is_ok());
     assert!(wire::event_from_json(&back(on)).is_err());
-}
-
-/// O que o grupo recebe não diz a escalada nem o apoio: o número do muro do Mestre mostraria a porta secreta.
-#[test]
-fn the_players_are_told_nothing() {
-    let m = the_map();
-    let told = |climbs: bool| {
-        let mut w = scene(&m, climbs);
-        let ally = EventKind::Allied {
-            piece: 3,
-            shows_intents: true,
-        };
-        assert_eq!(go(&mut w, &m, ally), Ok(()));
-        let on = climbs.then(|| wall(1, Face::Left, 50, 200));
-        let high = climbs.then_some(Hold::Ceiling { z: 300 });
-        for (from, to, hold) in [((400, 200), (550, 365), on), ((550, 365), (400, 200), high)] {
-            let kind = EventKind::Moved {
-                piece: 3,
-                path: vec![p(from.0, from.1), p(to.0, to.1)],
-                cost: 7,
-                hold,
-            };
-            assert_eq!(go(&mut w, &m, kind), Ok(()));
-        }
-        (w.lots, wire::view_to_json(&w.view).unwrap_or_default())
-    };
-    let (with, without) = (told(true), told(false));
-    assert!(with.0.iter().any(|lot| lot.contains("movida")));
-    assert_eq!(with.0.len(), without.0.len());
-    for text in with.0.iter().chain([&with.1]) {
-        for word in ["escalada", "parede", "\"teto\""] {
-            assert!(!text.contains(word), "{text}");
-        }
-    }
 }
 
 /// A lista vale também com a Vida e com o relógio.

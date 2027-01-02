@@ -466,7 +466,7 @@ fn expose(win: &Window) {
 }
 
 /// O hash da vista à mostra, só no pacote de prova: a página publicada não o dá a ninguém. E o `apoio`, que põe uma peça da tela
-/// na parede (as pontas do muro, a altura e a direção, 7 números) ou no teto (a altura): a vista ainda não o traz.
+/// na parede (as pontas do muro, a altura e a direção, 7 números) ou no teto (a altura), sem o combate saber.
 #[cfg(feature = "prova")]
 fn expose_proof(obj: &Object) {
     let hash =

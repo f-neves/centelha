@@ -409,6 +409,20 @@ pub enum Intent {
         /// Já escondida, como no [`Intent::PlaceHidden`].
         hidden: bool,
     },
+    /// Pôr a peça que escala, com a Vida dela ou sem, escondida ou não: o `por` e o `por_escondida` com `escalada` no corpo (ADR 0024).
+    /// Só o Mestre.
+    PlaceClimber {
+        /// O número da peça nova.
+        piece: u32,
+        /// A peça.
+        body: Piece,
+        /// Como ela escala.
+        climbing: Climbing,
+        /// A Vida.
+        hp: Option<Wounds>,
+        /// Já escondida, como no [`Intent::PlaceHidden`].
+        hidden: bool,
+    },
     /// O Mestre fere (`ferir`) ou cura (`curar`) a peça. Versão 2.
     Hp {
         /// A peça.
@@ -464,6 +478,7 @@ impl Intent {
             | Self::Down { .. }
             | Self::Stand { .. }
             | Self::PlaceWithHp { hidden: true, .. }
+            | Self::PlaceClimber { hidden: true, .. }
             | Self::Hp { .. }
             | Self::AdjustHp { .. }
             | Self::ShowFoes { .. }
@@ -2746,6 +2761,7 @@ pub fn asks_floor(intent: &Intent) -> bool {
         | Intent::Down { .. }
         | Intent::Stand { .. }
         | Intent::PlaceWithHp { .. }
+        | Intent::PlaceClimber { .. }
         | Intent::Hp { .. }
         | Intent::AdjustHp { .. }
         | Intent::ShowFoes { .. }
@@ -2811,6 +2827,29 @@ pub(crate) fn validate_with(
             } else {
                 vec![place(board, map, (*piece, body), Some(*hp))?]
             }
+        }
+        Intent::PlaceClimber {
+            piece,
+            body,
+            climbing,
+            hp,
+            hidden,
+        } => {
+            master(role)?;
+            if !climbing.is_valid() {
+                return Err(Refusal::BadPiece);
+            }
+            let mut kinds = if *hidden {
+                place_hidden(board, map, (*piece, body), *hp)?
+            } else {
+                vec![place(board, map, (*piece, body), *hp)?]
+            };
+            for k in &mut kinds {
+                if let EventKind::Placed { climbing: c, .. } = k {
+                    *c = Some(*climbing);
+                }
+            }
+            kinds
         }
         Intent::Hp { piece, gesture } => {
             master(role)?;

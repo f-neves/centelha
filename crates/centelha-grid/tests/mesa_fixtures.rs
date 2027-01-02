@@ -15,9 +15,10 @@ use centelha_grid::board::wire::{
     self, event_from_json, event_to_json, intent_from_json, intent_to_json,
 };
 use centelha_grid::board::{
-    Board, Bump, ConditionMark, DoorBlow, Entering, Event, EventKind, Fall, Going, HpGesture,
-    Intent, Owner, Piece, PieceState, Rise, Role, TickMore, Vitals, apply, validate,
+    Board, Bump, Climbing, ConditionMark, DoorBlow, Entering, Event, EventKind, Face, Fall, Going,
+    HpGesture, Intent, Owner, Piece, PieceState, Rise, Role, TickMore, Vitals, apply, validate,
 };
+use centelha_grid::climb::Way;
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, Mode, MoveRefusal, OffBeat, Pace,
 };
@@ -713,6 +714,15 @@ fn whole_piece() -> PieceState {
     PieceState::of(&board, 3).unwrap_or_else(|| bad("sem a peça"))
 }
 
+fn climbing(ceiling: bool) -> Climbing {
+    let pace = Pace {
+        movement_cm: 200,
+        dash_cm: 200,
+        run_cm: 200,
+    };
+    Climbing { pace, ceiling }
+}
+
 /// Um exemplo de cada intenção, com o nome do arquivo (a ordem, uma de cada tipo).
 fn intent_examples() -> Vec<(String, Intent)> {
     let order =
@@ -991,6 +1001,40 @@ fn intent_examples() -> Vec<(String, Intent)> {
             },
         ),
         ("mostrar-vida".into(), Intent::ShowFoes { on: true }),
+        (
+            "por-que-escala".into(),
+            Intent::PlaceClimber {
+                piece: 3,
+                body: piece(400, 300, Owner::Master),
+                climbing: climbing(true),
+                hp: None,
+                hidden: false,
+            },
+        ),
+        (
+            "por-escondida-que-escala".into(),
+            Intent::PlaceClimber {
+                piece: 3,
+                body: piece(400, 300, Owner::Master),
+                climbing: climbing(false),
+                hp: Some(hp(30, 0, 0, 0)),
+                hidden: true,
+            },
+        ),
+        order(
+            "trechos",
+            Order::Climb {
+                route: vec![
+                    Way::Floor(vec![p(300, 130)]),
+                    Way::Wall {
+                        wall: 0,
+                        face: Face::Right,
+                        points: vec![(200, 150), (300, 200)],
+                    },
+                ],
+                speed: 200,
+            },
+        ),
     ]
 }
 

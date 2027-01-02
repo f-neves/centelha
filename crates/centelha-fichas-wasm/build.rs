@@ -118,6 +118,16 @@ fn row(c: &Value, card: &Value) -> Option<(String, Value)> {
         .or_else(|| modes.iter().find(|(_, v)| !v.is_null()))?;
     let battle = paces.get("batalha")?;
     let pace = |k: &str| paces.get(k).unwrap_or(battle);
+    // os três passos na parede, e se ela vai ao teto: só a marca `"teto": false` o tira
+    let climbing = match modes.get("escalada") {
+        None | Some(Value::Null) => Value::Null,
+        Some(e) => {
+            let battle = e.get("batalha")?;
+            let pace = |k: &str| e.get(k).unwrap_or(battle);
+            let ceiling = e.get("teto").is_none_or(|t| *t != json!(false));
+            json!([battle, pace("arranque"), pace("corrida"), ceiling])
+        }
+    };
     let attribute = |k: &str| c.pointer(&format!("/atributos/{k}"));
     let skill = |group: &str, k: &str| {
         c.pointer(&format!("/{group}/{k}"))
@@ -168,6 +178,7 @@ fn row(c: &Value, card: &Value) -> Option<(String, Value)> {
             "musculatura": skill("habilidadesSec", "musculatura"),
             "modo": mode,
             "passos": [battle, pace("arranque"), pace("corrida")],
+            "escalada": climbing,
             "apoio": body.get("apoio")?,
             "altura": body.get("altura")?,
             "largura": body.get("largura")?,

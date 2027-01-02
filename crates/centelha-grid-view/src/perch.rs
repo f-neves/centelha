@@ -494,7 +494,7 @@ mod tests {
     }
 
     /// Na tela do jogador o apoio vem com as pontas do muro no mapa dele, que tem outros números e junta a porta secreta ao muro. O
-    /// desenho é o do Mestre. A vista ainda não o traz: aqui ele é posto à mão.
+    /// desenho é o do Mestre.
     #[cfg(feature = "jogador")]
     #[test]
     fn the_player_sees_it_as_the_master_does() {
@@ -519,9 +519,8 @@ mod tests {
             Vec::new(),
         )
         .unwrap();
-        let (mut scene, ids) = seat.scene(&[]);
+        let (scene, ids) = seat.scene(&[]);
         assert_eq!(ids, [1, 2, 3]);
-        assert!(scene.pieces.iter().all(|p| p.perch.is_none()));
         let wall = seat
             .map()
             .walls()
@@ -531,9 +530,6 @@ mod tests {
             .map(|w| [w.a(), w.b()].map(|p| (p.x(), p.y())))
             .unwrap();
         assert_eq!(ends, [(200, 400), (700, 400)]);
-        let look = (1, 1);
-        settle(&mut scene, seat.map(), 1, Grip::Wall { ends, z: 250, look });
-        settle(&mut scene, seat.map(), 2, Grip::Ceiling { z: 300 });
         for (p, q) in scene.pieces.iter().zip(&master.pieces) {
             assert_eq!((p.pos, p.width, p.height), (q.pos, q.width, q.height));
             assert_eq!(p.perch, q.perch);

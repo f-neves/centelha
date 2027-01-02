@@ -516,8 +516,8 @@ fn who_is_on_the_wall_bars_the_floor() {
     assert_eq!(walk(100, 140, 1), (800, 140));
 }
 
-/// Fora do chão só se anda por trechos: a rota, a porta e as outras ordens recusam, e também mirar quem está lá. O jogador ainda não pede a
-/// ordem por trechos, e quem não escala não a recebe.
+/// Fora do chão só se anda por trechos: a rota, a porta e as outras ordens recusam, e também mirar quem está lá. Quem não escala
+/// não recebe a ordem por trechos.
 #[test]
 fn off_the_floor_only_by_the_way() {
     let mut t = Mesa::new();
@@ -551,14 +551,14 @@ fn off_the_floor_only_by_the_way() {
     let bad_order = Some(Refusal::BadOrder);
     assert_eq!(ask(&t, GM, &goes(4, climb(up.clone()))), bad_order);
     let player = Role::Player(7);
-    assert!(ask(&t, player, &goes(4, climb(up.clone()))).is_some());
+    assert_eq!(ask(&t, player, &goes(4, climb(up.clone()))), bad_order);
     for route in [
         vec![],
         vec![floor(&[])],
         vec![floor(&[(1, 1)]), floor(&[(2, 2)])],
         vec![wall(4, Face::Left, &[(1, 1)])],
         vec![wall(99, Face::Left, &[(1, 1)])],
-        vec![wall(0, Face::Left, &[(-1, 1)])],
+        vec![wall(0, Face::Left, &[(i32::MIN, 1)])],
         vec![wall(0, Face::Left, &[(1, 40_000)])],
         vec![floor(&[(1, 1); 257])],
     ] {
@@ -592,30 +592,6 @@ fn the_run_starts_again() {
         assert_eq!(t.spot(3), Some((0, 600, z)));
         let streak = t.board.clock().piece(3).map(|p| format!("{p:?}"));
         assert!(streak.is_some_and(|s| s.contains("run_streak: 0")));
-    }
-}
-
-/// A vista dos jogadores ainda não sabe da parede: o lote do Tick não diz o apoio nem o caminho, nem da peça deles.
-#[test]
-fn the_players_are_not_told() {
-    let mut t = Mesa::new();
-    let mut body = spider(700, 335);
-    body.owner = Owner::Player(7);
-    t.put(3, body, Some(200));
-    t.order(
-        3,
-        vec![floor(&[(700, 185)]), wall(0, Face::Right, &[(600, 300)])],
-    );
-    let mut view = project(&t.board, &t.m, Audience::Players, None);
-    for _ in 0..2 {
-        let events = t.close();
-        let (lot, now) = filter(Some(&view), &t.board, &t.m, Audience::Players, &events);
-        let text = lot.map(|b| wire::batch_to_json(&b).unwrap_or_default());
-        let text = text.unwrap_or_else(|| bad("sem lote"));
-        for word in ["apoios", "trechos", "parede", "\"teto\""] {
-            assert!(!text.contains(word), "{text}");
-        }
-        view = now;
     }
 }
 

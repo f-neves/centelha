@@ -132,7 +132,7 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
     let mut bases = Vec::new();
     let mut halves = [0; 2];
     let (mut without, mut without_reach, mut only_body) = (Vec::new(), Vec::new(), Vec::new());
-    let (mut zero_reach, mut swarms) = (Vec::new(), 0);
+    let (mut zero_reach, mut swarms, mut climbers) = (Vec::new(), 0, 0);
     let mut seen: BTreeMap<String, u32> = BTreeMap::new();
     for id in ids {
         let n = ask(id);
@@ -159,6 +159,16 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
                 &format!("{id} {pace}"),
             );
         }
+        let climb = &source["deslocamento"]["escalada"];
+        let climbing = climb["batalha"].as_f64().map(|battle| {
+            let pace = |k: &str| (climb[k].as_f64().unwrap_or(battle) * 100.0).round() as u32;
+            json!({
+                "batalha": pace("batalha"), "arranque": pace("arranque"), "corrida": pace("corrida"),
+                "teto": climb["teto"] != Value::Bool(false),
+            })
+        });
+        climbers += u32::from(climbing.is_some());
+        assert_eq!(n.get("escalada"), climbing.as_ref(), "{id}: a escalada");
         // para cima, com folga para o erro do f64 (a fonte tem no máximo quatro casas)
         let up = |v: &Value, parts: f64| {
             let cm = num(v) * 100.0 / parts;
@@ -271,6 +281,7 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
         }
         assert_eq!(n["avisos"], Value::Array(warned), "{id}: os avisos");
     }
+    assert_eq!(climbers, 27);
     // a metade que não é exata, sem Centelha e com ela
     assert!(halves.iter().all(|&n| n > 20), "{halves:?}");
     for (id, max, half) in KNOWN_LIVES {
@@ -302,14 +313,19 @@ fn the_grid_accepts_the_body_of_every_creature() {
     for id in ids().unwrap() {
         let n = ask(id);
         let reach = n["alcance"].as_u64();
-        let text = json!({"v": 1, "tipo": "por", "peca": 1, "corpo": {
+        let mut text = json!({"v": 1, "tipo": "por", "peca": 1, "corpo": {
             "pos": [100, 100], "raio": n["raio"], "direcao": [1, 0], "de_pe": true, "lado": 1,
             "fah": n["fah"], "alcance": reach.unwrap_or(0), "altura": n["altura"], "apoio": n["apoio"],
             "dono": "mestre", "passos": n["passos"], "chaves": {
                 "iniciativa": num(&n["raciocinio"]) as i32 + num(&n["prontidao"]) as i32 + 3,
                 "raciocinio": n["raciocinio"], "prontidao": n["prontidao"], "destreza": n["destreza"], "d6": 3}}});
+        if let Some(climbing) = n.get("escalada") {
+            text["corpo"]["escalada"] = climbing.clone();
+        }
         match intent_from_json(&text.to_string()) {
-            Ok(Intent::Place { body, .. }) => assert!(body.is_valid(), "{id}: {text}"),
+            Ok(Intent::Place { body, .. } | Intent::PlaceClimber { body, .. }) => {
+                assert!(body.is_valid(), "{id}: {text}")
+            }
             other => panic!("{id}: {other:?} em {text}"),
         }
     }

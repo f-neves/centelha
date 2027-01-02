@@ -4,10 +4,12 @@
 //  * com a chave desligada, nenhum combate nasce no mapa da versão 7, e nenhuma peça entra com a escalada;
 //  * o mapa da 7 sem objeto não precisa da chave dos objetos, e o que tem algum precisa;
 //  * o combate que já tem quem escale segue sem a chave;
+//  * `por_peca` põe a criatura com a escalada da fonte, ou com a que o Mestre diz; com a chave desligada, sem ela;
+//  * o jogador dá a ordem por trechos à peça dele;
 //  * a conta de `combates_com_parede.sql` acha o combate que a função de antes não lê.
 
 import { OBJETOS_DESLIGADOS, PAREDE_DESLIGADA } from "./nucleo.ts";
-import { cena, PECA_1, virar } from "./teste_cena.ts";
+import { cena, CHAVE, PECA_1, virar } from "./teste_cena.ts";
 import { assert, assertEquals, chamar, criarDeps, estado, FIXTURES, jwtUsuario, lerFixture, MAPA_TEXTO, MESA_URL, motor, novaMesa, servir, sql, U } from "./teste_apoio.ts";
 
 const dentro = { ignore: !!MESA_URL };
@@ -72,19 +74,7 @@ Deno.test("o combate que já tem quem escale segue sem a chave, e a conta da vol
   try {
     await c.faz(PECA_1);
     assert(!await acha(), "sem quem escale, fora da lista");
-    // nenhum pedido dá a escalada ainda: o motor de faz de conta a põe no evento, e o de verdade o aplica
-    const real = c.deps.nucleo.motor;
-    const { escalada, ...corpo } = QUE_ESCALA.corpo;
-    c.deps.nucleo.motor = {
-      ...real,
-      intencao: (antes, mapa, papel) => {
-        const r = JSON.parse(real.intencao(antes, mapa, papel, JSON.stringify({ ...QUE_ESCALA, corpo })));
-        r.eventos[0].corpo.escalada = escalada;
-        return JSON.stringify({ ...JSON.parse(motor.aplicar(antes, mapa, JSON.stringify(r.eventos[0]))), eventos: r.eventos });
-      },
-    };
     await c.faz(QUE_ESCALA);
-    c.deps.nucleo.motor = real;
     assertEquals(versao((await estado(c.combate)).instantaneo), 8);
     c.deps.nucleo.config = { ...c.deps.nucleo.config, parede: false };
     await c.faz(virar(3, [0, 1]));
@@ -102,5 +92,68 @@ Deno.test("o combate que já tem quem escale segue sem a chave, e a conta da vol
     assert(linhas.some((l) => l.id === m.combate), "o mapa com teto, sem ninguém nele");
   } finally {
     await m.parar();
+  }
+});
+
+const aranha = (peca: number, resto = {}) => ({
+  peca, nome: "Aranha", pos: [300, 300 + 20 * peca], direcao: [1, 0], lado: 1, dono: "mestre", escondida: false,
+  origem: { tipo: "criatura", id: "aranha-gigante" }, ...resto,
+});
+
+Deno.test("a criatura entra com a escalada da fonte ou com a do Mestre, e com a chave desligada, sem ela", dentro, async () => {
+  const daFonte = { batalha: 200, arranque: 200, corrida: 200, teto: true };
+  const doMestre = { batalha: 150, arranque: 0, corrida: 300, teto: false };
+  const c = await cena(LIGADA);
+  const poe = async (p: unknown) => (await c.pede(p, undefined, undefined, "por_peca"));
+  try {
+    for (const [pedido, esperada] of [
+      [aranha(4), daFonte],
+      [aranha(8, { escondida: true, escalada: doMestre }), doMestre],
+      [aranha(12, { escalada: null }), undefined],
+      [aranha(16, { origem: { tipo: "improvisada", raciocinio: 2, prontidao: 1, destreza: 3 }, escalada: doMestre }), doMestre],
+      [aranha(20, { origem: { tipo: "criatura", id: "lobo" } }), undefined],
+    ]) {
+      const r = await poe(pedido);
+      assertEquals([r.corpo.eventos?.[0].corpo.escalada, r.corpo.peca?.numeros.escalada], [esperada, esperada], r.texto);
+    }
+    for (const escalada of [{}, 1, { ...doMestre, batalha: 0 }, { ...doMestre, corrida: 1.5 }, { ...doMestre, teto: 1 }, { ...doMestre, a: 1 },
+      { ...doMestre, arranque: 100_001 }]) {
+      assertEquals((await poe(aranha(24, { escalada }))).corpo.erro, "por_peca_invalida");
+    }
+  } finally {
+    await c.parar();
+  }
+  const d = await cena();
+  try {
+    const antes = await estado(d.combate);
+    const r = await d.pede(aranha(8, { escalada: doMestre }), undefined, undefined, "por_peca");
+    assertEquals([r.status, r.corpo], [200, PAREDE_DESLIGADA]);
+    assertEquals(await estado(d.combate), antes);
+    for (const p of [aranha(4), aranha(8, { escalada: null })]) {
+      const posta = await d.pede(p, undefined, undefined, "por_peca");
+      assert(posta.corpo.eventos && !posta.texto.includes("escalada"), posta.texto);
+    }
+    assertEquals(versao((await estado(d.combate)).instantaneo), 1);
+  } finally {
+    await d.parar();
+  }
+});
+
+Deno.test("o jogador dá a ordem por trechos à peça dele que escala, e a que não escala a recusa", dentro, async () => {
+  const c = await cena({ ...LIGADA, jogador: true });
+  const jwt = await jwtUsuario(U.jogador);
+  const numero = (peca: number) => JSON.parse(motor.numero(CHAVE, "jogadores", peca)).numero;
+  const ordena = async (peca: number) => {
+    const ordem = { tipo: "trechos", trechos: [{ em: "chao", pontos: [[330, 200]] }], passo: 100 };
+    const r = await c.pede({ v: 1, tipo: "ordem", peca: numero(peca), ordem }, undefined, jwt, "jogada");
+    return r.corpo;
+  };
+  try {
+    await c.faz({ ...PECA_1, corpo: { ...PECA_1.corpo, escalada: ESCALADA } });
+    await c.faz({ ...PECA_1, peca: 2, corpo: { ...PECA_1.corpo, pos: [300, 300] } });
+    assertEquals(await ordena(1), { ok: true });
+    assertEquals((await ordena(2)).recusa, "ordem_invalida");
+  } finally {
+    await c.parar();
   }
 });
