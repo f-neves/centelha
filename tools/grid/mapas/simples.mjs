@@ -1,11 +1,11 @@
 // Os primeiros mapas prontos da mesa: salas, um corredor, um campo e uma ponte.
-import { THICK, rect, floor, rough, low, pillar, wall, corner, door, hidden, pane, thing } from './formas.mjs';
+import { THICK, rect, floor, roofed, rough, low, pillar, wall, corner, door, hidden, pane, thing } from './formas.mjs';
 
 export const SIMPLE = {
   // uma sala fechada no meio do pátio: uma porta, duas janelas e uma mesa virada como cobertura
   'sala-com-porta': {
     nome: 'Sala com porta', largura: 1400, altura: 1000,
-    regioes: [floor(rect(0, 0, 1400, 1000)), rough(rect(100, 700, 250, 200))],
+    regioes: [floor(rect(0, 0, 1400, 1000)), roofed(500, 200, 1200, 800, 280), rough(rect(100, 700, 250, 200))],
     muros: [
       ...corner(wall([500, 200], [1200, 200], [pane(300)])),
       ...wall([1200, 200], [1200, 800]),
@@ -19,7 +19,7 @@ export const SIMPLE = {
   // onde se chega pelas costas de quem cuida da porta
   'corredor-com-duas-salas': {
     nome: 'Corredor com duas salas', largura: 1500, altura: 1100,
-    regioes: [floor(rect(0, 0, 1500, 1100)), rough(rect(1100, 50, 300, 200))],
+    regioes: [floor(rect(0, 0, 1500, 1100), { teto: 300 }), rough(rect(1100, 50, 300, 200))],
     muros: [
       ...wall([0, 450], [1500, 450], [door(400), hidden(1200)]),
       ...wall([0, 650], [1500, 650], [door(1000)]),
@@ -55,6 +55,8 @@ export const SIMPLE = {
     nome: 'Taverna', largura: 1600, altura: 1300,
     regioes: [
       floor(rect(0, 0, 1600, 1300)),
+      // o salão e o depósito
+      roofed(200, 200, 1050, 1100, 350), roofed(1050, 200, 1400, 1100, 260),
       floor(rect(200, 200, 300, 300), { altura: 50 }),
       rough(rect(1130, 230, 220, 120)),
     ],
@@ -88,6 +90,7 @@ export const SIMPLE = {
     nome: 'Ponte sobre o fosso', largura: 2000, altura: 1400,
     regioes: [
       floor(rect(0, 0, 2000, 1400)),
+      roofed(1450, 450, 1850, 950, 260),
       floor(rect(800, 0, 400, 1400), { altura: -300 }),
       floor(rect(200, 1100, 600, 200), { rampa: { de: [200, 1200, 0], ate: [800, 1200, -300] } }),
       floor(rect(1200, 100, 600, 200), { rampa: { de: [1200, 200, -300], ate: [1800, 200, 0] } }),
@@ -114,6 +117,8 @@ export const SIMPLE = {
     nome: 'Salão com galeria', largura: 2000, altura: 1400,
     regioes: [
       floor(rect(0, 0, 2000, 1400)),
+      // alto, para quem está na galeria
+      roofed(200, 200, 1800, 1200, 600),
       floor(rect(200, 500, 150, 500), { rampa: { de: [275, 1000, 0], ate: [275, 500, 250] } }),
       floor(rect(1650, 500, 150, 500), { rampa: { de: [1725, 1000, 0], ate: [1725, 500, 250] } }),
       floor(rect(200, 200, 1600, 300), { altura: 250 }),

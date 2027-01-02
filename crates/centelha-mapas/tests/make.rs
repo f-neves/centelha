@@ -238,7 +238,12 @@ fn the_ready_objects_last_in_the_editor() {
         assert!(!opened.locked && opened.drawing == d, "{name}");
         let saved = Map::from_json(&make::combat_text(&opened.drawing).unwrap()).unwrap();
         assert_eq!(saved.objects()[..count], *map.objects(), "{name}");
-        assert_eq!((saved.version(), saved.objects().len()), (6, count + 1));
+        let version = map.version().max(6);
+        assert_eq!(
+            (saved.version(), saved.objects().len()),
+            (version, count + 1),
+            "{name}"
+        );
         maps += 1;
     }
     assert_eq!(maps, 6);

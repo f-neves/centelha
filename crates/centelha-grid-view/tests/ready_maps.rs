@@ -232,13 +232,15 @@ fn every_ready_map_opens_and_says_what_it_is() {
             "praca-do-mercado",
             "taverna",
         ];
-        let version = if furnished.contains(&id.as_str()) {
-            6
-        } else {
-            4
+        let has_things = furnished.contains(&id.as_str());
+        // a 7 é a do teto: quem tem e quem não tem, no `ready_ceilings`
+        let version = match m.regions().iter().any(|r| r.ceiling().is_some()) {
+            true => 7,
+            false if has_things => 6,
+            false => 4,
         };
         assert_eq!((m.version(), m.source()), (version, "Centelha"), "{id}");
-        assert_eq!(m.objects().is_empty(), version == 4, "{id}");
+        assert_eq!(m.objects().is_empty(), !has_things, "{id}");
         assert!(!m.name().is_empty() && !m.license().is_empty(), "{id}");
         // o limite do contrato: o muro é pelo menos tão grosso quanto a porta que ele encosta
         for o in m.openings() {

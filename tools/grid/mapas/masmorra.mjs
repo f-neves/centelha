@@ -1,12 +1,12 @@
 // Os campos de batalha de masmorra (tarefa 174, lote 3). O mapa todo é rocha, um piso alto, e cada sala, corredor ou gruta é cavada
 // nela: o piso de baixo vem depois na lista. Os muros ficam na borda do que foi cavado e vão até o teto.
-import { away, blob, corner, door, floor, hidden, low, rect, rough, round, trunks, wall, woods } from './formas.mjs';
+import { away, blob, corner, door, floor, hidden, low, rect, roof, rough, round, trunks, wall, woods } from './formas.mjs';
 
 // mais que um degrau. O desenho põe o muro em cima do chão mais alto que ele toca: rocha alta daria muro alto demais
 const ROCK = 60;
 const rock = (width, height) => floor(rect(0, 0, width, height), { altura: ROCK });
-/** Uma sala, pelos cantos opostos dos eixos dos muros. */
-const room = (x0, y0, x1, y1) => floor(rect(x0, y0, x1 - x0, y1 - y0), { altura: 0 });
+/** Uma sala, pelos cantos opostos dos eixos dos muros, com o teto a `teto`. */
+const room = (x0, y0, x1, y1, teto) => floor(rect(x0, y0, x1 - x0, y1 - y0), { altura: 0, teto });
 const gate = (em) => ({ ...door(em), largura: 200 });
 /** Os muros que não são porta viram grade: barram e deixam ver. */
 const bars = (walls) => walls.map((w) => (w.tipo ? w : { ...w, tapa: false }));
@@ -25,7 +25,7 @@ function crypt() {
     nome: 'Cripta', largura: 2400, altura: 1800,
     regioes: [
       rock(2400, 1800),
-      room(0, 800, 100, 1000), room(100, 300, 2300, 1500), room(100, 100, 2300, 300), room(100, 1500, 2300, 1700),
+      room(0, 800, 100, 1000, 320), room(100, 300, 2300, 1500, 320), room(100, 100, 2300, 300, 240), room(100, 1500, 2300, 1700, 240),
       // o estrado do túmulo principal, de um degrau
       floor(rect(1850, 420, 330, 340), { altura: 40 }),
       rough([[180, 1240], [360, 1200], [420, 1380], [240, 1440]]),
@@ -62,7 +62,7 @@ function prison() {
     nome: 'Celas da prisão', largura: 2600, altura: 1800,
     regioes: [
       rock(2600, 1800),
-      room(0, 800, 100, 1000), room(100, 100, 2500, 300), room(100, 300, 2500, 1500),
+      room(0, 800, 100, 1000, 280), room(100, 100, 2500, 300, 240), room(100, 300, 2500, 1500, 280),
       rough([[1240, 1280], [1420, 1260], [1440, 1420], [1260, 1440]]),
       rough([[450, 380], [600, 360], [640, 520], [480, 540]]),
       rough([[2180, 1260], [2400, 1240], [2420, 1420], [2200, 1440]]),
@@ -104,7 +104,7 @@ function temple() {
     nome: 'Templo subterrâneo', largura: 3000, altura: 2400,
     regioes: [
       rock(3000, 2400),
-      room(0, 1100, 100, 1300), room(100, 200, 500, 2200), room(500, 200, 2900, 2200),
+      room(0, 1100, 100, 1300, 320), room(100, 200, 500, 2200, 320), room(500, 200, 2900, 2200, 700),
       floor(rect(2100, 600, 800, 1200), { altura: 100 }),
       ...stairs.flatMap(([p, rampa]) => [floor(p, { rampa }), rough(p)]),
       floor(rect(...pit), { altura: -400 }),
@@ -147,9 +147,9 @@ function sewer() {
     nome: 'Esgoto', largura: 3000, altura: 2000,
     regioes: [
       rock(3000, 2000),
-      room(0, 600, 3000, 1400), room(1100, 0, 1900, 600),
+      room(0, 600, 3000, 1400, 300), room(1100, 0, 1900, 600, 300),
       // os depósitos, o túnel e a sala das comportas
-      room(300, 1400, 1000, 1900), room(1000, 1550, 1700, 1750), room(1700, 1400, 2700, 1900), room(2100, 100, 2800, 600), room(200, 100, 900, 600),
+      room(300, 1400, 1000, 1900, 260), room(1000, 1550, 1700, 1750, 220), room(1700, 1400, 2700, 1900, 260), room(2100, 100, 2800, 600, 260), room(200, 100, 900, 600, 260),
       floor(rect(0, 800, 3000, 400), { altura: -100 }), floor(rect(1300, 0, 400, 600), { altura: -100 }),
       floor(rect(1400, 800, 200, 400), { altura: 0 }),
       ...ramps.map(([p, rampa]) => floor(p, { rampa })),
@@ -203,7 +203,9 @@ function cave() {
     nome: 'Caverna', largura: 3200, altura: 2600,
     regioes: [
       rock(3200, 2600),
-      floor(hall, { altura: 0 }), floor(block1, { altura: ROCK }), floor(pass, { altura: 0 }), floor(grotto, { altura: 0 }),
+      floor(hall, { altura: 0, teto: 560 }), floor(block1, { altura: ROCK }), floor(pass, { altura: 0, teto: 220 }), floor(grotto, { altura: 0, teto: 320 }),
+      // a rocha do teto desce em dois lugares e sobe num terceiro, longe das paredes: dá para contornar
+      roof(blob(900, 1200, 220, 170, 21), 400), roof(blob(2450, 1480, 200, 90, 22), 440), roof(blob(1300, 620, 230, 120, 23), 680),
       floor(shelf, { altura: 200 }), floor(ramp, { rampa: { de: [2320, 1140, 0], ate: [2400, 720, 200] } }),
       rough(blob(900, 1500, 190, 120, 3)), rough(blob(1300, 560, 170, 110, 5)), rough(blob(2650, 1450, 180, 110, 9)), rough(blob(1450, 2280, 210, 110, 12)),
     ],

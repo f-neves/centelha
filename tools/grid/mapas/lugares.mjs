@@ -1,6 +1,6 @@
 // Os campos de batalha do lote 6 (tarefa 174): cada um entra num grupo que já existe. A neve, o gelo e a areia não têm regra própria:
 // são chão comum ou terreno difícil.
-import { around, away, band, blob, dice, door, floor, hidden, low, pane, rect, rough, round, trunks, wall, woods } from './formas.mjs';
+import { around, away, band, blob, dice, door, floor, hidden, low, pane, rect, roofed, rough, round, trunks, wall, woods } from './formas.mjs';
 import { block, sill } from './ruinas.mjs';
 
 const ALL = (width, height, altura) => floor(rect(0, 0, width, height), altura ? { altura } : {});
@@ -20,6 +20,8 @@ function throne() {
     nome: 'Salão do trono', largura: 3200, altura: 2200,
     regioes: [
       ALL(3200, 2200),
+      // o salão, com as galerias, e a sala do conselho
+      roofed(x0, y0, back, y1, 700), roofed(back, y0, x1, y1, 320),
       floor(rect(850, 200, 1100, 300), { altura: UP }), floor(rect(850, 1700, 1100, 300), { altura: UP }),
       ...stairs.map(([r, from, to, y]) => floor(rect(...r), { rampa: { de: [from, y, 0], ate: [to, y, UP] } })),
       // o estrado do trono, em dois degraus, e o degrau de trás da passagem
@@ -57,6 +59,8 @@ function library() {
     nome: 'Biblioteca', largura: 2800, altura: 2000,
     regioes: [
       ALL(2800, 2000),
+      // as duas salas, e o salão por último: na divisa vale o dele, que passa por cima do mezanino
+      roofed(side, y0, x1, y1, 280), roofed(x0, y0, side, y1, 600),
       floor(rect(200, 150, 1900, 300), { altura: UP }),
       floor(rect(210, 450, 190, 450), { rampa: { de: [305, 900, 0], ate: [305, 450, UP] } }), floor(rect(1900, 450, 190, 450), { rampa: { de: [1995, 900, 0], ate: [1995, 450, UP] } }),
       // os livros no chão
@@ -92,6 +96,8 @@ function village() {
     nome: 'Aldeia', largura: width, altura: height,
     regioes: [
       ALL(width, height),
+      // as casas; a do sudeste, de portão largo, é mais alta
+      ...homes.map(([x, y, w, h], i) => roofed(x, y, x + w, y + h, i === 4 ? 320 : 260)),
       // o outeiro, em dois degraus
       floor(rect(3150, 1250, 600, 480), { altura: 50 }), floor(rect(3280, 1340, 340, 290), { altura: 100 }),
       // as hortas, a lama do cocho e o mato
@@ -187,6 +193,8 @@ function lake() {
     nome: 'Lago gelado', largura: width, altura: height,
     regioes: [
       ALL(width, height, SHORE),
+      // a cabana, no chão da margem
+      { ...roofed(2700, 250, 3200, 650, SHORE + 260), altura: SHORE },
       floor(ice, { altura: 0 }),
       // a ilha, a laje dela e o trapiche
       floor(blob(1820, 1230, 270, 200, 645), { altura: SHORE }), floor(rect(2940, 1560, 260, 150), { altura: SHORE }), floor(rect(2560, 1570, 400, 130), { altura: SHORE }),
@@ -272,7 +280,8 @@ function maze() {
   return {
     nome: 'Labirinto', largura: width, altura: height,
     regioes: [
-      ALL(width, height),
+      // fechado por cima, com o teto baixo nos corredores e mais alto na câmara
+      floor(rect(0, 0, width, height), { teto: 260 }), roofed(1300, 1000, 1900, 1600, 400),
       // o estrado da câmara
       floor(rect(1420, 1120, 360, 360), { altura: 50 }),
       // as trepadeiras e o entulho

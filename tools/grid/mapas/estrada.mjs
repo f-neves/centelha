@@ -1,6 +1,6 @@
 // Os campos de batalha de estrada, costa e fortaleza (tarefa 174, lote 4). O chão tem uma altura só em cada ponto: por baixo de um
 // mezanino ou de uma galeria não se passa.
-import { around, away, band, blob, box, corner, door, floor, low, pane, rect, rough, round, thing, trunks, wall, woods } from './formas.mjs';
+import { around, away, band, blob, box, corner, door, floor, low, pane, rect, roofed, rough, round, thing, trunks, wall, woods } from './formas.mjs';
 
 const ALL = (width, height) => floor(rect(0, 0, width, height));
 const gate = (em, largura = 200) => ({ ...door(em), largura });
@@ -77,6 +77,8 @@ function farm() {
     nome: 'Fazenda com celeiro', largura: 3400, altura: 2600,
     regioes: [
       ALL(3400, 2600),
+      // o celeiro e a casa
+      roofed(x0, y0, x1, y1, 550), roofed(300, 300, 1100, 950, 260),
       // o mezanino a 2,5 m, a escada e a pilha de fardos, que sobe em degraus de 50 cm
       floor(rect(loft, y0, x1 - loft, y1 - y0), { altura: 250 }),
       floor(rect(2180, 310, 400, 160), { rampa: { de: [2180, 390, 0], ate: [2580, 390, 250] } }),
@@ -133,6 +135,8 @@ function courtyard() {
     nome: 'Pátio do castelo', largura: 3200, altura: 2600,
     regioes: [
       ALL(3200, 2600),
+      // o teto do salão, 3,5 m acima do piso dele
+      roofed(900, 0, 2300, 300, 550),
       // o salão, o terraço e a galeria, a 2 m
       floor(rect(900, 0, 1400, 700), { altura: 200 }), floor(rect(2300, 0, 900, 650), { altura: 200 }), floor(rect(2950, 650, 250, 750), { altura: 200 }),
       floor(rect(1300, 700, 600, 400), { rampa: { de: [1600, 1100, 0], ate: [1600, 700, 200] } }),
@@ -217,7 +221,7 @@ function beach() {
     regioes: [
       ALL(width, height),
       // a falésia é como a rocha das masmorras: um piso mais alto que um degrau, com o muro na borda
-      floor(cliff, { altura: 60 }), floor(cave, { altura: 0 }),
+      floor(cliff, { altura: 60 }), floor(cave, { altura: 0, teto: 280 }),
       floor(sea(shore), { altura: -40 }), floor(sea(deep), { altura: -80 }), ...slabs.map((s) => floor(rect(...s), { altura: 0 })),
       rough([...shore, [width, surf], [0, surf]]), ...around([0, surf, width, height], slabs.map(box)).map(rough),
       // a laje de 50 cm, com outra de 1 m em cima

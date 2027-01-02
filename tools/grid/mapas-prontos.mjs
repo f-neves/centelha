@@ -1,5 +1,5 @@
 // Os mapas prontos da mesa (tarefa 145, F6c): cada um nasce da descrição curta do grupo dele, em mapas/, e sai no formato que o motor lê
-// (`Map::from_json`, versão 4, ou 6 no que tem objetos), em crates/centelha-web/art/grid/mapas/. Para mudar um mapa, mude a descrição e rode
+// (`Map::from_json`, versão 4, 6 no que tem objetos ou 7 no que tem teto), em crates/centelha-web/art/grid/mapas/. Para mudar um mapa, mude a descrição e rode
 //
 //   node tools/grid/mapas-prontos.mjs          grava
 //   node tools/grid/mapas-prontos.mjs --confere  diz se os arquivos são os desta descrição
@@ -22,7 +22,8 @@ const MAPS = { ...SIMPLE, ...NATURE, ...CITY, ...DUNGEON, ...ROAD, ...RUINS, ...
 let wrong = 0;
 for (const [id, m] of Object.entries(MAPS)) {
   const { nome, ...rest } = m;
-  const text = `${JSON.stringify({ version: rest.objetos ? 6 : 4, nome, fonte: 'Centelha', licenca: 'a definir pelo autor', ...rest })}\n`;
+  const version = rest.regioes.some((r) => 'teto' in r) ? 7 : rest.objetos ? 6 : 4;
+  const text = `${JSON.stringify({ version, nome, fonte: 'Centelha', licenca: 'a definir pelo autor', ...rest })}\n`;
   const file = new URL(`${id}.json`, DIR);
   if (!process.argv.includes('--confere')) { writeFileSync(file, text); console.log(`gravei ${id}.json`); continue; }
   let now = null;
