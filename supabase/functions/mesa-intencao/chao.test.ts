@@ -9,6 +9,7 @@
 //  * a vista guardada que se perde recomeça escondendo o chão, e o mapa troca na mesma gravação.
 
 import { jogada } from "./jogada.ts";
+import { intencao } from "./nucleo.ts";
 import { chaoDaVista } from "./projecao.ts";
 import { cena, CHAVE, desfazer, PECA_1, porta, restaurar } from "./teste_cena.ts";
 import type { Banco } from "./tipos.ts";
@@ -237,6 +238,35 @@ Deno.test("a jogada leva ao motor a vista guardada: as fixtures do pedido com o 
       assertEquals(gravou.map((g) => [g.eventos, g.instantaneo, g.hash]), esperada.eventos ? [[esperada.eventos, esperada.instantaneo, esperada.hash]] : [], nome);
       assertEquals([...new Set(log)], nome === "vista-invalida" ? ["mesa-intencao: vista_guardada_refeita"] : [], nome);
     }
+  }
+});
+
+Deno.test("o fechamento do Tick leva ao motor a vista guardada: a peça do grupo persegue pelo chão que ele viu", dentro, async () => {
+  const mapa = JSON.stringify(lerFixture("mapa-fosso.json"));
+  const deps = criarDeps().nucleo;
+  for (const nome of ["com-o-chao", "sem-o-chao-na-vista", "vista-invalida", "ninguem-persegue"]) {
+    const f = lerFixture(`chao-perseguicao/${nome}.json`);
+    const texto = JSON.stringify(f.intencao);
+    const gravou: any[] = [];
+    const carga = {
+      mesa: "m", sistema: "pgr", papel: "mestre", seq: 40, hash: "h", base: 1, aseq: 3, tem_mapa: true, repetida: null,
+      chave: f.chave, mapa, instantaneo: f.instantaneo_base64, vista: f.vista_texto === "" ? null : f.vista_texto,
+    };
+    const banco = {
+      carregar: () => Promise.resolve(carga),
+      anexar: (a: any) => (gravou.push(a), Promise.resolve({ ok: true, repetida: false, seq: 41, seq_de: 41, seq_ate: 41, hash: a.hash, base: a.base })),
+    };
+    // a que o motor não lê, e que nem se reconhece, vai de novo como `chao`
+    const esperada = nome === "vista-invalida" ? lerFixture("chao-perseguicao/com-o-chao.json").resposta : f.resposta;
+    const original = console.error;
+    console.error = () => {};
+    let r;
+    try {
+      r = await intencao({ ...deps, banco: { ...deps.banco, ...banco } as unknown as Banco }, U.mestre, { combate: U.mestre, id: U.mestre, texto });
+    } finally {
+      console.error = original;
+    }
+    assertEquals([r.status, gravou.map((g) => [g.eventos, g.hash])], [200, [[esperada.eventos, esperada.hash]]], nome);
   }
 });
 

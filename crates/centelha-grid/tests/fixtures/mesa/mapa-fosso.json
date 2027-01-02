@@ -1,0 +1,1 @@
+{"version":4,"nome":"fosso","fonte":"Centelha","licenca":"x","largura":1000,"altura":600,"regioes":[{"tipo":"piso","pontos":[[0,0],[1000,0],[1000,600],[0,600]]},{"tipo":"piso","pontos":[[520,0],[640,0],[640,190],[520,190]],"altura":-400}],"muros":[{"de":[500,200],"ate":[500,600],"espessura":10,"tapa":true},{"de":[400,190],"ate":[500,190],"espessura":10,"tapa":true}],"beiras":[]}

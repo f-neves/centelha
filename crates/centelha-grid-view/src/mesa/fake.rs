@@ -4,10 +4,11 @@
 use std::cell::RefCell;
 
 use centelha_grid::Point;
-use centelha_grid::board::{Bump, EventKind, Intent, Owner, wire};
-use centelha_grid::clock::Mode;
+use centelha_grid::board::{Bump, Climbing, EventKind, Intent, Owner, wire};
+use centelha_grid::clock::{Mode, Pace};
 use serde_json::{Value, json};
 
+use super::place::read_climb;
 use super::{
     Aside, NewPiece, Pending, ROLE, Reply, Table, Transport, array_items, count_text, intent_text,
     is_uuid, json_quoted, place_intent, read_reply,
@@ -123,6 +124,9 @@ impl FakeServer {
     fn put(&self, ask: &Value, like: &Value, id: &str) -> Value {
         let int = |v: &Value| v.as_i64().and_then(|n| i32::try_from(n).ok());
         let count = |v: &Value| v.as_u64().and_then(|n| u32::try_from(n).ok());
+        // a escalada do pedido, ou a da criatura
+        let own = &like["peca"]["numeros"]["escalada"];
+        let climb = ask.get("escalada").unwrap_or(own);
         let intent = || {
             let at = Point::new(int(&ask["pos"][0])?, int(&ask["pos"][1])?).ok()?;
             let new = NewPiece {
@@ -139,6 +143,23 @@ impl FakeServer {
                 };
                 *body = numbers;
                 (body.pos, body.side, body.owner) = (at, new.side, new.owner);
+                if let Some(c) = read_climb(&climb.to_string()) {
+                    let step = |cm| i32::try_from(cm).ok();
+                    intent = Intent::PlaceClimber {
+                        piece: count(&ask["peca"])?,
+                        body: *body,
+                        climbing: Climbing {
+                            pace: Pace {
+                                movement_cm: step(c.battle)?,
+                                dash_cm: step(c.dash)?,
+                                run_cm: step(c.run)?,
+                            },
+                            ceiling: c.ceiling,
+                        },
+                        hp: None,
+                        hidden: new.hidden,
+                    };
+                }
             }
             intent_text(&intent)
         };
@@ -150,6 +171,12 @@ impl FakeServer {
             let mut piece = like["peca"].clone();
             piece["peca"] = ask["peca"].clone();
             piece["nome"] = ask["nome"].clone();
+            if let Some(n) = piece["numeros"].as_object_mut() {
+                n.shift_remove("escalada");
+                if climb.is_object() {
+                    n.insert("escalada".to_owned(), climb.clone());
+                }
+            }
             let seq = out["eventos"][0]["seq"].as_u64().unwrap_or_default();
             self.state.borrow_mut().own.push((seq, piece.clone()));
             out["peca"] = piece;

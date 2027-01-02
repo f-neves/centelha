@@ -171,7 +171,7 @@ impl Viewer {
     }
 
     /// De que altura a que altura o corpo vai.
-    pub(crate) fn span(&self, ground: Option<&Ground>) -> (i32, i32) {
+    pub fn span(&self, ground: Option<&Ground>) -> (i32, i32) {
         let (feet, tall) = (self.feet(ground), self.height.max(1));
         match self.stance {
             Stance::Upright => (feet, feet.saturating_add(tall)),
@@ -270,7 +270,7 @@ impl Viewer {
     }
 
     /// O corpo visto de cima, numa forma só: a base ou, na parede, a maior cápsula que cabe na faixa.
-    pub(crate) fn plan_shape(&self) -> Option<Shape> {
+    pub fn plan_shape(&self) -> Option<Shape> {
         let Stance::Flat { along, face, .. } = self.stance else {
             return Shape::circle(self.pos, self.radius).ok();
         };

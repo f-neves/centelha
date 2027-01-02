@@ -178,7 +178,7 @@ import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkPull, checkTrace } from './p2-tracar-caminho.mjs';
 import { LIST, WOLF, XORN, photograph, pictureRequests } from './p2-imagem-na-peca.mjs';
 import { checkMenu } from './p2-menu.mjs';
-import { HOLDS_MAP, checkHolds, holdsEvents } from './p2-apoios.mjs';
+import { HOLDS_MAP, checkClimbPanel, checkHolds, checkMasterHolds, climbingPlacings, holdsEvents } from './p2-apoios.mjs';
 import { OBJECTS_MAP, checkMasterObjects, swapMap } from './p2-objetos.mjs';
 import { checkLife, checkLifeOff } from './p2-vida.mjs';
 import { CARD_OWN, checkCard } from './p2-cartao-da-peca.mjs';
@@ -309,10 +309,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
   // o que a prova do meio do caminho acusava (a falha `[[700,200],[700,200]]` do CI) sem a página ter defeito algum. Com
   // este relógio ela sempre tem de 8 a 16 quadros, e a conferência continua a mesma: a peça tem de passar pelo meio.
   const frameClock = `(() => { const raf = window.requestAnimationFrame.bind(window); let t = 0; window.requestAnimationFrame = (cb) => raf(() => cb((t += 16))); })();`;
-  const open = async (query, { fast = false, beat = false, still = false, clock = false, book = null, sockets = false, map = null, events = null } = {}) => {
+  const open = async (query, { fast = false, beat = false, still = false, clock = false, book = null, sockets = false, map = null, events = null, placings = null } = {}) => {
     const tab = await env.newTab(env.contextId, ctx);
     await tab.send('Network.enable');
     if (map) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: swapMap(map) });
+    if (placings) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: swapMap(placings, 'por-peca.json') });
     if (events) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: swapMap(events, 'passo-00.json') });
     if (sockets) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: KEEP_SOCKETS });
     if (fast || beat || still) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: scale({ pulse: fast, beat, still }) });
@@ -1182,7 +1183,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
   if (viewer === 'apoios') {
     const page = await openStep(0, { map: HOLDS_MAP, events: holdsEvents(STEPS[2].intencao.corpo) });
     if (!page) return '';
-    return checkHolds({ page, kit: gestures, heights: ['parede 1,7 m', 'parede 1,2 m', 'teto 3 m'], ids: [2, 3, 4, 1], screen: 'mestre', problem });
+    const seen = await checkHolds({ page, kit: gestures, heights: ['parede 1,7 m', 'parede 1,2 m', 'teto 3 m'], ids: [2, 3, 4, 1], screen: 'mestre', problem });
+    const did = await checkMasterHolds({ page, kit: masterGestures({ problem, proof: true }), problem });
+    const other = await openStep(4, { placings: climbingPlacings() });
+    return `${seen}, ${did}, ${other ? await checkClimbPanel({ page: other, kit: masterGestures({ problem, proof: true }), problem }) : ''}`;
   }
 
   if (viewer === 'vida') {

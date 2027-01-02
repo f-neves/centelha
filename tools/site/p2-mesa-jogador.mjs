@@ -45,7 +45,7 @@
 //                   quem abre depois já o vê encerrado;
 //   respostas       o que cada resposta da mesa faz: a recusa, a fila ocupada (de novo, com o mesmo id),
 //                   pedidos demais, a rede que cai, a mudança que demora e o gesto durante a espera;
-//   apoios          o `p2-apoios.mjs`: uma peça na parede e uma no teto, postas pelo pacote de prova, porque a vista ainda não as traz;
+//   apoios          o `p2-apoios.mjs`: uma criatura na parede e uma no teto, pela vista, e as marcas delas quando somem;
 //   objetos         o `p2-objetos.mjs`: o menu do objeto diz só o que se vê dele;
 //   canário         o servidor manda o que não devia (um nome para uma peça fora da vista, campos a mais com o texto de
 //                   uma anotação): nada disso aparece na página, no estado da tela, no console nem no que o navegador
@@ -65,7 +65,7 @@ import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkPull, checkTrace } from './p2-tracar-caminho.mjs';
 import { LIST, WOLF, XORN, photograph, pictureRequests } from './p2-imagem-na-peca.mjs';
 import { checkMenu } from './p2-menu.mjs';
-import { checkHolds } from './p2-apoios.mjs';
+import { PLAYER_HOLDS, checkHoldMarks, checkHolds } from './p2-apoios.mjs';
 import { checkPlayerBlow, checkPlayerObjects } from './p2-objetos.mjs';
 import { checkWindow } from './p2-passar-pela-janela.mjs';
 import { checkStrike } from './p2-golpear-porta.mjs';
@@ -1031,13 +1031,15 @@ async function runPlayerPart(env, rel, ctx, viewer) {
   }
 
   if (viewer === 'apoios') {
-    const { page } = await table(1, 43);
+    const mapa = { m: 1, a: 0, t: JSON.stringify(PLAYER_HOLDS.mapa) };
+    const at = (n) => ({ vista: JSON.stringify(PLAYER_HOLDS.passos[n].vista), hash_visao: PLAYER_HOLDS.passos[n].hash_visao, mapa });
+    const { page } = await table(1, 43, at(0));
     if (!page) return '';
-    const own = (await state(page)).pecas.filter((p) => p.minha);
-    const wall = JSON.parse(openedAt(43).mapa.t).muros.find((m) => !m.tipo);
-    await page.eval(`centelhaJogador.apoio(${own[0].id}, ${JSON.stringify([...wall.de, ...wall.ate, 150, 0, 1])})`);
-    await page.eval(`centelhaJogador.apoio(${own[1].id}, [300])`);
-    return checkHolds({ page, kit: playerGestures({ problem }), heights: ['parede 1,5 m', 'teto 3 m'], ids: own.map((p) => p.id), screen: 'jogador', problem });
+    const kit = playerGestures({ problem });
+    const seen = await checkHolds({ page, kit, heights: ['parede 2,5 m', 'teto 3 m'], ids: [1], screen: 'jogador', problem });
+    for (const id of [2, 3]) await kit.seekPiece(page, id);
+    const gone = await table(2, 43, at(1));
+    return gone.page ? `${seen}, ${await checkHoldMarks({ page: gone.page, problem })}` : '';
   }
 
   if (viewer === 'objetos') {

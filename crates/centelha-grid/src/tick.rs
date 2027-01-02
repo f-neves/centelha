@@ -229,6 +229,25 @@ impl Order {
     }
 }
 
+/// Por onde vai, neste Tick, quem persegue com a reta barrada (ADR 0025).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Route {
+    /// Pelos pontos, sem o começo. Ela para na distância da ordem, como em reta.
+    Along(Vec<Point>),
+    /// Fica onde está: o Tick já buscou o que podia.
+    Wait,
+}
+
+/// A linha entre a peça e o alvo, de onde cada um está, pelo que a peça sabe: se nada há entre os dois.
+pub(crate) type InLine<'a> = &'a dyn Fn(u32, Point, Point) -> bool;
+
+/// O que se decidiu antes do Tick de quem persegue.
+#[derive(Clone, Copy)]
+pub(crate) struct Chase<'a> {
+    pub(crate) routes: &'a BTreeMap<u32, Route>,
+    pub(crate) in_line: InLine<'a>,
+}
+
 /// O chão do Tick (CB8, CB10): os muros, o terreno difícil e as alturas.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Field<'a> {
@@ -951,8 +970,17 @@ fn shape(b: &Body, pos: Point) -> Option<Shape> {
 }
 
 /// Os pontos que a ordem manda percorrer depois do começo, pelas posições do começo do Tick.
-fn path_of(order: &Order, start: &BTreeMap<u32, Body>, own: Point) -> Vec<Point> {
+fn path_of(
+    order: &Order,
+    start: &BTreeMap<u32, Body>,
+    own: Point,
+    route: Option<&Route>,
+) -> Vec<Point> {
     match order {
+        Order::Approach { .. } | Order::Follow { .. } if route.is_some() => match route {
+            Some(Route::Along(path)) => path.clone(),
+            _ => Vec::new(),
+        },
         Order::GoTo { dest, .. } => vec![*dest],
         Order::GoAlong { path, .. } | Order::Use { path, .. } => path.clone(),
         Order::Approach { target, .. } | Order::Follow { target, .. } => {
@@ -1063,13 +1091,16 @@ struct Target<'a> {
 ///
 /// O enxame não para na borda: ele entra no alvo, até a base menor ficar toda dentro da maior, seja qual for `dist`.
 ///
+/// Com `dist` maior que zero, ou no enxame, só conta o lugar de onde `clear` diz que nada há até o alvo (ADR 0025): à distância, pode
+/// haver um muro entre os dois.
+///
 /// Com `dist` maior que zero (ir de encontro), ou no enxame, ela segue do contato exato, de ponto inteiro em ponto inteiro, até o
 /// primeiro que também está no alcance: o ponto truncado do contato ficaria até 2 cm fora dele, e a peça não o
 /// completaria nunca. Sem esse ponto neste subpasso, `None`: a peça continua.
 fn first_contact(
     me: &Mover<'_>,
     target: &Target<'_>,
-    dist: i32,
+    (dist, clear): (i32, &dyn Fn(Point, Point) -> bool),
     (from, to, units): (i64, i64, i64),
 ) -> Option<i64> {
     let (mine, its) = (i128::from(me.body.radius), i128::from(target.body.radius));
@@ -1099,7 +1130,7 @@ fn first_contact(
             if hits(u) {
                 return Some((u - 1).max(from));
             }
-            if passes_within(r(u), r(u), reach) {
+            if passes_within(r(u), r(u), reach) && clear(me.track.at(u, units), (target.at)(u)) {
                 return Some(u);
             }
             let next = [me.track.next_point(u, to, units), (target.next)(u)];
@@ -1559,7 +1590,7 @@ pub(crate) fn swarm_walk(
     field: Field<'_>,
 ) -> Option<(Point, Vec<Point>)> {
     let body = bodies.get(&id)?;
-    let track = track_of(body, order, &path_of(order, bodies, body.pos), field);
+    let track = track_of(body, order, &path_of(order, bodies, body.pos, None), field);
     Some((track.at_cost(track.cap), track.points))
 }
 
@@ -1592,16 +1623,52 @@ pub(crate) fn resolve_whole(
     (id, order): (u32, &Order),
     field: Field<'_>,
     ups: Option<&Ups<'_>>,
+    chase: Option<Chase<'_>>,
 ) -> Option<TickOutcome> {
     let body = bodies.get(&id)?;
-    let legs = unbarred(body, order, &path_of(order, bodies, body.pos), field).legs;
+    let route = chase.and_then(|c| c.routes.get(&id));
+    let legs = unbarred(body, order, &path_of(order, bodies, body.pos, route), field).legs;
     let cost = legs.iter();
     let cost = cost.fold(0_u64, |sum, leg| sum.saturating_add(leg.cost));
     // o passo justo do caminho: os instantes do desenho vão do começo ao fim
     let speed = i32::try_from(cost.div_ceil(1000)).ok()?;
     let order = order.clone().at_speed(speed.max(1));
     let orders = BTreeMap::from([(id, order)]);
-    (speed <= REACH_MAX).then(|| resolve_tick_up(bodies, &orders, field, ups))
+    (speed <= REACH_MAX).then(|| resolve_tick_up(bodies, &orders, field, ups, chase))
+}
+
+/// Quanto do caminho da ordem a peça que terminou o Tick em `at` andou, e quanto andaria se nenhuma outra peça a segurasse, em
+/// milésimos de centímetro de passo. Sai do lugar do caminho mais perto de `at`; perto de uma dobra que volta sobre si, do que vem
+/// depois. A que mira outra peça e a por trechos dão 0 e 0.
+pub(crate) fn walked_of(body: &Body, order: &Order, at: Point, field: Field<'_>) -> (u64, u64) {
+    let path = match order {
+        Order::GoAlong { path, .. } | Order::Use { path, .. } => path.as_slice(),
+        Order::GoTo { dest, .. } => std::slice::from_ref(dest),
+        Order::Approach { .. } | Order::Follow { .. } | Order::Climb { .. } => return (0, 0),
+    };
+    let track = track_of(body, order, path, field);
+    let last = track.leg_at(track.cap);
+    let mut before: u64 = 0;
+    let mut best: Option<((i128, i128), u64)> = None;
+    // o arredondamento põe a peça a até 1 cm do caminho: o trecho seguinte que passe a 2 cm dela também serve
+    let beside = |away: (i128, i128)| away.0 <= 4 * away.1;
+    for (i, leg) in track.legs.iter().enumerate().take(last + 1) {
+        let (a, b) = (track.points[i], track.points[i + 1]);
+        let (away, there) = away_from(at, a, b);
+        // o pé da perpendicular, pelo que se anda dele a `at`, que fica a poucos centímetros
+        let paid = if there {
+            leg.cost
+        } else {
+            leg.paid(millis(a, at).min(leg.full))
+        };
+        let nearer = |(least, _): ((i128, i128), u64)| away.0 * least.1 <= least.0 * away.1;
+        if best.is_none_or(nearer) || beside(away) {
+            best = Some((away, before.saturating_add(paid)));
+        }
+        before = before.saturating_add(leg.cost);
+    }
+    let walked = best.map_or(0, |b| b.1).min(track.cap);
+    (walked, track.cap.min(before))
 }
 
 /// Quantos pontos do caminho da ordem já passaram para a peça que terminou o Tick em `at`: todos, se ela chegou ao fim.
@@ -1688,18 +1755,20 @@ pub fn resolve_tick_full(
     orders: &BTreeMap<u32, Order>,
     field: Field<'_>,
 ) -> TickOutcome {
-    resolve_tick_up(bodies, orders, field, None)
+    resolve_tick_up(bodies, orders, field, None, None)
 }
 
 /// O [`resolve_tick_full`] com quem está fora do chão e quem anda por trechos. As ordens por trechos não vêm em `orders`: o caminho
 /// delas já vem andado em [`Ups::walks`]. Quem para numa peça parada recua pelo próprio caminho, sem ir para o lado: só no chão, e
-/// entre ordens de chão, se disputa o lugar.
+/// entre ordens de chão, se disputa o lugar. Sem `chase`, quem persegue vai em reta e para só pela distância.
 pub(crate) fn resolve_tick_up(
     bodies: &BTreeMap<u32, Body>,
     orders: &BTreeMap<u32, Order>,
     field: Field<'_>,
     ups: Option<&Ups<'_>>,
+    chase: Option<Chase<'_>>,
 ) -> TickOutcome {
+    let clear: InLine<'_> = chase.map_or(&|_, _, _| true, |c| c.in_line);
     // Por dentro, as peças vão por posição na lista, na ordem dos números (a do mapa de entrada): listas e não
     // mapas, para o pacote não levar uma cópia do código do mapa para cada tipo guardado.
     let ids: Vec<u32> = bodies.keys().copied().collect();
@@ -1720,7 +1789,8 @@ pub(crate) fn resolve_tick_up(
         // a por trechos já vem andada em [`Ups::walks`]
         let floor = !matches!(o, Order::Climb { .. });
         if let Some(i) = index(*id).filter(|_| floor) {
-            moving.push((i, o, path_of(o, bodies, all[i].pos)));
+            let route = chase.and_then(|c| c.routes.get(id));
+            moving.push((i, o, path_of(o, bodies, all[i].pos, route)));
         }
     }
     let units = SUBSTEPS * SLICE;
@@ -1728,7 +1798,12 @@ pub(crate) fn resolve_tick_up(
     // sem `vec![None; n]`, que levaria para o pacote o código de copiar um trajeto
     let mut tracks: Vec<Option<Track>> = (0..all.len()).map(|_| None).collect();
     for (i, order, path) in &moving {
-        tracks[*i] = Some(track_of(&all[*i], order, path, field));
+        // o contorno não salta
+        let routed = chase.is_some_and(|c| c.routes.contains_key(&ids[*i]));
+        let (body, steps) = (&all[*i], all[*i].steps());
+        let mut track = unbarred(body, order, path, field);
+        track.limit(body.pass_radius(), steps, field, order.jump() && !routed);
+        tracks[*i] = Some(track);
     }
     let walled = moving
         .iter()
@@ -1736,7 +1811,16 @@ pub(crate) fn resolve_tick_up(
             let stops = tracks[*i].as_ref().and_then(|t| t.over.as_ref());
             stops.is_some_and(|s| s.iter().any(Option::is_some))
         })
-        .map(|&(i, order, _)| (ids[i], order.clone()))
+        .map(|(i, order, path)| {
+            let routed = chase.is_some_and(|c| c.routes.contains_key(&ids[*i]));
+            let along = || Order::GoAlong {
+                path: path.clone(),
+                speed: order.speed(),
+                jump: false,
+            };
+            let order = if routed { along() } else { (*order).clone() };
+            (ids[*i], order)
+        })
         .collect();
     let mut progress: Vec<i64> = vec![0; all.len()];
     let mut hit: Vec<Option<usize>> = vec![None; all.len()];
@@ -1959,7 +2043,12 @@ pub(crate) fn resolve_tick_up(
                         kinks: &tk,
                         next: &target_next,
                     };
-                    if let Some(u) = first_contact(&me, &target, dist, (from, to, units)) {
+                    if let Some(u) = first_contact(
+                        &me,
+                        &target,
+                        (dist, &|a, b| clear(ids[i], a, b)),
+                        (from, to, units),
+                    ) {
                         when = Some(when.map_or(u, |w| w.min(u)));
                     }
                 }

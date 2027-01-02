@@ -96,7 +96,7 @@ impl Mesa {
         aim.tool = tool;
         let stage = &mut self.stage;
         aim.read_strike(&stage.scene, &stage.board, stage.board.sight(), pair);
-        aim.read_area(&mut stage.scene, stage.board.sight());
+        aim.read_area(&mut stage.scene, &stage.board, stage.board.sight());
         if let Some(r) = &stage.r {
             r.set_areas(&stage.scene.areas);
         }

@@ -32,6 +32,7 @@ use centelha_grid::sight::Sight;
 use centelha_grid::tick::Field;
 use centelha_grid::way::{Refusal, Tiles, Walk, Walker};
 
+use crate::elevation::viewer;
 use crate::math::Vec3;
 use crate::mesh::{KIND_DIFFICULT, KIND_NORMAL, KIND_OVER, KIND_REFUSED};
 use crate::num::comma;
@@ -401,6 +402,7 @@ impl Board {
             .iter()
             .enumerate()
             .filter(|&(i, p)| !free && i != mover && p.solid())
+            .filter(|&(i, _)| self.in_the_way(scene, mover, i).is_some())
             .filter(|&(i, p)| p.side != side && self.side_sees(side, i))
             .map(|(i, _)| i)
             .collect()
@@ -409,8 +411,23 @@ impl Board {
     fn tokens(&self, scene: &Scene, mover: usize) -> Vec<Shape> {
         self.blocker_ids(scene, mover)
             .into_iter()
-            .filter_map(|i| base(&scene.pieces[i], point(scene.pieces[i].cm)?))
+            .filter_map(|i| self.in_the_way(scene, mover, i))
             .collect()
+    }
+
+    /// O que a peça `i` ocupa no chão de `mover`. Quem está na parede ou no teto só conta se desce até a altura do corpo dele, como no
+    /// motor.
+    fn in_the_way(&self, scene: &Scene, mover: usize, i: usize) -> Option<Shape> {
+        let p = scene.pieces.get(i)?;
+        let at = point(p.cm)?;
+        if p.perch.is_none() {
+            return base(p, at);
+        }
+        let it = viewer(scene, self, i)?;
+        let floor = self.ground().map_or(0, |g| g.surface_ceil(at));
+        let tall = scene.pieces.get(mover)?.tall_cm;
+        let low = it.span(self.ground()).0;
+        (low < floor.saturating_add(tall)).then(|| it.plan_shape())?
     }
 
     /// A peça `mover` parada em `at` invade uma aliada de pé: dá para atravessar, e não para parar ali.
@@ -422,7 +439,7 @@ impl Board {
             i != mover
                 && p.solid()
                 && p.side == me.side
-                && matches!((base(me, at), point(p.cm).and_then(|q| base(p, q))), (Some(a), Some(b)) if a.overlaps(b))
+                && matches!((base(me, at), self.in_the_way(scene, mover, i)), (Some(a), Some(b)) if a.overlaps(b))
         })
     }
 
@@ -869,9 +886,14 @@ fn base(p: &Piece, at: Point) -> Option<Shape> {
     Shape::circle(at, p.radius).ok()
 }
 
-/// O lado do ataque da peça `attacker` contra a peça `target`, pelo motor (CB1 e CB2).
-pub fn side(scene: &Scene, attacker: usize, target: usize) -> Option<Side> {
+/// O lado do ataque da peça `attacker` contra a peça `target`, pelo motor (CB1 e CB2). Na parede, conta para onde o alvo olha no plano
+/// dela.
+pub fn side(scene: &Scene, board: &Board, attacker: usize, target: usize) -> Option<Side> {
     let (a, t) = (scene.pieces.get(attacker)?, scene.pieces.get(target)?);
+    if let Some((_, _, look)) = t.perch.and_then(|p| p.rest.wall) {
+        let body = |i| viewer(scene, board, i);
+        return Some(body(target)?.attacked_from(look, &body(attacker)?, board.ground()));
+    }
     let facing = Dir::new(t.dir.0, t.dir.1).ok()?;
     Some(attack_side(point(t.cm)?, facing, point(a.cm)?))
 }
@@ -1405,11 +1427,11 @@ mod tests {
         s.pieces[1].cm = (1000, 1000);
         s.pieces[1].dir = (1, 0);
         s.pieces[0].cm = (1300, 1000);
-        assert_eq!(side(&s, 0, 1), Some(Side::Front));
+        assert_eq!(side(&s, &Board::new(&s), 0, 1), Some(Side::Front));
         s.pieces[0].cm = (1000, 1300);
-        assert_eq!(side(&s, 0, 1), Some(Side::Flank));
+        assert_eq!(side(&s, &Board::new(&s), 0, 1), Some(Side::Flank));
         s.pieces[0].cm = (700, 1000);
-        assert_eq!(side(&s, 0, 1), Some(Side::Rear));
+        assert_eq!(side(&s, &Board::new(&s), 0, 1), Some(Side::Rear));
         assert_eq!(side_text(Side::Rear), "ataque pelas costas");
     }
 

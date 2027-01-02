@@ -1476,6 +1476,7 @@ fn a_piece_goes_in_through_its_own_action() {
     let t = RealTransport::new(Rc::clone(&r), Rc::new(|| {}));
     let screen = Screen::open(&b);
     let placing = Placing {
+        climb: None,
         name: "Vigia".to_owned(),
         side: 1,
         owner: Owner::Master,

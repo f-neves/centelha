@@ -51,8 +51,67 @@ pub struct Placing {
     pub origin: Origin,
     /// O alcance em centímetros, só depois de o servidor o pedir.
     pub reach: Option<u32>,
+    /// A escalada que o Mestre viu no painel, mudada ou não; `Some(None)` a tira. Nada, se a tela não sabe se a criatura escala: vale a
+    /// que o servidor tem.
+    pub climb: Option<Option<Climb>>,
     /// O raio da base, para a prévia.
     pub radius: i32,
+}
+
+/// Como a peça anda na parede, em centímetros por Tick, e se vai ao teto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Climb {
+    pub battle: u32,
+    pub dash: u32,
+    pub run: u32,
+    pub ceiling: bool,
+}
+
+impl Climb {
+    /// Com o passo de batalha `battle`. Mudado, vale também correndo, como na criatura que só tem um.
+    #[must_use]
+    pub fn with(self, battle: u32, ceiling: bool) -> Self {
+        let same = battle == self.battle;
+        Self {
+            battle,
+            dash: if same { self.dash } else { battle },
+            run: if same { self.run } else { battle },
+            ceiling,
+        }
+    }
+
+    /// "2,00 m, na parede e no teto".
+    pub fn told(self) -> String {
+        let m = |cm: u32| format!("{} m", comma(i64::from(cm), 100, 2));
+        let steps = if self.dash == self.battle && self.run == self.battle {
+            m(self.battle)
+        } else {
+            format!(
+                "{} no passo de batalha, {} no arranque e {} na corrida",
+                m(self.battle),
+                m(self.dash),
+                m(self.run)
+            )
+        };
+        let end = if self.ceiling {
+            "na parede e no teto"
+        } else {
+            "só na parede"
+        };
+        format!("{steps}, {end}")
+    }
+}
+
+/// A `escalada` dos números da peça.
+pub fn read_climb(text: &str) -> Option<Climb> {
+    let f = object_fields(text)?;
+    let cm = |k| value_of(&f, k)?.parse().ok();
+    Some(Climb {
+        battle: cm("batalha")?,
+        dash: cm("arranque")?,
+        run: cm("corrida")?,
+        ceiling: value_of(&f, "teto")? == "true",
+    })
 }
 
 impl Placing {
@@ -83,6 +142,11 @@ impl Placing {
         if self.reach.is_some_and(|r| !(1..=REACH_MAX).contains(&r)) {
             return Err("O alcance vai de 1 a 100.000 centímetros.");
         }
+        if let Some(Some(c)) = self.climb
+            && !(1..=REACH_MAX).contains(&c.battle)
+        {
+            return Err("O passo na parede vai de 1 a 100.000 centímetros.");
+        }
         Ok(())
     }
 
@@ -107,8 +171,16 @@ impl Placing {
             .reach
             .map(|r| format!(",\"alcance\":{r}"))
             .unwrap_or_default();
+        let climb = match self.climb {
+            None => String::new(),
+            Some(None) => ",\"escalada\":null".to_owned(),
+            Some(Some(c)) => format!(
+                ",\"escalada\":{{\"batalha\":{},\"arranque\":{},\"corrida\":{},\"teto\":{}}}",
+                c.battle, c.dash, c.run, c.ceiling
+            ),
+        };
         format!(
-            "{{\"peca\":{number},\"nome\":{},\"pos\":[{},{}],\"direcao\":[1,0],\"lado\":{},\"dono\":{owner},\"escondida\":{},\"origem\":{origin}{reach}}}",
+            "{{\"peca\":{number},\"nome\":{},\"pos\":[{},{}],\"direcao\":[1,0],\"lado\":{},\"dono\":{owner},\"escondida\":{},\"origem\":{origin}{reach}{climb}}}",
             json_quoted(&self.name),
             at.x(),
             at.y(),
@@ -394,6 +466,7 @@ mod tests {
                 },
             },
             reach: request.get("alcance").map(n),
+            climb: None,
             radius: MEDIUM_CM,
         }
     }
@@ -546,6 +619,7 @@ mod tests {
             hidden: true,
             origin: Origin::Creature("lobo".to_owned()),
             reach: None,
+            climb: None,
             radius: 16,
         };
         assert_eq!(good.check(), Ok(()));
@@ -663,6 +737,7 @@ mod tests {
                 hidden,
                 origin: Origin::Creature("lobo".to_owned()),
                 reach: None,
+                climb: None,
                 radius,
             };
             let at = Point::new(300, 300).unwrap();
@@ -673,5 +748,78 @@ mod tests {
             };
             assert_eq!((body.radius, unseen), (radius, hidden));
         }
+    }
+
+    /// A escalada vai no pedido só quando a tela a conhece: a da criatura, a que o Mestre mudou, ou nenhuma. A resposta a traz de volta, e
+    /// ela aparece no quadro da peça.
+    #[test]
+    fn the_climb_goes_and_comes() {
+        // a resposta do lobo, como se ele escalasse
+        let own = r#"{"batalha":200,"arranque":200,"corrida":200,"teto":true}"#;
+        let mut all = recorded();
+        for r in all["respostas"].as_array_mut().unwrap() {
+            if r["pedido"]["origem"]["id"] == "lobo" && r["resposta"]["peca"].is_object() {
+                r["resposta"]["peca"]["numeros"]["escalada"] = serde_json::from_str(own).unwrap();
+            }
+        }
+        let step = usize::try_from(all["partida"]["passo"].as_u64().unwrap()).unwrap();
+        let f = FakeServer::new(&map(), Mode::Pgr, &log_through(step))
+            .unwrap()
+            .with_placings(&all.to_string())
+            .unwrap();
+        let known = read_climb(own).unwrap();
+        assert_eq!(known.told(), "2,00 m, na parede e no teto");
+        let mut wolf = Placing {
+            name: "Lobo".to_owned(),
+            side: 1,
+            owner: Owner::Master,
+            hidden: true,
+            origin: Origin::Creature("lobo".to_owned()),
+            reach: None,
+            climb: None,
+            radius: MEDIUM_CM,
+        };
+        let slow = known.with(150, false);
+        assert_eq!(slow.told(), "1,50 m, só na parede");
+        let all_three = Climb { dash: 300, ..known };
+        assert_eq!(all_three.with(200, false).dash, 300);
+        assert_eq!(all_three.with(100, true).dash, 100);
+        assert!(all_three.told().contains("3,00 m no arranque"));
+        let tries = [
+            (None, "", Some(known)),
+            (Some(None), ",\"escalada\":null", None),
+            (Some(Some(known)), own, Some(known)),
+            (
+                Some(Some(slow)),
+                r#""batalha":150,"arranque":150,"corrida":150,"teto":false"#,
+                Some(slow),
+            ),
+        ];
+        for (n, (climb, sent, back)) in (20..).zip(tries) {
+            wolf.climb = climb;
+            assert_eq!(wolf.check(), Ok(()));
+            let at = Point::new(900, 100).unwrap();
+            let request = wolf.request(n, at);
+            assert!(request.contains(sent), "{request}");
+            assert_eq!(request.contains("escalada"), climb.is_some());
+            let reply = f.answer_placing(&request, &uid(usize::try_from(n).unwrap()));
+            let got: Value = serde_json::from_str(&reply).unwrap();
+            assert!(got["eventos"].is_array(), "{reply}");
+            let row = super::super::read_own(&format!("[{}]", got["peca"])).unwrap();
+            assert_eq!(row[0].numbers.climb, back);
+            let placed = &got["eventos"][0]["corpo"];
+            assert_eq!(placed.get("escalada").is_some(), back.is_some(), "{reply}");
+            let gone = f.answer(
+                &intent_of(&super::super::remove_intent(n)),
+                &uid(100 + usize::try_from(n).unwrap()),
+            );
+            assert!(gone.contains("eventos"), "{gone}");
+        }
+        wolf.climb = Some(Some(known.with(0, true)));
+        assert!(wolf.check().is_err());
+    }
+
+    fn intent_of(i: &Intent) -> String {
+        super::super::intent_text(i).unwrap()
     }
 }

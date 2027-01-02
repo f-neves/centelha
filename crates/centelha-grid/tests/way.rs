@@ -111,6 +111,27 @@ fn the_low_wall_is_climbed_or_gone_around() {
     assert!(walk(true).passes(&[from, p(500, 100)]).is_err());
 }
 
+/// O muro baixo em que o enxame está não tapa nada a ele: dali, e até ali, a linha está livre.
+#[test]
+fn the_low_wall_under_it_hides_nothing() {
+    let free = |height: i32, goal: Point| {
+        let low = wall((500, 0), (500, 400)).with_heights(0, height).unwrap();
+        let walls = [low];
+        let tiles = Tiles::new(field(&walls), SIZE);
+        let walk = Walk {
+            tiles: &tiles,
+            field: field(&walls),
+            tokens: &[],
+            body: body(15, true),
+        };
+        walk.close_to(p(300, 200), goal, (0, 60), &|_| true)
+            .is_some()
+    };
+    assert!(free(LOW_CM, p(500, 200)));
+    // o alto, sim
+    assert!(!free(LOW_CM + 1, p(500, 200)));
+}
+
 #[test]
 fn close_to_the_other_means_with_nothing_between() {
     let walls = parted(450, 100);

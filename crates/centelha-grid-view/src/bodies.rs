@@ -615,8 +615,15 @@ fn the_wolf_leaves_the_trunk_and_goes_around_it() {
     let map = map_of("floresta-fechada");
     for radius in [20, 25, 40] {
         let mut t = fight(&map, radius, &[((470, 1015), 1), ((900, 1250), 0)]);
-        // a reta bate no tronco: o lobo encosta nele e fica
-        let straight = crate::orders::aim(t.board(), 1, 2, crate::orders::Aim::Approach).unwrap();
+        // a ida em reta bate no tronco: o lobo encosta nele e fica
+        let straight = Intent::Order {
+            piece: 1,
+            order: centelha_grid::tick::Order::GoTo {
+                dest: p((900, 1250)),
+                speed: 400,
+                jump: false,
+            },
+        };
         let mut pressed = t.clone();
         act(&mut pressed, &straight);
         for _ in 0..8 {

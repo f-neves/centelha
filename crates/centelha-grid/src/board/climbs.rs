@@ -15,7 +15,7 @@ use crate::geometry::{COORD_MAX, Point};
 use crate::map::Map;
 use crate::run::Runs;
 use crate::tick::{
-    Body, Climbed, Field, Order, TICK_END, TickOutcome, Ups, resolve_tick_up, resolve_whole,
+    Body, Chase, Climbed, Field, Order, TICK_END, TickOutcome, Ups, resolve_tick_up, resolve_whole,
 };
 
 /// Quem passou pela parede ou pelo teto num Tick.
@@ -254,6 +254,23 @@ fn with_ups<T>(
     run(any.then_some(&ups))
 }
 
+/// As peças de pé na parede e no teto, com o corpo de cada uma.
+pub(super) fn bodies_up(board: &Board, map: &Map, field: Field<'_>) -> Vec<(u32, Solid)> {
+    with_ups(board, map, field, &|_| BTreeMap::new(), |ups| {
+        let ups = ups?;
+        let solid = |(&id, &hold): (&u32, &Hold)| {
+            let p = board.pieces.get(id).filter(|p| p.body().solid())?;
+            let pose = Pose {
+                at: p.pos,
+                hold: Some(hold),
+            };
+            Some((id, Solid::new(&ups.site, &p.body(), pose)))
+        };
+        Some(ups.holds.iter().filter_map(solid).collect())
+    })
+    .unwrap_or_default()
+}
+
 /// Quem está no lugar em que a peça `p`, de número `id`, ficaria no apoio `hold`, de cima e na altura.
 pub(super) fn taken_by(
     board: &Board,
@@ -301,6 +318,7 @@ pub(super) fn tick(
     (bodies, orders): (&BTreeMap<u32, Body>, &BTreeMap<u32, Order>),
     field: Field<'_>,
     clock: &Clock,
+    chase: Option<Chase<'_>>,
 ) -> TickOutcome {
     let walks = |site: &Site<'_>| {
         let one = |(&id, o): (&u32, &Order)| {
@@ -314,7 +332,7 @@ pub(super) fn tick(
         orders.iter().filter_map(one).collect()
     };
     with_ups(board, map, field, &walks, |ups| {
-        resolve_tick_up(bodies, orders, field, ups)
+        resolve_tick_up(bodies, orders, field, ups, chase)
     })
 }
 
@@ -325,10 +343,11 @@ pub(super) fn complete(
     (id, order): (u32, &Order),
     bodies: &BTreeMap<u32, Body>,
     field: Field<'_>,
+    chase: Option<Chase<'_>>,
 ) -> Option<TickOutcome> {
     let Order::Climb { route, speed } = order else {
         return with_ups(board, map, field, &|_| BTreeMap::new(), |ups| {
-            resolve_whole(bodies, (id, order), field, ups)
+            resolve_whole(bodies, (id, order), field, ups, chase)
         });
     };
     let walk = |site: &Site<'_>| {
@@ -346,7 +365,13 @@ pub(super) fn complete(
     let walks = |site: &Site<'_>| walk(site).map(|w| (id, w)).into_iter().collect();
     with_ups(board, map, field, &walks, |ups| {
         let ups = ups.filter(|u| u.walks.contains_key(&id))?;
-        Some(resolve_tick_up(bodies, &BTreeMap::new(), field, Some(ups)))
+        Some(resolve_tick_up(
+            bodies,
+            &BTreeMap::new(),
+            field,
+            Some(ups),
+            None,
+        ))
     })
 }
 

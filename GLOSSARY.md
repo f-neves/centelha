@@ -235,6 +235,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | despencar da parede ou do teto (`despencou`) | `Fell`, `Fall` | | ADR 0024; não é o `Downed`, o ficar Caído |
 | base e topo do muro | `with_heights`, `heights` | | `base` e `topo` no `mapa.json` versão 3 |
 | Alcance (do ataque, no Grid) | `reach` | | de borda a borda |
+| contornar (quem persegue com a reta barrada) | `Route` (`Along`, `Wait`), `way::chase` | | ADR 0025: o caminho só existe durante a conta do Tick; `Wait` é quem o limite de células deixou para o Tick seguinte |
 | ordem de movimento no Tick (ir a, ir por um caminho, ir de encontro, seguir) | `Order` (`GoTo`, `GoAlong`, `Approach`, `Follow`) | | `GoTo`, `GoAlong` e `Approach` levam `jump` (declarar o salto) |
 | peça no Tick / chão do Tick | `Body` / `Field` | | |
 | resultado do Tick | `TickOutcome` / `resolve_tick_full` | | as posições, as quedas (`drops`) e, desde a fatia c4 do ADR 0018, quem barrou cada peça no caminho (`hits`) do Tick; `resolve_tick` dá só as posições |

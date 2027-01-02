@@ -252,7 +252,7 @@ Deno.test("as recusas do motor: passam as três da peça dele, e o resto é uma 
     const { nucleo } = c.deps;
     await comErros(async (linhas) => {
       for (const recusa of ["relogio_longa_demais", "peca_desconhecida", "so_mestre", "json_invalido"]) {
-        c.deps.nucleo = { ...nucleo, motor: { ...nucleo.motor, intencao: () => JSON.stringify({ recusa, frase: "segredo da peça 4" }) } };
+        c.deps.nucleo = { ...nucleo, motor: { ...nucleo.motor, intencao_vista: () => JSON.stringify({ recusa, frase: "segredo da peça 4" }) } };
         const r = await c.confirmar("j7", id, 1);
         assertEquals([r.status, r.corpo], [200, AGORA_NAO], recusa);
       }
@@ -441,9 +441,9 @@ Deno.test("toda falha do servidor é a mesma para o jogador, e o log só leva o 
     const casos: [string, "pedir" | "confirmar", Partial<Banco>, Partial<Motor>, string][] = [
       ["o estado acima do teto", "confirmar", com({ instantaneo: "AAAA".repeat(1_500_000) }), {}, "pedido estado_grande"],
       ["o mapa acima do teto", "confirmar", com({ mapa: "x".repeat(4 * 1024 * 1024 + 1) }), {}, "pedido mapa_grande"],
-      ["o motor que erra", "confirmar", {}, { intencao: () => '{"erro":"interno","frase":"segredo"}' }, "pedido interno"],
-      ["o motor sem eventos", "confirmar", {}, { intencao: () => JSON.stringify({ ...aceita, eventos: [] }) }, "pedido motor_sem_eventos"],
-      ["a projeção", "confirmar", {}, { intencao: () => JSON.stringify(aceita), filtrar: () => '{"erro":"estado_torto","frase":"segredo"}' }, "pedido projecao"],
+      ["o motor que erra", "confirmar", {}, { intencao_vista: () => '{"erro":"interno","frase":"segredo"}' }, "pedido interno"],
+      ["o motor sem eventos", "confirmar", {}, { intencao_vista: () => JSON.stringify({ ...aceita, eventos: [] }) }, "pedido motor_sem_eventos"],
+      ["a projeção", "confirmar", {}, { intencao_vista: () => JSON.stringify(aceita), filtrar: () => '{"erro":"estado_torto","frase":"segredo"}' }, "pedido projecao"],
       ["a gravação", "confirmar", { anexarDoPedido: erra("23514") }, {}, "banco 23514"],
       ["a leitura", "confirmar", { carregarConfirmar: erra("rede") }, {}, "banco rede"],
       ["o pedido na rede", "pedir", { carregarPedir: erra("rede") }, {}, "banco rede"],

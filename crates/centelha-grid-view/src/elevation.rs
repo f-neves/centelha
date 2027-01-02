@@ -2,11 +2,14 @@
 //! alvo e a etiqueta da faixa na peça que voa. Só isso: o −2 na Defesa e o que cada faixa permite são do motor de
 //! regras. As contas são do motor (`high_ground` e `flight_band`); daqui sai só a peça como o motor a lê.
 
+use centelha_grid::Point;
 use centelha_grid::elevation::{FlightBand, flight_band, high_ground};
+use centelha_grid::ground::Ground;
 use centelha_grid::sight::Viewer;
 use centelha_grid::stance::Stance;
 
 use crate::board::{Board, point};
+use crate::perch::Rest;
 use crate::scene::Scene;
 
 /// A peça `i` como o motor a lê: o centro e a base, o pé e a altura do corpo. No chão, o pé é o `floor_at`; quem
@@ -15,6 +18,16 @@ use crate::scene::Scene;
 pub fn viewer(scene: &Scene, board: &Board, i: usize) -> Option<Viewer> {
     let p = scene.pieces.get(i)?;
     let pos = point(p.cm)?;
+    if let Some(perch) = &p.perch {
+        let radius = p.pass_radius();
+        return Some(Viewer {
+            pos,
+            radius,
+            foot: perch.rest.z,
+            height: p.body_height(),
+            stance: stance(perch.rest, radius, board.ground().map(|g| (g, pos))),
+        });
+    }
     let floor = board.ground().map_or(0, |g| {
         if p.fly_cm() > 0 {
             g.surface_ceil(pos)
@@ -29,6 +42,21 @@ pub fn viewer(scene: &Scene, board: &Board, i: usize) -> Option<Viewer> {
         height: p.body_height(),
         stance: Stance::Upright,
     })
+}
+
+/// Como o corpo de quem está fora do chão se põe, pela conta do motor: na parede, vai do centro da base o raio para cada lado, sem
+/// passar do chão nem do teto, e com pelo menos 1 cm.
+fn stance(rest: Rest, radius: i32, under: Option<(&Ground, Point)>) -> Stance {
+    let Some((along, face, _)) = rest.wall else {
+        return Stance::Hung;
+    };
+    let (z, floor) = (rest.z, under.map_or(0, |(g, at)| g.surface_ceil(at)));
+    let low = z.saturating_sub(radius).max(floor).min(z - 1);
+    let top = z
+        .saturating_add(radius)
+        .min(rest.ceiling.unwrap_or(i32::MAX));
+    let span = (low, top.max(z + 1));
+    Stance::Flat { along, face, span }
 }
 
 /// O atacante `a` está em terreno alto contra o alvo `t` (pelo motor), ou nada se uma das peças não existe.

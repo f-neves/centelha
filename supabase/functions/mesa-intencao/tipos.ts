@@ -194,6 +194,18 @@ export interface Motor {
   novo_combate(mapaJson: string, sistema: string): string;
   intencao(instantaneo: Uint8Array, mapaJson: string, papel: string, intencaoJson: string): string;
   /**
+   * A mesma, com a chave do combate e a vista dos jogadores que o servidor guardou, `""` ou `chao`: ao fechar o Tick e ao completar a
+   * ação, a peça deles persegue só pelo chão que o grupo já viu (ADR 0025).
+   */
+  intencao_vista(
+    instantaneo: Uint8Array,
+    mapaJson: string,
+    papel: string,
+    intencaoJson: string,
+    chave: string,
+    vista: string,
+  ): string;
+  /**
    * A intenção de um jogador, nos números de peça da audiência dele (ADR 0018, item 11). `vista` é a que o servidor
    * guardou, `""` ou `chao`: com o chão visto nela, o que o grupo não viu do chão corta a rota, e não recusa.
    */
