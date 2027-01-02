@@ -88,6 +88,23 @@ pub struct Climber {
 /// O ponto do chão em que a base de raio `radius` encosta no muro, com o centro a `along` cm da ponta `de`: dos inteiros em que ela não
 /// o invade, o mais perto do lugar exato; no empate, o de menor y e, depois, o de menor x. `None` se o muro não chega até `along`, ou fora das coordenadas.
 pub fn foot(wall: &Wall, face: Face, along: i32, radius: i32) -> Option<Point> {
+    let (a, b) = (wall.a(), wall.b());
+    let (dx, dy) = (b.x() - a.x(), b.y() - a.y());
+    if radius < 1 || (dx == 0) == (dy == 0) {
+        return foot_askew(wall, face, along, radius);
+    }
+    // no muro a prumo com os eixos, que é quase todo muro, a conta é de soma
+    if !(0..=dx.abs().max(dy.abs())).contains(&along) {
+        return None;
+    }
+    let out = (2 * radius + wall.thickness() + 1).div_euclid(2);
+    let out = if face == Face::Right { out } else { -out };
+    let (ux, uy) = (dx.signum(), dy.signum());
+    Point::new(a.x() + along * ux - out * uy, a.y() + along * uy + out * ux).ok()
+}
+
+/// O [`foot`] do muro em qualquer direção.
+fn foot_askew(wall: &Wall, face: Face, along: i32, radius: i32) -> Option<Point> {
     let wide = i128::from;
     let (a, b) = (wall.a(), wall.b());
     let (dx, dy) = (wide(b.x()) - wide(a.x()), wide(b.y()) - wide(a.y()));
@@ -368,4 +385,28 @@ pub(super) fn decode(r: &mut Reader<'_>) -> Result<ById<Climber>, BoardError> {
         out.push((id, Climber { climbing, hold }));
     }
     Ok(out.into_iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        /// A conta curta do muro a prumo dá o mesmo lugar que a de todos os muros, também na borda das coordenadas.
+        #[test]
+        fn the_short_foot_is_the_same(
+            (x, y) in (-COORD_MAX..=COORD_MAX, -COORD_MAX..=COORD_MAX), to in -COORD_MAX..=COORD_MAX, up: bool, right: bool,
+            (thickness, radius) in (1..80_i32, 1..400_i32), along in -2..3000_i32, last: bool,
+        ) {
+            let point = |x, y| Point::new(x, y).ok();
+            let end = if up { point(x, to) } else { point(to, y) };
+            let (Some(a), Some(b)) = (point(x, y), end) else { return Ok(()) };
+            let Ok(wall) = Wall::new(a, b, thickness) else { return Ok(()) };
+            let len = (a.x() - b.x()).abs() + (a.y() - b.y()).abs();
+            let along = if last { len - along } else { along };
+            let face = if right { Face::Right } else { Face::Left };
+            prop_assert_eq!(foot(&wall, face, along, radius), foot_askew(&wall, face, along, radius));
+        }
+    }
 }
