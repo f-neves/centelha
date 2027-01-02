@@ -2253,6 +2253,8 @@ fn step_back(
     spent: &mut [u64],
     cur: &mut [Point],
 ) -> Vec<(usize, Vec<usize>)> {
+    // quem recua até o começo não passa a contar como parada
+    let halted: Vec<bool> = all.iter().zip(&*cur).map(|(b, &q)| q == b.pos).collect();
     let mut left = Vec::new();
     for (i, me) in all.iter().enumerate() {
         let (Some(track), false) = (tracks[i].as_ref(), cur[i] == me.pos || !me.solid()) else {
@@ -2264,7 +2266,7 @@ fn step_back(
         way.truncate(track.leg_at(spent[i]) + 2);
         way.push(end);
         let mut still = beside(all, cur, i, &way, 2);
-        still.retain(|&j| all[j].side == me.side && cur[j] == all[j].pos);
+        still.retain(|&j| all[j].side == me.side && halted[j]);
         // as aliadas paradas que a peça invade em `q`; fora do fim, contam as que ficam a menos de 2 cm de encostar
         let near = |q: Point| -> Vec<usize> {
             let cm = if q == end { 0 } else { 2 };
