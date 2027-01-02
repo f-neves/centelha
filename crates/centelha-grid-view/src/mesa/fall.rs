@@ -286,7 +286,7 @@ mod tests {
         for (act, told) in [
             (
                 Intent::Down { piece },
-                "Aranha caiu de 3,00 m, da parede ou do teto. Aterrissar, Dificuldade 10: abaixo dela, a peça fica Caída. Dano: 2, e nenhum com 11 ou mais (corpo Médio, antes da Centelha).",
+                "Aranha caiu de 3,00 m, da parede ou do teto. Aterrissar, Dificuldade 5: abaixo dela, a peça fica Caída. Dano: 2, e nenhum com 11 ou mais (corpo Médio, antes da Centelha).",
             ),
             (
                 faint,
@@ -296,7 +296,11 @@ mod tests {
             let events = go(&mut t, &act);
             assert_eq!(events.len(), 2);
             let rows = t.rows(&events);
-            assert_eq!(rows.last().map(|r| r.text.as_str()), Some(told));
+            let text = rows.last().map(|r| r.text.as_str());
+            assert_eq!(
+                text.and_then(|t| t.strip_prefix("Por causa disso: ")),
+                Some(told)
+            );
             let back = t.undo_next().unwrap();
             assert_eq!(go(&mut t, &back).len(), 2);
             assert!(t.board().climbers().get(1).unwrap().hold.is_some());
