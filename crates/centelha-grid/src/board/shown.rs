@@ -5,46 +5,18 @@
 //! anda segue pela parede inteira ([`crate::climb`]). Na do Mestre, a vista junta os trechos que são da mesma parede.
 
 use super::Piece;
-use super::holds::{Climber, Climbing, Face, Hold, foot};
+use super::holds::{Climber, Climbing, Face, Hold, foot_in};
 use super::view::SeenHold;
-use crate::climb::{Shift, Way, long};
+use crate::climb::Way;
 use crate::clock::Pace;
-use crate::geometry::{Dir, Point};
+use crate::geometry::Point;
 use crate::map::Map;
-use crate::path::Wall;
+use crate::run::{Part, Run, Runs};
 
-/// Um lugar numa face de um muro dos jogadores.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Spot {
-    wall: usize,
-    face: Face,
-    along: i32,
-    z: i32,
-}
-
-/// Um muro do Mestre dentro do que os jogadores veem.
-#[derive(Debug, Clone, Copy)]
-struct Part {
-    /// O muro do Mestre.
-    wall: usize,
-    /// Os lugares dele no dos jogadores.
-    shift: Shift,
-    /// De onde a onde ele vai no dos jogadores.
-    span: (i32, i32),
-}
-
-impl Part {
-    fn new(wall: usize, part: &Wall, whole: &Wall) -> Self {
-        let shift = Shift::of(whole, part);
-        let (a, b) = (shift.at(0), shift.at(long(part)));
-        let span = (a.min(b), a.max(b));
-        Self { wall, shift, span }
-    }
-}
-
-/// Os muros dos dois mapas.
+/// Os muros dos dois mapas. A parede de um é a do outro, e um muro se acha no outro mapa por ela.
 pub(super) struct Faces<'a> {
-    map: &'a Map,
+    map: Runs<'a>,
+    seen: Runs<'a>,
     players: &'a Map,
     origin: &'a [Vec<usize>],
 }
@@ -53,48 +25,17 @@ impl<'a> Faces<'a> {
     /// `origin` diz, de cada muro do mapa dos jogadores, os do Mestre (`Doors::players_map`).
     pub(super) fn new(map: &'a Map, players: &'a Map, origin: &'a [Vec<usize>]) -> Self {
         Self {
-            map,
+            map: Runs::new(map.walls()),
+            seen: Runs::new(players.walls()),
             players,
             origin,
         }
     }
 
-    /// Os muros do Mestre no muro `wall` dos jogadores.
-    fn parts(&self, wall: usize) -> Vec<Part> {
-        let (Some(group), Some(whole)) = (self.origin.get(wall), self.players.walls().get(wall))
-        else {
-            return Vec::new();
-        };
-        let part = |&w: &usize| Some(Part::new(w, self.map.walls().get(w)?, whole));
-        group.iter().filter_map(part).collect()
-    }
-
-    /// O muro dos jogadores que cobre o `wall` do Mestre.
-    fn whole(&self, wall: usize) -> Option<(usize, Part)> {
+    /// O muro do Mestre, e o dos jogadores que o cobre.
+    fn whole(&self, wall: usize) -> Option<(Part, Part)> {
         let at = self.origin.iter().position(|g| g.contains(&wall))?;
-        let (part, whole) = (self.map.walls().get(wall)?, self.players.walls().get(at)?);
-        Some((at, Part::new(wall, part, whole)))
-    }
-
-    fn spot(&self, hold: Option<Hold>) -> Option<(Spot, usize)> {
-        let Some(Hold::Wall {
-            wall,
-            face,
-            along,
-            z,
-            ..
-        }) = hold
-        else {
-            return None;
-        };
-        let (at, part) = self.whole(wall)?;
-        let spot = Spot {
-            wall: at,
-            face: part.shift.face(face),
-            along: part.shift.at(along),
-            z,
-        };
-        Some((spot, wall))
+        Some((self.map.get(wall)?.1, self.seen.get(at)?.1))
     }
 
     /// O apoio como a vista o diz.
@@ -104,48 +45,37 @@ impl<'a> Faces<'a> {
             Hold::Wall {
                 wall, z, facing, ..
             } => {
-                let (at, part) = self.whole(wall)?;
-                let w = self.players.walls().get(at)?;
-                let (dx, dy) = facing.components();
+                let (part, whole) = self.whole(wall)?;
+                let w = self.players.walls().get(whole.wall)?;
                 SeenHold::Wall {
                     ends: (w.a(), w.b()),
                     z,
-                    look: if part.shift.same {
-                        facing
-                    } else {
-                        Dir::new(-dx, dy).ok()?
-                    },
+                    look: whole.shift.look(part.shift.look(facing)),
                 }
             }
         })
     }
 
-    /// A ordem que o jogador deu, nos muros do Mestre, para a peça que está em `hold`. `None` se um dos muros não é muro comum no mapa
-    /// dele. O lugar pode passar das pontas do muro do Mestre: quem anda segue pela parede.
-    pub(super) fn order_in(&self, route: &[Way], hold: Option<Hold>) -> Option<Vec<Way>> {
+    /// A ordem que o jogador deu, nos muros do Mestre. `None` se um dos muros não é muro comum no mapa dele. O lugar pode passar das pontas
+    /// do muro do Mestre: quem anda segue pela parede.
+    pub(super) fn order_in(&self, route: &[Way]) -> Option<Vec<Way>> {
         let opens = |wall: usize| self.players.openings().iter().any(|o| o.wall() == wall);
-        let here = self.spot(hold);
         let way = |way: &Way| {
             let Way::Wall { wall, face, points } = way else {
                 return Some(way.clone());
             };
-            let first = points.first()?.0;
-            let parts = self.parts(*wall);
-            // o pedaço em que a peça está, ou o do primeiro ponto
-            let on = here.filter(|(s, _)| s.wall == *wall).map(|(_, w)| w);
-            let mine = parts.iter().find(|p| Some(p.wall) == on);
-            let near = || {
-                parts
-                    .iter()
-                    .find(|p| (p.span.0..=p.span.1).contains(&first))
-            };
-            let part = mine.or_else(near).or(parts.first())?;
+            let whole = self.seen.get(*wall)?.1;
+            let first = whole.shift.at(points.first()?.0);
+            let group = self.origin.get(*wall)?.iter();
+            let parts: Vec<Part> = group.filter_map(|&w| Some(self.map.get(w)?.1)).collect();
+            // o pedaço do primeiro lugar
+            let part = parts.iter().find(|p| p.has(first)).or(parts.first())?;
             (!opens(*wall)).then(|| Way::Wall {
                 wall: part.wall,
-                face: part.shift.face(*face),
+                face: part.shift.face(whole.shift.face(*face)),
                 points: points
                     .iter()
-                    .map(|&(s, z)| (part.shift.back(s), z))
+                    .map(|&(s, z)| (part.shift.back(whole.shift.at(s)), z))
                     .collect(),
             })
         };
@@ -154,37 +84,49 @@ impl<'a> Faces<'a> {
 
     /// A ordem como a vista a diz, da peça que está em `hold`. `None` se não sobra nada dela.
     pub(super) fn order_out(&self, route: &[Way], hold: Option<Hold>) -> Option<Vec<Way>> {
-        let here = self.spot(hold).map(|s| s.0);
+        // o muro, a face e o lugar no mapa dos jogadores
+        let out_of = |(wall, face, along): (usize, Face, i32)| {
+            let (part, whole) = self.whole(wall)?;
+            let along = whole.shift.back(part.shift.at(along));
+            Some((whole.wall, whole.shift.face(part.shift.face(face)), along))
+        };
+        let here = hold.and_then(|h| match h {
+            Hold::Wall {
+                wall,
+                face,
+                along,
+                z,
+                ..
+            } => Some((out_of((wall, face, along))?, z)),
+            Hold::Ceiling { .. } => None,
+        });
         let mut out: Vec<Way> = Vec::new();
         for (i, way) in route.iter().enumerate() {
             let Way::Wall { wall, face, points } = way else {
                 out.push(way.clone());
                 continue;
             };
-            let (wall, part) = self.whole(*wall)?;
-            let face = part.shift.face(*face);
-            let mut points: Vec<(i32, i32)> =
-                points.iter().map(|&(s, z)| (part.shift.at(s), z)).collect();
-            if i == 0
-                && let (Some(h), Some(&(along, z))) = (here, points.first())
-                && h == (Spot {
-                    wall,
-                    face,
-                    along,
-                    z,
-                })
-            {
+            let points = points.iter();
+            let points = points.map(|&(s, z)| Some((out_of((*wall, *face, s))?, z)));
+            let mut points = points.collect::<Option<Vec<_>>>()?;
+            let (wall, face, _) = points.first()?.0;
+            if i == 0 && here.is_some() && here == points.first().copied() {
                 // o lugar em que ela já está
                 points.remove(0);
             }
+            let mut points: Vec<(i32, i32)> = points.into_iter().map(|(p, z)| (p.2, z)).collect();
             match out.last_mut() {
                 Some(Way::Wall {
                     wall: w,
                     face: f,
                     points: before,
                 }) if (*w, *f) == (wall, face) => {
-                    before.pop();
-                    before.extend(points.into_iter().skip(1));
+                    // a emenda, em que o Mestre parte o caminho, não aparece
+                    if before.last() == points.first() {
+                        before.pop();
+                        points.remove(0);
+                    }
+                    before.append(&mut points);
                 }
                 _ => out.push(Way::Wall { wall, face, points }),
             }
@@ -217,12 +159,14 @@ pub(super) fn climber(
             } else {
                 Face::Left
             };
+            let run = Run::of(players.walls(), wall)?;
+            let (from, shift) = (run.axis.a(), run.part(wall)?.shift);
             // da distância à ponta tira-se a do eixo; o lugar certo é o que dá o `pos`
             let out = i64::from(p.pass_radius()) + i64::from(w.thickness()) / 2;
-            let (x, y) = (apart(p.pos.x(), ends.0.x()), apart(p.pos.y(), ends.0.y()));
+            let (x, y) = (apart(p.pos.x(), from.x()), apart(p.pos.y(), from.y()));
             let flat = (x * x + y * y - out * out).max(0).unsigned_abs().isqrt();
-            let guess = i32::try_from(flat).ok()?.min(long(w));
-            let fits = |s: &i32| foot(w, face, *s, p.pass_radius()) == Some(p.pos);
+            let guess = shift.back(i32::try_from(flat).ok()?.min(run.long()));
+            let fits = |s: &i32| foot_in(&run, (wall, face, *s), p.pass_radius()) == Some(p.pos);
             let mut tries = (0..=3).flat_map(|k| [guess - k, guess + k]);
             Some(Hold::Wall {
                 wall,

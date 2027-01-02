@@ -1,8 +1,8 @@
 //! A queda de quem estava na parede ou no teto (ADR 0024, seção 6).
 //!
 //! Quem fica Caído, desmaia ou perde o apoio está no chão assim que o evento se aplica ([`super::holds::let_go`]), no `pos`. O evento
-//! [`EventKind::Fell`], logo depois dele, diz de que altura cada um caiu e, se havia alguém de pé ali, onde parou ([`prone::land`]). É do
-//! Mestre: a vista do jogador só mostra a peça onde ela está, e nem a altura nem a queda de quem ele não vê chegam a ele.
+//! [`EventKind::Fell`], logo depois dele, diz de que altura cada um caiu, onde parou, se não foi ali, e se ficou Caído por falta de lugar
+//! ([`prone::land`]). É do Mestre: a vista do jogador só mostra a peça onde ela está, e nem a altura nem a queda de quem ele não vê chegam a ele.
 //!
 //! O Mestre que tira a peça da parede com a mão, e a peça que volta a como estava, não caem.
 
@@ -22,6 +22,8 @@ pub struct Fall {
     pub height: i32,
     /// Onde parou, se não foi embaixo de onde estava.
     pub to: Option<Point>,
+    /// Estava de pé e ficou Caída, porque não havia lugar livre.
+    pub down: bool,
 }
 
 /// A maior altura de uma queda, em cm: a distância entre os extremos das alturas.
@@ -51,18 +53,16 @@ pub(super) fn of(board: &Board, map: &Map, kinds: &[EventKind]) -> Option<EventK
         return None;
     }
     let ground = map.ground();
-    let down = prone::land(after, map, low.iter().map(|l| l.0).collect());
-    let mut falls: Vec<Fall> = down
-        .into_iter()
-        .filter_map(|(piece, from, at)| {
-            let low = low.iter().find(|l| l.0 == piece)?.1;
-            Some(Fall {
-                piece,
-                height: low
-                    .saturating_sub(ground.surface_ceil(at))
-                    .clamp(0, HEIGHT_MAX),
-                to: (at != from).then_some(at),
-            })
+    let landed = prone::land(after, map, &low).into_iter();
+    let mut falls: Vec<Fall> = landed
+        .map(|l| Fall {
+            piece: l.piece,
+            height: l
+                .low
+                .saturating_sub(ground.surface_ceil(l.to))
+                .clamp(0, HEIGHT_MAX),
+            to: (l.to != l.from).then_some(l.to),
+            down: l.down,
         })
         .collect();
     falls.sort_unstable_by_key(|f| f.piece);
@@ -85,12 +85,13 @@ fn lowest(board: &Board, map: &Map, id: u32, hold: Hold) -> Option<i32> {
 /// Aplica o `despencou`: quem já está no chão vai para onde parou. `false`, e nada muda, se não casa com o estado.
 pub(super) fn apply(board: &mut Board, falls: &[Fall]) -> bool {
     let ground = |f: &Fall| {
-        let at = board.pieces.get(f.piece).map(|p| p.pos);
+        let p = board.pieces.get(f.piece);
+        let at = p.map(|p| p.pos);
         board
             .climbers
             .get(f.piece)
             .is_some_and(|c| c.hold.is_none())
-            && at.is_some()
+            && p.is_some_and(|p| !f.down || (p.standing && p.swarm.is_none()))
             && f.to != at
             && (0..=HEIGHT_MAX).contains(&f.height)
     };
@@ -101,6 +102,9 @@ pub(super) fn apply(board: &mut Board, falls: &[Fall]) -> bool {
         for f in falls {
             if let (Some(p), Some(to)) = (board.pieces.get_mut(f.piece), f.to) {
                 p.pos = to;
+            }
+            if f.down {
+                prone::apply_down(board, f.piece);
             }
         }
     }

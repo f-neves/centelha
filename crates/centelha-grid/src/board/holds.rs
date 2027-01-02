@@ -14,6 +14,7 @@ use crate::ground::Ground;
 use crate::hash::Canonical;
 use crate::map::{DoorState, Map, Room};
 use crate::path::Wall;
+use crate::run::Run;
 use crate::stance::Stance;
 
 /// Até onde se sobe o muro sem topo num mapa sem teto, em cm do chão: a altura em que a tela o desenha.
@@ -103,6 +104,30 @@ pub fn foot(wall: &Wall, face: Face, along: i32, radius: i32) -> Option<Point> {
     let out = if face == Face::Right { out } else { -out };
     let (ux, uy) = (dx.signum(), dy.signum());
     Point::new(a.x() + along * ux - out * uy, a.y() + along * uy + out * ux).ok()
+}
+
+/// O `pos` de quem está no lugar `along` do muro `wall` do mapa: o [`foot`] na parede inteira, que pode continuar em outros muros da mesma
+/// reta. É o que o estado guarda. Num muro sozinho, só na diagonal e do maior x ao menor os dois podem diferir, em 1 cm.
+pub fn foot_on(map: &Map, wall: usize, face: Face, along: i32, radius: i32) -> Option<Point> {
+    let w = map.walls().get(wall)?;
+    if w.a().x() == w.b().x() || w.a().y() == w.b().y() {
+        // reto, o lugar é inteiro, e o da parede é o do muro
+        return foot(w, face, along, radius);
+    }
+    let run = Run::of(map.walls(), wall)?;
+    foot_in(&run, (wall, face, along), radius)
+}
+
+/// O [`foot`] na parede `run` inteira, do lugar `along` do muro `wall` dela.
+pub(crate) fn foot_in(
+    run: &Run,
+    (wall, face, along): (usize, Face, i32),
+    radius: i32,
+) -> Option<Point> {
+    let part = run.part(wall)?;
+    let (face, along) = (part.shift.face(face), part.shift.at(along));
+    part.has(along)
+        .then(|| foot(&run.axis, face, along, radius))?
 }
 
 /// O [`foot`] do muro em qualquer direção.
@@ -212,7 +237,7 @@ pub(super) fn holds(
             let (low, high) = span(&map.room(), w, at);
             is_plain(board, map, wall)
                 && (low..=high).contains(&z)
-                && foot(w, face, along, body.pass_radius()) == Some(at)
+                && foot_on(map, wall, face, along, body.pass_radius()) == Some(at)
         }
     }
 }

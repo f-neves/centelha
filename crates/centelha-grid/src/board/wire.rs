@@ -1238,6 +1238,9 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
                 if let Some(to) = f.to {
                     o.key("lugar").point(to);
                 }
+                if f.down {
+                    o.key("caida").flag(true);
+                }
                 o.close();
             }
             o.end();
@@ -2991,12 +2994,13 @@ fn read_going(f: &Fields<'_>, drops: &[(u32, JumpDown)]) -> Result<Vec<Going>, W
 fn read_falls(f: &Fields<'_>) -> Result<Vec<Fall>, WireError> {
     f.get("quedas")?;
     let one = |v: &Json| {
-        let f = Fields::of(v, "quedas", &["peca", "altura", "lugar"], &[])?;
+        let f = Fields::of(v, "quedas", &["peca", "altura", "lugar", "caida"], &[])?;
         Ok(Fall {
             piece: f.u32("peca")?,
             height: i32::try_from(f.int("altura", 0, i64::from(HEIGHT_MAX))?)
                 .map_err(|_| WireError::OutOfRange("altura"))?,
             to: f.has("lugar").then(|| f.point("lugar")).transpose()?,
+            down: read_only_true(&f, "caida")?,
         })
     };
     let falls = some_list(f, "quedas", MAX_PIECES)?.iter().map(one);

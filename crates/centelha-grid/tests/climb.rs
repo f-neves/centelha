@@ -935,8 +935,68 @@ fn wall_at() -> impl Strategy<Value = usize> {
     0..6_usize
 }
 
+/// Uma sala fechada de 6 m por 4, de paredes ao chão, com a secreta no meio da de cima, e um caixote baixo embaixo dela ou não.
+fn crowded(chest: bool) -> Map {
+    let chest = if chest {
+        r#""objetos": [{"tipo": "caixote", "pontos": [[400, 110], [600, 110], [600, 250], [400, 250]], "altura": 50}], "#
+    } else {
+        ""
+    };
+    map_of(&format!(
+        r#"{{"version": 7, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 700, "regioes": [
+        {{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 700], [0, 700]], "teto": 300}}], {chest}"beiras": [], "muros": [
+        {{"de": [300, 100], "ate": [700, 100], "espessura": 20, "tipo": "porta", "estado": "fechada", "secreta": true, "quem_abre": "mestre"}},
+        {{"de": [200, 100], "ate": [300, 100], "espessura": 20, "tapa": true}},
+        {{"de": [700, 100], "ate": [800, 100], "espessura": 20, "tapa": true}},
+        {{"de": [200, 100], "ate": [200, 500], "espessura": 20, "tapa": true}},
+        {{"de": [800, 100], "ate": [800, 500], "espessura": 20, "tapa": true}},
+        {{"de": [200, 500], "ate": [800, 500], "espessura": 20, "tapa": true}}]}}"#
+    ))
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 120, ..ProptestConfig::default() })]
+
+    /// Quem cai nunca fica por cima de peça de pé, nem com a sala lotada: sem lugar, fica Caído. E nunca dentro de muro nem de objeto.
+    #[test]
+    fn who_falls_is_never_on_top_of_who_stands(
+        chest in any::<bool>(), s in 100..300_i32, full in any::<bool>(),
+        crowd in prop::collection::vec((0..10_u8, 20..51_i32), 24),
+    ) {
+        let m = crowded(chest);
+        let mut t = Mesa::on(m.clone());
+        t.put(1, spider(300 + s, 185), Some(200));
+        let facing = centelha_grid::Dir::new(0, 1).unwrap_or_else(|_| bad("direção"));
+        // o lado de baixo da parede
+        let face = [Face::Left, Face::Right].into_iter().find(|f| foot(&m.walls()[0], *f, s, 75) == Some(p(300 + s, 185)));
+        let face = face.unwrap_or_else(|| bad("face"));
+        let hold = Some(Hold::Wall { wall: 0, face, along: s, z: 150, facing });
+        t.event(EventKind::Repositioned { piece: 1, to: p(300 + s, 185), hold });
+        let in_chest = |at: Point, r: i32| {
+            let far = |v: i32, a: i32, b: i32| i64::from((a - v).max(v - b).max(0)).pow(2);
+            chest && far(at.x(), 400, 600) + far(at.y(), 110, 250) < i64::from(r).pow(2)
+        };
+        for (k, &(here, radius)) in crowd.iter().enumerate() {
+            let k = i32::try_from(k).unwrap_or(0);
+            let at = p(250 + k % 6 * 100, 160 + k / 6 * 95);
+            if (full || here > 1) && !in_chest(at, radius) {
+                let mut body = piece(at.x(), at.y(), Owner::Master);
+                (body.radius, body.height) = (radius, 100);
+                let (piece, hp, climbing) = (10 + k.unsigned_abs(), None, None);
+                t.event(EventKind::Placed { piece, body, hp, climbing });
+            }
+        }
+        let events = t.act(&Intent::Door { piece: None, wall: 0, action: centelha_grid::door::DoorAction::Reveal });
+        prop_assert_eq!(falls(&events).len(), 1);
+        t.back_and_forth(events.len());
+        let q = *t.board.pieces().get(1).unwrap_or_else(|| bad("peça"));
+        prop_assert!(check_path(75, &[q.pos, q.pos], m.walls(), &[], &[]).is_ok() && !in_chest(q.pos, 75), "{:?}", q.pos);
+        prop_assert!((200..800).contains(&q.pos.x()) && (100..500).contains(&q.pos.y()), "{:?}", q.pos);
+        for (&id, o) in t.board.pieces().iter().filter(|o| *o.0 != 1) {
+            let apart = (o.pos.x() - q.pos.x()).pow(2) + (o.pos.y() - q.pos.y()).pow(2);
+            prop_assert!(!q.standing || apart >= (75 + o.radius).pow(2), "{id}: {:?} {:?}", o.pos, q.pos);
+        }
+    }
 
     /// Com várias peças ao mesmo tempo, na parede, no teto e no chão, todo Tick termina com todas em lugar que vale.
     #[test]
@@ -1161,6 +1221,7 @@ fn it_falls_from_the_lowest_part_of_the_body() {
         piece: 3,
         height: 267,
         to: None,
+        down: false,
     };
     assert_eq!(falls(&events), [fall]);
     assert_eq!((events.len(), t.at(3), t.spot(3)), (2, (600, 700), None));
@@ -1259,6 +1320,41 @@ fn it_does_not_land_inside_things() {
     assert!(out(to.x()) || out(to.y()), "{to:?}");
 }
 
+/// O caixote em que ela cai está encostado num muro de topo 300, numa janela ou numa porta fechada: ela para do lado em que estava, mesmo
+/// com o outro mais perto. O muro baixo ela passa.
+#[test]
+fn it_does_not_land_behind_the_wall() {
+    let shut = r#""estado": "fechada", "secreta": false, "quem_abre": "todos""#;
+    let secret = r#""estado": "fechada", "secreta": true, "quem_abre": "mestre""#;
+    let mut wrong = Vec::new();
+    for (what, passes) in [
+        (r#""tapa": true, "topo": 300"#.to_owned(), false),
+        (r#""tapa": true, "base": 0, "topo": 268"#.to_owned(), false),
+        (r#""tapa": true"#.to_owned(), false),
+        (format!(r#""tipo": "janela", {shut}"#), false),
+        (format!(r#""tipo": "porta", {shut}"#), false),
+        (format!(r#""tipo": "porta", {secret}"#), false),
+        (r#""tapa": false, "topo": 150"#.to_owned(), true),
+    ] {
+        let text = format!(
+            r#"{{"version": 7, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1600, "altura": 1200, "regioes": [
+            {{"tipo": "piso", "pontos": [[0, 0], [1600, 0], [1600, 1200], [0, 1200]], "teto": 300}}],
+            "objetos": [{{"tipo": "caixote", "pontos": [[600, 300], [850, 300], [850, 900], [600, 900]], "altura": 100}}], "beiras": [], "muros": [
+            {{"de": [590, 0], "ate": [590, 1200], "espessura": 20, {what}}}]}}"#
+        );
+        let mut t = Mesa::on(map_of(&text));
+        t.put(3, spider(680, 600), Some(200));
+        t.hang(3, (680, 600));
+        let fall = falls(&t.act(&Intent::Down { piece: 3 }))[0];
+        let to = fall.to.unwrap_or_else(|| bad("dentro do caixote"));
+        if (to.x() < 590) != passes {
+            wrong.push(format!("{what}: {to:?}"));
+        }
+        assert!(to.x() <= 505 || to.x() >= 925, "{what}: {to:?}");
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Quem está no teto, acima da cabeça, não barra quem se levanta nem quem o Mestre põe embaixo; quem desce até lá, sim.
 #[test]
 fn who_is_above_the_head_does_not_bar() {
@@ -1346,7 +1442,9 @@ fn the_fall_is_strict() {
         let text = format!(r#"{{"v":2,"seq":4,"tipo":"despencou","quedas":{falls}}}"#);
         wire::event_from_json(&text)
     };
-    assert!(read(r#"[{"peca":3,"altura":0},{"peca":4,"altura":9,"lugar":[1,2]}]"#).is_ok());
+    assert!(
+        read(r#"[{"peca":3,"altura":0},{"peca":4,"altura":9,"lugar":[1,2],"caida":true}]"#).is_ok()
+    );
     for wrong in [
         "[]",
         "{}",
@@ -1354,6 +1452,7 @@ fn the_fall_is_strict() {
         r#"[{"peca":3,"altura":-1}]"#,
         r#"[{"peca":3,"altura":70000}]"#,
         r#"[{"peca":3,"altura":9,"lugar":null}]"#,
+        r#"[{"peca":3,"altura":9,"caida":false}]"#,
         r#"[{"peca":3,"altura":9,"muro":1}]"#,
         r#"[{"peca":3,"altura":9},{"peca":3,"altura":9}]"#,
         r#"[{"peca":4,"altura":9},{"peca":3,"altura":9}]"#,
@@ -1363,19 +1462,25 @@ fn the_fall_is_strict() {
     let mut t = Mesa::new();
     t.put(1, piece(300, 700, Owner::Master), None);
     t.put(3, spider(600, 700), Some(200));
-    let takes = |t: &Mesa, piece: u32, to: Option<Point>| {
+    let fits = |t: &Mesa, piece: u32, to: Option<Point>, down: bool| {
         let falls = vec![Fall {
             piece,
             height: 9,
             to,
+            down,
         }];
         let (kind, seq) = (EventKind::Fell { falls }, t.board.seq() + 1);
         let e = Event { v: 2, seq, kind };
         apply(&mut t.board.clone(), &t.m, &e).is_ok()
     };
+    let takes = |t: &Mesa, piece, to| fits(t, piece, to, false);
+    assert!(fits(&t, 3, None, true) && fits(&t, 3, Some(p(650, 700)), true));
     assert!(takes(&t, 3, None) && takes(&t, 3, Some(p(650, 700))));
     assert!(!takes(&t, 3, Some(p(600, 700))));
     assert!(!takes(&t, 1, None) && !takes(&t, 9, None));
     t.hang(3, (600, 700));
     assert!(!takes(&t, 3, None));
+    // só a que está de pé fica Caída
+    t.act(&Intent::Down { piece: 3 });
+    assert!(takes(&t, 3, None) && !fits(&t, 3, None, true));
 }

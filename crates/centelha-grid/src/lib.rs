@@ -28,6 +28,7 @@ pub mod low;
 pub mod map;
 pub mod path;
 pub mod rules;
+mod run;
 pub mod sight;
 pub mod stance;
 pub mod tick;

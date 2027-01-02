@@ -98,7 +98,12 @@ impl Table {
             landing(&fall)
         };
         let who = capital(&self.who(f.piece));
-        format!("{who} caiu de {high} m, da parede ou do teto{beside}. {told}")
+        let down = if f.down {
+            " Sem lugar livre, a peça ficou Caída."
+        } else {
+            ""
+        };
+        format!("{who} caiu de {high} m, da parede ou do teto{beside}.{down} {told}")
     }
 
     /// A Recuperação que a queda da peça `id` pede e ainda não se deu, se ela caiu no último Tick: os Ticks e a intenção.

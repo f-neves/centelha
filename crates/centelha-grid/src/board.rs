@@ -58,7 +58,7 @@ pub mod wire;
 
 pub use climbs::{Leg, On, Rested};
 pub use falls::Fall;
-pub use holds::{BARE_WALL_CM, Climber, Climbing, Face, Hold, foot};
+pub use holds::{BARE_WALL_CM, Climber, Climbing, Face, Hold, foot, foot_on};
 pub(crate) use holds::{clipped, span};
 pub use intent::{
     ApplyError, Bump, DoorBlow, EVENT_VERSION, Entering, Event, EventKind, Going, History, Intent,

@@ -63,6 +63,7 @@ use crate::hash::Canonical;
 use crate::known::FloorEye;
 use crate::map::{DoorState, Map, Opening};
 use crate::path::{Wall, check_path};
+use crate::run::Run;
 use crate::sight::{Eye, Sight, Viewer};
 use crate::tick::Order;
 use crate::timing::TimingPhase;
@@ -784,11 +785,16 @@ fn passes_through(
         let points = match way {
             Way::Floor(points) | Way::Ceiling(points) => points,
             Way::Wall { wall, face, points } => {
-                let w = map.walls().get(*wall);
-                let end = points.last().zip(w);
-                if let Some(p) = end.and_then(|(p, w)| foot(w, *face, p.0, radius)) {
-                    at = p;
-                }
+                // o fim do trecho pode ficar em outro muro da mesma parede. Além dela, a peça não passa dali
+                let end = Run::of(map.walls(), *wall).and_then(|run| {
+                    let shift = run.part(*wall)?.shift;
+                    let along = shift.at(points.last()?.0);
+                    foot(&run.axis, shift.face(*face), along, radius)
+                });
+                let Some(end) = end else {
+                    return false;
+                };
+                at = end;
                 continue;
             }
         };

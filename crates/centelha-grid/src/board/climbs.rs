@@ -13,6 +13,7 @@ use crate::climb::{self, Pose, Rate, Site, Solid, Walk, Way};
 use crate::clock::Clock;
 use crate::geometry::{COORD_MAX, Point};
 use crate::map::Map;
+use crate::run::Runs;
 use crate::tick::{
     Body, Climbed, Field, Order, TICK_END, TickOutcome, Ups, resolve_tick_up, resolve_whole,
 };
@@ -84,18 +85,28 @@ pub(super) fn drawn_fits(hold: Option<Hold>, legs: &[Leg], at: Option<Point>) ->
         && legs.iter().all(|l| !l.points.is_empty())
 }
 
+/// O maior lugar na parede que se pede.
+const ALONG_MAX: i32 = 4 * COORD_MAX;
+
 /// O caminho está nos limites: até [`ROUTE_MAX`] pontos, nenhum trecho vazio, dois seguidos nunca no mesmo apoio, e as alturas e os
 /// lugares na parede dentro do que o mapa tem.
+///
+/// O lugar que se pediu ([`asked`]) se confere num muro e se guarda em outro da mesma parede, até uma parede de distância: aqui o limite é
+/// o dobro, para a conta do muro em que ele ficou não recusar o que já se aceitou.
 pub(super) fn shape(route: &[Way]) -> bool {
+    within(route, 2 * ALONG_MAX)
+}
+
+fn within(route: &[Way], most: i32) -> bool {
     let on = |w: &Way| match w {
         Way::Floor(_) => On::Floor,
         Way::Ceiling(_) => On::Ceiling,
         Way::Wall { wall, face, .. } => On::Wall(*wall, *face),
     };
     let fits = |w: &Way| match w {
-        Way::Wall { points, .. } => points.iter().all(|(s, z)| {
-            (-4 * COORD_MAX..=4 * COORD_MAX).contains(s) && (-COORD_MAX..=COORD_MAX).contains(z)
-        }),
+        Way::Wall { points, .. } => points
+            .iter()
+            .all(|(s, z)| (-most..=most).contains(s) && (-COORD_MAX..=COORD_MAX).contains(z)),
         _ => true,
     };
     !route.is_empty()
@@ -144,7 +155,8 @@ pub(super) fn asked<'a>(
         let plain =
             |w: &Way| !matches!(w, Way::Wall { wall, .. } if !holds::is_plain(board, &bare, *wall));
         let plain = !matches!(order, Order::Climb { route, .. } if !route.iter().all(plain));
-        let fits = plain && serves(board, map, id, order);
+        let near = !matches!(order, Order::Climb { route, .. } if !within(route, ALONG_MAX));
+        let fits = plain && near && serves(board, map, id, order);
         return fits
             .then_some(Cow::Borrowed(order))
             .ok_or(Refusal::BadOrder);
@@ -153,8 +165,9 @@ pub(super) fn asked<'a>(
     let high = route.iter().any(|w| matches!(w, Way::Ceiling(_)));
     let (players, origin) = board.doors.players_map(map);
     let faces = Faces::new(map, &players, &origin);
-    let route = faces.order_in(route, c.hold);
-    let route = route.filter(|r| (c.climbing.ceiling || !high) && shape(r));
+    // só os números que ele mandou: os do mapa do Mestre diriam onde um muro se parte
+    let fits = (c.climbing.ceiling || !high) && within(route, ALONG_MAX);
+    let route = faces.order_in(route).filter(|_| fits);
     let (route, speed) = (route.ok_or(Refusal::BadOrder)?, *speed);
     Ok(Cow::Owned(Order::Climb { route, speed }))
 }
@@ -218,10 +231,11 @@ fn with_ups<T>(
     doors.retain(|&wall| !holds::is_plain(board, map, wall));
     doors.sort_unstable();
     let plain = |wall: usize| doors.binary_search(&wall).is_err();
-    let room = map.room();
+    let (room, runs) = (map.room(), Runs::new(map.walls()));
     let site = Site {
         map,
         room: &room,
+        runs: &runs,
         field,
         holds: &plain,
     };
@@ -243,10 +257,11 @@ pub(super) fn taken_by(
     hold: Option<Hold>,
 ) -> Option<u32> {
     let (map, ground) = (&*map.bare(), map.ground());
-    let room = map.room();
+    let (room, runs) = (map.room(), Runs::new(map.walls()));
     let site = Site {
         map,
         room: &room,
+        runs: &runs,
         field: Field {
             walls: &[],
             difficult: &[],

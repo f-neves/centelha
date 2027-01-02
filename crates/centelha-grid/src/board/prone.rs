@@ -38,6 +38,9 @@ const BESIDE: i32 = 100;
 const STEP: i32 = 5;
 const STEPS_MAX: i32 = 60;
 
+/// Quanto mais longe vai a procura de quem cai dentro de muro ou de objeto, em cm, uma depois da outra.
+const WIDER: [i32; 3] = [0, 300, 900];
+
 /// A ação de se levantar.
 pub(super) const STAND: Action = Action {
     timing: STAND_TIMING,
@@ -306,26 +309,46 @@ impl<'a> Spots<'a> {
         self.search(&self.around(false))
     }
 
-    /// Onde para quem cai do alto: no lugar dela, se está livre; senão, no mais perto, como no [`Spots::first`]. Embaixo do teto pode haver
-    /// um muro baixo ou um objeto, e dele se cai para qualquer lado: no caminho só barra o muro de altura cheia.
-    fn landing(&self) -> Option<Point> {
-        let (at, mut around) = (self.p.pos, self.around(false));
+    /// Onde para quem cai do alto, com a parte mais baixa do corpo em `low`, e se fica Caído por falta de lugar.
+    ///
+    /// No lugar dela, se está livre; senão, no mais perto, como no [`Spots::first`]. Embaixo do teto pode haver um muro baixo ou um objeto, e
+    /// dele se cai para qualquer lado: no caminho não barra o muro de topo até `low`. A porta e a janela barram sempre.
+    ///
+    /// Sem lugar livre, ela fica Caída embaixo de onde estava, por baixo de quem está de pé. Dentro de muro ou de objeto não se fica: a
+    /// procura vai mais longe, e depois aceita, Caída, o lugar de quem está de pé. Só se nem assim há lugar ela fica onde estava.
+    fn landing(&self, low: i32) -> (Point, bool) {
+        let at = self.p.pos;
         let bare = self.map.bare();
         let under = self.board.objects.standing(&bare);
         let under = under.filter(|s| !s.is_broken() && crate::map::covers(s.outline, at));
         let corners = under.flat_map(|s| s.outline.iter());
         let far = corners.map(|c| (c.x() - at.x()).abs().max((c.y() - at.y()).abs()));
         let inside = far.max();
-        let stands =
-            |walls: &[Wall]| check_path(self.p.pass_radius(), &[at, at], walls, &[], &[]).is_ok();
-        if inside.is_none() && stands(&around.walls) {
-            return self.clear().then_some(at).or_else(|| self.search(&around));
+        let around = self.around(false);
+        let stands = inside.is_none()
+            && !self.sight.map(false).is_solid(at)
+            && check_path(self.p.pass_radius(), &[at, at], &around.walls, &[], &[]).is_ok();
+        if stands {
+            let free = self.clear().then_some(at);
+            let free = free.or_else(|| self.search(&around));
+            return free.map_or((at, true), |to| (to, false));
         }
-        if let Some(far) = inside {
-            around = self.around_to(false, far);
-        }
-        around.way.retain(|w| w.heights().is_none());
-        self.search(&around)
+        let around = |more: i32| {
+            let mut around = self.around_to(false, inside.unwrap_or(0) + more);
+            let over = |w: &Wall| w.heights().is_none_or(|(_, top)| top > low);
+            around.way.retain(over);
+            around
+        };
+        let free = |more: &i32| Some((self.search(&around(*more))?, false));
+        let under = |more: &i32| {
+            let mut around = around(*more);
+            around.others.clear();
+            around.on_way.clear();
+            Some((self.search(&around)?, true))
+        };
+        let far = || WIDER.iter();
+        let found = far().find_map(free).or_else(|| far().find_map(under));
+        found.unwrap_or((at, true))
     }
 
     /// O que o grupo não vê e ocupa o lugar que ele acharia livre. `None` se também para ele não há lugar.
@@ -505,11 +528,22 @@ fn in_order(after: &Board, map: &Map, who: Vec<u32>) -> Vec<u32> {
     who
 }
 
-/// Onde para cada uma das peças `who`, que acabam de cair da parede ou do teto, no estado `after`: a peça, de onde caiu e o lugar. Uma
-/// escolhe depois da outra ([`in_order`]), e a que não acha lugar fica embaixo de onde estava.
-pub(super) fn land(mut after: Board, map: &Map, who: Vec<u32>) -> Vec<(u32, Point, Point)> {
+/// Onde parou quem caiu da parede ou do teto.
+pub(super) struct Landed {
+    pub(super) piece: u32,
+    pub(super) from: Point,
+    pub(super) to: Point,
+    /// A parte mais baixa do corpo, de onde caiu.
+    pub(super) low: i32,
+    /// Estava de pé e ficou Caída, por falta de lugar.
+    pub(super) down: bool,
+}
+
+/// Onde para cada uma das peças `low`, que acabam de cair da parede ou do teto, no estado `after`, com a altura da parte mais baixa do corpo
+/// de cada uma. Uma escolhe depois da outra ([`in_order`]), e a que não acha lugar fica Caída ([`Spots::landing`]).
+pub(super) fn land(mut after: Board, map: &Map, low: &[(u32, i32)]) -> Vec<Landed> {
     let map = &*after.objects.furnish(map);
-    let who = in_order(&after, map, who);
+    let who = in_order(&after, map, low.iter().map(|l| l.0).collect());
     let before = after.clone();
     let sight = Sight::new(&before, map);
     let mut out = Vec::with_capacity(who.len());
@@ -517,12 +551,20 @@ pub(super) fn land(mut after: Board, map: &Map, who: Vec<u32>) -> Vec<(u32, Poin
         let Some(&p) = after.pieces.get(id) else {
             continue;
         };
-        let to = Spots::new(&after, map, (id, &p), &sight).landing();
-        let to = to.unwrap_or(p.pos);
-        out.push((id, p.pos, to));
+        let Some(&(_, low)) = low.iter().find(|l| l.0 == id) else {
+            continue;
+        };
+        let (to, down) = Spots::new(&after, map, (id, &p), &sight).landing(low);
         if let Some(q) = after.pieces.get_mut(id) {
             q.pos = to;
         }
+        out.push(Landed {
+            piece: id,
+            from: p.pos,
+            to,
+            low,
+            down: down && apply_down(&mut after, id),
+        });
     }
     out
 }
