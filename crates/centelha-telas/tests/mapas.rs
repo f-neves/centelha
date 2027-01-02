@@ -18,10 +18,11 @@ use centelha_mapas::Drawing;
 use centelha_mapas::file::{MAX_BYTES, read, write};
 use centelha_mapas::make::from_map_text;
 use centelha_supabase::{
-    DrawingError, DrawingFault, DrawingSaved, DrawingsApi, NotOpened, Remote, TableDrawing,
-    WholeDrawing,
+    DrawingError, DrawingFault, DrawingSaved, DrawingsApi, GuideApi, GuideError, GuideFault,
+    GuideFile, NotOpened, Remote, TableDrawing, WholeDrawing,
 };
 use centelha_telas::UNREACHABLE_TEXT;
+use centelha_telas::mapas::spare::Spares;
 use centelha_telas::mapas::{Act, Desk, FILE_MAX, Page, Table, file_drawing, list_html, refuse};
 
 const TAVERN: &str = include_str!("../../centelha-web/art/grid/mapas/taverna.json");
@@ -67,6 +68,9 @@ struct Bank {
     reads: RefCell<VecDeque<Fate>>,
     writes: RefCell<VecDeque<Fate>>,
     fight: RefCell<Option<Remote<Result<String, NotOpened>>>>,
+    /// As imagens do balde, e como cada pedido a ele termina.
+    images: RefCell<Vec<GuideFile>>,
+    guides: RefCell<VecDeque<Fate>>,
     asked: RefCell<Vec<String>>,
 }
 
@@ -186,6 +190,52 @@ impl DrawingsApi for Bank {
     }
 }
 
+impl Bank {
+    fn end_guide<T>(&self, work: impl FnOnce() -> T) -> Remote<Result<T, GuideError>> {
+        let fail = || {
+            Remote::Ready(Err(GuideError::new(
+                GuideFault::Unsure,
+                "a frase do balde.",
+            )))
+        };
+        match self.guides.borrow_mut().pop_front().unwrap_or(Fate::Done) {
+            Fate::Done => Remote::Ready(Ok(work())),
+            Fate::Late(_) => {
+                work();
+                fail()
+            }
+            Fate::Fails(_) => fail(),
+            Fate::Unreachable => Remote::Unreachable,
+            Fate::NoSession => Remote::NoSession,
+        }
+    }
+}
+
+impl GuideApi for Bank {
+    async fn send_guide(&self, _: &str, _: &str, _: &[u8]) -> Remote<Result<(), GuideError>> {
+        panic!("a lista não envia imagem")
+    }
+
+    async fn read_guide(&self, t: &str, f: &str) -> Remote<Result<Vec<u8>, GuideError>> {
+        self.ask(&format!("imagem {t} {f}"));
+        self.end_guide(|| vec![7])
+    }
+
+    async fn guides(&self, t: &str) -> Remote<Result<Vec<GuideFile>, GuideError>> {
+        self.ask(&format!("imagens {t}"));
+        self.end_guide(|| self.images.borrow().clone())
+    }
+
+    /// Como o banco: a que um mapa usa fica, sem aviso.
+    async fn delete_guide(&self, t: &str, f: &str) -> Remote<Result<(), GuideError>> {
+        self.ask(&format!("apagar imagem {t} {f}"));
+        self.end_guide(|| {
+            let used = self.maps.borrow().iter().any(|(_, text)| text.contains(f));
+            self.images.borrow_mut().retain(|g| used || g.file != f);
+        })
+    }
+}
+
 /// Uma fala, com o link que veio com ela (o endereço e o texto).
 type Said = (String, Option<(String, String)>);
 
@@ -203,6 +253,8 @@ struct Paper {
     asked: RefCell<Vec<String>>,
     site: Option<&'static str>,
     blocked: bool,
+    spares: RefCell<String>,
+    shown: RefCell<Vec<String>>,
 }
 
 impl Paper {
@@ -256,6 +308,18 @@ impl Page for Paper {
     }
     fn new_id(&self) -> String {
         "novo".to_owned()
+    }
+    fn spare_said(&self, text: &str) {
+        self.say(text, None);
+    }
+    fn spares(&self, html: &str) {
+        html.clone_into(&mut self.spares.borrow_mut());
+    }
+    fn picture(&self, file: &str, bytes: &[u8]) {
+        self.shown.borrow_mut().push(format!("{file} {bytes:?}"));
+    }
+    fn day_old(&self, iso: &str) -> bool {
+        iso == "velha"
     }
     fn replace(&self, url: &str) {
         self.sent.borrow_mut().push(url.to_owned());
@@ -836,4 +900,162 @@ fn without_a_session_every_button_goes_to_the_login() {
             }
         }
     }
+}
+
+const USED: &str = "0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4d";
+const LEFT: &str = "1a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4d";
+const NEW: &str = "2a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4d";
+
+/// Uma mesa com uma imagem em uso, por um mapa que o editor nem conhece, uma sem uso e uma que acabou de chegar.
+fn shelf() -> Bank {
+    let text = format!("{{\"desenho\":9,\"imagem\":{{\"arquivo\":\"{USED}\"}}}}");
+    let bank = Bank::with(&[("a", "Torre", BLANK_TEXT), ("b", "Novo demais", &text)]);
+    let image = |file: &str, created: &str| GuideFile {
+        file: file.to_owned(),
+        created: created.to_owned(),
+        size: 5000,
+    };
+    *bank.images.borrow_mut() = vec![image(USED, "velha"), image(LEFT, "velha"), image(NEW, "já")];
+    bank
+}
+
+const BLANK_TEXT: &str = "{\"desenho\":1}";
+
+fn with_desk<R>(page: &Paper, bank: &Bank, go: impl AsyncFnOnce(Desk<'_, Paper, Bank>) -> R) -> R {
+    let table = table();
+    block_on(go(Desk {
+        page,
+        api: bank,
+        table: &table,
+    }))
+}
+
+fn find(page: &Paper, bank: &Bank) -> Option<Spares> {
+    with_desk(page, bank, async |d| d.spares().await)
+}
+
+fn remove(page: &Paper, bank: &Bank, file: &str) -> Option<Spares> {
+    let all = bank.images.borrow().clone();
+    let f = all.into_iter().find(|f| f.file == file).unwrap();
+    with_desk(page, bank, async |d| d.delete_spare(&f).await)
+}
+
+fn sure() -> Paper {
+    Paper {
+        sure: true,
+        ..Paper::default()
+    }
+}
+
+#[test]
+fn only_the_old_images_no_map_uses_are_offered() {
+    let (page, bank) = (Paper::default(), shelf());
+    let now = find(&page, &bank).unwrap();
+    assert_eq!((now.old.len(), now.fresh, now.all.len()), (1, 1, 3));
+    assert_eq!(now.old[0].file, LEFT);
+    let html = page.spares.borrow().clone();
+    assert!(html.contains(LEFT) && !html.contains(USED) && !html.contains(NEW));
+    assert!(
+        html.contains("&lt;velha&gt;") && html.contains("5 KB") && html.contains("Há mais uma")
+    );
+    assert_eq!(page.last(), "");
+    assert_eq!(
+        *bank.asked.borrow(),
+        ["imagens m1", "lista m1", "ler a", "ler b"]
+    );
+
+    // sem imagem nenhuma, nenhum mapa se lê
+    let bank = Bank::with(&[("a", "Torre", BLANK_TEXT)]);
+    assert!(find(&page, &bank).unwrap().all.is_empty());
+    assert_eq!(*bank.asked.borrow(), ["imagens m1"]);
+    assert!(page.spares.borrow().contains("Nenhuma imagem"));
+}
+
+/// Com um mapa que não se leu, não se sabe o que ele usa.
+#[test]
+fn nothing_is_offered_when_a_map_cannot_be_read() {
+    let fails = [Fate::Fails(DrawingFault::Unsure), Fate::Unreachable];
+    for fate in fails {
+        for (images, lists, reads) in [
+            (vec![fate], vec![], vec![]),
+            (vec![], vec![fate], vec![]),
+            (vec![], vec![], vec![Fate::Done, fate]),
+        ] {
+            let (page, bank) = (Paper::default(), shelf());
+            *page.spares.borrow_mut() = "a lista de antes".to_owned();
+            bank.guides.borrow_mut().extend(images);
+            bank.lists.borrow_mut().extend(lists);
+            bank.reads.borrow_mut().extend(reads);
+            assert_eq!(find(&page, &bank), None);
+            assert_eq!(*page.spares.borrow(), "");
+            assert!(page.last().starts_with("As imagens não se conferiram. "));
+        }
+    }
+    // o mapa apagado no meio não usa mais nada
+    let (page, bank) = (Paper::default(), shelf());
+    let gone = Fate::Fails(DrawingFault::Gone);
+    bank.reads.borrow_mut().extend([gone]);
+    assert_eq!(find(&page, &bank).unwrap().old.len(), 1);
+    // sem sessão, entrar de novo
+    for at in 0..3 {
+        let (page, bank) = (Paper::default(), shelf());
+        [&bank.guides, &bank.lists, &bank.reads][at]
+            .borrow_mut()
+            .push_back(Fate::NoSession);
+        assert_eq!(find(&page, &bank), None);
+        assert_eq!(*page.sent.borrow(), [LOGIN]);
+    }
+}
+
+#[test]
+fn an_image_goes_only_after_the_question() {
+    let (page, bank) = (Paper::default(), shelf());
+    assert_eq!(remove(&page, &bank, LEFT), None);
+    assert!(bank.asked.borrow().is_empty());
+    assert_eq!(
+        *page.asked.borrow(),
+        ["Apagar a imagem|Apagar a imagem de <velha> (5 KB)? Não dá para desfazer.|Apagar"]
+    );
+    let page = sure();
+    let now = remove(&page, &bank, LEFT).unwrap();
+    assert_eq!((now.old.len(), now.all.len()), (0, 2));
+    assert_eq!(page.last(), "Imagem apagada.");
+    assert!(!page.spares.borrow().contains(LEFT));
+
+    // a resposta que se perdeu depois de apagar
+    let (page, bank) = (sure(), shelf());
+    bank.guides
+        .borrow_mut()
+        .push_back(Fate::Late(DrawingFault::Unsure));
+    remove(&page, &bank, LEFT).unwrap();
+    assert_eq!(page.last(), "Imagem apagada.");
+    // e a que não apagou
+    let (page, bank) = (sure(), shelf());
+    bank.guides
+        .borrow_mut()
+        .push_back(Fate::Fails(DrawingFault::Unsure));
+    assert_eq!(remove(&page, &bank, LEFT).unwrap().old.len(), 1);
+    assert_eq!(page.last(), "A imagem não foi apagada. a frase do balde.");
+    // um mapa passou a usá-la com a lista aberta: o banco a deixa
+    let (page, bank) = (sure(), shelf());
+    assert_eq!(remove(&page, &bank, USED).unwrap().all.len(), 3);
+    assert_eq!(
+        page.last(),
+        "A imagem não foi apagada. Algum mapa passou a usá-la."
+    );
+}
+
+#[test]
+fn the_image_shows_in_its_row() {
+    let (page, bank) = (Paper::default(), shelf());
+    let f = bank.images.borrow()[1].clone();
+    with_desk(&page, &bank, async |d| d.see_spare(&f).await);
+    assert_eq!(*page.shown.borrow(), [format!("{LEFT} [7]")]);
+    assert_eq!(page.last(), "");
+    bank.guides
+        .borrow_mut()
+        .push_back(Fate::Fails(DrawingFault::Unsure));
+    with_desk(&page, &bank, async |d| d.see_spare(&f).await);
+    assert_eq!(page.last(), "A imagem não chegou. a frase do balde.");
+    assert_eq!(page.shown.borrow().len(), 1);
 }

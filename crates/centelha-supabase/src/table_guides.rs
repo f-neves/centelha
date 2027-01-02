@@ -3,12 +3,12 @@
 //!
 //! O envio tem dois passos: `grid_reservar_guia(p_mesa, p_arquivo, p_bytes)` guarda o lugar, e o arquivo vai a
 //! `<mesa>/<arquivo>.webp`. Repetir os dois com o mesmo `arquivo` é seguro: a reserva devolve o mesmo lugar, e o arquivo que já
-//! chegou ([`DUPLICATE`]) conta como enviado.
+//! chegou ([`DUPLICATE`]) conta como enviado. Apagar também se repete sem medo: o banco só apaga a que nenhum mapa da mesa usa.
 //!
 //! **Sigilo:** o nome do balde está só aqui, e não na lista dos baldes ([`crate::Bucket`]), para o pacote do jogador não o levar.
 //! Ninguém pede endereço assinado, que valeria para quem o recebesse: a imagem chega em bytes, com a sessão.
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::client::Client;
 use crate::config::{Config, Session};
@@ -17,8 +17,8 @@ use crate::http::{Method, Request, Transport};
 use crate::mutation::Mutation;
 use crate::query::auth_headers;
 use crate::storage::{
-    FileUpload, StorageError, StorageErrorKind, api_error, api_url, send, transport_error,
-    upload_request, validate_path,
+    FileUpload, StorageError, StorageErrorKind, api_error, api_url, remove_request, send,
+    transport_error, upload_request, validate_path,
 };
 
 const BUCKET: &str = "mapas-guia";
@@ -95,11 +95,15 @@ impl From<&Error> for GuideError {
         let text = match message.as_str() {
             "mesa_inexistente" => "Só o Mestre da mesa põe imagens nos mapas dela.",
             "guia_grande" => "A imagem ficou grande demais: o máximo é 3 MB.",
-            "guias_demais" => "Esta mesa já tem 20 imagens de fundo, que é o máximo.",
-            "mesa_cheia" => {
-                "As imagens de fundo desta mesa já ocupam todo o espaço dela, de 40 MB."
+            "guias_demais" => {
+                "Esta mesa já tem 20 imagens de fundo, que é o máximo. Apague as sem uso, na lista dos mapas."
             }
-            "conta_cheia" => "As suas imagens de fundo já ocupam todo o seu espaço, de 100 MB.",
+            "mesa_cheia" => {
+                "As imagens de fundo desta mesa já ocupam todo o espaço dela, de 40 MB. Apague as sem uso, na lista dos mapas."
+            }
+            "conta_cheia" => {
+                "As suas imagens de fundo já ocupam todo o seu espaço, de 100 MB. Apague as sem uso, na lista dos mapas de cada mesa."
+            }
             // a função que o PostgREST não conhece
             _ if code.as_deref() == Some("PGRST202") => return Self::not_yet(),
             _ if *status >= 500 => return Self::unsure(),
@@ -130,6 +134,57 @@ pub fn reserve_guide_mutation(table_id: &str, file: &str, bytes: usize) -> Mutat
         "grid_reservar_guia",
         Some(json!({ "p_mesa": table_id, "p_arquivo": file, "p_bytes": bytes })),
     )
+}
+
+/// Uma imagem do balde.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuideFile {
+    /// O uuid dela.
+    pub file: String,
+    /// Quando foi enviada (a hora do banco, em ISO).
+    pub created: String,
+    pub size: u64,
+}
+
+/// As imagens da resposta. O que não tem nome de imagem não é desta tela.
+fn guide_files(body: &str) -> Option<Vec<GuideFile>> {
+    let all: Vec<Value> = serde_json::from_str(body).ok()?;
+    let one = |v: &Value| {
+        let file = v.get("name")?.as_str()?.strip_suffix(".webp")?;
+        let plain = |c: char| matches!(c, '0'..='9' | 'a'..='f' | '-');
+        (file.len() == 36 && file.chars().all(plain)).then(|| GuideFile {
+            file: file.to_owned(),
+            created: v
+                .get("created_at")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+            size: v
+                .pointer("/metadata/size")
+                .and_then(Value::as_u64)
+                .unwrap_or_default(),
+        })
+    };
+    Some(all.iter().filter_map(one).collect())
+}
+
+/// `list(pasta)`: `POST /storage/v1/object/list/<balde>`, da mais antiga à mais nova. A mesa tem no máximo 20.
+fn list_request(config: &Config, session: &Session, table_id: &str) -> Request {
+    let mut headers = auth_headers(config, session.access_token());
+    headers.push(("content-type".to_owned(), "application/json".to_owned()));
+    let body = json!({
+        "prefix": format!("{}/", table_id.to_ascii_lowercase()),
+        "limit": 100,
+        "offset": 0,
+        "sortBy": { "column": "created_at", "order": "asc" },
+    });
+    Request {
+        method: Method::Post,
+        url: api_url(config, &format!("/object/list/{BUCKET}")),
+        headers,
+        body: Some(body.to_string()),
+        bytes: None,
+    }
 }
 
 /// O lugar no balde, em minúsculas, como a política do banco o pede.
@@ -197,9 +252,38 @@ impl<T: Transport> Client<T> {
         let text = String::from_utf8_lossy(&bytes);
         Err(GuideError::from(&api_error(status, &text)))
     }
+
+    /// As imagens da mesa.
+    pub async fn guides(
+        &self,
+        session: &Session,
+        table_id: &str,
+    ) -> Result<Vec<GuideFile>, GuideError> {
+        let request = list_request(self.config(), session, table_id);
+        let r = send(self, request)
+            .await
+            .map_err(|e| GuideError::from(&e))?;
+        guide_files(&r.body).ok_or_else(GuideError::unsure)
+    }
+
+    /// Pede ao banco que apague a imagem. Ele deixa no lugar, calado, a que um mapa usa: quem diz se ela se foi é
+    /// [`Client::guides`].
+    pub async fn delete_guide(
+        &self,
+        session: &Session,
+        table_id: &str,
+        file: &str,
+    ) -> Result<(), GuideError> {
+        let path = guide_path(table_id, file)?;
+        let request = remove_request(self.config(), session, BUCKET, &[&path]);
+        send(self, request)
+            .await
+            .map(|_| ())
+            .map_err(|e| GuideError::from(&e))
+    }
 }
 
-/// O que o editor pede à sessão para a imagem de fundo.
+/// O que o editor e a lista dos mapas pedem à sessão para as imagens de fundo.
 pub trait GuideApi {
     fn send_guide(
         &self,
@@ -212,4 +296,13 @@ pub trait GuideApi {
         table_id: &str,
         file: &str,
     ) -> impl Future<Output = crate::Remote<Result<Vec<u8>, GuideError>>>;
+    fn guides(
+        &self,
+        table_id: &str,
+    ) -> impl Future<Output = crate::Remote<Result<Vec<GuideFile>, GuideError>>>;
+    fn delete_guide(
+        &self,
+        table_id: &str,
+        file: &str,
+    ) -> impl Future<Output = crate::Remote<Result<(), GuideError>>>;
 }

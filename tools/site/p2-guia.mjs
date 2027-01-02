@@ -4,6 +4,7 @@
 //   pôr         o que sai do computador é webp, sem os dados do arquivo nem o nome dele, e cabe no balde;
 //   mexer       a escala por dois pontos, mover, esconder, tirar e desfazer; salvar guarda o lugar, e reabrir a mostra;
 //   o sigilo    nem o texto do combate nem o arquivo baixado a levam, e os pacotes do combate não conhecem o balde;
+//   sem uso     na lista dos mapas, só a imagem antiga que nenhum mapa usa; ver, desistir, apagar, e a que o banco segura;
 //   sumida      o desenho abre igual, e dá para buscar de novo.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,7 +12,7 @@ import { join } from 'node:path';
 const OBJECT = '/storage/v1/object/mapas-guia/';
 const MARK = 'LUGAR-DA-FOTO';
 
-/** O balde de mentira: `my.guides` é o mapa do caminho aos bytes, ou nada, com ele desligado. */
+/** O balde de mentira: `my.guides` é o mapa do caminho aos bytes, ou nada, com ele desligado; `my.sent`, o do caminho à hora. */
 export function addGuideRoutes(fakeAuth, rpc, bankOf, table, denied) {
   const off = { status: 404, json: { code: 'PGRST202', details: null, hint: null, message: 'Could not find the function public.grid_reservar_guia' } };
   rpc('grid_reservar_guia', (a, d, my) => {
@@ -27,6 +28,7 @@ export function addGuideRoutes(fakeAuth, rpc, bankOf, table, denied) {
     if (path !== my.place) return { status: 403, json: { statusCode: '403', error: 'Unauthorized', message: 'new row violates row-level security policy' } };
     const start = entry.bytes.indexOf('RIFF');
     my.guides.set(path, entry.bytes.subarray(start, start + 8 + entry.bytes.readUInt32LE(start + 4)));
+    my.sent.set(path, new Date().toISOString());
     return { json: { Id: 'x', Key: `mapas-guia/${path}` } };
   });
   fakeAuth.route('GET', mine, ({ entry, session }) => {
@@ -34,9 +36,23 @@ export function addGuideRoutes(fakeAuth, rpc, bankOf, table, denied) {
     const got = bankOf(session).guides?.get(entry.path.slice(OBJECT.length));
     return got ? { raw: got, type: 'image/webp' } : { status: 400, json: { statusCode: '404', error: 'not_found', message: 'Object not found' } };
   });
+  fakeAuth.route('POST', (p) => p === '/storage/v1/object/list/mapas-guia', ({ entry, session }) => {
+    if (!session) return denied;
+    const my = bankOf(session);
+    const { prefix } = JSON.parse(entry.body);
+    const all = [...(my.guides ?? [])].filter(([path]) => path.startsWith(prefix));
+    return { json: all.map(([path, bytes]) => ({ name: path.slice(prefix.length), id: path, created_at: my.sent.get(path), metadata: { size: bytes.length, mimetype: 'image/webp' } })) };
+  });
+  // como a política do banco: a que um mapa usa fica, sem aviso
+  fakeAuth.route('DELETE', (p) => p === '/storage/v1/object/mapas-guia', ({ entry, session }) => {
+    if (!session) return denied;
+    const my = bankOf(session);
+    const gone = JSON.parse(entry.body).prefixes.filter((path) => !my.rows.some((r) => r.texto.includes(path.slice(-41, -5))) && my.guides.delete(path));
+    return { json: gone.map((name) => ({ name })) };
+  });
 }
 
-export async function checkGuide({ ctx, open, ev, ready, press, problem, bank, my, calls, base, master }) {
+export async function checkGuide({ ctx, open, ev, ready, dialogOpen, press, problem, bank, my, calls, base, master }) {
   const { rows, bodies } = bank;
   const id = '60000000-0000-4000-8000-0000000000f1';
   const texto = '{"desenho":1,"largura":2000,"altura":1500,"regioes":[],"muros":[],"beiras":[],"objetos":[]}';
@@ -100,6 +116,7 @@ export async function checkGuide({ ctx, open, ev, ready, press, problem, bank, m
 
   // ligado: o que chega é webp, sem os dados do arquivo
   my.guides = new Map();
+  my.sent = new Map();
   await act(page, 'ver-tudo');
   await press(page, '[data-ferramenta="escolher"]');
   await mouse(page, 'mousePressed', 100, 1400);
@@ -185,6 +202,54 @@ export async function checkGuide({ ctx, open, ev, ready, press, problem, bank, m
   my.guides.set(path, bytes);
   await act(bare, 'guia-buscar');
   await bare.waitFor("!!document.querySelector('[data-campo=\"guia-mostrar\"]')", 8000).catch(() => problem('buscar de novo não trouxe a imagem'));
+
+  // sem uso: a usada não aparece, a recente espera, e a antiga se vê e se apaga
+  const other = (n) => `${master}/${uuid.slice(0, -1)}${uuid.at(-1) === String(n) ? 'f' : n}.webp`;
+  const [old, late] = [other(1), other(2)];
+  my.sent.set(path, '2026-12-01T12:00:00.000Z');
+  for (const [p, when] of [[old, '2026-12-02T12:00:00.000Z'], [late, new Date().toISOString()]]) { my.guides.set(p, bytes); my.sent.set(p, when); }
+  const { page: list } = await open(`mesa/mapas?id=${master}`);
+  await ready(list);
+  await list.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  await list.waitFor("!document.getElementById('mapas-sobras').hidden", 15000).catch(() => problem('as imagens sem uso não apareceram na lista'));
+  const free = () => list.waitFor("!document.querySelector('#mapas-lista[aria-busy]')", 8000).catch(() => problem('a lista dos mapas ficou ocupada'));
+  const tell = async (want) => { if (!(await list.waitFor(`document.getElementById('mapas-sobras-fala').textContent === ${JSON.stringify(want)}`, 8000).then(() => true, () => false))) problem(`a fala das imagens é ${JSON.stringify(await ev(list, "document.getElementById('mapas-sobras-fala').textContent"))}, e não ${JSON.stringify(want)}`); await free(); };
+  const offered = () => ev(list, "[...document.querySelectorAll('[data-imagem]')].map((e) => e.dataset.imagem)");
+  const quiet = calls.length;
+  await press(list, '#mapas-sobras-ver');
+  await list.waitFor("!!document.querySelector('#mapas-sobras-lista > *')", 8000).catch(() => problem('as imagens sem uso não se conferiram'));
+  await free();
+  if (JSON.stringify(await offered()) !== JSON.stringify([old.slice(-41, -5)])) problem(`as imagens sem uso: ${JSON.stringify(await offered())}`);
+  if (!(await ev(list, "document.getElementById('mapas-sobras-lista').textContent")).includes('Há mais uma sem uso')) problem('a imagem recente não se anuncia');
+  if (calls.slice(quiet).some((c) => c.method === 'GET' && c.path.startsWith(OBJECT))) problem('conferir as imagens baixou alguma');
+  await press(list, '[data-sobra="ver"]');
+  await list.waitFor("document.querySelector('.mapa-sobra')?.naturalWidth === 1600", 8000).catch(() => problem('a imagem sem uso não se viu'));
+  await free();
+  await shot(list, 'guia-sem-uso');
+  await press(list, '[data-sobra="ver"]');
+  if (await ev(list, "!!document.querySelector('.mapa-sobra')")) problem('o segundo clique em Ver não guardou a imagem');
+  await press(list, '[data-sobra="apagar"]');
+  await dialogOpen(list);
+  await press(list, 'dialog.ui-dlg[open] .ui-dlg-cancelar');
+  await free();
+  if (!my.guides.has(old)) problem('desistir de apagar a imagem a apagou');
+  // um mapa passa a usá-la com a lista aberta
+  const row = rows().find((r) => r.id === id);
+  const text = row.texto;
+  row.texto = text.replace(uuid, old.slice(-41, -5));
+  await press(list, '[data-sobra="apagar"]');
+  await dialogOpen(list);
+  await press(list, 'dialog.ui-dlg[open] .ui-dlg-ok');
+  await tell('A imagem não foi apagada. Algum mapa passou a usá-la.');
+  row.texto = text;
+  await press(list, '#mapas-sobras-ver');
+  await tell('');
+  await press(list, '[data-sobra="apagar"]');
+  await dialogOpen(list);
+  await press(list, 'dialog.ui-dlg[open] .ui-dlg-ok');
+  await tell('Imagem apagada.');
+  if (my.guides.has(old) || !my.guides.has(path) || !my.guides.has(late)) problem(`depois de apagar, o balde tem ${JSON.stringify([...my.guides.keys()])}`);
+  if ((await offered()).length) problem('a imagem apagada ficou na lista');
   for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*(\/rpc\/grid_reservar_guia|\/mapas-guia\/)/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   return `imagem de fundo: ${bytes?.length} B`;
 }

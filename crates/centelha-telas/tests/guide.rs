@@ -16,7 +16,7 @@ use std::task::{Context, Poll, Waker};
 
 use centelha_mapas::Tool;
 use centelha_mapas::guide::{FileId, SIDE_MAX};
-use centelha_supabase::{GuideApi, GuideError, GuideFault, Remote};
+use centelha_supabase::{GuideApi, GuideError, GuideFault, GuideFile, Remote};
 use centelha_telas::mapas::guide::{
     CLEAR, Corner, Picture, SOURCE_BYTES_MAX, SOURCE_SIDE_MAX, corner_html, fetch, reductions,
     refuse_file, send,
@@ -55,6 +55,14 @@ impl GuideApi for Bank {
             Remote::NoSession => Remote::NoSession,
             Remote::Unreachable => Remote::Unreachable,
         }
+    }
+
+    async fn guides(&self, _: &str) -> Remote<Result<Vec<GuideFile>, GuideError>> {
+        panic!("o editor não lista as imagens")
+    }
+
+    async fn delete_guide(&self, _: &str, _: &str) -> Remote<Result<(), GuideError>> {
+        panic!("o editor não apaga imagem")
     }
 }
 

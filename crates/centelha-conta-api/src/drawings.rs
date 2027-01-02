@@ -3,7 +3,7 @@
 
 use centelha_supabase::{
     DrawingError, DrawingFault, DrawingSaved, DrawingsApi, Error, GuideApi, GuideError, GuideFault,
-    NotOpened, Remote, SessionStorage, TableDrawing, Transport, WholeDrawing, within,
+    GuideFile, NotOpened, Remote, SessionStorage, TableDrawing, Transport, WholeDrawing, within,
 };
 
 use crate::combats::{ANSWER_MS, OPEN_MS};
@@ -119,16 +119,15 @@ impl<T: Transport, S: SessionStorage> DrawingsApi for SessionApi<'_, T, S> {
 /// Como [`asked`], para a imagem.
 async fn carried<T: Transport, R>(
     transport: &T,
+    ms: f64,
     work: impl Future<Output = Result<R, GuideError>>,
 ) -> Result<R, GuideError> {
-    within(work, transport.sleep(IMAGE_MS))
-        .await
-        .unwrap_or_else(|| {
-            Err(GuideError::new(
-                GuideFault::Unsure,
-                "O servidor demorou a responder. Tente de novo.",
-            ))
-        })
+    within(work, transport.sleep(ms)).await.unwrap_or_else(|| {
+        Err(GuideError::new(
+            GuideFault::Unsure,
+            "O servidor demorou a responder. Tente de novo.",
+        ))
+    })
 }
 
 impl<T: Transport, S: SessionStorage> GuideApi for SessionApi<'_, T, S> {
@@ -140,7 +139,12 @@ impl<T: Transport, S: SessionStorage> GuideApi for SessionApi<'_, T, S> {
     ) -> Remote<Result<(), GuideError>> {
         with_session(self.auth(), self.client(), self.now(), async |s, _| {
             let c = self.client();
-            carried(c.transport(), c.send_guide(&s, table_id, file, bytes)).await
+            carried(
+                c.transport(),
+                IMAGE_MS,
+                c.send_guide(&s, table_id, file, bytes),
+            )
+            .await
         })
         .await
     }
@@ -148,7 +152,23 @@ impl<T: Transport, S: SessionStorage> GuideApi for SessionApi<'_, T, S> {
     async fn read_guide(&self, table_id: &str, file: &str) -> Remote<Result<Vec<u8>, GuideError>> {
         with_session(self.auth(), self.client(), self.now(), async |s, _| {
             let c = self.client();
-            carried(c.transport(), c.read_guide(&s, table_id, file)).await
+            carried(c.transport(), IMAGE_MS, c.read_guide(&s, table_id, file)).await
+        })
+        .await
+    }
+
+    async fn guides(&self, table_id: &str) -> Remote<Result<Vec<GuideFile>, GuideError>> {
+        with_session(self.auth(), self.client(), self.now(), async |s, _| {
+            let c = self.client();
+            carried(c.transport(), TEXT_MS, c.guides(&s, table_id)).await
+        })
+        .await
+    }
+
+    async fn delete_guide(&self, table_id: &str, file: &str) -> Remote<Result<(), GuideError>> {
+        with_session(self.auth(), self.client(), self.now(), async |s, _| {
+            let c = self.client();
+            carried(c.transport(), TEXT_MS, c.delete_guide(&s, table_id, file)).await
         })
         .await
     }

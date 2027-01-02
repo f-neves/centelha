@@ -19,6 +19,7 @@ pub mod guide;
 mod paint;
 #[cfg(target_arch = "wasm32")]
 mod picture;
+pub mod spare;
 #[cfg(target_arch = "wasm32")]
 mod studio;
 #[cfg(target_arch = "wasm32")]
@@ -53,6 +54,11 @@ pub mod ids {
     /// A fala dos botões, e o link que às vezes vem com ela.
     pub const SAID: &str = "mapas-fala";
     pub const LINK: &str = "mapas-link";
+    /// As imagens de fundo sem uso: a parte inteira, escondida até a lista chegar, o botão que as confere, a lista delas e a fala.
+    pub const SPARE: &str = "mapas-sobras";
+    pub const SPARE_FIND: &str = "mapas-sobras-ver";
+    pub const SPARE_LIST: &str = "mapas-sobras-lista";
+    pub const SPARE_SAID: &str = "mapas-sobras-fala";
     /// A parte da lista e a do editor: uma por vez.
     pub const LISTING: &str = "mapas-bloco";
     pub const EDITOR: &str = "mapa-editor";
@@ -137,6 +143,14 @@ pub trait Page {
     fn download(&self, name: &str, text: &str) -> bool;
     /// Um `id` novo (UUID).
     fn new_id(&self) -> String;
+    /// A fala das imagens sem uso, ao lado delas: a da lista fica longe, no alto.
+    fn spare_said(&self, text: &str);
+    /// Escreve a lista das imagens sem uso.
+    fn spares(&self, html: &str);
+    /// Mostra a imagem na linha dela.
+    fn picture(&self, file: &str, bytes: &[u8]);
+    /// Se a hora do banco, em ISO, passou há mais de um dia. A que não se lê, não.
+    fn day_old(&self, iso: &str) -> bool;
     fn replace(&self, url: &str);
     fn here(&self) -> String;
 }

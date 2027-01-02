@@ -141,4 +141,7 @@ fn the_image_has_its_own_time_and_may_have_arrived() {
     assert_eq!(fault(sent), GuideFault::Unsure);
     assert_eq!(fault(read.map(|_| ())), GuideFault::Unsure);
     assert_eq!((waits, more), (vec![IMAGE_MS], vec![IMAGE_MS]));
+    let (_, list) = with(None, async |a| a.guides("m1").await);
+    let (_, gone) = with(None, async |a| a.delete_guide("m1", "f1").await);
+    assert_eq!((list, gone), (vec![TEXT_MS], vec![TEXT_MS]));
 }

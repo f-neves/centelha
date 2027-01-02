@@ -15,8 +15,8 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use centelha_supabase::{
-    Bucket, Client, Config, Error, GuideError, GuideFault, Method, Request, Response, Session,
-    Transport,
+    Bucket, Client, Config, Error, GuideError, GuideFault, GuideFile, Method, Request, Response,
+    Session, Transport,
 };
 use serde_json::{Value, json};
 
@@ -221,4 +221,62 @@ fn the_image_comes_with_the_session_and_no_signed_address() {
         assert_eq!(sent.unwrap_err().fault, GuideFault::Refused);
         assert!(asked.is_empty() && more.is_empty());
     }
+}
+
+#[test]
+fn the_list_has_only_the_images_of_the_table() {
+    let list = |reply: (u16, Value)| run(&[reply], async |c, s| c.guides(s, TABLE).await);
+    let (out, asked) = list((
+        200,
+        json!([
+            { "name": format!("{FILE}.webp"), "id": "x", "created_at": "2027-01-01T10:00:00.000Z", "metadata": { "size": 2048 } },
+            { "name": ".emptyFolderPlaceholder", "id": "y" },
+            { "name": "abc.webp", "id": "z" },
+            { "name": "pasta", "id": null, "created_at": null, "metadata": null },
+            { "name": format!("{}.webp", FILE.to_uppercase()) },
+            { "name": "\"><img>-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp" },
+        ]),
+    ));
+    let one = GuideFile {
+        file: FILE.to_owned(),
+        created: "2027-01-01T10:00:00.000Z".to_owned(),
+        size: 2048,
+    };
+    assert_eq!(out.unwrap(), [one]);
+    assert_eq!(
+        (asked[0].method, asked[0].url.as_str()),
+        (
+            Method::Post,
+            "https://abc.supabase.co/storage/v1/object/list/mapas-guia"
+        )
+    );
+    assert_eq!(asked[0].header("authorization"), Some("Bearer tok"));
+    assert_eq!(asked[0].header("content-type"), Some("application/json"));
+    let body: Value = serde_json::from_str(asked[0].body.as_ref().unwrap()).unwrap();
+    assert_eq!(body["prefix"], "60000000-0000-4000-8000-00000000000a/");
+    assert_eq!(body["limit"], 100);
+    for (reply, fault) in [
+        ((200, json!({})), GuideFault::Unsure),
+        (stored(400, "404", "Bucket not found"), GuideFault::NotYet),
+        (stored(500, "500", "x"), GuideFault::Unsure),
+    ] {
+        assert_eq!(list(reply).0.unwrap_err().fault, fault);
+    }
+}
+
+#[test]
+fn only_the_named_image_is_deleted() {
+    let (out, asked) = run(&[(200, json!([]))], async |c, s| {
+        c.delete_guide(s, TABLE, FILE).await
+    });
+    assert_eq!((out, asked.len()), (Ok(()), 1));
+    assert_eq!(asked[0].method, Method::Delete);
+    assert!(asked[0].url.ends_with("/storage/v1/object/mapas-guia"));
+    let body: Value = serde_json::from_str(asked[0].body.as_ref().unwrap()).unwrap();
+    let path = format!("60000000-0000-4000-8000-00000000000a/{FILE}.webp");
+    assert_eq!(body, json!({ "prefixes": [path] }));
+    let (out, asked) = run(&[(200, json!([]))], async |c, s| {
+        c.delete_guide(s, TABLE, "../x").await
+    });
+    assert!(out.is_err() && asked.is_empty());
 }

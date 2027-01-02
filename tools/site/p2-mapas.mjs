@@ -28,7 +28,7 @@ const BLANK = '{"desenho":1,"largura":2000,"altura":1500,"regioes":[],"muros":[]
  */
 const banks = new WeakMap();
 const bankOf = (session) => {
-  if (!banks.has(session)) banks.set(session, { off: false, next: {}, rows: [], guides: null });
+  if (!banks.has(session)) banks.set(session, { off: false, next: {}, rows: [], guides: null, sent: new Map() });
   return banks.get(session);
 };
 
@@ -175,7 +175,7 @@ export async function checkMaps({ ctx, wasmAsked, base, open, ev, ready, dialogO
   const bank = { rows: () => my.rows, fail: (name, how) => { my.next[name] = how; }, bodies };
   const edited = await checkEditor({ ctx, open, ev, ready, dialogOpen, press, problem, bank, master });
 
-  const guided = await checkGuide({ ctx, open, ev, ready, press, problem, bank, my, calls, base, master });
+  const guided = await checkGuide({ ctx, open, ev, ready, dialogOpen, press, problem, bank, my, calls, base, master });
 
   // o jogador: a frase, e nenhum pedido dos desenhos
   const shown = (p) => ev(p, `({ text: document.getElementById('mapas-lista').textContent, form: ${form}, erro: !document.getElementById('mesa-erro').hidden })`);

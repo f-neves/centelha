@@ -10,7 +10,7 @@ use centelha_supabase::{
     ChangeError, Client, CombatsApi, Config, ConfigRead, ConfigSaved, Created, Deleted, DiaryApi,
     DiaryContext, DiaryEdit, DrawingError, DrawingSaved, DrawingsApi, FetchTransport, FichaApi,
     FileItem, FileList, FileUpload, FilesApi, FlowOutcome, GroupApi, GroupChange, GroupContext,
-    GroupRead, GuideApi, GuideError, HooksRead, ImageCache, LinkAdd, LinkResult, Loaded,
+    GroupRead, GuideApi, GuideError, GuideFile, HooksRead, ImageCache, LinkAdd, LinkResult, Loaded,
     MasterTables, MembersRead, MesasApi, NameCache, NotOpened, NotesRead, OpenTarget, Opened,
     PortraitUpload, PreferencesApi, QuickNotesRead, ReleasedRead, Remote, RosterApi, RosterContext,
     RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage, SessionsRead, SharedCombat,
@@ -309,6 +309,14 @@ impl GuideApi for BrowserApi {
 
     async fn read_guide(&self, table_id: &str, file: &str) -> Remote<Result<Vec<u8>, GuideError>> {
         self.session_api().read_guide(table_id, file).await
+    }
+
+    async fn guides(&self, table_id: &str) -> Remote<Result<Vec<GuideFile>, GuideError>> {
+        self.session_api().guides(table_id).await
+    }
+
+    async fn delete_guide(&self, table_id: &str, file: &str) -> Remote<Result<(), GuideError>> {
+        self.session_api().delete_guide(table_id, file).await
     }
 }
 

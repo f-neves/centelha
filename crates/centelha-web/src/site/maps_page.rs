@@ -161,6 +161,13 @@ pub(super) fn body(base: &str) -> impl IntoView + use<> {
             </form>
             <p class="nota-mini"><span id="mapas-fala" role="status"></span>" "<a id="mapas-link" href="#" hidden></a></p>
             <div id="mapas-lista"><p class="vazio">"Carregando os mapas…"</p></div>
+            <div id="mapas-sobras" hidden>
+                <h3>"Imagens de fundo sem uso"</h3>
+                <p class="nota-mini">"Trocar ou tirar a imagem de um mapa não a apaga. Cada mesa guarda até 20 imagens e 40 MB."</p>
+                <p><button id="mapas-sobras-ver" class="btn mini" type="button">"Procurar as sem uso"</button>" "
+                    <span id="mapas-sobras-fala" class="nota-mini" role="status"></span></p>
+                <div id="mapas-sobras-lista"></div>
+            </div>
         </section>
         {editor()}
     }
