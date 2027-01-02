@@ -4,7 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use centelha_supabase::{DrawingsApi, OpenedTable, TableDrawing};
+use centelha_supabase::{DrawingsApi, GuideApi, OpenedTable, TableDrawing};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -261,7 +261,7 @@ async fn read_file(file: &File) -> Option<String> {
 }
 
 /// Monta a página, depois do cabeçalho da mesa. Só o Mestre chega ao banco.
-pub async fn montar<A: DrawingsApi + 'static>(
+pub async fn montar<A: DrawingsApi + GuideApi + 'static>(
     doc: &Document,
     base: &str,
     table: &OpenedTable,

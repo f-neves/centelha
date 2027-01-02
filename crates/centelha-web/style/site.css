@@ -3313,7 +3313,7 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 /* a fala guarda o lugar dela: se ele abrisse no meio de um clique, o desenho saía de baixo do ponteiro */
 .mapa-dito { min-height: 1.6em; }
 .mapa-barra { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; margin-bottom: .5rem; }
-.mapa-barra [aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
+.mapa-barra [aria-pressed='true'], #mapa-quadro [aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
 .mapa-barra [aria-disabled='true'] { opacity: .55; cursor: default; }
 .mapa-mesa { display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: .8rem; }
 #mapa-tela { display: block; width: 100%; height: min(72vh, 48rem); min-height: 20rem; border: 1px solid var(--panel-border); border-radius: var(--r-sm); touch-action: none; cursor: crosshair; }
@@ -3324,6 +3324,7 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .mapa-lado label.chk { display: flex; margin-bottom: .3rem; }
 .mapa-lado select { min-width: 0; max-width: 9rem; }
 #mapa-quadro { min-height: 15rem; }
+#mapa-quadro .bloco-acoes { margin: .35rem 0; }
 #mapa-erros { max-height: 16rem; overflow: auto; }
 #mapa-erros ul { list-style: none; margin: 0; padding: 0; }
 #mapa-erros li { padding: .2rem 0; border-bottom: 1px dotted var(--rule); }

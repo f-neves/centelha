@@ -14,8 +14,11 @@
 #[cfg(target_arch = "wasm32")]
 mod browser;
 pub mod editor;
+pub mod guide;
 #[cfg(target_arch = "wasm32")]
 mod paint;
+#[cfg(target_arch = "wasm32")]
+mod picture;
 #[cfg(target_arch = "wasm32")]
 mod studio;
 #[cfg(target_arch = "wasm32")]
@@ -23,7 +26,7 @@ pub use browser::montar;
 
 use std::future::Future;
 
-use centelha_mapas::file::{MAX_BYTES, read, write};
+use centelha_mapas::file::{MAX_BYTES, read, without_guide, write};
 use centelha_mapas::make::{combat_text, download_text, from_map_text};
 use centelha_mapas::{Drawing, Opened, Problem};
 use centelha_supabase::{
@@ -66,6 +69,8 @@ pub mod ids {
     pub const CANVAS: &str = "mapa-tela";
     pub const PANEL: &str = "mapa-quadro";
     pub const NOTES: &str = "mapa-erros";
+    /// O campo que escolhe a imagem de fundo.
+    pub const IMAGE: &str = "mapa-imagem";
 }
 
 /// O maior arquivo que a página lê, em bytes. O `mapa.json` é mais comprido que o desenho dele, que tem o teto do banco.
@@ -522,28 +527,28 @@ impl<P: Page, A: DrawingsApi> Desk<'_, P, A> {
         .await
     }
 
-    /// Entrega o arquivo: o `mapa.json`, se o mapa serve; senão, o desenho. A imagem do Mestre não vai. O trancado vai como está
-    /// guardado.
+    /// Entrega o arquivo: o `mapa.json`, se o mapa serve; senão, o desenho. O trancado vai como está guardado. A imagem do Mestre
+    /// não vai em nenhum.
     fn hand(&self, name: &str, text: &str) {
-        let mut image = "";
+        let bare = without_guide(text);
+        let image = if bare.is_some() {
+            " A imagem de fundo não vai no arquivo."
+        } else {
+            ""
+        };
         let (out, said) = match read(text) {
-            Ok(o) if !o.locked => {
-                if o.drawing.guide.is_some() {
-                    image = " A imagem de fundo não vai no arquivo.";
-                }
-                match download_text(&o.drawing, name) {
-                    Ok(map) => (map, format!("Mapa baixado: {name}.")),
-                    Err(problems) => (
-                        write(&o.drawing, Some(name)),
-                        format!(
-                            "Mapa baixado como desenho, porque ainda não serve para um combate: {name}. {}",
-                            problems_text(&problems)
-                        ),
+            Ok(o) if !o.locked => match download_text(&o.drawing, name) {
+                Ok(map) => (map, format!("Mapa baixado: {name}.")),
+                Err(problems) => (
+                    write(&o.drawing, Some(name)),
+                    format!(
+                        "Mapa baixado como desenho, porque ainda não serve para um combate: {name}. {}",
+                        problems_text(&problems)
                     ),
-                }
-            }
+                ),
+            },
             _ => (
-                text.to_owned(),
+                bare.unwrap_or_else(|| text.to_owned()),
                 format!(
                     "Mapa baixado como está guardado: {name}. Ele tem algo que esta versão do editor não conhece."
                 ),

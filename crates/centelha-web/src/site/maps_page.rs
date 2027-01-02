@@ -122,6 +122,8 @@ fn editor() -> impl IntoView {
                         aria-describedby="mapa-ajuda"></canvas>
                     <div class="mapa-lado">
                         <div id="mapa-quadro" role="group" aria-label="O que está escolhido"></div>
+                        <input type="file" id="mapa-imagem" accept="image/png,image/jpeg,image/webp,image/avif,image/gif"
+                            aria-label="Imagem de fundo" hidden/>
                         <h3>"Conferência"</h3>
                         <div id="mapa-erros"></div>
                     </div>

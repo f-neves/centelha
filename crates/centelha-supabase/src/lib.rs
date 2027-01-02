@@ -77,6 +77,7 @@ mod table_combats;
 mod table_creatures;
 mod table_drawings;
 mod table_files_page;
+mod table_guides;
 mod table_open;
 mod table_rpc;
 mod tables_page;
@@ -233,6 +234,7 @@ pub use table_files_page::{
     register_file_mutation, register_link_mutation, table_file_path, table_files_query,
     table_files_view,
 };
+pub use table_guides::{GUIDE_BYTES_MAX, GuideApi, GuideError, GuideFault, reserve_guide_mutation};
 pub use table_open::{
     MASTER_TEXT, NO_TABLE_TEXT, NOT_FOUND_TEXT as TABLE_NOT_FOUND_TEXT, NameCache,
     NameRow as ProfileNameRow, OpenTableRow, OpenedTable, PLAYER_TAB, PLAYER_TEXT, RoleRow,

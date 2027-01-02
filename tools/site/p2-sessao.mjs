@@ -145,10 +145,14 @@ export async function startFakeAuth() {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     const origin = req.headers.origin ?? '*';
-    let body = '';
-    for await (const chunk of req) body += chunk;
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const bytes = Buffer.concat(chunks);
+    const body = bytes.toString('utf8');
     const bearer = (req.headers.authorization ?? '').replace(/^Bearer\s+/i, '');
     const entry = { method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), token: bearer || null, body, apikey: req.headers.apikey === FAKE_ANON };
+    // os bytes do envio de um arquivo, que o texto estragaria. Fora do que se imprime
+    Object.defineProperty(entry, 'bytes', { value: bytes });
     if (req.method === 'OPTIONS') {
       res.writeHead(204, cors(origin)).end();
       return;

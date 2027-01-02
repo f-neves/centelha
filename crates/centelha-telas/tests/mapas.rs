@@ -528,6 +528,18 @@ fn the_guide_stays_at_the_table() {
         click(&page, &bank, Act::Copy).unwrap();
         assert!(bank.maps.borrow()[0].1.contains(ID));
     }
+    // o trancado vai como está, e também sem ela
+    let locked = tavern().replacen('{', r#"{"luzes":[1],"#, 1);
+    let (page, bank) = (
+        Paper::default(),
+        Bank::with(&[("a", "Torre", &image(&locked))]),
+    );
+    click(&page, &bank, Act::Download);
+    assert_eq!(page.files.borrow()[0].1, locked);
+    assert!(
+        page.last()
+            .ends_with(" A imagem de fundo não vai no arquivo.")
+    );
     let (page, bank) = (Paper::default(), Bank::default());
     open_file(&page, &bank, "x.json", Some(&image(&tavern()))).unwrap();
     assert_eq!(bank.maps.borrow()[0].1, tavern());

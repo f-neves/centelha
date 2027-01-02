@@ -13,11 +13,11 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use centelha_conta_api::combats::{ANSWER_MS, OPEN_MS};
-use centelha_conta_api::drawings::TEXT_MS;
+use centelha_conta_api::drawings::{IMAGE_MS, TEXT_MS};
 use centelha_conta_api::tables::SessionApi;
 use centelha_supabase::{
-    Auth, Client, Config, DrawingError, DrawingFault, DrawingsApi, Error, MemoryStorage, Remote,
-    Request, Response, SessionStorage, Transport, storage_key,
+    Auth, Client, Config, DrawingError, DrawingFault, DrawingsApi, Error, GuideApi, GuideError,
+    GuideFault, MemoryStorage, Remote, Request, Response, SessionStorage, Transport, storage_key,
 };
 use serde_json::json;
 
@@ -128,4 +128,17 @@ fn a_bank_that_never_answers_lets_go_and_may_have_kept_it() {
 fn an_answer_in_time_is_the_answer() {
     let (list, _) = with(Some("[]"), async |a| a.drawings("m1").await);
     assert!(matches!(list, Remote::Ready(Ok(rows)) if rows.is_empty()));
+}
+
+#[test]
+fn the_image_has_its_own_time_and_may_have_arrived() {
+    let fault = |out: Result<(), GuideError>| out.unwrap_err().fault;
+    let (sent, waits) = with(None, async |a| a.send_guide("m1", "f1", b"x").await);
+    let (read, more) = with(None, async |a| a.read_guide("m1", "f1").await);
+    let (Remote::Ready(sent), Remote::Ready(read)) = (sent, read) else {
+        panic!("havia sessão");
+    };
+    assert_eq!(fault(sent), GuideFault::Unsure);
+    assert_eq!(fault(read.map(|_| ())), GuideFault::Unsure);
+    assert_eq!((waits, more), (vec![IMAGE_MS], vec![IMAGE_MS]));
 }
