@@ -163,8 +163,8 @@ proptest! {
             for side in [len(0, 1), len(2, 3)] {
                 prop_assert!((side - i64::from(o.height)).abs() <= 2, "{side}");
             }
-            // entre o lado menor e a diagonal do contorno de pé
-            prop_assert!((39..=180).contains(&t.height), "{}", t.height);
+            // entre o lado menor e a diagonal do contorno de pé. Cada canto arredonda até 0,71 cm, e a cadeira de 40 chega a 38
+            prop_assert!((38..=180).contains(&t.height), "{}", t.height);
         }
     }
 
