@@ -183,6 +183,13 @@ const mexeEmCaido = (e: Evento) =>
   /"tipo":"(caida|de_pe|levantar)"/.test(JSON.stringify(e)) ||
   (["vida", "nao_desmaia"].includes(e.tipo) && (e.caiu === true || Array.isArray(e.de_pe))) || desmaiada(comoFicou(e));
 export const temCaido = (eventos: Evento[]) => eventos.some(mexeEmCaido);
+/**
+ * O evento deixa alguém (ou a `peca`) Caído por cair do alto sem achar lugar? Fica fora do `temCaido`: quem perde o apoio com a chave
+ * desligada cai do mesmo jeito, e recusar o evento prenderia o Tick. Só conta para quem caiu poder se levantar.
+ */
+const caiuSemLugar = (e: Evento, peca?: unknown) =>
+  e.tipo === "despencou" && Array.isArray(e.quedas) &&
+  e.quedas.some((q: { peca?: unknown; caida?: unknown }) => q.caida === true && (peca === undefined || q.peca === peca));
 /** O evento dá, muda ou tira a Vida de uma peça? */
 const mexeNaVida = (e: Evento) => e.tipo === "vida" || comoFicou(e)?.vida !== undefined;
 
@@ -198,7 +205,7 @@ function pedidoDeCaido(texto: string): { tipo: "cair" | "levantar"; peca: unknow
 
 /** Alguém já caiu, se levantou ou teve Vida neste combate? Lê o histórico inteiro. */
 const jaTeveCaido = async (deps: Deps, combate: string) =>
-  ((await deps.banco.historico(combate, 0))?.eventos ?? []).some((e) => mexeEmCaido(e) || mexeNaVida(e));
+  ((await deps.banco.historico(combate, 0))?.eventos ?? []).some((e) => mexeEmCaido(e) || mexeNaVida(e) || caiuSemLugar(e));
 
 /**
  * O mesmo, só da peça do jogador (o papel e a chave da carga; `numero` é o da vista dele). Da peça de outro, a resposta contaria que
@@ -210,7 +217,8 @@ async function jaTeveCaidoDoJogador(deps: Deps, combate: string, carga: Carga, n
   const { peca } = JSON.parse(deps.motor.peca_do_numero(carga.chave ?? "", "jogadores", numero));
   const dela = eventos.filter((e) => peca !== undefined && e.peca === peca);
   const posta = dela.findLast((e) => e.tipo === "colocada")?.corpo as { dono?: unknown } | undefined;
-  return `jogador:${posta?.dono}` === carga.papel && dela.some((e) => mexeEmCaido(e) || mexeNaVida(e));
+  const caiu = dela.some((e) => mexeEmCaido(e) || mexeNaVida(e)) || (peca !== undefined && eventos.some((e) => caiuSemLugar(e, peca)));
+  return `jogador:${posta?.dono}` === carga.papel && caiu;
 }
 
 /**

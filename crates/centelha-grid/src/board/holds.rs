@@ -14,7 +14,7 @@ use crate::ground::Ground;
 use crate::hash::Canonical;
 use crate::map::{DoorState, Map, Room};
 use crate::path::Wall;
-use crate::run::Run;
+use crate::run::{Part, Run, Runs};
 use crate::stance::Stance;
 
 /// Até onde se sobe o muro sem topo num mapa sem teto, em cm do chão: a altura em que a tela o desenha.
@@ -109,22 +109,27 @@ pub fn foot(wall: &Wall, face: Face, along: i32, radius: i32) -> Option<Point> {
 /// O `pos` de quem está no lugar `along` do muro `wall` do mapa: o [`foot`] na parede inteira, que pode continuar em outros muros da mesma
 /// reta. É o que o estado guarda. Num muro sozinho, só na diagonal e do maior x ao menor os dois podem diferir, em 1 cm.
 pub fn foot_on(map: &Map, wall: usize, face: Face, along: i32, radius: i32) -> Option<Point> {
-    let w = map.walls().get(wall)?;
+    foot_of(&Runs::new(map.walls()), (wall, face, along), radius)
+}
+
+/// O [`foot_on`], com as paredes que já se conhecem.
+fn foot_of(runs: &Runs<'_>, (wall, face, along): (usize, Face, i32), radius: i32) -> Option<Point> {
+    let w = runs.walls().get(wall)?;
     if w.a().x() == w.b().x() || w.a().y() == w.b().y() {
         // reto, o lugar é inteiro, e o da parede é o do muro
         return foot(w, face, along, radius);
     }
-    let run = Run::of(map.walls(), wall)?;
-    foot_in(&run, (wall, face, along), radius)
+    let (run, part) = runs.get(wall)?;
+    foot_in(&run, part, (face, along), radius)
 }
 
-/// O [`foot`] na parede `run` inteira, do lugar `along` do muro `wall` dela.
+/// O [`foot`] na parede `run` inteira, do lugar `along` do pedaço `part` dela.
 pub(crate) fn foot_in(
     run: &Run,
-    (wall, face, along): (usize, Face, i32),
+    part: Part,
+    (face, along): (Face, i32),
     radius: i32,
 ) -> Option<Point> {
-    let part = run.part(wall)?;
     let (face, along) = (part.shift.face(face), part.shift.at(along));
     part.has(along)
         .then(|| foot(&run.axis, face, along, radius))?
@@ -208,14 +213,14 @@ pub(super) fn is_plain(board: &Board, map: &Map, wall: usize) -> bool {
 
 /// Se o apoio serve à peça em `at`: o muro existe, não é porta nem janela que o grupo conheça, vai até ali e bate com o `pos`; ou o teto
 /// é o daquele ponto, e a peça pode ir a ele. A secreta fechada que o grupo não conhece é o muro que parece: recusar a contaria.
+///
+/// `map` é o mapa sem os objetos ([`Map::bare`]), que em jogo também viram muro e chão, e não servem de apoio; `runs`, as paredes dele.
 pub(super) fn holds(
     board: &Board,
-    map: &Map,
+    (map, runs): (&Map, &Runs<'_>),
     (body, at): (&Piece, Point),
     climber: &Climber,
 ) -> bool {
-    // os objetos em jogo também viram muro e chão, e não servem de apoio
-    let map = &*map.bare();
     match climber.hold {
         None => true,
         // o piso de outra região pode estar acima do teto
@@ -237,16 +242,18 @@ pub(super) fn holds(
             let (low, high) = span(&map.room(), w, at);
             is_plain(board, map, wall)
                 && (low..=high).contains(&z)
-                && foot_on(map, wall, face, along, body.pass_radius()) == Some(at)
+                && foot_of(runs, (wall, face, along), body.pass_radius()) == Some(at)
         }
     }
 }
 
 /// O apoio de cada peça serve no mapa.
 pub(super) fn fits(board: &Board, map: &Map) -> bool {
+    let map = &*map.bare();
+    let runs = Runs::new(map.walls());
     board.climbers.iter().all(|(&id, c)| {
         let body = board.pieces.get(id);
-        body.is_some_and(|p| holds(board, map, (p, p.pos), c))
+        body.is_some_and(|p| holds(board, (map, &runs), (p, p.pos), c))
     })
 }
 
@@ -264,7 +271,7 @@ pub(super) fn check(board: &Board) -> bool {
 /// A peça foi para `to`, no apoio `hold`, ou no chão. `false`, e nada muda, se ela não tem como estar ali.
 pub(super) fn settle(
     board: &mut Board,
-    map: &Map,
+    map: (&Map, &Runs<'_>),
     (piece, to): (u32, Point),
     hold: Option<Hold>,
 ) -> bool {
@@ -338,6 +345,8 @@ pub(super) fn let_go(
         EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. } => &more.climbs[..],
         _ => &[],
     };
+    let map = &*map.bare();
+    let runs = Runs::new(map.walls());
     // quem subiu neste evento também: o apoio dele serviu antes de a porta se abrir
     let before = |id: u32| before.iter().find(|b| b.0 == id).map(|b| b.1);
     for (id, at) in held(board) {
@@ -347,7 +356,7 @@ pub(super) fn let_go(
             continue;
         };
         let stays = board.pieces.get(id).is_some_and(|p| {
-            (told || p.pos == at) && p.standing && holds(board, map, (p, p.pos), &c)
+            (told || p.pos == at) && p.standing && holds(board, (map, &runs), (p, p.pos), &c)
         }) && !vitals::is_faint(board, id);
         if !stays {
             board.climbers.insert(id, Climber { hold: None, ..c });

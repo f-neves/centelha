@@ -19,6 +19,7 @@ use super::{
 use crate::clock::{ActionKind, ClockEvent, PieceClock};
 use crate::map::Map;
 use crate::path::check_path;
+use crate::run::Runs;
 use crate::tick::Order;
 
 /// O histórico mais longo, em bytes de JSON, em que se procura a mudança de uma peça. O custo segue o tamanho do texto, e
@@ -355,7 +356,9 @@ fn back(
     // o apoio pode não existir mais: a porta secreta que o grupo passou a conhecer. A peça volta ao chão, onde estava
     let state = state.map(|mut s| {
         let there = (&s.body, s.body.pos);
-        let lost = |c: &Climber| !holds::holds(board, map, there, c);
+        let bare = &*map.bare();
+        let runs = Runs::new(bare.walls());
+        let lost = |c: &Climber| !holds::holds(board, (bare, &runs), there, c);
         if s.climber.as_ref().is_some_and(lost) {
             s.climber = s.climber.map(|c| Climber { hold: None, ..c });
         }
@@ -485,6 +488,8 @@ pub(super) fn apply_back(
                 b.climbers.insert(id, c);
             }
             let door = b.clock.at_doors().find(|d| d.0 == id);
+            let bare = &*map.bare();
+            let runs = Runs::new(bare.walls());
             let fits = (!new || b.pieces.len() <= MAX_PIECES)
                 && s.body.is_valid()
                 && s.time.as_ref().is_none_or(PieceClock::is_valid)
@@ -493,7 +498,7 @@ pub(super) fn apply_back(
                     .is_none_or(|o| use_fits(&b, map, id, o) && climbs::serves(&b, map, id, o))
                 && door.is_none_or(|(_, wall, what)| may_use(&b, map, id, (wall, what)))
                 && (s.climber.as_ref())
-                    .is_none_or(|c| holds::holds(&b, map, (&s.body, s.body.pos), c));
+                    .is_none_or(|c| holds::holds(&b, (bare, &runs), (&s.body, s.body.pos), c));
             if !fits {
                 return false;
             }

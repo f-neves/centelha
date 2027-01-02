@@ -63,7 +63,7 @@ use crate::hash::Canonical;
 use crate::known::FloorEye;
 use crate::map::{DoorState, Map, Opening};
 use crate::path::{Wall, check_path};
-use crate::run::Run;
+use crate::run::Runs;
 use crate::sight::{Eye, Sight, Viewer};
 use crate::tick::Order;
 use crate::timing::TimingPhase;
@@ -460,7 +460,7 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
         let (line, speed) = match order {
             Order::Climb { route, speed } => {
                 let solid = solid.get_or_insert_with(|| solid_walls(&players));
-                let hides = passes_through(map, solid, (q.pos, q.radius), route);
+                let hides = passes_through(map, faces.runs(), solid, (q.pos, q.radius), route);
                 let told = faces.order_out(route, hold).filter(|_| !hides);
                 let speed = *speed;
                 let parked = Order::GoAlong {
@@ -777,6 +777,7 @@ pub fn solid_walls(players: &Map) -> Vec<Wall> {
 /// por cima do muro que não chega até ele passa qualquer um.
 fn passes_through(
     map: &Map,
+    runs: &Runs<'_>,
     walls: &[Wall],
     (mut at, radius): (Point, i32),
     route: &[Way],
@@ -786,8 +787,8 @@ fn passes_through(
             Way::Floor(points) | Way::Ceiling(points) => points,
             Way::Wall { wall, face, points } => {
                 // o fim do trecho pode ficar em outro muro da mesma parede. Além dela, a peça não passa dali
-                let end = Run::of(map.walls(), *wall).and_then(|run| {
-                    let shift = run.part(*wall)?.shift;
+                let end = runs.get(*wall).and_then(|(run, part)| {
+                    let shift = part.shift;
                     let along = shift.at(points.last()?.0);
                     foot(&run.axis, shift.face(*face), along, radius)
                 });

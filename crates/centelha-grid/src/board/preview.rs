@@ -47,6 +47,7 @@ use crate::clock::{ById, Clock, Pace, PieceClock};
 use crate::door::DoorRefusal;
 use crate::geometry::Point;
 use crate::map::{Map, OpeningKind};
+use crate::run::Runs;
 use crate::tick::Order;
 use crate::wounds::Wounds;
 
@@ -54,6 +55,7 @@ use crate::wounds::Wounds;
 pub fn board_of(view: &View, players: &Map) -> Board {
     let mut b = Board::new(players, view.mode);
     let mut times: ById<PieceClock> = ById::new();
+    let runs = Runs::new(players.walls());
     for q in &view.pieces {
         let own = q.own.as_ref();
         b.pieces.insert(
@@ -98,7 +100,7 @@ pub fn board_of(view: &View, players: &Map) -> Board {
         let climber = b
             .pieces
             .get(q.piece)
-            .and_then(|p| shown::climber(players, p, climbing, q.hold));
+            .and_then(|p| shown::climber(&runs, p, climbing, q.hold));
         if let Some(c) = climber {
             b.climbers.insert(q.piece, c);
         }

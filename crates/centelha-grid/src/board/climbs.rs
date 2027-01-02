@@ -431,6 +431,8 @@ pub(super) fn fit(
     climbs: &[(u32, Rested)],
     positions: &[(u32, Point)],
 ) -> bool {
+    let bare = &*map.bare();
+    let runs = Runs::new(bare.walls());
     climbs.windows(2).all(|w| w[0].0 < w[1].0)
         && climbs.iter().all(|(id, r)| {
             let ordered = matches!(board.orders.get(*id), Some(Order::Climb { .. }));
@@ -439,7 +441,8 @@ pub(super) fn fit(
                 let mut c = *board.climbers.get(*id)?;
                 c.hold = r.hold;
                 let up = p.standing && !vitals::is_faint(board, *id);
-                let holds = (r.hold.is_none() || up) && holds::holds(board, map, (p, at), &c);
+                let holds =
+                    (r.hold.is_none() || up) && holds::holds(board, (bare, &runs), (p, at), &c);
                 Some(holds && drawn_fits(r.hold, &r.legs, Some(at)))
             };
             ordered && fits() == Some(true)
@@ -453,9 +456,11 @@ pub(super) fn settle(
     climbs: &[(u32, Rested)],
     positions: &[(u32, Point)],
 ) {
+    let map = &*map.bare();
+    let runs = Runs::new(map.walls());
     for (id, r) in climbs {
         if let Some(at) = end_of(board, positions, *id) {
-            holds::settle(board, map, (*id, at), r.hold);
+            holds::settle(board, (map, &runs), (*id, at), r.hold);
         }
     }
 }

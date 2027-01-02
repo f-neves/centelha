@@ -6,6 +6,7 @@
 //  * o combate que já tem quem escale segue sem a chave;
 //  * `por_peca` põe a criatura com a escalada da fonte, ou com a que o Mestre diz; com a chave desligada, sem ela;
 //  * o jogador dá a ordem por trechos à peça dele;
+//  * quem cai do alto sem achar lugar fica Caído mesmo com a `MESA_CAIDO` desligada, e depois se levanta;
 //  * a conta de `combates_com_parede.sql` acha o combate que a função de antes não lê.
 
 import { OBJETOS_DESLIGADOS, PAREDE_DESLIGADA } from "./nucleo.ts";
@@ -156,5 +157,40 @@ Deno.test("o jogador dá a ordem por trechos à peça dele que escala, e a que n
     assertEquals((await ordena(2)).recusa, "ordem_invalida");
   } finally {
     await c.parar();
+  }
+});
+
+Deno.test("quem perde o apoio sem ter onde parar fica Caído com a chave do caído desligada, e se levanta", dentro, async () => {
+  const conta = Deno.readTextFileSync(new URL("../../../../../supabase/tests/combates_com_caidos.sql", FIXTURES)).replace(/^--.*$/gm, "");
+  // uma cela de 70 cm com uma secreta em cima: só cabe uma peça de pé, e quem escala é baixo para caber na parede
+  const cantos = [[260, 160], [340, 160], [340, 240], [260, 240], [260, 160]];
+  const { muros } = JSON.parse(MAPA_TEXTO);
+  const secreta = muros.length;
+  const cela = cantos.slice(1).map((ate, i) => ({
+    de: cantos[i], ate, espessura: 10, ...(i === 0 ? { tipo: "porta", estado: "fechada", secreta: true, quem_abre: "mestre" } : { tapa: true }),
+  }));
+  for (const quem of ["mestre", "jogador"]) {
+    const c = await cena(LIGADA, comTeto({ muros: [...muros, ...cela] }));
+    try {
+      await c.faz({ ...PECA_1, corpo: { ...PECA_1.corpo, altura: 50, escalada: ESCALADA } });
+      await c.faz({ v: 1, tipo: "iniciativa", rolagens: [{ peca: 1, iniciativa: 12, d6: 4 }] });
+      const trechos = [{ em: "chao", pontos: [[300, 190]] }, { em: "parede", muro: secreta, lado: "direita", pontos: [[40, 400]] }];
+      await c.faz({ v: 1, tipo: "ordem", peca: 1, ordem: { tipo: "trechos", trechos, passo: 200 } });
+      for (let n = 0; n < 8; n++) await c.faz({ v: 1, tipo: "fechar_tick" });
+      await c.faz({ ...PECA_1, peca: 5, corpo: { ...PECA_1.corpo, dono: "mestre" } });
+      c.deps.nucleo.config = { ...c.deps.nucleo.config, caido: false };
+      const eventos = await c.faz({ v: 1, tipo: "porta", peca: null, muro: secreta, acao: "revelar" });
+      const { quedas } = eventos.find((e) => e.tipo === "despencou") ?? { quedas: [] };
+      assertEquals(quedas.map((q: any) => [q.peca, q.caida]), [[1, true]], JSON.stringify(eventos));
+      assert(((await sql(conta)) as { id: string }[] | null ?? []).some((l) => l.id === c.combate), "na lista da volta");
+      assertEquals((await c.tenta({ v: 2, tipo: "cair", peca: 5 })).recusa, "caido_desligado");
+      await c.faz({ v: 1, tipo: "tirar", peca: 5 });
+      const numero = JSON.parse(motor.numero(CHAVE, "jogadores", 1)).numero;
+      const levantar = { v: 2, tipo: "levantar", peca: quem === "mestre" ? 1 : numero, como: "acao" };
+      const r = quem === "mestre" ? await c.pede(levantar) : await c.pede(levantar, undefined, await jwtUsuario(U.jogador), "jogada");
+      assertEquals([r.status, r.corpo.recusa], [200, undefined], quem);
+    } finally {
+      await c.parar();
+    }
   }
 });

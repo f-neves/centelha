@@ -7,7 +7,7 @@
 //! O Mestre que tira a peça da parede com a mão, e a peça que volta a como estava, não caem.
 
 use super::intent::{put_up, viewer};
-use super::{Board, EventKind, Hold, prone};
+use super::{Board, Climber, EventKind, Hold, prone};
 use crate::climb::Way;
 use crate::geometry::Point;
 use crate::map::Map;
@@ -45,8 +45,9 @@ pub(super) fn of(board: &Board, map: &Map, kinds: &[EventKind]) -> Option<EventK
     let mut after = board.clone();
     let mut low: Vec<(u32, i32)> = Vec::new();
     for k in kinds {
-        for (id, hold) in put_up(&mut after, map, k)? {
-            low.push((id, lowest(&after, map, id, hold)?));
+        let fell = put_up(&mut after, map, k)?;
+        if !fell.is_empty() {
+            low.extend(lowest(&after, map, &fell)?);
         }
     }
     if low.is_empty() {
@@ -69,17 +70,20 @@ pub(super) fn of(board: &Board, map: &Map, kinds: &[EventKind]) -> Option<EventK
     Some(EventKind::Fell { falls })
 }
 
-/// A altura da parte mais baixa do corpo da peça, no apoio `hold` que ela acabou de perder.
-fn lowest(board: &Board, map: &Map, id: u32, hold: Hold) -> Option<i32> {
-    let mut up = board.clone();
-    let mut c = *up.climbers.get(id)?;
-    c.hold = Some(hold);
-    up.climbers.insert(id, c);
-    // quem caiu estava de pé
-    let mut p = *up.pieces.get(id)?;
-    p.standing = true;
-    let ground = map.ground();
-    Some(viewer(&up, (map, &ground), (id, &p)).span(Some(&ground)).0)
+/// A altura da parte mais baixa do corpo de cada peça, no apoio que ela acabou de perder.
+fn lowest(board: &Board, map: &Map, fell: &[(u32, Hold)]) -> Option<Vec<(u32, i32)>> {
+    let (mut up, ground) = (board.clone(), map.ground());
+    let each = fell.iter().map(|&(id, hold)| {
+        let c = *up.climbers.get(id)?;
+        let hold = Some(hold);
+        up.climbers.insert(id, Climber { hold, ..c });
+        // quem caiu estava de pé
+        let mut p = *up.pieces.get(id)?;
+        p.standing = true;
+        let body = viewer(&up, (map, &ground), (id, &p));
+        Some((id, body.span(Some(&ground)).0))
+    });
+    each.collect()
 }
 
 /// Aplica o `despencou`: quem já está no chão vai para onde parou. `false`, e nada muda, se não casa com o estado.
