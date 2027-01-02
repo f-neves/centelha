@@ -763,8 +763,13 @@ impl Track {
     /// diminuir com o passo.
     fn limit(&mut self, radius: i32, steps: Steps, field: Field<'_>, jump: bool) {
         let mut cap = self.cap;
-        // só os trechos até onde o passo chega
+        // só os trechos até onde o passo chega, e os muros perto deles
         let reach = self.leg_at(cap);
+        let near = walls_near(radius, self.points.get(..reach + 2), field.walls);
+        let field = Field {
+            walls: &near,
+            ..field
+        };
         let limit = self
             .legs
             .iter()
@@ -963,6 +968,31 @@ impl Track {
             },
         ))
     }
+}
+
+/// Os muros que uma peça de raio `radius` pode tocar na caixa dos pontos `way`, na ordem de antes. Sem os pontos, todos.
+fn walls_near(radius: i32, way: Option<&[Point]>, walls: &[Wall]) -> Vec<Wall> {
+    let Some((x0, x1, y0, y1)) = way.and_then(bounds) else {
+        return walls.to_vec();
+    };
+    let near = |w: &&Wall| {
+        let pad = i64::from(radius) + i64::from(w.thickness);
+        let meets = |a: i32, b: i32, lo: i64, hi: i64| {
+            i64::from(a.max(b)) + pad >= lo && i64::from(a.min(b)) - pad <= hi
+        };
+        meets(w.a.x(), w.b.x(), x0, x1) && meets(w.a.y(), w.b.y(), y0, y1)
+    };
+    walls.iter().filter(near).copied().collect()
+}
+
+/// A caixa dos pontos: os menores e os maiores `x` e `y`.
+fn bounds(way: &[Point]) -> Option<(i64, i64, i64, i64)> {
+    let side = |of: fn(Point) -> i32| {
+        let all = way.iter().map(|&q| i64::from(of(q)));
+        Some((all.clone().min()?, all.max()?))
+    };
+    let ((x0, x1), (y0, y1)) = (side(Point::x)?, side(Point::y)?);
+    Some((x0, x1, y0, y1))
 }
 
 fn shape(b: &Body, pos: Point) -> Option<Shape> {
@@ -2223,26 +2253,30 @@ fn step_back(
     spent: &mut [u64],
     cur: &mut [Point],
 ) -> Vec<(usize, Vec<usize>)> {
-    let still: Vec<usize> = (0..all.len())
-        .filter(|&j| all[j].solid() && cur[j] == all[j].pos)
-        .collect();
+    // quem recua até o começo não passa a contar como parada
+    let halted: Vec<bool> = all.iter().zip(&*cur).map(|(b, &q)| q == b.pos).collect();
     let mut left = Vec::new();
     for (i, me) in all.iter().enumerate() {
         let (Some(track), false) = (tracks[i].as_ref(), cur[i] == me.pos || !me.solid()) else {
             continue;
         };
         let end = cur[i];
+        // só as perto do que ela andou
+        let mut way: Vec<Point> = track.points.clone();
+        way.truncate(track.leg_at(spent[i]) + 2);
+        way.push(end);
+        let mut still = beside(all, cur, i, &way, 2);
+        still.retain(|&j| all[j].side == me.side && halted[j]);
         // as aliadas paradas que a peça invade em `q`; fora do fim, contam as que ficam a menos de 2 cm de encostar
         let near = |q: Point| -> Vec<usize> {
             let cm = if q == end { 0 } else { 2 };
             let close = |j: usize| {
-                let x = i128::from(q.x()) - i128::from(cur[j].x());
-                let y = i128::from(q.y()) - i128::from(cur[j].y());
-                let reach = i128::from(me.radius) + i128::from(all[j].radius) + cm;
+                let x = i64::from(q.x()) - i64::from(cur[j].x());
+                let y = i64::from(q.y()) - i64::from(cur[j].y());
+                let reach = i64::from(me.radius) + i64::from(all[j].radius) + cm;
                 x * x + y * y < reach * reach
             };
-            let friend = |&j: &usize| all[j].side == me.side && close(j);
-            still.iter().copied().filter(friend).collect()
+            still.iter().copied().filter(|&j| close(j)).collect()
         };
         let over = near(end);
         if over.is_empty() {
@@ -2367,6 +2401,12 @@ fn settle(
 fn overlapping(all: &[Body], cur: &[Point], a: usize, b: usize) -> bool {
     let (ba, bb) = (&all[a], &all[b]);
     if !ba.solid() || !bb.solid() {
+        return false;
+    }
+    let far = |p: i32, q: i32| {
+        (i64::from(p) - i64::from(q)).abs() >= i64::from(ba.radius) + i64::from(bb.radius)
+    };
+    if far(cur[a].x(), cur[b].x()) || far(cur[a].y(), cur[b].y()) {
         return false;
     }
     match (shape(ba, cur[a]), shape(bb, cur[b])) {
@@ -2755,6 +2795,13 @@ fn displace(
     // a vencedora sobre a linha de uma porta que barra a perdedora pode ter o centro do outro lado, e os lugares dali não
     // servem: a perdedora só vai aonde chega em reta de onde está
     let across = own.iter().any(|d| d.door && on_line(w.radius, wp, d));
+    let close = beside(all, cur, loser, &spots, 0);
+    let there_at = |spot: Point| -> Vec<usize> {
+        let close = close.iter().copied();
+        close
+            .filter(|&j| meets(all, cur, (loser, j), spot))
+            .collect()
+    };
     // os do outro lado de uma fresta, para depois
     let mut narrow = Vec::new();
     let mut found = None;
@@ -2774,7 +2821,7 @@ fn displace(
             }
             continue;
         }
-        let there = on_spot(all, cur, loser, spot);
+        let there = there_at(spot);
         if there.is_empty() {
             found = Some(spot);
             break;
@@ -2783,7 +2830,7 @@ fn displace(
     }
     if found.is_none() {
         for k in narrow {
-            let there = on_spot(all, cur, loser, spots[k]);
+            let there = there_at(spots[k]);
             if there.is_empty() {
                 found = Some(spots[k]);
                 break;
@@ -2817,11 +2864,29 @@ fn toward(o: Point, q: Point, d: (i64, i64)) -> i64 {
 
 /// As peças que barram e que `i` invadiria parada em `q`.
 fn on_spot(all: &[Body], cur: &[Point], i: usize, q: Point) -> Vec<usize> {
-    let near = |j: usize| {
-        let gap = i64::from(all[i].radius) + i64::from(all[j].radius);
-        j != i && all[j].solid() && dist2(cur[j], q) < gap * gap
+    let mut there = beside(all, cur, i, &[q], 0);
+    there.retain(|&j| meets(all, cur, (i, j), q));
+    there
+}
+
+/// Se a peça `i`, parada em `q`, invadiria a `j`.
+fn meets(all: &[Body], cur: &[Point], (i, j): (usize, usize), q: Point) -> bool {
+    let gap = i64::from(all[i].radius) + i64::from(all[j].radius);
+    dist2(cur[j], q) < gap * gap
+}
+
+/// As outras peças que barram e que `i` pode invadir, com `slack` cm de folga, em algum lugar da caixa dos pontos `way`. Nenhuma das de
+/// fora conta em lugar nenhum dela: é para não olhar todas a cada centímetro.
+fn beside(all: &[Body], cur: &[Point], i: usize, way: &[Point], slack: i32) -> Vec<usize> {
+    let Some((x0, x1, y0, y1)) = bounds(way) else {
+        return Vec::new();
     };
-    (0..all.len()).filter(|&j| near(j)).collect()
+    let near = |&j: &usize| {
+        let gap = i64::from(all[i].radius) + i64::from(all[j].radius) + i64::from(slack);
+        let (x, y) = (i64::from(cur[j].x()), i64::from(cur[j].y()));
+        x > x0 - gap && x < x1 + gap && y > y0 - gap && y < y1 + gap && j != i && all[j].solid()
+    };
+    (0..all.len()).filter(near).collect()
 }
 
 /// Recua a peça `i` pelo caminho que ela fez no Tick, de centímetro em centímetro, até o primeiro ponto livre de muro e de
@@ -2841,6 +2906,7 @@ fn retreat(
         let (a, b) = (w[0], w[1]);
         let steps = (b.x() - a.x()).abs().max((b.y() - a.y()).abs());
         let walls = trails[i].walls(leg, walls);
+        let close = beside(all, cur, i, w, 0);
         for j in (0..steps).rev() {
             let q = lerp(
                 a,
@@ -2848,7 +2914,8 @@ fn retreat(
                 u64::from(j.unsigned_abs()),
                 u64::from(steps.unsigned_abs()),
             );
-            let there = on_spot(all, cur, i, q);
+            let there = close.iter().copied();
+            let there: Vec<usize> = there.filter(|&k| meets(all, cur, (i, k), q)).collect();
             if taken.last() == Some(&there) {
                 continue;
             }

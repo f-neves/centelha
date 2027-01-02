@@ -371,6 +371,14 @@ Deno.test("o fechamento do Tick com 1.024 peças e as coladas cabe no teto de 60
  * dos muros, a mesma para cada dez ou uma para cada.
  */
 function tickDaPerseguicao(quantas: number, atras: number, juntas: boolean) {
+  return tickNosBecos(quantas, atras, (i) => {
+    const alvo = juntas ? quantas - 1 - Math.floor(i / 10) : (i + 17) % quantas;
+    return { tipo: "encontro", alvo, passo: 250, salto: false };
+  });
+}
+
+/** O mapa de becos com `quantas` peças, e a ordem de cada uma das `mandadas` primeiras, pelo número e pelo lugar dela. */
+function tickNosBecos(quantas: number, mandadas: number, ordem: (i: number, onde: [number, number]) => unknown) {
   const becos: string[] = [];
   for (let x = 0; x < 10; x++) {
     for (let y = 0; y < 4; y++) {
@@ -406,9 +414,8 @@ function tickDaPerseguicao(quantas: number, atras: number, juntas: boolean) {
   }
   const rolagens = Array.from({ length: quantas }, (_, i) => ({ peca: i, iniciativa: 10, d6: 0 }));
   aplica(JSON.stringify({ v: 1, tipo: "iniciativa", rolagens }));
-  for (let i = 0; i < atras; i++) {
-    const alvo = juntas ? quantas - 1 - Math.floor(i / 10) : (i + 17) % quantas;
-    aplica(JSON.stringify({ v: 1, tipo: "ordem", peca: i, ordem: { tipo: "encontro", alvo, passo: 250, salto: false } }));
+  for (let i = 0; i < mandadas; i++) {
+    aplica(JSON.stringify({ v: 1, tipo: "ordem", peca: i, ordem: ordem(i, onde(i)) }));
   }
   const v = JSON.parse(motor.vista(instantaneo, mapa, "jogadores", "chao", CHAVE));
   return { mapa, estado: { instantaneo: paraBase64(instantaneo), seq, hash }, vista: JSON.stringify(v.vista) };
@@ -425,6 +432,18 @@ for (const [quantas, atras, juntas] of [[220, 200, true], [220, 200, false], [10
     assert(r.mediana <= TETO_MS, `a mediana de ${r.mediana.toFixed(0)} ms passa de ${TETO_MS} ms`);
   });
 }
+
+Deno.test("o fechamento do Tick de 400 peças em zigue-zague, com 250 pontos cada, cabe no teto de 600 ms", async () => {
+  const c = tickNosBecos(400, 400, (_, [x, y]) => {
+    const pontos = Array.from({ length: 250 }, (_, j) => [x + 3 * (j % 2), y + Math.floor(j / 8)]);
+    return { tipo: "caminho", pontos, passo: 250, salto: false };
+  });
+  const p = { ...pior(), mapa: c.mapa };
+  const r = await medir("o zigue-zague de 400 peças", p, c.estado, c.vista, JSON.stringify({ v: 1, tipo: "fechar_tick" }), 3);
+  const eventos = (r.ultima.corpo as { eventos?: Evento[] }).eventos;
+  assert(eventos !== undefined && eventos.some((e) => e.tipo === "tick"), "o Tick fechou");
+  assert(r.mediana <= TETO_MS, `a mediana de ${r.mediana.toFixed(0)} ms passa de ${TETO_MS} ms`);
+});
 
 Deno.test("o custo de CPU da intenção no pior caso cabe no teto de 600 ms (2 s da Edge, com folga de 3)", async () => {
   const p = pior();

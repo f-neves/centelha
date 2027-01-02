@@ -235,6 +235,15 @@ impl Sight {
         );
         let (lo_x, hi_x) = (px.min(qx), px.max(qx));
         let (lo_y, hi_y) = (py.min(qy), py.max(qy));
+        // o eixo do muro todo de um lado da reta do raio, a mais de meia espessura: nada do raio chega a ele. A soma dos lados do raio
+        // passa do comprimento dele, e poupa a raiz
+        let (rx, ry) = (qx - px, qy - py);
+        let long = rx.abs() + ry.abs();
+        let aside = |w: &Wall| {
+            let off = |p: Point| rx * (i64::from(p.y()) - py) - ry * (i64::from(p.x()) - px);
+            let (a, b) = (off(w.a), off(w.b));
+            (a > 0) == (b > 0) && 2 * a.abs().min(b.abs()) > i64::from(w.thickness) * long
+        };
         let col = |x: i64| (x - self.x0).div_euclid(CELL);
         let row = |y: i64| (y - self.y0).div_euclid(CELL);
         let (c0, c1) = (col(lo_x).max(0), col(hi_x).min(self.cols - 1));
@@ -280,7 +289,7 @@ impl Sight {
                     if bx1 < lo_x || bx0 > hi_x || by1 < lo_y || by0 > hi_y {
                         continue;
                     }
-                    if hides(w) {
+                    if !aside(w) && hides(w) {
                         return false;
                     }
                 }
