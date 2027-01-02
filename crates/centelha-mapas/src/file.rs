@@ -221,6 +221,14 @@ fn value(d: &Drawing, name: Option<&str>, guide: Option<&Guide>) -> Value {
     Value::Object(out)
 }
 
+/// O texto de um desenho sem a imagem do Mestre, e o resto como estava. Nada, se não há imagem nele. É para o desenho trancado,
+/// que não se escreve de novo.
+pub fn without_guide(text: &str) -> Option<String> {
+    let mut v: Value = serde_json::from_str(text).ok()?;
+    v.as_object_mut()?.shift_remove(IMAGE)?;
+    Some(v.to_string())
+}
+
 /// O texto do desenho. Com nome, é o arquivo que se baixa, sem a imagem do Mestre; sem nome, é o que o banco guarda.
 ///
 /// Quem salva passa pelo [`crate::Editor::text`], que não o dá no desenho trancado.

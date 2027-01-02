@@ -45,29 +45,35 @@ fn network_error(e: &gloo_net::Error) -> Error {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct FetchTransport;
 
+/// Manda o pedido, e devolve a resposta ainda sem o corpo.
+#[cfg(target_arch = "wasm32")]
+async fn fetched(request: Request) -> Result<gloo_net::http::Response, Error> {
+    use gloo_net::http::{Method as M, RequestBuilder};
+    let method = match request.method {
+        Method::Get => M::GET,
+        Method::Head => M::HEAD,
+        Method::Post => M::POST,
+        Method::Patch => M::PATCH,
+        Method::Put => M::PUT,
+        Method::Delete => M::DELETE,
+    };
+    let mut b = RequestBuilder::new(&request.url).method(method);
+    for (k, v) in &request.headers {
+        b = b.header(k, v);
+    }
+    let req = match (request.bytes, request.body) {
+        (Some(bytes), _) => b.body(js_sys::Uint8Array::from(bytes.as_slice())),
+        (None, Some(body)) => b.body(body),
+        (None, None) => b.build(),
+    }
+    .map_err(|e| network_error(&e))?;
+    req.send().await.map_err(|e| network_error(&e))
+}
+
 #[cfg(target_arch = "wasm32")]
 impl Transport for FetchTransport {
     async fn send(&self, request: Request) -> Result<Response, Error> {
-        use gloo_net::http::{Method as M, RequestBuilder};
-        let method = match request.method {
-            Method::Get => M::GET,
-            Method::Head => M::HEAD,
-            Method::Post => M::POST,
-            Method::Patch => M::PATCH,
-            Method::Put => M::PUT,
-            Method::Delete => M::DELETE,
-        };
-        let mut b = RequestBuilder::new(&request.url).method(method);
-        for (k, v) in &request.headers {
-            b = b.header(k, v);
-        }
-        let req = match (request.bytes, request.body) {
-            (Some(bytes), _) => b.body(js_sys::Uint8Array::from(bytes.as_slice())),
-            (None, Some(body)) => b.body(body),
-            (None, None) => b.build(),
-        }
-        .map_err(|e| network_error(&e))?;
-        let r = req.send().await.map_err(|e| network_error(&e))?;
+        let r = fetched(request).await?;
         let headers = r
             .headers()
             .entries()
@@ -80,6 +86,12 @@ impl Transport for FetchTransport {
             headers,
             body,
         })
+    }
+
+    async fn send_for_bytes(&self, request: Request) -> Result<(u16, Vec<u8>), Error> {
+        let r = fetched(request).await?;
+        let bytes = r.binary().await.map_err(|e| network_error(&e))?;
+        Ok((r.status(), bytes))
     }
 
     async fn sleep(&self, ms: f64) {
@@ -153,11 +165,9 @@ impl ReqwestTransport {
     pub fn new() -> Self {
         Self::default()
     }
-}
 
-#[cfg(not(target_arch = "wasm32"))]
-impl Transport for ReqwestTransport {
-    async fn send(&self, request: Request) -> Result<Response, Error> {
+    /// Manda o pedido, e devolve a resposta ainda sem o corpo.
+    async fn sent(&self, request: Request) -> Result<reqwest::Response, Error> {
         let method = match request.method {
             Method::Get => reqwest::Method::GET,
             Method::Head => reqwest::Method::HEAD,
@@ -175,10 +185,16 @@ impl Transport for ReqwestTransport {
         } else if let Some(body) = request.body {
             b = b.body(body);
         }
-        let r = b
-            .send()
+        b.send()
             .await
-            .map_err(|e| Error::transport(e.without_url().to_string()))?;
+            .map_err(|e| Error::transport(e.without_url().to_string()))
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Transport for ReqwestTransport {
+    async fn send(&self, request: Request) -> Result<Response, Error> {
+        let r = self.sent(request).await?;
         let status = r.status().as_u16();
         let headers = r
             .headers()
@@ -194,6 +210,16 @@ impl Transport for ReqwestTransport {
             headers,
             body,
         })
+    }
+
+    async fn send_for_bytes(&self, request: Request) -> Result<(u16, Vec<u8>), Error> {
+        let r = self.sent(request).await?;
+        let status = r.status().as_u16();
+        let bytes = r
+            .bytes()
+            .await
+            .map_err(|e| Error::transport(e.without_url().to_string()))?;
+        Ok((status, bytes.to_vec()))
     }
 
     async fn sleep(&self, ms: f64) {
