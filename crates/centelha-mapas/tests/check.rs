@@ -48,6 +48,7 @@ fn each_trouble_is_shown_where_it_is() {
         kind: RegionKind::Floor,
         points: points.iter().map(|&(x, y)| p(x, y)).collect(),
         slope: None,
+        ceiling: None,
     };
     let cross = region(&[(0, 0), (100, 100), (100, 0), (0, 200)]);
     assert_eq!(

@@ -75,6 +75,7 @@ impl Unread {
                 | MapError::DegenerateRegion
                 | MapError::CrossingRegion
                 | MapError::HeightAndRamp
+                | MapError::LowCeiling
                 | MapError::SecretOpening
                 | MapError::SecretInSeeThroughWall { .. }
                 | MapError::ObjectOutline

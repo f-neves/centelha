@@ -227,6 +227,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | cobertura com as criaturas | `Sight::cover_with_bystanders` | | R80: a maior entre a dos muros e chão e a das criaturas |
 | o que o chão tapa (numa coluna) | `Shade` (`Clear`, `Below`, `Full`) | | `Ground::shade`: o limiar de altura abaixo do qual o chão tapa |
 | altura da peça caída | `lying_height` | | a menor entre largura, comprimento e altura (R73, A2) |
+| teto (da região de piso) | `ceiling`, `ceiling_at` / `"teto"` | | ADR 0024, `mapa.json` versão 7: a altura absoluta em que se anda de cabeça para baixo |
 | base e topo do muro | `with_heights`, `heights` | | `base` e `topo` no `mapa.json` versão 3 |
 | Alcance (do ataque, no Grid) | `reach` | | de borda a borda |
 | ordem de movimento no Tick (ir a, ir por um caminho, ir de encontro, seguir) | `Order` (`GoTo`, `GoAlong`, `Approach`, `Follow`) | | `GoTo`, `GoAlong` e `Approach` levam `jump` (declarar o salto) |

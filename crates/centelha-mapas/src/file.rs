@@ -126,6 +126,9 @@ fn region_value(r: &RegionPart) -> Value {
         // o plano só existe no chão montado do que o grupo viu, e nunca num mapa lido
         None | Some(Slope::Plane(_)) => {}
     }
+    if let Some(z) = r.ceiling {
+        out.insert("teto".to_owned(), z.into());
+    }
     Value::Object(out)
 }
 
@@ -279,6 +282,7 @@ fn read_region(v: &Value) -> Option<RegionPart> {
         kind: read_word(&REGIONS, v.get("tipo"))?,
         points: list(v.get("pontos"), |p| point(Some(p))),
         slope: read_slope(v),
+        ceiling: int(v.get("teto")),
     })
 }
 

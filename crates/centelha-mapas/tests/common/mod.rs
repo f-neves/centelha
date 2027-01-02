@@ -317,8 +317,9 @@ pub(crate) fn any_drawing() -> impl Strategy<Value = Drawing> {
         any::<bool>(),
         prop::collection::vec(any_point(), 0..6),
         any_slope(),
+        prop::option::of(-300..900i32),
     )
-        .prop_map(|(floor, points, slope)| RegionPart {
+        .prop_map(|(floor, points, slope, ceiling)| RegionPart {
             kind: if floor {
                 RegionKind::Floor
             } else {
@@ -326,6 +327,7 @@ pub(crate) fn any_drawing() -> impl Strategy<Value = Drawing> {
             },
             points,
             slope,
+            ceiling,
         });
     let object = (
         0..8usize,

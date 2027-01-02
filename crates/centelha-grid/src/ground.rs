@@ -434,6 +434,16 @@ impl GroundLevel {
         self.z_rounded(px, py, d, false)
     }
 
+    /// Se o ponto está no polígono, borda incluída.
+    pub(crate) fn contains(&self, p: Point) -> bool {
+        self.meets_box(p, p) && self.holds(p)
+    }
+
+    /// A altura no ponto, arredondada para baixo.
+    pub(crate) fn floor_at(&self, p: Point) -> i32 {
+        self.z_rounded(i128::from(p.x()), i128::from(p.y()), 1, false)
+    }
+
     /// A altura no ponto `(px/d, py/d)`, com `d > 0`, arredondada para baixo ou, com `up`, para cima.
     fn z_rounded(&self, px: i128, py: i128, d: i128, up: bool) -> i32 {
         match self.slope {
