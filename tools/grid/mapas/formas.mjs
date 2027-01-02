@@ -5,6 +5,13 @@ export const THICK = 20;
 
 export const rect = (x, y, w, h) => [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
 export const floor = (points, more = {}) => ({ tipo: 'piso', pontos: points, ...more });
+/**
+ * O teto `teto`, em altura absoluta, sobre `points` (ADR 0024). É um piso sem altura, que não muda o chão. Onde dois se cobrem vale o
+ * último. Lugar aberto não tem teto.
+ */
+export const roof = (points, teto) => floor(points, { teto });
+/** O teto sobre o retângulo de cantos opostos (`x0`, `y0`) e (`x1`, `y1`): numa sala, os eixos dos muros. */
+export const roofed = (x0, y0, x1, y1, teto) => roof(rect(x0, y0, x1 - x0, y1 - y0), teto);
 export const rough = (points) => ({ tipo: 'terreno-dificil', pontos: points });
 /** Uma cobertura baixa: dá para ver por cima de pé, e quem está atrás fica protegido. */
 export const low = (de, ate, espessura = 40) => ({ de, ate, espessura, tapa: true, topo: 100 });

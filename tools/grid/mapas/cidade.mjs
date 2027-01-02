@@ -1,6 +1,6 @@
 // Os campos de batalha da cidade (tarefa 174, lote 2). A casa em que se entra tem muros e o chão da rua; a que só serve de
 // telhado é um piso alto, cheio por baixo.
-import { around, box, corner, door, floor, low, pane, rect, rough, round, thing, trunks, wall } from './formas.mjs';
+import { around, box, corner, door, floor, low, pane, rect, roofed, rough, round, thing, trunks, wall } from './formas.mjs';
 
 const ALL = (width, height) => floor(rect(0, 0, width, height));
 const gate = (em) => ({ ...door(em), largura: 200 });
@@ -23,6 +23,9 @@ function market() {
     nome: 'Praça do mercado', largura: 3200, altura: 2600,
     regioes: [
       ALL(3200, 2600),
+      // as casas, e o armazém do portão largo ao sul
+      ...[[250, 0, 800, 380], [800, 0, 1400, 380], [1800, 0, 2400, 380], [2400, 0, 2950, 380], [250, 2220, 1000, 2600], [2100, 2220, 2950, 2600]].map((r) => roofed(...r, 260)),
+      roofed(1000, 2220, 2100, 2600, 350),
       // o tanque do chafariz, de um degrau, com água por cima
       floor(rect(1440, 1090, 320, 320), { altura: 50 }), rough(rect(1440, 1090, 320, 320)),
       // o palanque do pregoeiro, também de um degrau
@@ -136,6 +139,8 @@ function docks() {
     nome: 'Cais do porto', largura: 3200, altura: 2200,
     regioes: [
       ALL(3200, 2200),
+      // o armazém
+      roofed(1900, 150, 2950, 780, 400),
       floor(rect(0, 1100, 3200, 1100), { altura: -150 }),
       floor(rect(...pier1), { altura: 0 }), floor(rect(...pier2), { altura: 0 }),
       ...boats.map((b) => floor(rect(...b), { altura: -50 })),
@@ -174,6 +179,8 @@ function graveyard() {
     nome: 'Cemitério', largura: 2800, altura: 2200,
     regioes: [
       ALL(2800, 2200),
+      // o mausoléu
+      roofed(1180, 420, 1620, 860, 300),
       // a cova aberta, de meio metro, e a terra dela
       floor(rect(...open), { altura: -50 }), rough([[1290, 1430], [1390, 1450], [1400, 1600], [1300, 1640]]),
       // o entulho da falha do muro

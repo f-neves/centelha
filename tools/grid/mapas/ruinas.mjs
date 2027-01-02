@@ -132,10 +132,12 @@ function outline(rooms, width, height) {
 // por uma rampa à frente de lavra
 function mine() {
   const [width, height, LOW] = [3200, 2400, -400];
+  // as galerias têm teto baixo, e os três salões, alto
+  const [GALLERY, HALL] = [220, 380];
   const halls = [
-    [0, 1050, 500, 1250], [500, 800, 1300, 1500], [820, 300, 1000, 800], [1000, 300, 1750, 480], [1750, 300, 2300, 1100],
-    [1780, 1100, 1960, 1250], [1600, 1250, 2100, 1950], [1300, 1300, 1600, 1480], [640, 1500, 820, 2150], [820, 1970, 1600, 2150],
-    [1600, 1950, 1900, 2150], [2100, 1700, 3200, 1880],
+    [0, 1050, 500, 1250, GALLERY], [500, 800, 1300, 1500, HALL], [820, 300, 1000, 800, GALLERY], [1000, 300, 1750, 480, GALLERY], [1750, 300, 2300, 1100, HALL],
+    [1780, 1100, 1960, 1250, GALLERY], [1600, 1250, 2100, 1950, HALL], [1300, 1300, 1600, 1480, GALLERY], [640, 1500, 820, 2150, GALLERY], [820, 1970, 1600, 2150, GALLERY],
+    [1600, 1950, 1900, 2150, GALLERY], [2100, 1700, 3200, 1880, GALLERY],
   ];
   const deep = [[2300, 700, 2900, 880], [2720, 880, 2900, 1500], [2100, 1320, 2720, 1500]];
   const pit = [2000, 640, 300, 300];
@@ -145,9 +147,9 @@ function mine() {
     regioes: [
       // a rocha é como a das masmorras: um piso mais alto que um degrau, com o muro na borda do que foi cavado
       floor(rect(0, 0, width, height), { altura: 60 }),
-      ...halls.map(([a, b, c, d]) => floor(rect(a, b, c - a, d - b), { altura: 0 })),
-      floor(rect(...pit), { altura: LOW }), ...deep.slice(0, 2).map(([a, b, c, d]) => floor(rect(a, b, c - a, d - b), { altura: LOW })),
-      floor(rect(2100, 1320, 620, 180), { rampa: { de: [2100, 1410, 0], ate: [2720, 1410, LOW] } }),
+      ...halls.map(([a, b, c, d, teto]) => floor(rect(a, b, c - a, d - b), { altura: 0, teto })),
+      floor(rect(...pit), { altura: LOW }), ...deep.slice(0, 2).map(([a, b, c, d]) => floor(rect(a, b, c - a, d - b), { altura: LOW, teto: LOW + GALLERY })),
+      floor(rect(2100, 1320, 620, 180), { rampa: { de: [2100, 1410, 0], ate: [2720, 1410, LOW] }, teto: GALLERY }),
       // os trilhos
       ...track.map((r) => rough(rect(...r))),
       // o desabamento da galeria do norte e o do sul
