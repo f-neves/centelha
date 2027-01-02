@@ -344,18 +344,20 @@ fn back(
         s.order = s.order.filter(|o| !gone(o));
         s
     });
+    // o apoio pode não existir mais: a porta secreta que o grupo passou a conhecer. A peça volta ao chão, onde estava
+    let state = state.map(|mut s| {
+        let there = (&s.body, s.body.pos);
+        let lost = |c: &Climber| !holds::holds(board, map, there, c);
+        if s.climber.as_ref().is_some_and(lost) {
+            s.climber = s.climber.map(|c| Climber { hold: None, ..c });
+        }
+        s
+    });
     if PieceState::is(state.as_ref(), board, id) {
         return Ok(None);
     }
     if let Some(s) = &state {
         room(board, map, id, &s.body)?;
-        // o apoio pode não existir mais: a porta secreta que o grupo passou a conhecer
-        let there = (&s.body, s.body.pos);
-        if s.climber
-            .is_some_and(|c| !holds::holds(board, map, there, &c))
-        {
-            return Err(Refusal::Occupied);
-        }
     }
     let event = |state, going| EventKind::PieceBack {
         piece: id,

@@ -10,14 +10,14 @@ use centelha_supabase::{
     ChangeError, Client, CombatsApi, Config, ConfigRead, ConfigSaved, Created, Deleted, DiaryApi,
     DiaryContext, DiaryEdit, DrawingError, DrawingSaved, DrawingsApi, FetchTransport, FichaApi,
     FileItem, FileList, FileUpload, FilesApi, FlowOutcome, GroupApi, GroupChange, GroupContext,
-    GroupRead, HooksRead, ImageCache, LinkAdd, LinkResult, Loaded, MasterTables, MembersRead,
-    MesasApi, NameCache, NotOpened, NotesRead, OpenTarget, Opened, PortraitUpload, PreferencesApi,
-    QuickNotesRead, ReleasedRead, Remote, RosterApi, RosterContext, RosterEdit, RosterRead,
-    RosterWrite, SaveApi, SessionStorage, SessionsRead, SharedCombat, SharedCombatsApi,
-    SheetAction, SheetApi, SheetRead, ShieldApi, ShieldContext, ShieldGroupRead, TableApi,
-    TableCombat, TableCreaturesApi, TableDrawing, TableFileEdit, TableFileItem, TableFilesApi,
-    TableFilesContext, TableFilesRead, TableOpened, TablePlayer, Target, TextField, UploadResult,
-    VariantFields, WholeDrawing, XpSave,
+    GroupRead, GuideApi, GuideError, GuideFile, HooksRead, ImageCache, LinkAdd, LinkResult, Loaded,
+    MasterTables, MembersRead, MesasApi, NameCache, NotOpened, NotesRead, OpenTarget, Opened,
+    PortraitUpload, PreferencesApi, QuickNotesRead, ReleasedRead, Remote, RosterApi, RosterContext,
+    RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage, SessionsRead, SharedCombat,
+    SharedCombatsApi, SheetAction, SheetApi, SheetRead, ShieldApi, ShieldContext, ShieldGroupRead,
+    TableApi, TableCombat, TableCreaturesApi, TableDrawing, TableFileEdit, TableFileItem,
+    TableFilesApi, TableFilesContext, TableFilesRead, TableOpened, TablePlayer, Target, TextField,
+    UploadResult, VariantFields, WholeDrawing, XpSave,
 };
 use web_sys::{Document, Storage, Window};
 
@@ -293,6 +293,30 @@ impl DrawingsApi for BrowserApi {
     ) -> Remote<Result<String, NotOpened>> {
         let api = self.session_api();
         api.new_drawn_combat(table_id, name, text).await
+    }
+}
+
+/// O [`GuideApi`] da imagem por baixo desses mapas.
+impl GuideApi for BrowserApi {
+    async fn send_guide(
+        &self,
+        table_id: &str,
+        file: &str,
+        bytes: &[u8],
+    ) -> Remote<Result<(), GuideError>> {
+        self.session_api().send_guide(table_id, file, bytes).await
+    }
+
+    async fn read_guide(&self, table_id: &str, file: &str) -> Remote<Result<Vec<u8>, GuideError>> {
+        self.session_api().read_guide(table_id, file).await
+    }
+
+    async fn guides(&self, table_id: &str) -> Remote<Result<Vec<GuideFile>, GuideError>> {
+        self.session_api().guides(table_id).await
+    }
+
+    async fn delete_guide(&self, table_id: &str, file: &str) -> Remote<Result<(), GuideError>> {
+        self.session_api().delete_guide(table_id, file).await
     }
 }
 

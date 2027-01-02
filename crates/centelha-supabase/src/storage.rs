@@ -161,7 +161,7 @@ fn only_truthy(v: Option<&Value>) -> Option<&Value> {
 
 /// A recusa do servidor (`handleError` do `storage-js`): o corpo, se for JSON, dá a
 /// mensagem, o `statusCode` e o `code`; senão, a situação.
-fn api_error(status: u16, body: &str) -> StorageError {
+pub(crate) fn api_error(status: u16, body: &str) -> StorageError {
     let Ok(err) = serde_json::from_str::<Value>(body) else {
         return StorageError {
             kind: StorageErrorKind::Api,
@@ -183,7 +183,7 @@ fn api_error(status: u16, body: &str) -> StorageError {
     }
 }
 
-fn transport_error(e: &Error) -> StorageError {
+pub(crate) fn transport_error(e: &Error) -> StorageError {
     unknown(match e {
         // o storage-js escreve só a mensagem do erro de rede (`Failed to fetch`)
         Error::Transport { message, .. } => message.clone(),
@@ -396,7 +396,7 @@ fn wire_suffix(suffix: &str) -> String {
 }
 
 /// O endereço de uma operação do Storage como o `fetch` o manda.
-fn api_url(config: &Config, path: &str) -> String {
+pub(crate) fn api_url(config: &Config, path: &str) -> String {
     format!(
         "{}{}",
         config.url(),
@@ -626,7 +626,7 @@ fn ok_json(r: &crate::http::Response) -> Result<Value, StorageError> {
     serde_json::from_str(&r.body).map_err(|_| unknown("a resposta não é JSON"))
 }
 
-async fn send<T: Transport>(
+pub(crate) async fn send<T: Transport>(
     client: &Client<T>,
     request: Request,
 ) -> Result<crate::http::Response, StorageError> {

@@ -14,8 +14,12 @@
 #[cfg(target_arch = "wasm32")]
 mod browser;
 pub mod editor;
+pub mod guide;
 #[cfg(target_arch = "wasm32")]
 mod paint;
+#[cfg(target_arch = "wasm32")]
+mod picture;
+pub mod spare;
 #[cfg(target_arch = "wasm32")]
 mod studio;
 #[cfg(target_arch = "wasm32")]
@@ -23,7 +27,7 @@ pub use browser::montar;
 
 use std::future::Future;
 
-use centelha_mapas::file::{MAX_BYTES, read, write};
+use centelha_mapas::file::{MAX_BYTES, read, without_guide, write};
 use centelha_mapas::make::{combat_text, download_text, from_map_text};
 use centelha_mapas::{Drawing, Opened, Problem};
 use centelha_supabase::{
@@ -50,6 +54,11 @@ pub mod ids {
     /// A fala dos botões, e o link que às vezes vem com ela.
     pub const SAID: &str = "mapas-fala";
     pub const LINK: &str = "mapas-link";
+    /// As imagens de fundo sem uso: a parte inteira, escondida até a lista chegar, o botão que as confere, a lista delas e a fala.
+    pub const SPARE: &str = "mapas-sobras";
+    pub const SPARE_FIND: &str = "mapas-sobras-ver";
+    pub const SPARE_LIST: &str = "mapas-sobras-lista";
+    pub const SPARE_SAID: &str = "mapas-sobras-fala";
     /// A parte da lista e a do editor: uma por vez.
     pub const LISTING: &str = "mapas-bloco";
     pub const EDITOR: &str = "mapa-editor";
@@ -66,6 +75,8 @@ pub mod ids {
     pub const CANVAS: &str = "mapa-tela";
     pub const PANEL: &str = "mapa-quadro";
     pub const NOTES: &str = "mapa-erros";
+    /// O campo que escolhe a imagem de fundo.
+    pub const IMAGE: &str = "mapa-imagem";
 }
 
 /// O maior arquivo que a página lê, em bytes. O `mapa.json` é mais comprido que o desenho dele, que tem o teto do banco.
@@ -132,6 +143,14 @@ pub trait Page {
     fn download(&self, name: &str, text: &str) -> bool;
     /// Um `id` novo (UUID).
     fn new_id(&self) -> String;
+    /// A fala das imagens sem uso, ao lado delas: a da lista fica longe, no alto.
+    fn spare_said(&self, text: &str);
+    /// Escreve a lista das imagens sem uso.
+    fn spares(&self, html: &str);
+    /// Mostra a imagem na linha dela.
+    fn picture(&self, file: &str, bytes: &[u8]);
+    /// Se a hora do banco, em ISO, passou há mais de um dia. A que não se lê, não.
+    fn day_old(&self, iso: &str) -> bool;
     fn replace(&self, url: &str);
     fn here(&self) -> String;
 }
@@ -522,28 +541,28 @@ impl<P: Page, A: DrawingsApi> Desk<'_, P, A> {
         .await
     }
 
-    /// Entrega o arquivo: o `mapa.json`, se o mapa serve; senão, o desenho. A imagem do Mestre não vai. O trancado vai como está
-    /// guardado.
+    /// Entrega o arquivo: o `mapa.json`, se o mapa serve; senão, o desenho. O trancado vai como está guardado. A imagem do Mestre
+    /// não vai em nenhum.
     fn hand(&self, name: &str, text: &str) {
-        let mut image = "";
+        let bare = without_guide(text);
+        let image = if bare.is_some() {
+            " A imagem de fundo não vai no arquivo."
+        } else {
+            ""
+        };
         let (out, said) = match read(text) {
-            Ok(o) if !o.locked => {
-                if o.drawing.guide.is_some() {
-                    image = " A imagem de fundo não vai no arquivo.";
-                }
-                match download_text(&o.drawing, name) {
-                    Ok(map) => (map, format!("Mapa baixado: {name}.")),
-                    Err(problems) => (
-                        write(&o.drawing, Some(name)),
-                        format!(
-                            "Mapa baixado como desenho, porque ainda não serve para um combate: {name}. {}",
-                            problems_text(&problems)
-                        ),
+            Ok(o) if !o.locked => match download_text(&o.drawing, name) {
+                Ok(map) => (map, format!("Mapa baixado: {name}.")),
+                Err(problems) => (
+                    write(&o.drawing, Some(name)),
+                    format!(
+                        "Mapa baixado como desenho, porque ainda não serve para um combate: {name}. {}",
+                        problems_text(&problems)
                     ),
-                }
-            }
+                ),
+            },
             _ => (
-                text.to_owned(),
+                bare.unwrap_or_else(|| text.to_owned()),
                 format!(
                     "Mapa baixado como está guardado: {name}. Ele tem algo que esta versão do editor não conhece."
                 ),

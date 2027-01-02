@@ -411,6 +411,87 @@ fn it_goes_back_and_forth() {
     assert_eq!(board.climbers().get(3).copied(), had);
 }
 
+/// A porta secreta em que a peça estava se abriu, só se revelou ou já se fechou: o desfazer dela não a devolve à porta, e segue para
+/// trás.
+#[test]
+fn the_undo_goes_past_the_known_door() {
+    let m = the_map();
+    let door = |state, revealed| EventKind::Door {
+        wall: 1,
+        state,
+        revealed,
+        told: None,
+    };
+    let (open, shut) = (DoorState::Open, DoorState::Closed);
+    let on = Some(wall(1, Face::Right, 50, 100));
+    let high = Some(Hold::Ceiling { z: 300 });
+    for (doors, leaves) in [
+        (vec![door(open, true)], false),
+        (vec![door(shut, true)], false),
+        (vec![door(open, true), door(shut, false)], false),
+        // e quem já saiu dali volta ao lugar, no chão
+        (vec![door(open, true)], true),
+    ] {
+        let mut w = scene(&m, true);
+        for (at, hold) in [
+            ((300, 200), None),
+            ((550, 435), on),
+            ((550, 435), high),
+            ((550, 435), on),
+        ] {
+            assert!(to(&mut w, &m, 3, at, hold));
+        }
+        for kind in &doors {
+            assert_eq!(go(&mut w, &m, kind.clone()), Ok(()));
+        }
+        assert_eq!(hold_of(&w.board, 3), None);
+        if leaves {
+            assert!(to(&mut w, &m, 3, (300, 200), None));
+        }
+        let mut seen = Vec::new();
+        while let Ok((events, board)) = undo_piece(&w.base, &m, GM, &w.log, 3) {
+            for e in events {
+                assert_eq!(go(&mut w, &m, e.kind), Ok(()));
+            }
+            assert_eq!(w.board, board);
+            let at = board.pieces().get(3).map(|q| q.pos);
+            seen.push((at, hold_of(&board, 3)));
+            assert!(seen.len() < 9, "{seen:?}");
+        }
+        let there = Some(p(550, 435));
+        let mut want = vec![
+            (there, high),
+            (there, None),
+            (Some(p(300, 200)), None),
+            (Some(p(400, 200)), None),
+            (None, None),
+        ];
+        if leaves {
+            want.insert(0, (there, None));
+        }
+        assert_eq!(seen, want, "{doors:?} {leaves}");
+    }
+}
+
+/// O piso de outra região, acima do teto: ninguém se apoia dentro dele.
+#[test]
+fn the_ceiling_is_above_the_floor_there() {
+    let goes = |z: i32| {
+        let more = format!(
+            r#""teto": 300}}, {{"tipo": "piso", "pontos": [[0, 0], [150, 0], [150, 150], [0, 150]], "altura": {z}}}"#
+        );
+        let m = Map::from_json(&MAP.replace(r#""teto": 300}"#, &more));
+        let m = m.unwrap_or_else(|e| bad(&format!("{e}")));
+        let mut w = scene(&m, true);
+        let high = Some(Hold::Ceiling { z: 300 });
+        assert!(to(&mut w, &m, 3, (400, 200), high));
+        to(&mut w, &m, 3, (100, 100), high)
+    };
+    assert!(goes(299));
+    assert!(!goes(300));
+    assert!(!goes(400));
+}
+
 /// O que se escreve é o do ADR, e nada disso passa num pedido.
 #[test]
 fn the_wire_is_strict() {
@@ -536,6 +617,14 @@ fn it_goes_with_the_other_parts() {
     assert_eq!(w.board.climbers().get(3), Some(&climber));
 }
 
+/// Um lugar em que o primeiro vizinho livre não é o mais perto.
+#[test]
+fn the_foot_is_the_nearest() {
+    let w = Wall::new(p(5000, 5000), p(4448, 5555), 14);
+    let w = w.unwrap_or_else(|e| bad(&format!("{e:?}")));
+    assert_eq!(foot(&w, Face::Right, 129, 12), Some(p(4895, 5078)));
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(2000))]
 
@@ -567,6 +656,18 @@ proptest! {
         let s = f64::from(along);
         let off = (x - (s * ux - out * uy)).hypot(y - (s * uy + out * ux));
         prop_assert!(off < 2.0, "{off}");
+        // e nenhum outro ponto livre está mais perto
+        for (i, j) in (-3..=3).flat_map(|i| (-3..=3).map(move |j| (i, j))) {
+            let q = p(at.x() + i, at.y() + j);
+            let free = dist2_segment_segment(q, q, w.a(), w.b());
+            // o que passa do limite por menos de 1 cm² fica de fora: pode ser só a sobra da divisão
+            if free.cmp_int(reach * reach / 4 + 1).is_lt() {
+                continue;
+            }
+            let (x, y) = (f64::from(q.x() - ax), f64::from(q.y() - ay));
+            let d = (x - (s * ux - out * uy)).hypot(y - (s * uy + out * ux));
+            prop_assert!(d > off - 1e-9, "{q:?} a {d}, e {at:?} a {off}");
+        }
         // à direita de quem vai de `a` a `b`, com o y para baixo
         prop_assert_eq!(ux * y - uy * x > 0.0, right);
         #[allow(clippy::cast_possible_truncation)]
