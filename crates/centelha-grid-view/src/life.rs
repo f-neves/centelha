@@ -15,6 +15,9 @@ const NAMES: [(&str, &str); 9] = [
     ("terreno-dificil", "Terreno difícil"),
 ];
 
+/// As condições que soltam quem está na parede ou no teto: sem poder agir, ele despenca.
+pub const LOOSENS: [&str; 4] = ["atordoado", "imobilizado", "inconsciente", "paralisado"];
+
 /// O nome da condição. O `id` que o catálogo não tem se diz como está, sem os hífens.
 pub fn condition_name(id: &str) -> String {
     match NAMES.iter().find(|n| n.0 == id) {

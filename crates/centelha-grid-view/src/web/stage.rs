@@ -1404,7 +1404,12 @@ impl Stage {
 
     /// Leva o rótulo ao ponto do chão, ou o esconde se ele está fora da câmera.
     pub(super) fn place_on_floor(&self, el: &HtmlElement, cm: (i32, i32)) {
-        let at = self.floor(cm);
+        self.place_at(el, self.scene.foot(cm));
+    }
+
+    /// Leva o rótulo ao ponto `at`.
+    pub(super) fn place_at(&self, el: &HtmlElement, at: Vec3) {
+        let at = self.cam.project(at).map(|(x, y)| self.px(x, y));
         el.set_hidden(at.is_none());
         if let Some((x, y)) = at {
             let _ = el.style().set_property(

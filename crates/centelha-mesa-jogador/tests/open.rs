@@ -218,10 +218,10 @@ fn a_field_nobody_knows_and_a_name_of_nobody_go_nowhere() {
     let labels: Vec<String> = seat.ids().into_iter().map(|i| seat.label(i)).collect();
     assert!(labels.contains(&"Lobo".to_owned()), "{labels:?}");
     assert!(!labels.join(" ").contains(CANARY));
+    let marks = seat.marks(&seat.scene(&[]).0);
     assert!(
-        seat.marks().iter().all(|(_, t, _)| !t.contains(CANARY)),
-        "{:?}",
-        seat.marks()
+        marks.iter().all(|(_, t, _)| !t.contains(CANARY)),
+        "{marks:?}"
     );
 }
 

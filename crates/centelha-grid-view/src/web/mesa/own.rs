@@ -80,6 +80,7 @@ impl Mesa {
         let list = got.and_then(read_own);
         self.own.failed = list.is_none();
         if let Some(list) = list {
+            self.learn_climbs(&list);
             self.table.read_own(list);
             self.relabel();
         }
@@ -108,6 +109,7 @@ impl Mesa {
         let chosen = self.stage.selected_id();
         let lines = chosen.map_or_else(Vec::new, |id| {
             let mut all = self.table.life_lines(id);
+            all.extend(self.table.aloft_lines(id));
             all.extend(self.table.sheet_lines(id));
             all
         });

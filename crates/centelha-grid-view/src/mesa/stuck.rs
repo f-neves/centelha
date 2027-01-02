@@ -2,7 +2,7 @@
 //! reta: sem ninguém mexer em nada, ela fica ali, Tick após Tick. O registro do Mestre diz uma vez em quê ela parou, e cala
 //! enquanto for a mesma coisa.
 
-use centelha_grid::board::{Board, Event, EventKind, Going};
+use centelha_grid::board::{Board, Event, EventKind, Going, Hold};
 use centelha_grid::clock::MoveRefusal;
 use centelha_grid::map::{DoorState, Map, ObjectKind};
 use centelha_grid::tick::Order;
@@ -87,9 +87,19 @@ fn front(map: &Map, board: &Board, id: u32, target: u32, order: Option<&Order>) 
         from.0 + (to.0 - from.0) * step,
         from.1 + (to.1 - from.1) * step,
     );
+    // quem está na parede ou no teto só barra se desce até a altura do corpo dela
+    let low = |other: u32, o: &centelha_grid::board::Piece| {
+        let hold = board.climbers().get(other).and_then(|c| c.hold);
+        let under = match hold {
+            None => return true,
+            Some(Hold::Wall { z, .. }) => z - o.radius,
+            Some(Hold::Ceiling { z }) => z - o.height,
+        };
+        under < map.ground().surface_ceil(o.pos).saturating_add(p.height)
+    };
     // quanto falta para o corpo encostar em cada coisa: o que barra é o que ele já invadiria um passo adiante
     let others = board.pieces().iter().filter(|&(&other, o)| {
-        other != id && other != target && o.side != p.side && o.body().solid()
+        other != id && other != target && o.side != p.side && o.body().solid() && low(other, o)
     });
     let pieces = others.map(|(&other, o)| {
         let at = spot(o.pos);

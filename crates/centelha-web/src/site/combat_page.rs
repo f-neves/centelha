@@ -337,6 +337,11 @@ fn PlacePanel(base: String) -> impl IntoView {
             <div class="mesa-por-pe" id=ids::PLACE_REACH_ROW hidden>
                 <label>"Alcance, em centímetros " <input type="number" id=ids::PLACE_REACH min="1" max="100000" inputmode="numeric"/></label>
             </div>
+            <div class="mesa-por-pe" id=ids::PLACE_CLIMB_ROW role="group" aria-label="A escalada da criatura" hidden>
+                <label><input type="checkbox" id=ids::PLACE_CLIMBS/>" anda em paredes"</label>
+                <label>"Passo na parede, em centímetros " <input type="number" id=ids::PLACE_CLIMB_STEP min="1" max="100000" inputmode="numeric"/></label>
+                <label><input type="checkbox" id=ids::PLACE_CLIMB_CEILING/>" vai ao teto"</label>
+            </div>
             <div class="mesa-por-pe">
                 <button type="button" class="btn" id=ids::PLACE_ARM>"Clique no tabuleiro para pôr"</button>
                 <label><input type="checkbox" id=ids::PLACE_MANY/>" pôr várias seguidas"</label>

@@ -4,15 +4,15 @@
 //! o tabuleiro da tela sai deles pelo `board_of` do motor. Os números das peças são os da vista, que não são os do
 //! Mestre. O que não está na vista não existe para esta tela: ela não supõe nem comenta por que uma peça sumiu.
 
-use centelha_grid::Point;
 use centelha_grid::board::preview::board_of;
-use centelha_grid::board::view::{LastSeen, SeenPiece, SeenVitals, View};
+use centelha_grid::board::view::{LastSeen, SeenHold, SeenPiece, SeenVitals, View};
 use centelha_grid::board::{Board, Owner, wire};
 use centelha_grid::map::Map;
 
 use crate::art::Gallery;
 use crate::combat;
 use crate::life;
+use crate::math::Vec3;
 use crate::names::Tags;
 use crate::scene::{Art, Scene};
 use crate::unread::Unread;
@@ -337,20 +337,33 @@ impl Seat {
             .collect()
     }
 
-    /// As marcas: o rótulo e onde a peça foi vista por último.
-    pub fn marks(&self) -> Vec<(u32, String, Point)> {
+    /// As marcas: o rótulo e onde a peça foi vista por último. Na parede ou no teto, o rótulo diz a que altura, e a marca fica lá: o
+    /// apoio é o que o grupo viu. `scene` é a desenhada, com o chão que o grupo conhece.
+    pub fn marks(&self, scene: &Scene) -> Vec<(u32, String, Vec3)> {
         self.view
             .marks
             .iter()
             .map(|m| {
                 let LastSeen {
-                    piece, pos, tick, ..
-                } = *m;
-                (
                     piece,
-                    format!("{}: visto por último no Tick {tick}", self.label(piece)),
                     pos,
-                )
+                    tick,
+                    hold,
+                    ..
+                } = *m;
+                let mut text = format!("{}: visto por último no Tick {tick}", self.label(piece));
+                let mut at = scene.foot((pos.x(), pos.y()));
+                if let Some(hold) = hold {
+                    let (wall, z) = match hold {
+                        SeenHold::Wall { z, .. } => (true, z),
+                        SeenHold::Ceiling { z } => (false, z),
+                    };
+                    let rise = z - libm::roundf(at.y * 100.0) as i32;
+                    text.push_str(", ");
+                    text.push_str(&crate::perch::note(wall, rise)[0]);
+                    at.y = z as f32 / 100.0;
+                }
+                (piece, text, at)
             })
             .collect()
     }
@@ -379,6 +392,7 @@ impl Seat {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
+    use centelha_grid::Point;
     use serde_json::Value;
 
     pub(super) const DIR: &str = concat!(
@@ -401,6 +415,11 @@ pub(super) mod tests {
             r["vista"].to_string(),
             r["hash_visao"].as_str().unwrap().to_owned(),
         )
+    }
+
+    /// As marcas, sobre a cena dela.
+    fn marks(s: &Seat) -> Vec<(u32, String, Vec3)> {
+        s.marks(&s.scene(&[]).0)
     }
 
     fn seat(step: &str, me: Option<u32>, names: &[(u32, &str)]) -> Seat {
@@ -436,7 +455,7 @@ pub(super) mod tests {
                     "{name}"
                 );
             }
-            assert_eq!(s.marks().len(), v["marcas"].as_array().unwrap().len());
+            assert_eq!(marks(&s).len(), v["marcas"].as_array().unwrap().len());
         }
     }
 
@@ -1056,7 +1075,7 @@ pub(super) mod tests {
             .ids()
             .into_iter()
             .map(|i| s.label(i))
-            .chain(s.marks().into_iter().map(|m| m.1))
+            .chain(marks(&s).into_iter().map(|m| m.1))
             .chain(s.scene(&[]).0.pieces.into_iter().map(|p| p.name))
             .collect();
         assert!(all.contains("Lobo") && !all.contains("canario"), "{all}");
@@ -1193,15 +1212,18 @@ pub(super) mod tests {
     fn the_marks_tell_when_and_the_fita_only_has_whom_the_group_follows() {
         let with_marks = (0..=47)
             .map(|n| seat(&format!("{n:02}"), Some(7), &[]))
-            .find(|s| !s.marks().is_empty())
+            .find(|s| !marks(s).is_empty())
             .unwrap();
-        let (_, text, at) = with_marks.marks()[0].clone();
+        let (_, text, at) = marks(&with_marks)[0].clone();
         assert!(
             text.starts_with("Desconhecido: visto por último no Tick "),
             "{text}"
         );
-        assert_eq!(at, with_marks.view.marks[0].pos);
-        assert!(!with_marks.ids().contains(&with_marks.marks()[0].0));
+        let pos = with_marks.view.marks[0].pos;
+        let (x, z) = (pos.x() as f32 / 100.0, pos.y() as f32 / 100.0);
+        assert!((at.x - x).abs() < 1e-4 && (at.z - z).abs() < 1e-4);
+        assert!(!text.contains("chão"), "{text}");
+        assert!(!with_marks.ids().contains(&marks(&with_marks)[0].0));
         let s = seat("44", Some(7), &[]);
         assert!(s.timed().len() < s.ids().len());
         assert!(s.timed().iter().all(|&i| s.label(i) != UNKNOWN));

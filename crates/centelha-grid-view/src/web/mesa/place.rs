@@ -11,10 +11,10 @@ use centelha_grid::board::Owner;
 use super::super::fetch_text;
 use super::{Armed, Line, LineKind, Mesa, by_id, click, ids, listen, with};
 use crate::mesa::place::{
-    Creature, MEDIUM_CM, Origin, Placed, Placing, REACH_MISSING, Sheet, next_name, read_creatures,
-    read_sheets, search,
+    Climb, Creature, MEDIUM_CM, Origin, Placed, Placing, REACH_MISSING, Sheet, next_name,
+    read_creatures, read_sheets, search,
 };
-use crate::mesa::{Aside, snap};
+use crate::mesa::{Aside, OwnPiece, snap};
 
 /// De onde a peça vem, na ordem dos `id` da página.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -55,6 +55,10 @@ pub(super) struct Places {
     sheets_failed: bool,
     /// O Mestre mexeu no dono ou em "entra escondida" depois da última origem: a lista que chega não os troca.
     by_hand: bool,
+    /// Como cada criatura escala, pelo que o servidor já disse neste combate.
+    climbs: Vec<(String, Climb)>,
+    /// A criatura cuja escalada está nos campos.
+    climb_of: Option<String>,
 }
 
 fn input(doc: &Document, id: &str) -> Option<HtmlInputElement> {
@@ -222,6 +226,38 @@ impl Places {
     fn creature(&self, doc: &Document) -> Option<&Creature> {
         let id = chosen(doc, ids::PLACE_FOUND);
         self.creatures.iter().find(|c| c.id == id)
+    }
+
+    /// A escalada conhecida da criatura escolhida.
+    fn known_climb(&self, doc: &Document) -> Option<(&str, Climb)> {
+        let id = &self
+            .creature(doc)
+            .filter(|_| self.from == From::Creature)?
+            .id;
+        let (id, climb) = self.climbs.iter().find(|c| c.0 == *id)?;
+        Some((id, *climb))
+    }
+
+    /// Os campos da escalada: à vista só na criatura de que o servidor já a mandou, com a dela até o Mestre mexer.
+    fn fill_climb(&mut self, doc: &Document) {
+        let known = self.known_climb(doc).map(|(id, c)| (id.to_owned(), c));
+        show(doc, ids::PLACE_CLIMB_ROW, known.is_some());
+        if let Some((id, climb)) = &known
+            && self.climb_of.as_ref() != Some(id)
+        {
+            for (id, on) in [
+                (ids::PLACE_CLIMBS, true),
+                (ids::PLACE_CLIMB_CEILING, climb.ceiling),
+            ] {
+                if let Some(i) = input(doc, id) {
+                    i.set_checked(on);
+                }
+            }
+            if let Some(i) = input(doc, ids::PLACE_CLIMB_STEP) {
+                i.set_value(&climb.battle.to_string());
+            }
+        }
+        self.climb_of = known.map(|k| k.0);
     }
 
     fn sheet(&self, doc: &Document) -> Option<&Sheet> {
@@ -423,8 +459,23 @@ impl Mesa {
         }
     }
 
-    /// Sugere o nome pela origem, se o Mestre não escreveu um.
+    /// As peças do Mestre chegaram: a criatura que escala passa a ter a escalada no painel.
+    pub(super) fn learn_climbs(&mut self, list: &[OwnPiece]) {
+        for p in list {
+            if let (Some(id), Some(climb)) = (&p.creature, p.numbers.climb)
+                && self.places.climbs.iter().all(|c| c.0 != *id)
+            {
+                self.places.climbs.push((id.clone(), climb));
+            }
+        }
+        if let Some(doc) = self.page() {
+            self.places.fill_climb(&doc);
+        }
+    }
+
+    /// Sugere o nome pela origem, se o Mestre não escreveu um, e mostra a escalada da criatura.
     fn suggest(&mut self, doc: &Document) {
+        self.places.fill_climb(doc);
         if self.places.typed {
             return;
         }
@@ -481,6 +532,12 @@ impl Mesa {
             hidden: self.checked(ids::PLACE_HIDDEN),
             origin,
             reach: asks_reach.then(|| number(ids::PLACE_REACH)),
+            climb: self.places.known_climb(doc).map(|(_, known)| {
+                self.checked(ids::PLACE_CLIMBS).then(|| {
+                    let ceiling = self.checked(ids::PLACE_CLIMB_CEILING);
+                    known.with(number(ids::PLACE_CLIMB_STEP), ceiling)
+                })
+            }),
             radius,
         }
     }

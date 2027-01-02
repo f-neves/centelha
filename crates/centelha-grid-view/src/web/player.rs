@@ -465,36 +465,13 @@ fn expose(win: &Window) {
     let _ = Reflect::set(win, &JsValue::from_str("centelhaJogador"), &obj);
 }
 
-/// O hash da vista à mostra, só no pacote de prova: a página publicada não o dá a ninguém. E o `apoio`, que põe uma peça da tela
-/// na parede (as pontas do muro, a altura e a direção, 7 números) ou no teto (a altura), sem o combate saber.
+/// O hash da vista à mostra, só no pacote de prova: a página publicada não o dá a ninguém.
 #[cfg(feature = "prova")]
 fn expose_proof(obj: &Object) {
     let hash =
         Closure::<dyn Fn() -> String>::new(|| with(|a| a.seat.hash_text()).unwrap_or_default());
     let _ = Reflect::set(obj, &JsValue::from_str("hashDaVista"), hash.as_ref());
     hash.forget();
-    let hold = Closure::<dyn Fn(u32, Vec<i32>)>::new(|id: u32, at: Vec<i32>| {
-        use crate::perch::{Grip, settle};
-        let grip = match at[..] {
-            [z] => Grip::Ceiling { z },
-            [x0, y0, x1, y1, z, along, up] => Grip::Wall {
-                ends: [(x0, y0), (x1, y1)],
-                z,
-                look: (along, up),
-            },
-            _ => return,
-        };
-        with(|a| {
-            if let Some(i) = a.stage.index_of(id) {
-                let (mut scene, ids) = (a.stage.scene.clone(), a.stage.ids.clone());
-                settle(&mut scene, a.seat.map(), i, grip);
-                a.stage.replace(scene, ids, Vec::new(), false);
-                a.stage.request();
-            }
-        });
-    });
-    let _ = Reflect::set(obj, &JsValue::from_str("apoio"), hold.as_ref());
-    hold.forget();
 }
 
 /// Chegou a lista das criaturas, ou uma imagem.
@@ -960,15 +937,15 @@ impl Player {
         for l in self.marks.drain(..) {
             l.remove();
         }
-        for (_, text, _) in self.seat.marks() {
+        for (_, text, _) in self.seat.marks(&self.stage.scene) {
             let el = self.stage.new_label("grid-rotulo jogador-marca", &text);
             self.marks.extend(el);
         }
     }
 
     fn place_marks(&self) {
-        for (el, (_, _, at)) in self.marks.iter().zip(self.seat.marks()) {
-            self.stage.place_on_floor(el, (at.x(), at.y()));
+        for (el, (_, _, at)) in self.marks.iter().zip(self.seat.marks(&self.stage.scene)) {
+            self.stage.place_at(el, at);
         }
     }
 
@@ -1082,7 +1059,7 @@ impl Player {
             .collect();
         let marks: Vec<String> = self
             .seat
-            .marks()
+            .marks(&self.stage.scene)
             .iter()
             .map(|(_, text, _)| json_quoted(text))
             .collect();

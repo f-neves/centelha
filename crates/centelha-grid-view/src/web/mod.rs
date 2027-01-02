@@ -1682,7 +1682,8 @@ impl App {
             return;
         }
         self.area_dirty = false;
-        self.aim.read_area(&mut self.scene, self.vision.sight());
+        self.aim
+            .read_area(&mut self.scene, &self.board, self.vision.sight());
         if let Some(r) = self.r.as_ref() {
             r.set_areas(&self.scene.areas);
         }
