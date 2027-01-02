@@ -220,12 +220,19 @@ mod tests {
     use super::*;
     use crate::orders::{Aim, aim, stop_intent};
 
-    /// Um salão com uma mesa, um muro baixo e uma porta fechada, cada um na altura de uma faixa.
+    /// Um salão em corredores sem volta, cada um fechado por uma mesa, um muro baixo ou uma porta; no de y = 1300, uma peça
+    /// cabe e duas não.
     const HALL: &str = r#"{"version":6,"nome":"m","fonte":"Centelha","licenca":"x","largura":3000,"altura":1600,
         "regioes":[{"tipo":"piso","pontos":[[0,0],[3000,0],[3000,1600],[0,1600]]}],"muros":[
-        {"de":[1000,500],"ate":[1000,700],"espessura":10,"tapa":false},
+        {"de":[0,400],"ate":[3000,400],"espessura":10,"tapa":true},
+        {"de":[1000,400],"ate":[1000,800],"espessura":10,"tapa":false},
+        {"de":[0,800],"ate":[3000,800],"espessura":10,"tapa":true},
+        {"de":[1000,800],"ate":[1000,900],"espessura":10,"tapa":true},
+        {"de":[1000,1000],"ate":[1000,1240],"espessura":10,"tapa":true},
+        {"de":[0,1240],"ate":[3000,1240],"espessura":10,"tapa":true},
+        {"de":[0,1360],"ate":[3000,1360],"espessura":10,"tapa":true},
         {"de":[1000,900],"ate":[1000,1000],"espessura":10,"tipo":"porta","estado":"fechada","secreta":false,"quem_abre":"todos"}],
-        "beiras":[],"objetos":[{"tipo":"mesa","pontos":[[950,150],[1050,150],[1050,250],[950,250]],"altura":80}]}"#;
+        "beiras":[],"objetos":[{"tipo":"mesa","pontos":[[950,10],[1050,10],[1050,390],[950,390]],"altura":80}]}"#;
 
     fn p(x: i32, y: i32) -> Point {
         Point::new(x, y).unwrap()
@@ -327,7 +334,7 @@ mod tests {
             go(&mut t, &undo_intent(seq));
         }
         assert_eq!(tick(&mut t), [first]);
-        go(&mut t, &reposition_intent(3, p(1000, 1100)));
+        go(&mut t, &reposition_intent(3, p(1200, 1100)));
         assert_eq!(tick(&mut t), ["Segue com a ordem: Lobo."]);
         // quem recebe a ordem de parar não está preso
         let mut t = lane(200, None, Aim::Approach);
