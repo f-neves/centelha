@@ -1,10 +1,9 @@
 //! A ponte com o motor (tarefa G003, fatia 2): mover uma peça.
 //!
-//! A tela procura o caminho e o motor confere (CB8): a busca roda numa grade de 10 cm sobre a cena, com o corpo de quem
-//! anda e uma folga de 3 cm além do que o motor pede, que só falta no vão justo, e o caminho achado é esticado (cada atalho só entra se o motor o aceitar e
-//! não custar mais que o trecho que ele troca). O que vale é sempre o `check_path` do motor no caminho final: a
+//! A busca do caminho é a do motor (`centelha_grid::way`), e a tela guarda a grade dela entre um clique e outro. O que
+//! vale é sempre o `check_path` do motor no caminho final (CB8): a
 //! distância, o custo (terreno difícil em dobro) e a recusa (muro, beira ou peça). O lado do ataque sai do
-//! `attack_side` do motor (CB1 e CB2). Nada daqui decide regra; o `f32` fica só na busca e no desenho.
+//! `attack_side` do motor (CB1 e CB2). Nada daqui decide regra; o `f32` fica só no desenho.
 //!
 //! Com o chão do motor (G009, CB10), o caminho também passa pelo `check_climb` (o degrau, a descida e o paredão,
 //! escalados pela altura de quem anda) e o custo soma o `climb_cost` (cada centímetro subido custa 2, ou 1,5 no
@@ -18,11 +17,6 @@
 //! dano em dados de quem a alcança sem margem (com o Tamanho de quem salta) e o menor total que chega sem dano. A
 //! conta não se refaz aqui; a Centelha fica de fora (o dano é o de antes dela).
 
-use std::cell::{OnceCell, RefCell};
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
-use std::rc::Rc;
-
 use centelha_data::bestiary::Size;
 use centelha_engine::fall::{
     Damage, Fall, Landing, air_ticks, clean_total, difficulty, fall, interrupts, recovery_ticks,
@@ -30,29 +24,22 @@ use centelha_engine::fall::{
 use centelha_grid::geometry::{
     Dir, Point, Shape, Side, attack_side, length_millis, point_in_polygon,
 };
-use centelha_grid::ground::{ClimbRefusal, Ground, GroundLevel, JumpDown, Slope, Steps, Support};
+use centelha_grid::ground::{ClimbRefusal, Ground, JumpDown, Steps, Support};
 use centelha_grid::known::KnownFloor;
 use centelha_grid::low::LOW_CM;
-use centelha_grid::path::{Blocker, PathRefusal, Wall, check_path};
+use centelha_grid::path::{Blocker, PathRefusal, Wall};
 use centelha_grid::sight::Sight;
+use centelha_grid::tick::Field;
+use centelha_grid::way::{Refusal, Tiles, Walk, Walker};
 
-use crate::clear::{Bar, Clear, OPEN, SHUT, TIGHT, center};
 use crate::math::Vec3;
 use crate::mesh::{KIND_DIFFICULT, KIND_NORMAL, KIND_OVER, KIND_REFUSED};
 use crate::num::comma;
 use crate::scene::{Piece, STEP_CM, Scene};
 
-/// O lado da célula da busca, em centímetros.
-pub const CELL_CM: i32 = 10;
 /// A folga dos trechos esticados da rota, em cm. A ordem que segue por vários Ticks recomeça do centímetro inteiro em
 /// que a peça parou, fora da reta por até uns centímetros: rente a um canto, o que falta do trecho bateria nele.
 const SLACK_CM: i32 = 2;
-/// Quantas vezes a busca se refaz sem a passagem justa que o motor não aceitou.
-const RETRIES: usize = 6;
-/// A que distância, em cm, a busca procura por onde a peça encostada em algo sai do lugar, ou chega a ele. Sem nada aí,
-/// procura até o dobro.
-const NEAR_CM: i32 = 30;
-
 /// O ponto do motor em centímetros, ou nada fora de ±32 767.
 pub fn point(cm: (i32, i32)) -> Option<Point> {
     Point::new(cm.0, cm.1).ok()
@@ -236,17 +223,10 @@ pub struct Board {
     /// A visão do motor: os muros que tapam a visão e a área agora.
     sight: Sight,
     difficult: Vec<Vec<Point>>,
-    cols: i32,
-    rows: i32,
-    /// O que barra, para a folga da busca; e a folga, medida no primeiro caminho, para quem anda no chão e para o enxame.
-    bars: Vec<Bar>,
-    clear: [RefCell<Option<Rc<Clear>>>; 2],
-    /// Os muros por cima dos quais o enxame não passa, e os baixos, por cima dos quais ele passa.
-    swarm: OnceCell<SwarmWalls>,
-    hard: Vec<bool>,
-    /// O chão do motor (CB10), se a cena tem altura, e a altura do chão no centro de cada célula da busca, em cm.
+    /// A grade da busca do motor, que guarda a folga entre um clique e outro.
+    tiles: Tiles,
+    /// O chão do motor (CB10), se a cena tem altura.
     ground: Option<Ground>,
-    floor: Vec<i32>,
     /// O chão que o grupo viu, na tela de quem joga.
     known: Option<KnownFloor>,
     /// O que cada lado vê de cada peça (`seen[lado][peça]`), da visão do motor (CB3, `vision`). Sem visão
@@ -260,149 +240,22 @@ pub struct Board {
     pub plummet: bool,
 }
 
-/// Os muros como o enxame os encontra: os que o barram, com o lugar de cada um na lista inteira, e os baixos.
-#[derive(Debug, Clone)]
-struct SwarmWalls {
-    bar: Vec<Wall>,
-    at: Vec<u32>,
-    low: Vec<(u32, Wall)>,
-}
-
-/// A ponta do caminho: de onde a peça sai, ou aonde chega.
-#[derive(Debug, Clone, Copy)]
-enum End {
-    From,
-    To,
-}
-
-/// O corpo de quem anda, como o motor o toma.
-#[derive(Debug, Clone, Copy)]
-struct Walker {
-    /// O raio com que passa.
-    radius: i32,
-    steps: Steps,
-    support: Support,
-    swarm: bool,
-    /// Passa por cima do muro baixo, como o enxame; sem isto, o contorna.
-    over: bool,
-}
-
-impl Walker {
-    fn of(p: &Piece) -> Self {
-        let swarm = p.swarm.is_some();
-        Self {
-            radius: p.pass_radius(),
-            steps: if swarm {
-                Steps {
-                    up: LOW_CM,
-                    down: LOW_CM,
-                }
-            } else {
-                p.tall_cm.into()
-            },
-            support: if swarm { Support::Biped } else { p.support },
-            swarm,
-            over: swarm,
-        }
-    }
-}
-
-/// De onde a onde, em milésimos de cm andados no trecho, o corpo de raio `radius` fica por cima do muro `w`, que ele toca no trecho.
-///
-/// Como no motor, a entrada desce ao milésimo inteiro e a saída sobe: a cadeira que acaba no milésimo em que a outra começa conta à
-/// parte, e a que acaba entre dois milésimos conta junto.
-fn over(leg: (Point, Point), w: &Wall, radius: i32) -> (u64, u64) {
-    /// A sobra da conta em ponto flutuante, que não muda o milésimo.
-    const SLIP: f64 = 1e-5;
-    let xy = |p: Point| (f64::from(p.x()), f64::from(p.y()));
-    let (a, b, c, d) = (xy(leg.0), xy(leg.1), xy(w.a()), xy(w.b()));
-    let (wx, wy) = (d.0 - c.0, d.1 - c.1);
-    let long = (wx * wx + wy * wy).max(1e-9);
-    let off = |t: f64| {
-        let q = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
-        let u = (((q.0 - c.0) * wx + (q.1 - c.1) * wy) / long).clamp(0.0, 1.0);
-        (q.0 - c.0 - u * wx).hypot(q.1 - c.1 - u * wy)
-    };
-    // a distância até o muro desce até o ponto mais perto e sobe depois dele
-    let (mut lo, mut hi) = (0.0, 1.0);
-    for _ in 0..80 {
-        let third = (hi - lo) / 3.0;
-        if off(lo + third) <= off(hi - third) {
-            hi -= third;
+/// O corpo da peça, como o motor o toma.
+fn walker(p: &Piece) -> Walker {
+    let over = p.swarm.is_some();
+    Walker {
+        radius: p.pass_radius(),
+        steps: if over {
+            Steps {
+                up: LOW_CM,
+                down: LOW_CM,
+            }
         } else {
-            lo += third;
-        }
+            p.tall_cm.into()
+        },
+        support: if over { Support::Biped } else { p.support },
+        over,
     }
-    let near = f64::midpoint(lo, hi);
-    let touch = f64::from(radius) + f64::from(w.thickness()) / 2.0;
-    let edge = |far: f64| {
-        if off(far) < touch {
-            return far;
-        }
-        let (mut inside, mut out) = (near, far);
-        for _ in 0..40 {
-            let mid = f64::midpoint(inside, out);
-            if off(mid) < touch {
-                inside = mid;
-            } else {
-                out = mid;
-            }
-        }
-        out
-    };
-    let full = length(&[leg.0, leg.1]) as f64;
-    let (enter, leave) = (edge(0.0) * full, edge(1.0) * full);
-    (
-        libm::floor(enter + SLIP) as u64,
-        libm::ceil(leave - SLIP) as u64,
-    )
-}
-
-/// A altura do chão a `walked` milésimos do começo do trecho, no ponto exato, como no motor: na beira de um piso, o centímetro
-/// arredondado já pode ser do outro lado.
-pub(crate) fn floor_along(ground: &Ground, (a, b): (Point, Point), walked: u64) -> i32 {
-    // tudo multiplicado pelo comprimento do trecho
-    let d = i128::from(length(&[a, b]).max(1));
-    let on = |p: i32, q: i32| i128::from(p) * d + i128::from(q - p) * i128::from(walked);
-    let (px, py) = (on(a.x(), b.x()), on(a.y(), b.y()));
-    let from = |p: Point| (px - i128::from(p.x()) * d, py - i128::from(p.y()) * d);
-    // borda incluída
-    let holds = |polygon: &[Point]| {
-        let mut inside = false;
-        for (&c, &e) in polygon.iter().zip(polygon.iter().cycle().skip(1)) {
-            let ((cx, cy), (ex, ey)) = (from(c), from(e));
-            let o = cx * ey - cy * ex;
-            if o == 0 && cx * ex <= 0 && cy * ey <= 0 {
-                return true;
-            }
-            if (cy >= 0 && ey < 0 && o > 0) || (ey >= 0 && cy < 0 && o < 0) {
-                inside = !inside;
-            }
-        }
-        inside
-    };
-    let level = ground.levels().iter().rev().find(|l| holds(l.polygon()));
-    let z = match level.map(GroundLevel::slope) {
-        None => 0,
-        Some(Slope::Flat(z)) => i128::from(z),
-        Some(Slope::Plane(p)) => {
-            let [x, y, c, by] = [p.a, p.b, p.c, p.d].map(i128::from);
-            (x * px + y * py + c * d).div_euclid(by.max(1) * d)
-        }
-        Some(Slope::Ramp {
-            from: foot,
-            z_from,
-            to,
-            z_to,
-        }) => {
-            let (vx, vy) = (i128::from(to.x() - foot.x()), i128::from(to.y() - foot.y()));
-            let (x, y) = from(foot);
-            let den = ((vx * vx + vy * vy) * d).max(1);
-            let num = (x * vx + y * vy).clamp(0, den);
-            i128::from(z_from) + (i128::from(z_to - z_from) * num).div_euclid(den)
-        }
-    };
-    i32::try_from(z).unwrap_or(0)
 }
 
 /// O muro com a base e o topo, se o mapa os diz.
@@ -419,8 +272,7 @@ fn cm_of(v: f32) -> i32 {
 impl Board {
     pub fn new(scene: &Scene) -> Self {
         let mut walls = Vec::new();
-        let mut bars = Vec::new();
-        let mut push = |a: (f32, f32), b: (f32, f32), t_cm: i32, heights, walls: &mut Vec<Wall>| {
+        let push = |a: (f32, f32), b: (f32, f32), t_cm: i32, heights, walls: &mut Vec<Wall>| {
             let (pa, pb) = (
                 point((cm_of(a.0), cm_of(a.1))),
                 point((cm_of(b.0), cm_of(b.1))),
@@ -429,11 +281,6 @@ impl Board {
                 && let Ok(w) = Wall::new(pa, pb, t_cm)
             {
                 walls.push(tall(w, heights));
-                bars.push(Bar {
-                    a,
-                    b,
-                    half_cm: t_cm as f32 * 0.5,
-                });
             }
         };
         let (mw, mh) = (scene.width, scene.height);
@@ -474,47 +321,20 @@ impl Board {
             .iter()
             .map(|poly| poly.iter().filter_map(|&p| point(p)).collect())
             .collect();
-        let cols = (cm_of(mw) + CELL_CM - 1) / CELL_CM;
-        let rows = (cm_of(mh) + CELL_CM - 1) / CELL_CM;
-        let n = (cols * rows) as usize;
-        // O terreno difícil por célula: só as células dentro da caixa de cada polígono fazem a conta.
-        let mut hard = vec![false; n];
-        for poly in &difficult {
-            let (Some(x0), Some(x1), Some(y0), Some(y1)) = (
-                poly.iter().map(|p| p.x()).min(),
-                poly.iter().map(|p| p.x()).max(),
-                poly.iter().map(|p| p.y()).min(),
-                poly.iter().map(|p| p.y()).max(),
-            ) else {
-                continue;
-            };
-            for j in (y0 / CELL_CM).max(0)..=(y1 / CELL_CM).min(rows - 1) {
-                for i in (x0 / CELL_CM).max(0)..=(x1 / CELL_CM).min(cols - 1) {
-                    let k = (j * cols + i) as usize;
-                    if point(center(k, cols)).is_some_and(|p| point_in_polygon(p, poly)) {
-                        hard[k] = true;
-                    }
-                }
-            }
-        }
         let ground = scene.ground.clone().filter(|g| !g.is_flat());
-        let floor = ground
-            .as_ref()
-            .map_or_else(Vec::new, |g| g.floor_grid(CELL_CM, cols, rows));
+        let field = Field {
+            walls: &walls,
+            difficult: &difficult,
+            ground: ground.as_ref(),
+        };
         Self {
+            tiles: Tiles::new(field, (cm_of(mw), cm_of(mh))),
             ground,
-            floor,
             known: scene.known.clone(),
             walls,
             scene_walls,
             sight,
             difficult,
-            cols,
-            rows,
-            bars,
-            clear: Default::default(),
-            swarm: OnceCell::new(),
-            hard,
             seen: [Vec::new(), Vec::new()],
             #[cfg(feature = "mesa")]
             sure: scene
@@ -612,8 +432,8 @@ impl Board {
     }
 
     /// O chão do Tick para o motor: os mesmos muros (com beiras e borda) e o terreno difícil da régua.
-    pub fn field(&self) -> centelha_grid::tick::Field<'_> {
-        centelha_grid::tick::Field {
+    pub fn field(&self) -> Field<'_> {
+        Field {
             walls: &self.walls,
             difficult: &self.difficult,
             ground: self.ground.as_ref(),
@@ -630,155 +450,23 @@ impl Board {
         (i as usize) < self.scene_walls
     }
 
-    /// O motor no caminho: o `check_path` (muros e peças) e, com chão, o `check_climb` e o `climb_cost`. Devolve
-    /// o custo total e a parte da subida.
-    fn check(
-        &self,
-        points: &[Point],
-        tokens: &[Shape],
-        body: Walker,
-    ) -> Result<(u64, u64), Refusal> {
-        let cost = self.passes(points, tokens, body).map_err(Refusal::Path)?;
-        let Some(g) = &self.ground else {
-            return Ok((cost, 0));
-        };
-        g.check_climb(body.steps, points).map_err(Refusal::Climb)?;
-        let climb = g.climb_cost(body.support, points);
-        // o custo do Tick: a descida pela rampa devolve passo (R78)
-        let cost = cost
-            .saturating_add(climb)
-            .saturating_sub(g.descent_gain(points));
-        Ok((cost, climb))
+    /// O corpo `body` a andar entre as peças `tokens`.
+    fn walk<'a>(&'a self, tokens: &'a [Shape], body: Walker) -> Walk<'a> {
+        Walk {
+            tiles: &self.tiles,
+            field: self.field(),
+            tokens,
+            body,
+        }
     }
 
     /// O que a tela diz que o caminho `points` custa à peça `mover`, sem busca.
     #[cfg(all(test, feature = "mestre"))]
     pub(crate) fn price(&self, scene: &Scene, mover: usize, points: &[Point]) -> Option<u64> {
-        let body = Walker::of(&scene.pieces[mover]);
-        let paid = self.check(points, &self.tokens(scene, mover), body);
+        let body = walker(&scene.pieces[mover]);
+        let tokens = self.tokens(scene, mover);
+        let paid = self.walk(&tokens, body).check(points);
         paid.ok().map(|c| c.0)
-    }
-
-    /// Os muros e as peças no caminho do corpo `body`, e o que ele custa no plano.
-    fn passes(&self, points: &[Point], tokens: &[Shape], body: Walker) -> Result<u64, PathRefusal> {
-        if !body.over {
-            let tokens = if body.swarm { &[] } else { tokens };
-            return check_path(body.radius, points, &self.walls, tokens, &self.difficult);
-        }
-        let walls = self.swarm_walls();
-        let cost = check_path(body.radius, points, &walls.bar, &[], &self.difficult).map_err(
-            |e| match e {
-                PathRefusal::Blocked {
-                    segment,
-                    by: Blocker::Wall(i),
-                } => PathRefusal::Blocked {
-                    segment,
-                    by: Blocker::Wall(walls.at.get(i as usize).copied().unwrap_or(i)),
-                },
-                e => e,
-            },
-        )?;
-        // por cima do muro baixo se passa, e não se para nem se dobra
-        for (segment, &q) in points.iter().skip(1).enumerate() {
-            if let Some(i) = self.over_low(body.radius, q) {
-                return Err(PathRefusal::Blocked {
-                    segment: segment as u32,
-                    by: Blocker::Wall(i),
-                });
-            }
-        }
-        Ok(cost.saturating_add(self.climbed(body.radius, points)?))
-    }
-
-    /// Os muros como o enxame os encontra. Baixo é o que tem o topo até [`LOW_CM`] do chão, dos dois lados e por todo ele.
-    fn swarm_walls(&self) -> &SwarmWalls {
-        self.swarm.get_or_init(|| {
-            let mut out = SwarmWalls {
-                bar: Vec::new(),
-                at: Vec::new(),
-                low: Vec::new(),
-            };
-            for (i, w) in (0_u32..).zip(&self.walls) {
-                let (a, b) = (w.a(), w.b());
-                let mid = Point::new(i32::midpoint(a.x(), b.x()), i32::midpoint(a.y(), b.y()));
-                let ends = [Some(a), Some(b), mid.ok()].into_iter().flatten();
-                let floor = ends.map(|q| self.floor_at(q)).min().unwrap_or(0);
-                if w.heights().is_some_and(|(_, top)| top - floor <= LOW_CM) {
-                    out.low.push((i, *w));
-                } else {
-                    out.bar.push(*w);
-                    out.at.push(i);
-                }
-            }
-            out
-        })
-    }
-
-    fn floor_at(&self, q: Point) -> i32 {
-        self.ground.as_ref().map_or(0, |g| g.floor_at(q))
-    }
-
-    /// O muro baixo debaixo do corpo parado em `q`.
-    fn over_low(&self, radius: i32, q: Point) -> Option<u32> {
-        let low = &self.swarm_walls().low;
-        low.iter()
-            .find(|(_, w)| check_path(radius, &[q, q], &[*w], &[], &[]).is_err())
-            .map(|&(i, _)| i)
-    }
-
-    /// O que o enxame paga para subir os muros baixos do caminho, como o degrau, ou o que ele não sobe: baixo é o muro até
-    /// [`LOW_CM`] acima do chão de onde se entra nele e de onde se sai. Os que se encostam contam como um só, como no motor.
-    fn climbed(&self, radius: i32, points: &[Point]) -> Result<u64, PathRefusal> {
-        let mut sum = 0;
-        for (segment, leg) in (0_u32..).zip(points.windows(2)) {
-            let (a, b) = (leg[0], leg[1]);
-            let low = &self.swarm_walls().low;
-            let mut met: Vec<((u64, u64), i32, u32)> = low
-                .iter()
-                .filter(|(_, w)| check_path(radius, leg, &[*w], &[], &[]).is_err())
-                .filter_map(|(i, w)| Some((over((a, b), w, radius), w.heights()?.1, *i)))
-                .collect();
-            met.sort_unstable();
-            let ground = self.ground.as_ref();
-            let floor = |walked: u64| ground.map_or(0, |g| floor_along(g, (a, b), walked));
-            let mut next = met.into_iter().peekable();
-            while let Some(((enter, mut leave), mut top, i)) = next.next() {
-                while let Some(((_, end), t, _)) = next.next_if(|n| n.0.0 < leave) {
-                    leave = leave.max(end);
-                    top = top.max(t);
-                }
-                let (from, to) = (floor(enter), floor(leave));
-                if top - from.min(to) > LOW_CM {
-                    let by = Blocker::Wall(i);
-                    return Err(PathRefusal::Blocked { segment, by });
-                }
-                let rise = (top - from.max(to)).max(0).unsigned_abs();
-                sum += u64::from(rise) * Support::Biped.climb_halves() * 500;
-            }
-        }
-        Ok(sum)
-    }
-
-    /// A folga do mapa para um corpo como `body`. Mede de novo só para o primeiro corpo maior que os de antes.
-    fn clear(&self, body: Walker) -> Rc<Clear> {
-        let slot = &self.clear[usize::from(body.over)];
-        if let Some(c) = slot.borrow().as_ref().filter(|c| c.reach() >= body.radius) {
-            return Rc::clone(c);
-        }
-        let size = (self.cols, self.rows);
-        let new = Rc::new(if body.over {
-            // `walls` e `bars` saem juntas, na mesma ordem
-            let at = &self.swarm_walls().at;
-            let bars: Vec<Bar> = at
-                .iter()
-                .filter_map(|&i| self.bars.get(i as usize).copied())
-                .collect();
-            Clear::new(&bars, size, body.radius)
-        } else {
-            Clear::new(&self.bars, size, body.radius)
-        });
-        *slot.borrow_mut() = Some(Rc::clone(&new));
-        new
     }
 
     /// O ponto está em terreno difícil (pelo motor: a borda conta como dentro).
@@ -820,7 +508,7 @@ impl Board {
         let new = std::mem::replace(&mut leg.points, so_far.to_vec());
         leg.points.extend(new.into_iter().skip(1));
         if leg.confirmable() {
-            let body = Walker::of(piece);
+            let body = walker(piece);
             return Some(self.judge(mover, leg.points, &self.tokens(scene, mover), body));
         }
         leg.length = length(&leg.points);
@@ -834,13 +522,8 @@ impl Board {
         let (me, it) = (scene.pieces.get(mover)?, scene.pieces.get(target)?);
         let (start, goal) = (point(me.cm)?, point(it.cm)?);
         let touch = me.radius + it.radius;
-        let far = f64::from(touch + reach.max(0));
-        let (dx, dy) = (
-            f64::from(goal.x() - start.x()),
-            f64::from(goal.y() - start.y()),
-        );
-        let long = dx.hypot(dy);
-        let body = Walker::of(me);
+        let far = touch + reach.max(0);
+        let body = walker(me);
         let ids = self.blocker_ids(scene, mover);
         let tokens = self.tokens(scene, mover);
         let others: Vec<Shape> = ids
@@ -849,36 +532,13 @@ impl Board {
             .filter(|&(&i, _)| i != target)
             .map(|(_, &t)| t)
             .collect();
-        // a reta do motor, até onde ela pararia, e dali à outra, por cima do muro baixo
-        let line = Walker {
-            radius: 1,
-            over: true,
-            ..body
-        };
-        let part = ((long - far) / long.max(1.0)).max(0.0);
-        let on = |from: i32, d: f64| from + libm::round(d * part) as i32;
-        let stop = point((on(start.x(), dx), on(start.y(), dy)))?;
-        if self.check(&[start, stop], &others, body).is_ok()
-            && self.check(&[stop, goal], &[], line).is_ok()
-        {
+        if self.walk(&others, body).straight(start, goal, far) {
             return None;
         }
-        // perto dela, sem encostar, e com a linha entre as duas livre de muro alto e de degrau
-        let far = far.max(f64::from(touch + CELL_CM + CELL_CM / 2));
-        let there = |q: Point| {
-            let d = f64::from(q.x() - goal.x()).hypot(f64::from(q.y() - goal.y()));
-            d <= far
-                && d >= f64::from(touch)
-                && !self.on_ally(scene, mover, q)
-                && self.check(&[q, goal], &[], line).is_ok()
-        };
-        let clear = self.clear(body);
-        let marks = self.marks(&clear, &tokens, body);
-        let from = self.beside(&clear, &marks, (start, End::From), &tokens, body);
-        let spot = |k: usize| point(clear.spot(k, marks[k]));
-        let accept = |k: usize| marks[k] != SHUT && spot(k).is_some_and(there);
-        let cells = self.search(&marks, &from, (goal, far as i32), &accept, body);
-        let end = cells.and_then(|c| spot(*c.last()?));
+        let free = |q: Point| !self.on_ally(scene, mover, q);
+        let end = self
+            .walk(&tokens, body)
+            .close_to(start, goal, (touch, far), &free);
         let found = end.and_then(|end| self.leg(scene, mover, (start, end), true, SLACK_CM));
         found
             .filter(|r| r.confirmable() && r.points.len() > 1)
@@ -886,16 +546,6 @@ impl Board {
                 let sure = self.sure.as_ref()?;
                 sure.around(scene, mover, target, reach)
             })
-    }
-
-    /// O que cada célula é para o corpo `body`, com as peças `tokens` no lugar delas.
-    fn marks(&self, clear: &Clear, tokens: &[Shape], body: Walker) -> Vec<u8> {
-        let mut marks = clear.marks(body.radius);
-        for t in tokens {
-            let (c, _) = t.axis();
-            clear.stamp(&mut marks, (c.x(), c.y()), body.radius + t.radius());
-        }
-        marks
     }
 
     /// Um trecho, de `start` a `goal`. Com `stop`, a peça para no fim dele; `slack` é a folga dos trechos esticados, em cm.
@@ -907,7 +557,7 @@ impl Board {
         stop: bool,
         slack: i32,
     ) -> Option<Route> {
-        let body = Walker::of(scene.pieces.get(mover)?);
+        let body = walker(scene.pieces.get(mover)?);
         let mut r = self.find_leg(scene, (mover, body), ends, stop, slack)?;
         if body.over {
             // o enxame passa por cima do muro baixo ou dá a volta, o que custar menos
@@ -922,7 +572,7 @@ impl Board {
             }
         }
         if !r.confirmable() {
-            r.inside = self.passes(&[ends.0, ends.0], &[], body).is_err();
+            r.inside = self.walk(&[], body).passes(&[ends.0, ends.0]).is_err();
         }
         Some(r)
     }
@@ -936,6 +586,7 @@ impl Board {
         slack: i32,
     ) -> Option<Route> {
         let tokens = self.tokens(scene, mover);
+        let walk = self.walk(&tokens, body);
         let done = |points: Vec<Point>, cost: Option<(u64, u64)>, outcome: Outcome| Route {
             mover,
             length: length(&points),
@@ -947,9 +598,7 @@ impl Board {
             inside: false,
         };
         // Parar no ponto de chegada: o motor recusa se a peça não cabe ali.
-        if let Err(Refusal::Path(PathRefusal::Blocked { by, .. })) =
-            self.check(&[goal, goal], &tokens, body)
-        {
+        if let Err(Refusal::Path(PathRefusal::Blocked { by, .. })) = walk.check(&[goal, goal]) {
             return Some(done(vec![start, goal], None, Outcome::NoRoom(by)));
         }
         if stop && self.on_ally(scene, mover, goal) {
@@ -958,94 +607,11 @@ impl Board {
         if start == goal {
             return Some(done(vec![start], Some((0, 0)), Outcome::Ok));
         }
-        let clear = self.clear(body);
-        let mut marks = self.marks(&clear, &tokens, body);
-        let mut from = self.beside(&clear, &marks, (start, End::From), &tokens, body);
-        let mut to = self.beside(&clear, &marks, (goal, End::To), &tokens, body);
-        let mut found = None;
-        for _ in 0..RETRIES {
-            let far = if to.len() > 1 { 2 * NEAR_CM } else { 0 };
-            let Some(cells) = self.search(
-                &marks,
-                &from,
-                (goal, far),
-                &|k| to.iter().any(|t| t.0 == k),
-                body,
-            ) else {
-                break;
-            };
-            // a célula da peça e a do destino, com folga, dão lugar ao ponto exato
-            let first = usize::from(from.len() == 1);
-            let last = cells.len() - usize::from(to.len() == 1);
-            let inner = cells.get(first..last).unwrap_or_default();
-            let spots = inner
-                .iter()
-                .filter_map(|&k| Some((k, point(clear.spot(k, marks[k]))?)));
-            // o enxame não dobra por cima do muro baixo
-            let spots = spots
-                .filter(|&(_, q)| !body.over || self.over_low(body.radius + slack, q).is_none());
-            let (ks, mut raw): (Vec<usize>, Vec<Point>) = spots.unzip();
-            raw.insert(0, start);
-            raw.push(goal);
-            // a busca confere a subida entre os centros: à beira de uma rampa, do centro ao ponto exato pode haver um degrau
-            let steep =
-                |leg: &[Point]| matches!(self.check(leg, &tokens, body), Err(Refusal::Climb(_)));
-            let mut other = false;
-            for (list, at, leg) in [
-                (&mut from, (start, End::From), &raw[..2]),
-                (&mut to, (goal, End::To), &raw[raw.len() - 2..]),
-            ] {
-                if list.len() == 1 && steep(leg) {
-                    let near = self.around_point(&clear, &marks, at, &tokens, body);
-                    other |= near.len() > 1;
-                    if near.len() > 1 {
-                        *list = near;
-                    }
-                }
-            }
-            if other {
-                continue;
-            }
-            let draw = |raw: &[Point]| {
-                let line = self.stretched(raw, &tokens, body, slack);
-                // sem rota com a folga, vale a sem ela
-                if slack > 0 && self.check(&line, &tokens, body).is_err() {
-                    return self.stretched(raw, &tokens, body, 0);
-                }
-                line
-            };
-            let mut line = draw(&raw);
-            let mut fits = self.passes(&line, &tokens, body).is_ok();
-            if !fits && let Some(square) = self.squared(&raw, &tokens, body) {
-                line = draw(&square);
-                fits = self.passes(&line, &tokens, body).is_ok();
-            }
-            found = Some(line);
-            if fits {
-                break;
-            }
-            // a passagem justa que o motor não aceita sai da busca; sem nenhuma, a recusa dele é a resposta
-            let mut again = false;
-            for (n, leg) in raw.windows(2).enumerate() {
-                if self.passes(leg, &tokens, body).is_err() {
-                    for &k in [n.checked_sub(1).and_then(|n| ks.get(n)), ks.get(n)]
-                        .into_iter()
-                        .flatten()
-                    {
-                        again |= marks[k] == TIGHT;
-                        marks[k] = if marks[k] == TIGHT { SHUT } else { marks[k] };
-                    }
-                }
-            }
-            if !again {
-                break;
-            }
-        }
         // Sem rota pela grade (a folga dela é maior que a do motor): a linha reta, se o motor aceitar, antes
         // de dizer que não há caminho. Se a reta só para no degrau, na descida ou no paredão, a régua diz isso.
-        let points = match found {
+        let points = match walk.find(start, goal, slack) {
             Some(line) => line,
-            None => match self.check(&[start, goal], &tokens, body) {
+            None => match walk.check(&[start, goal]) {
                 Ok(_) => vec![start, goal],
                 Err(Refusal::Climb(_)) if self.dark(&[start, goal]) => {
                     return Some(done(vec![start, goal], None, Outcome::Unseen));
@@ -1066,7 +632,7 @@ impl Board {
 
     /// O que o motor diz do caminho inteiro.
     fn judge(&self, mover: usize, points: Vec<Point>, tokens: &[Shape], body: Walker) -> Route {
-        let (cost, outcome) = match self.check(&points, tokens, body) {
+        let (cost, outcome) = match self.walk(tokens, body).check(&points) {
             Ok(_) | Err(Refusal::Climb(_)) if self.dark(&points) => (None, Outcome::Unseen),
             Ok(cost) if cost.0 > u64::from(STEP_CM.unsigned_abs()) * 1000 => {
                 (Some(cost), Outcome::Over)
@@ -1132,8 +698,8 @@ impl Board {
             return None;
         }
         let tokens = self.tokens(scene, mover);
-        let body = Walker::of(piece);
-        let cost = self.passes(&walked, &tokens, body).ok()?;
+        let body = walker(piece);
+        let cost = self.walk(&tokens, body).passes(&walked).ok()?;
         let climb = g.climb_cost(body.support, &walked);
         // o custo do Tick: a descida pela rampa antes da beira devolve passo (R78)
         let cost = cost
@@ -1153,232 +719,6 @@ impl Board {
             }),
             inside: false,
         })
-    }
-
-    fn cell_of(&self, p: Point) -> usize {
-        let i = (p.x() / CELL_CM).clamp(0, self.cols - 1);
-        let j = (p.y() / CELL_CM).clamp(0, self.rows - 1);
-        (j * self.cols + i) as usize
-    }
-
-    /// As células por onde a busca sai de um ponto, ou chega a ele, com o custo até o centro de cada uma: a dele, se tem
-    /// folga; com a peça encostada em algo, as livres em volta a que o motor a deixa ir em linha reta.
-    fn beside(
-        &self,
-        clear: &Clear,
-        marks: &[u8],
-        at: (Point, End),
-        tokens: &[Shape],
-        body: Walker,
-    ) -> Vec<(usize, u32)> {
-        let k = self.cell_of(at.0);
-        if marks[k] == OPEN {
-            return vec![(k, 0)];
-        }
-        self.around_point(clear, marks, at, tokens, body)
-    }
-
-    /// As células em volta de um ponto a que o motor deixa a peça ir dele, ou de que a deixa chegar a ele, em linha reta. Se um
-    /// degrau o separa de todas, valem as que só ele separa: a recusa do motor diz o que barra.
-    fn around_point(
-        &self,
-        clear: &Clear,
-        marks: &[u8],
-        (at, end): (Point, End),
-        tokens: &[Shape],
-        body: Walker,
-    ) -> Vec<(usize, u32)> {
-        let k = self.cell_of(at);
-        let (i, j) = ((k as i32) % self.cols, (k as i32) / self.cols);
-        let n = NEAR_CM / CELL_CM;
-        let around = |n: i32| (-n..=n).flat_map(move |y| (-n..=n).map(move |x| (i + x, j + y)));
-        let free = |(i, j): (i32, i32), climb: bool| {
-            let inside = (0..self.cols).contains(&i) && (0..self.rows).contains(&j);
-            let m = inside.then_some((j * self.cols + i) as usize)?;
-            let spot = point(clear.spot(m, marks[m])).filter(|_| marks[m] != SHUT)?;
-            let leg = match end {
-                End::From => [at, spot],
-                End::To => [spot, at],
-            };
-            self.passes(&leg, tokens, body).ok()?;
-            if climb && let Some(g) = &self.ground {
-                g.check_climb(body.steps, &leg).ok()?;
-            }
-            Some((m, (length(&[at, spot]) / 1000) as u32))
-        };
-        [(n, true), (2 * n, true), (n, false), (2 * n, false)]
-            .into_iter()
-            .map(|(n, climb)| {
-                let cells = around(n).filter_map(|c| free(c, climb));
-                cells.collect::<Vec<_>>()
-            })
-            .find(|l| !l.is_empty())
-            .unwrap_or_default()
-    }
-
-    /// A* em 8 direções (sem cortar quina), com o passo em dobro na célula de terreno difícil. Com chão, o passo
-    /// entre células de alturas diferentes só vale se o motor aceita subir ou descer ali (`check_climb` entre os
-    /// centros), e a subida soma `k` vezes o que sobe.
-    ///
-    /// Sai das células `from_cells`, cada uma com o que custa chegar a ela, e acaba na primeira que `there` aceita, a até `far`
-    /// cm de `goal`.
-    fn search(
-        &self,
-        marks: &[u8],
-        from_cells: &[(usize, u32)],
-        (goal, far): (Point, i32),
-        there: &dyn Fn(usize) -> bool,
-        body: Walker,
-    ) -> Option<Vec<usize>> {
-        let g = self.cell_of(goal);
-        let open = |k: usize| marks[k] != SHUT;
-        let cols = self.cols;
-        let (gi, gj) = ((g as i32) % cols, (g as i32) / cols);
-        let h = |k: usize| {
-            let (i, j) = ((k as i32) % cols, (k as i32) / cols);
-            let (dx, dy) = ((i - gi).unsigned_abs(), (j - gj).unsigned_abs());
-            // no pior rumo, cada 10 cm da grade custam 10,8
-            (10 * dx.max(dy) + 4 * dx.min(dy))
-                .saturating_sub(11 * far as u32 / 10 + 14 * u32::from(far > 0))
-        };
-        let n = marks.len();
-        let mut cost = vec![u32::MAX; n];
-        let mut from = vec![u32::MAX; n];
-        let mut heap = BinaryHeap::new();
-        for &(s, c) in from_cells {
-            cost[s] = c;
-            from[s] = s as u32;
-            heap.push(Reverse((c + h(s), s)));
-        }
-        while let Some(Reverse((f, k))) = heap.pop() {
-            // já se achou um caminho melhor até ela
-            if f > cost[k].saturating_add(h(k)) {
-                continue;
-            }
-            if there(k) {
-                let mut out = vec![k];
-                let mut c = k;
-                while from[c] as usize != c {
-                    c = from[c] as usize;
-                    out.push(c);
-                }
-                out.reverse();
-                return Some(out);
-            }
-            let (i, j) = ((k as i32) % cols, (k as i32) / cols);
-            for (di, dj) in [
-                (1, 0),
-                (-1, 0),
-                (0, 1),
-                (0, -1),
-                (1, 1),
-                (1, -1),
-                (-1, 1),
-                (-1, -1),
-            ] {
-                let (ni, nj) = (i + di, j + dj);
-                if ni < 0 || nj < 0 || ni >= cols || nj >= self.rows {
-                    continue;
-                }
-                let m = (nj * cols + ni) as usize;
-                if !open(m) {
-                    continue;
-                }
-                let diagonal = di != 0 && dj != 0;
-                let sides = [(j * cols + ni) as usize, (nj * cols + i) as usize];
-                if diagonal && !sides.into_iter().all(open) {
-                    continue;
-                }
-                let mut step: u32 =
-                    if diagonal { 14 } else { 10 } * if self.hard[m] { 2 } else { 1 };
-                // a passagem justa só compensa se poupa uma volta
-                if marks[m] == TIGHT {
-                    step += step / 2;
-                }
-                if self.ground.is_some() {
-                    // o passo da grade é 1 por cm; a subida, k por cm (em meios)
-                    let rise = (self.floor[m] - self.floor[k]).max(0) as u64;
-                    step = step.saturating_add((rise * body.support.climb_halves() / 2) as u32);
-                }
-                let c = cost[k].saturating_add(step);
-                if c >= cost[m] {
-                    continue;
-                }
-                // a conta do degrau é cara: só para o passo que melhora o caminho
-                if let Some(g) = &self.ground
-                    && (self.floor[m] != self.floor[k]
-                        // na diagonal, também a quina de um estrado que fica entre as duas
-                        || diagonal && sides.into_iter().any(|q| self.floor[q] != self.floor[k]))
-                {
-                    let ends = (point(center(k, cols)), point(center(m, cols)));
-                    let (Some(a), Some(b)) = ends else { continue };
-                    if g.check_climb(body.steps, &[a, b]).is_err() {
-                        continue;
-                    }
-                }
-                cost[m] = c;
-                from[m] = k as u32;
-                heap.push(Reverse((c + h(m), m)));
-            }
-        }
-        None
-    }
-
-    /// O caminho da grade com cada trecho que o motor recusa trocado por dois em ângulo reto, se assim a peça passa: no vão da
-    /// largura exata dela, só se entra de frente. Nada, se algum continua recusado.
-    fn squared(&self, raw: &[Point], tokens: &[Shape], body: Walker) -> Option<Vec<Point>> {
-        let mut out = vec![*raw.first()?];
-        for leg in raw.windows(2) {
-            let (a, b) = (leg[0], leg[1]);
-            if self.passes(leg, tokens, body).is_err() {
-                let corners = [(b.x(), a.y()), (a.x(), b.y())];
-                let turn = corners.into_iter().filter_map(point);
-                let pass = |&q: &Point| self.passes(&[a, q, b], tokens, body).is_ok();
-                out.push({ turn }.find(pass)?);
-            }
-            out.push(b);
-        }
-        Some(out)
-    }
-
-    /// Estica o caminho da grade: de cada ponto fixo, segue o mais longe que o motor aceita em linha reta, com `slack`
-    /// cm de folga, sem custar mais que os trechos que o atalho troca. Por um lugar justo demais para a folga (um vão da
-    /// largura da peça, ou a saída de onde ela encosta num muro), o atalho passa sem ela, e acaba onde a folga volta.
-    fn stretched(&self, raw: &[Point], tokens: &[Shape], body: Walker, slack: i32) -> Vec<Point> {
-        if raw.len() <= 2 {
-            return raw.to_vec();
-        }
-        // O custo acumulado pelos trechos da grade (um trecho que o motor recusa pesa muito).
-        let mut acc = Vec::with_capacity(raw.len());
-        acc.push(0_u64);
-        // e quantos trechos da grade não têm a folga: o atalho que só troca desses também não precisa dela
-        let mut tight = vec![0_usize];
-        let wide = Walker {
-            radius: body.radius + slack,
-            ..body
-        };
-        let loose = |line: &[Point]| slack == 0 || self.passes(line, tokens, wide).is_ok();
-        for pair in raw.windows(2) {
-            tight.push(tight[tight.len() - 1] + usize::from(!loose(pair)));
-            let c = self.check(pair, tokens, body).map_or(u64::MAX / 4, |c| c.0);
-            acc.push(acc[acc.len() - 1].saturating_add(c));
-        }
-        let fits = |a: usize, b: usize| {
-            let line = [raw[a], raw[b]];
-            self.check(&line, tokens, body)
-                .is_ok_and(|c| c.0 <= acc[b] - acc[a])
-                && (tight[b] - tight[a] == b - a || loose(&line))
-        };
-        let mut out = vec![raw[0]];
-        let mut anchor = 0;
-        for k in 2..raw.len() {
-            if !fits(anchor, k) {
-                out.push(raw[k - 1]);
-                anchor = k - 1;
-            }
-        }
-        out.push(raw[raw.len() - 1]);
-        out
     }
 
     /// O caminho para o desenho: cortado a cada 25 cm, na altura do chão, com o tipo de cada ponto (normal,
@@ -1501,12 +841,6 @@ impl Board {
     }
 }
 
-/// O que o motor recusou no caminho.
-enum Refusal {
-    Path(PathRefusal),
-    Climb(ClimbRefusal),
-}
-
 /// O texto da recusa de subir ou descer, montado dos campos do `ClimbRefusal` (R73, A4; R74 e R75). No paredão, o
 /// `rise` é a inclinação, e não uma altura: o número não aparece. Na descida, "saltar para baixo" é o botão que
 /// liga o salto (G011).
@@ -1574,6 +908,19 @@ mod tests {
     use super::*;
     use crate::mesh::ring_sector;
     use crate::scene::{Art, TOKEN_R_CM, fixed};
+    use centelha_grid::path::check_path;
+
+    impl Board {
+        /// O que o motor diz do caminho.
+        fn check(
+            &self,
+            points: &[Point],
+            tokens: &[Shape],
+            body: Walker,
+        ) -> Result<(u64, u64), Refusal> {
+            self.walk(tokens, body).check(points)
+        }
+    }
 
     /// O corpo das peças da cena fixa.
     fn biped() -> Walker {
@@ -1581,7 +928,6 @@ mod tests {
             radius: TOKEN_R_CM,
             steps: 170.into(),
             support: Support::Biped,
-            swarm: false,
             over: false,
         }
     }
@@ -1965,7 +1311,15 @@ mod tests {
         // motor aceita, vale.
         let s = scene(30);
         let mut b = Board::new(&s);
-        b.clear[0] = RefCell::new(Some(Rc::new(Clear::shut((b.cols, b.rows), TOKEN_R_CM))));
+        let (w, h) = (cm_of(s.width), cm_of(s.height));
+        let walls: Vec<Wall> = (0..=h / 100)
+            .map(|k| Wall::new(p(0, 100 * k), p(w, 100 * k), 200).expect("muro"))
+            .collect();
+        let all = Field {
+            walls: &walls,
+            ..b.field()
+        };
+        b.tiles = Tiles::new(all, (w, h));
         let start = s.pieces[0].cm;
         let r = b.route(&s, 0, p(start.0 + 80, start.1)).expect("rota");
         assert_eq!(r.outcome, Outcome::Ok, "{r:?}");
