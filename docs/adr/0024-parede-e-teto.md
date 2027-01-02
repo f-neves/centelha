@@ -132,12 +132,17 @@ Tudo depois da 25ª publicação. Cada uma entra sem mudar o combate aberto.
 | 3 | O caminho por trechos, o Tick em frações e quem barra quem | com a 4 |
 | 4 | Alcance, com o golpear porta ou objeto de quem está na parede, visão, cobertura, terreno alto, queda, a vista do jogador, a tabela e a chave `MESA_PAREDE` desligada | **função** |
 | 5 | A tela: a peça deitada e de cabeça para baixo, o clique na parede e no teto, a régua e a etiqueta da altura | **site** |
-| 6 | Os tetos nos mapas prontos | **mapas** |
-| 7 | Ligar a chave, com a prova real | **chave** |
+| 6 | Os tetos nos mapas prontos e no editor de mapas | **mapas**, depois da 7 |
+| 7 | Ligar a chave, com a prova real | **chave**, antes da 6 |
 
 **Fica para uma tarefa própria:** um limite para o Tick do chão. Com 1.024 peças em ziguezague por 250 pontos, num mapa de 1.056 muros, ele leva de 5 a 12 s, sem ninguém na parede.
 
-A ordem é função, site, mapas e chave. Mapa com teto só vai ao ar depois da função que lê a versão 7.
+**A ordem no ar** é site, função, chave e mapas. Os números da tabela são os da construção.
+
+- O site vai primeiro porque a função manda o campo `tetos` na vista, e a página de antes recusa a vista que o traz.
+- Os mapas vão por último porque, com a chave desligada, a função recusa o combate novo em mapa com teto: o Mestre não abriria combate neles.
+
+**A volta.** A função anterior só volta enquanto `supabase/tests/combates_com_parede.sql` não achar combate nenhum. A chave pode ser desligada sempre, e o combate que já tem quem escale segue; mas, depois da fatia 6, desligá-la volta a recusar o combate novo nos mapas com teto. Por isso os mapas e o editor saem antes dela.
 
 ## Provas
 
