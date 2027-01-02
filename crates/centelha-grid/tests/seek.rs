@@ -10,7 +10,7 @@ use centelha_grid::board::preview::board_of;
 use centelha_grid::board::seek::{Found, Goal, seek, tiles};
 use centelha_grid::board::view::{Audience, project};
 use centelha_grid::board::{
-    Board, Climbing, Event, EventKind, Face, Hold, Intent, Owner, Role, apply, validate,
+    Board, Climbing, Event, EventKind, Face, Hold, Intent, Owner, Piece, Role, apply, validate,
 };
 use centelha_grid::climb::Way;
 use centelha_grid::clock::{Mode, Pace};
@@ -27,6 +27,10 @@ use serde_json::{Value, json};
 use table::{bad, p, piece};
 
 const GM: Role = Role::Master;
+
+/// De quantos em quantos mapas, e quantos cliques em cada um, na prova do chão de sempre.
+const STEP: usize = 4;
+const CLICKS: u32 = 8;
 
 /// Os mapas do repositório, cada piso com um teto `over` cm acima do ponto mais alto dele.
 fn ready(over: i64) -> Vec<(String, Map)> {
@@ -78,6 +82,8 @@ struct Mesa {
     m: Map,
     board: Board,
     tiles: Tiles,
+    /// O lado de quem se põe, se não é o de sempre: a 1 de um, as outras do outro.
+    side: Option<u32>,
 }
 
 impl Mesa {
@@ -87,6 +93,7 @@ impl Mesa {
             tiles: tiles(&board, m),
             m: m.clone(),
             board,
+            side: None,
         }
     }
 
@@ -110,7 +117,8 @@ impl Mesa {
     /// Põe a peça na luta, se ela couber ali.
     fn put(&mut self, id: u32, at: Point, who: Who) -> bool {
         let mut body = piece(at.x(), at.y(), Owner::Master);
-        (body.radius, body.height, body.side) = (who.radius, who.height, id.min(2) - 1);
+        (body.radius, body.height, body.side) =
+            (who.radius, who.height, self.side.unwrap_or(id.min(2) - 1));
         if id == 1 {
             body.owner = Owner::Player(7);
         }
@@ -141,10 +149,7 @@ impl Mesa {
 
     fn seek(&self, id: u32, goal: Goal) -> Option<Found> {
         let me = self.board.pieces().get(id)?;
-        let others = self.board.pieces().iter().filter(|o| o.1.side != me.side);
-        let tokens: Vec<Shape> = others
-            .filter_map(|o| Shape::circle(o.1.pos, o.1.radius).ok())
-            .collect();
+        let tokens = foes(&self.board, id, 0);
         let paces = (id, me.pace.movement_cm);
         seek(&self.board, &self.m, (&self.tiles, &tokens), paces, goal)
     }
@@ -154,17 +159,28 @@ impl Mesa {
         if found.route.is_empty() {
             return;
         }
-        let speed = self.board.pieces().get(id).map(|p| p.pace.movement_cm);
-        let (route, speed) = (found.route.clone(), speed.unwrap_or(0));
-        // só de chão, é a ordem de sempre
-        let order = match found.on_floor() {
-            Some(path) => Order::GoAlong {
-                path: path.to_vec(),
-                speed,
-                jump: false,
-            },
-            None => Order::Climb { route, speed },
+        let Some(me) = self.board.pieces().get(id).copied() else {
+            return;
         };
+        let speed = me.pace.movement_cm;
+        // a busca do chão passa rente a uma inimiga, e o arredondamento do Tick pode parar a peça nela
+        let near = foes(&self.board, id, 2);
+        let tight = |(k, way): (usize, &Way)| {
+            let Way::Floor(points) = way else {
+                return false;
+            };
+            let from = (k == 0).then_some(me.pos);
+            let line: Vec<Point> = from.into_iter().chain(points.iter().copied()).collect();
+            check_path(me.radius, &line, &[], &near, &[]).is_err()
+        };
+        // e a ordem só de chão não conta com quem está pendurado no caminho
+        let hangs = |(o, _): (&u32, &Piece)| {
+            let c = self.board.climbers().get(*o);
+            *o != id && c.is_some_and(|c| c.hold.is_some())
+        };
+        let hung = found.on_floor().is_some() && self.board.pieces().iter().any(hangs);
+        let close = hung || found.route.iter().enumerate().any(tight);
+        let order = order(found, speed);
         self.act(&Intent::Order { piece: id, order });
         self.act(&Intent::Complete { piece: id });
         let at = self.board.pieces().get(id).map(|p| p.pos);
@@ -176,8 +192,36 @@ impl Mesa {
             (Goal::Wall { .. }, Some(Hold::Wall { .. })) => true,
             _ => false,
         };
-        assert!(arrived, "{goal:?} {at:?} {hold:?} {found:?}");
+        COUNT.with_borrow_mut(|c| {
+            c.went += 1;
+            c.stopped += usize::from(!arrived);
+        });
+        assert!(arrived || close, "{goal:?} {at:?} {hold:?} {found:?}");
     }
+}
+
+/// A ordem do caminho: a de sempre, se ele é só de chão.
+fn order(found: &Found, speed: i32) -> Order {
+    match found.on_floor() {
+        Some(path) => Order::GoAlong {
+            path: path.to_vec(),
+            speed,
+            jump: false,
+        },
+        None => Order::Climb {
+            route: found.route.clone(),
+            speed,
+        },
+    }
+}
+
+/// As inimigas de `id`, com `more` cm a mais: as que a régua desvia.
+fn foes(board: &Board, id: u32, more: i32) -> Vec<Shape> {
+    let side = board.pieces().get(id).map(|p| p.side);
+    let others = { board.pieces().iter() }.filter(|o| Some(o.1.side) != side);
+    others
+        .filter_map(|o| Shape::circle(o.1.pos, o.1.radius + more).ok())
+        .collect()
 }
 
 /// Um destino sorteado: o que é, onde no mapa, o muro, a face e a altura.
@@ -241,6 +285,9 @@ struct Count {
     found: usize,
     climbs: usize,
     worse: usize,
+    /// As ordens completadas, e as que pararam rente a uma inimiga.
+    went: usize,
+    stopped: usize,
     times: Vec<(u128, String)>,
 }
 
@@ -346,11 +393,13 @@ fn what_it_offers_is_accepted() {
         let n = c.times.len();
         let at = |k: usize| c.times.get(n * k / 1000);
         println!(
-            "{} pedidos, {} com caminho, {} com troca, {} piores; ms: {:?} {:?} {:?} {:?}",
+            "{} pedidos, {} com caminho, {} com troca, {} piores; {} ordens, {} paradas; ms: {:?} {:?} {:?} {:?}",
             c.asked,
             c.found,
             c.climbs,
             c.worse,
+            c.went,
+            c.stopped,
             at(500),
             at(900),
             at(990),
@@ -361,17 +410,14 @@ fn what_it_offers_is_accepted() {
     });
 }
 
-/// O jogador busca no mapa dele: a secreta que o grupo não conhece e um muro comum no lugar dela dão a mesma resposta, e por essa parede se
-/// escala.
+/// O jogador busca no mapa dele, e o motor aceita dele o que ela acha. A secreta que o grupo não conhece e um muro comum no lugar dela dão
+/// a mesma resposta, e por essa parede se escala. A inimiga escondida no caminho não muda nada.
 #[test]
 fn the_secret_door_answers_like_a_wall() {
-    let (mut asked, mut over) = (0, 0);
+    let (mut asked, mut over, mut hidden) = (0, 0, 0);
     for (name, m) in ready(300) {
         let secret = |o: &&Opening| o.secret();
-        let doors: Vec<usize> = m
-            .openings()
-            .iter()
-            .filter(secret)
+        let doors: Vec<usize> = { m.openings().iter().filter(secret) }
             .map(|o| o.wall())
             .collect();
         if doors.is_empty() {
@@ -393,10 +439,18 @@ fn the_secret_door_answers_like_a_wall() {
                 Point::new(x, y).ok()
             };
             for k in [-120, 120] {
-                let (Some(from), Some(to)) = (at(k), at(-k)) else {
+                let (Some(from), Some(to), Some(between)) = (at(k), at(-k), at(k / 2)) else {
                     continue;
                 };
-                let answers = |m: &Map| {
+                let hung = |face| Goal::Wall {
+                    wall,
+                    face,
+                    along: 20,
+                    z: 120,
+                };
+                let (left, right) = (hung(Face::Left), hung(Face::Right));
+                let goals = [Goal::Floor(to), Goal::Ceiling(to), left, right];
+                let world = |m: &Map, lurks: bool| {
                     let mut t = Mesa::new(m);
                     let who = Who {
                         radius: 25,
@@ -408,54 +462,76 @@ fn the_secret_door_answers_like_a_wall() {
                     if !t.put(1, from, who) {
                         return None;
                     }
-                    let (mine, _) = t.board.doors().players_map(m);
-                    let board = board_of(&project(&t.board, m, Audience::Players, None), &mine);
-                    let tiles = tiles(&board, &mine);
-                    let hung = |face| Goal::Wall {
-                        wall,
-                        face,
-                        along: 20,
-                        z: 120,
-                    };
-                    let (left, right) = (hung(Face::Left), hung(Face::Right));
-                    let goals = [Goal::Floor(to), Goal::Ceiling(to), left, right];
-                    Some(goals.map(|g| seek(&board, &mine, (&tiles, &[]), (1, 300), g)))
+                    if lurks {
+                        if !t.put(2, between, who) {
+                            return None;
+                        }
+                        t.act(&Intent::Hide {
+                            piece: 2,
+                            mark: false,
+                        });
+                    }
+                    Some(t)
                 };
-                let answer = answers(&m);
-                assert_eq!(answer, answers(&same), "{name} {from:?} {to:?}");
-                for found in answer.into_iter().flatten().flatten() {
+                let answers = |t: &Mesa| {
+                    let (mine, _) = t.board.doors().players_map(&t.m);
+                    let view = project(&t.board, &t.m, Audience::Players, None);
+                    let board = board_of(&view, &mine);
+                    let (tiles, tokens) = (tiles(&board, &mine), foes(&board, 1, 0));
+                    goals.map(|g| seek(&board, &mine, (&tiles, &tokens), (1, 300), g))
+                };
+                let Some(plain) = world(&m, false) else {
+                    continue;
+                };
+                let answer = answers(&plain);
+                let wall = world(&same, false).as_ref().map(answers);
+                assert_eq!(Some(&answer), wall.as_ref(), "{name} {from:?} {to:?}");
+                let lurks = world(&m, true);
+                if let Some(t) = &lurks {
+                    hidden += 1;
+                    assert_eq!(answer, answers(t), "{name} {from:?} {to:?}");
+                }
+                for found in answer.iter().flatten().filter(|f| !f.route.is_empty()) {
                     asked += 1;
                     let on = |way: &Way| matches!(way, Way::Wall { .. });
                     over += usize::from(found.route.iter().any(on));
+                    let order = Intent::Order {
+                        piece: 1,
+                        order: order(found, 300),
+                    };
+                    for t in [Some(&plain), lurks.as_ref()].into_iter().flatten() {
+                        let said = validate(&t.board, &t.m, Role::Player(7), &order);
+                        assert!(said.is_ok(), "{name} {said:?} {found:?}");
+                    }
                 }
             }
         }
     }
-    assert!(asked > 5 && over > 5, "{asked} {over}");
+    assert!(
+        asked > 5 && over > 5 && hidden > 3,
+        "{asked} {over} {hidden}"
+    );
 }
 
-/// O clique no chão de quem não escala é o caminho da busca do chão, ponto por ponto; e o de quem escala também, na reta livre.
+/// O clique no chão, com inimigas e aliadas perto do caminho. Quem não escala recebe os pontos da busca do chão, ou a reta, se ela não
+/// acha nada e a reta serve; e nada, se nem isso. Quem escala também, salvo se por cima chega num Tick antes.
 #[test]
 fn the_floor_is_the_way_of_always() {
-    let (mut asked, mut bends) = (0, 0);
-    for (_, m) in ready(300).into_iter().step_by(4) {
+    let (mut asked, mut bends, mut over, mut none) = (0, 0, 0, 0);
+    for (name, m) in ready(300).into_iter().step_by(STEP) {
         if !m.objects().is_empty() {
             continue;
         }
         let (walls, difficult, ground) = (m.path_walls(), m.difficult(), m.ground());
-        for (from, to) in (0..8_u32).map(|k| {
-            (
-                (k * 313 % 1000, k * 71 % 1000),
-                (k * 531 % 1000, k * 377 % 1000),
-            )
-        }) {
-            let (from, to) = (floor(&m, from), floor(&m, to));
+        for k in 0..CLICKS {
+            let from = floor(&m, (k * 313 % 1000, k * 71 % 1000));
+            let to = floor(&m, (k * 531 % 1000, k * 377 % 1000));
             if from == to {
                 continue;
             }
-            for climb in [0, 250] {
+            let world = |climb: i32| {
                 let mut t = Mesa::new(&m);
-                let who = Who {
+                let mut who = Who {
                     radius: 30,
                     height: 170,
                     floor: 300,
@@ -463,41 +539,78 @@ fn the_floor_is_the_way_of_always() {
                     swarm: false,
                 };
                 if !t.put(1, from, who) {
-                    continue;
+                    return None;
                 }
-                let walk = Walk {
-                    tiles: &t.tiles,
-                    field: Field {
-                        walls: &walls,
-                        difficult: &difficult,
-                        ground: Some(&ground),
-                    },
-                    tokens: &[],
-                    body: Walker {
-                        radius: 30,
-                        steps: 170.into(),
-                        support: Support::Biped,
-                        over: false,
-                    },
-                };
-                let Some(line) = walk.find(from, to, 2) else {
-                    continue;
-                };
-                let found = t.seek(1, Goal::Floor(to));
-                if climb == 0
-                    || line.len() == 2
-                        && walk.check(&line).is_ok_and(|c| {
-                            c.0 == length_millis(to.x() - from.x(), to.y() - from.y())
-                        })
-                {
-                    let got = found.as_ref().and_then(Found::on_floor);
-                    assert_eq!(got, line.get(1..), "{from:?} {to:?}");
-                    asked += 1;
-                    bends += usize::from(line.len() > 2);
+                // três inimigas e uma aliada rente à reta, a poucos centímetros de a barrar, para um lado ou para o outro
+                who.climb = 0;
+                let (x, y) = (to.x() - from.x(), to.y() - from.y());
+                let long = i32::try_from(length_millis(x, y) / 1000)
+                    .unwrap_or(0)
+                    .max(1);
+                for (n, id) in (1..).zip([2, 3, 4, 5]) {
+                    let off = (i32::try_from(k).unwrap_or(0) * 7 + n * 11) % 9 + 56;
+                    let off = if n % 2 == 0 { off } else { -off };
+                    let at = Point::new(
+                        from.x() + x * n / 5 - y * off / long,
+                        from.y() + y * n / 5 + x * off / long,
+                    );
+                    let Ok(at) = at else { continue };
+                    let far = { t.board.pieces().iter() }.all(|o| {
+                        length_millis(o.1.pos.x() - at.x(), o.1.pos.y() - at.y()) > 60_000
+                    });
+                    if far {
+                        t.side = Some(if id == 5 { 0 } else { 1 });
+                        t.put(id, at, who);
+                        t.side = None;
+                    }
+                }
+                Some(t)
+            };
+            let (Some(walks), Some(climbs)) = (world(0), world(250)) else {
+                continue;
+            };
+            let tokens = foes(&walks.board, 1, 0);
+            let walk = Walk {
+                tiles: &walks.tiles,
+                field: Field {
+                    walls: &walls,
+                    difficult: &difficult,
+                    ground: Some(&ground),
+                },
+                tokens: &tokens,
+                body: Walker {
+                    radius: 30,
+                    steps: 170.into(),
+                    support: Support::Biped,
+                    over: false,
+                },
+            };
+            let line = walk.find(from, to, 2).unwrap_or_else(|| vec![from, to]);
+            // em cima da aliada a tela não deixa parar
+            let ally = walks.board.pieces().get(5).map(|a| a.pos);
+            let free = ally.is_none_or(|a| length_millis(a.x() - to.x(), a.y() - to.y()) >= 60_000);
+            let today = (free && walk.check(&line).is_ok()).then(|| line[1..].to_vec());
+            let found = walks.seek(1, Goal::Floor(to));
+            let got = found.as_ref().and_then(Found::on_floor);
+            assert_eq!(got, today.as_deref(), "{name} {from:?} {to:?}");
+            asked += 1;
+            bends += usize::from(line.len() > 2);
+            none += usize::from(today.is_none());
+            if let Some(mine) = found {
+                let other = climbs.seek(1, Goal::Floor(to));
+                let other = other.unwrap_or_else(|| bad(&format!("{name} {from:?} {to:?}")));
+                if other.on_floor() != today.as_deref() {
+                    let ticks = |f: &Found| f.spent.div_ceil(f.tick);
+                    assert!(
+                        ticks(&other) < ticks(&mine),
+                        "{name} {from:?} {to:?} {other:?} {mine:?}"
+                    );
+                    over += 1;
                 }
             }
         }
     }
+    println!("{asked} cliques, {bends} com dobra, {none} sem caminho, {over} por cima");
     assert!(asked > 10 && bends > 3, "{asked} {bends}");
 }
 
