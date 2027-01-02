@@ -335,6 +335,7 @@ mod tests {
             piece: me,
             path: near.to_vec(),
             cost: 40_000,
+            hold: None,
         };
         let bumped = EventKind::Bumped {
             piece: me,

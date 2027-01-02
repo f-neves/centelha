@@ -228,6 +228,8 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | o que o chão tapa (numa coluna) | `Shade` (`Clear`, `Below`, `Full`) | | `Ground::shade`: o limiar de altura abaixo do qual o chão tapa |
 | altura da peça caída | `lying_height` | | a menor entre largura, comprimento e altura (R73, A2) |
 | teto (da região de piso) | `ceiling`, `ceiling_at` / `"teto"` | | ADR 0024, `mapa.json` versão 7: a altura absoluta em que se anda de cabeça para baixo |
+| escalada (como a peça escala) | `Climbing`, `Climber` / `"escalada"` | | ADR 0024: os passos na parede e no teto, e se vai ao teto |
+| apoio fora do chão (parede, teto) | `Hold` (`Wall`, `Ceiling`), `Face` / `"apoio"` no evento | | ADR 0024; não é o `Support`, o apoio do corpo |
 | base e topo do muro | `with_heights`, `heights` | | `base` e `topo` no `mapa.json` versão 3 |
 | Alcance (do ataque, no Grid) | `reach` | | de borda a borda |
 | ordem de movimento no Tick (ir a, ir por um caminho, ir de encontro, seguir) | `Order` (`GoTo`, `GoAlong`, `Approach`, `Follow`) | | `GoTo`, `GoAlong` e `Approach` levam `jump` (declarar o salto) |

@@ -181,6 +181,7 @@ mod tests {
             piece,
             path,
             cost: 0,
+            hold: None,
         };
         let shown = |narration| trails(&before, &batch(narration), &after);
         // com o Tick fechado, a ordem explica o lugar novo; sem ele, não

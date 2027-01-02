@@ -643,7 +643,11 @@ fn the_taken_place_refuses() {
     let e = Event {
         v: 1,
         seq: s.board.seq() + 1,
-        kind: EventKind::Repositioned { piece: 3, to },
+        kind: EventKind::Repositioned {
+            piece: 3,
+            to,
+            hold: None,
+        },
     };
     apply(&mut s.board, &s.map, &e).unwrap_or_else(|e| bad(&format!("{e}")));
     s.log.push(e);

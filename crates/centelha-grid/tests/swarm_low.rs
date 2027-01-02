@@ -385,6 +385,7 @@ fn the_unseen_door_behind_the_wall() {
         piece: 1,
         path: vec![route[0], stop],
         cost: 214_000,
+        hold: None,
     };
     let bump = EventKind::Bumped {
         piece: 1,
@@ -450,6 +451,7 @@ fn the_base_over_the_line_of_the_unseen_door() {
         piece: 1,
         path: vec![from, cut],
         cost: 17_000,
+        hold: None,
     };
     assert_eq!(
         walk(&b, &m, &[from, p(700, 100)]),
@@ -560,6 +562,7 @@ fn the_swarm_leaves_the_door_it_stands_on() {
                 piece: 1,
                 path: vec![from, to],
                 cost: u64::from(walked) * 1000,
+                hold: None,
             };
             assert_eq!(
                 events.into_iter().map(|e| e.kind).collect::<Vec<_>>(),

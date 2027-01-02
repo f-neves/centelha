@@ -589,6 +589,7 @@ fn the_forged_fall_is_refused() {
             ..piece(700, 700, Owner::Master)
         },
         hp: Some(hp),
+        climbing: None,
     };
     assert!(fits(&w, place(false, out)) && !fits(&w, place(true, out)));
     assert!(fits(&w, place(true, hit)));

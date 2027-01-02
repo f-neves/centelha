@@ -38,10 +38,10 @@ use super::view::{
 };
 use super::vitals::{CONDITIONS_MAX, is_condition_id};
 use super::{
-    ApplyError, Board, BoardError, Bump, ConditionMark, DoorBlow, EVENT_VERSION, Entering, Event,
-    EventKind, Going, HpGesture, Intent, MAX_PIECES, Owner, PIECE_LOG_BYTES_MAX, Piece, PieceState,
-    ROUTE_MAX, Refusal, Rise, Role, TICK_END, TICK_PATH_POINTS_MAX, TICK_PATHS_MAX, Through,
-    TickMore, Vitals,
+    ApplyError, Board, BoardError, Bump, Climber, Climbing, ConditionMark, DoorBlow, EVENT_VERSION,
+    Entering, Event, EventKind, Face, Going, Hold, HpGesture, Intent, MAX_PIECES, Owner,
+    PIECE_LOG_BYTES_MAX, Piece, PieceState, ROUTE_MAX, Refusal, Rise, Role, TICK_END,
+    TICK_PATH_POINTS_MAX, TICK_PATHS_MAX, Through, TickMore, Vitals,
 };
 use crate::clock::{
     Action, ActionKind, ById, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal,
@@ -156,6 +156,8 @@ impl From<JsonError> for WireError {
 // As palavras do formato
 
 const SUPPORTS: [&str; 3] = ["bipede", "quadrupede", "outro"];
+const HOLDS: [&str; 2] = ["parede", "teto"];
+const FACES: [&str; 2] = ["esquerda", "direita"];
 const DOOR_STATES: [&str; 2] = ["aberta", "fechada"];
 const DOOR_WEAR: [&str; 2] = ["danificada", "quebrada"];
 const DOOR_ACTIONS: [&str; 6] = [
@@ -462,12 +464,105 @@ fn read_condition(f: &Fields<'_>) -> Result<String, WireError> {
     }
 }
 
-/// O corpo da peça que entra, com a `vida` só se ela a tem.
-fn write_body(o: &mut Out, p: &Piece, hp: Option<Wounds>) {
+/// Como a peça escala, só se escala.
+fn write_climbing(o: &mut Out, climbing: Option<Climbing>) {
+    if let Some(c) = climbing {
+        o.key("escalada")
+            .open()
+            .key("batalha")
+            .int(i64::from(c.pace.movement_cm))
+            .key("arranque")
+            .int(i64::from(c.pace.dash_cm))
+            .key("corrida")
+            .int(i64::from(c.pace.run_cm))
+            .key("teto")
+            .flag(c.ceiling)
+            .close();
+    }
+}
+
+fn read_climbing(f: &Fields<'_>) -> Result<Option<Climbing>, WireError> {
+    if !f.has("escalada") {
+        return Ok(None);
+    }
+    let keys = &["batalha", "arranque", "corrida", "teto"];
+    let g = Fields::of(f.get("escalada")?, "escalada", keys, &[])?;
+    let pace = Pace {
+        movement_cm: g.i32("batalha")?,
+        dash_cm: g.i32("arranque")?,
+        run_cm: g.i32("corrida")?,
+    };
+    let ceiling = g.flag("teto")?;
+    let climbing = Climbing { pace, ceiling };
+    let fits = climbing.is_valid().then_some(climbing);
+    fits.map(Some).ok_or(WireError::OutOfRange("escalada"))
+}
+
+/// O apoio fora do chão, só se a peça está num.
+fn write_hold(o: &mut Out, hold: Option<Hold>) {
+    let Some(hold) = hold else {
+        return;
+    };
+    o.key("apoio").open().key("em");
+    match hold {
+        Hold::Wall {
+            wall,
+            face,
+            along,
+            z,
+            facing,
+        } => {
+            o.word(HOLDS[0]).key("muro").index(wall);
+            o.key("lado").word(match face {
+                Face::Left => FACES[0],
+                Face::Right => FACES[1],
+            });
+            o.key("s").int(i64::from(along)).key("z").int(i64::from(z));
+            o.key("direcao").dir(facing);
+        }
+        Hold::Ceiling { z } => {
+            o.word(HOLDS[1]).key("z").int(i64::from(z));
+        }
+    }
+    o.close();
+}
+
+fn read_hold(f: &Fields<'_>) -> Result<Option<Hold>, WireError> {
+    if !f.has("apoio") {
+        return Ok(None);
+    }
+    let v = f.get("apoio")?;
+    let g = match peek(v, "em") {
+        Some("parede") => &["em", "muro", "lado", "s", "z", "direcao"][..],
+        _ => &["em", "z"],
+    };
+    let g = Fields::of(v, "apoio", g, &[])?;
+    let kind = g.word("em", &HOLDS)?;
+    let high = i64::from(COORD_MAX);
+    let z = i32::try_from(g.int("z", -high, high)?).map_err(|_| WireError::OutOfRange("z"))?;
+    Ok(Some(if kind == 1 {
+        Hold::Ceiling { z }
+    } else {
+        Hold::Wall {
+            wall: usize::try_from(g.u32("muro")?).map_err(|_| WireError::OutOfRange("muro"))?,
+            face: match g.word("lado", &FACES)? {
+                0 => Face::Left,
+                _ => Face::Right,
+            },
+            along: g.i32("s")?,
+            z,
+            facing: g.dir("direcao")?,
+        }
+    }))
+}
+
+/// O corpo da peça que entra, com a `vida` e a `escalada` só se ela as tem.
+fn write_body(o: &mut Out, p: &Piece, hp: Option<Wounds>, climbing: Option<Climbing>) {
     write_numbers(o, p);
     if hp.is_some() {
         write_hp(o, hp);
     }
+    write_climbing(o, climbing);
     o.close();
 }
 
@@ -964,9 +1059,14 @@ fn stored_len(json: &str) -> usize {
 fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
     o.key("tipo").word(event_name(kind));
     match kind {
-        EventKind::Placed { piece, body, hp } => {
+        EventKind::Placed {
+            piece,
+            body,
+            hp,
+            climbing,
+        } => {
             o.key("peca").int(i64::from(*piece)).key("corpo");
-            write_body(o, body, *hp);
+            write_body(o, body, *hp, *climbing);
         }
         EventKind::HpSet {
             piece,
@@ -1042,15 +1142,22 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
                 .key("marca")
                 .flag(*mark);
         }
-        EventKind::Moved { piece, path, cost } => {
+        EventKind::Moved {
+            piece,
+            path,
+            cost,
+            hold,
+        } => {
             o.key("peca").int(i64::from(*piece));
             o.key("caminho").points(path).key("custo").big(*cost);
+            write_hold(o, *hold);
         }
-        EventKind::Repositioned { piece, to } => {
+        EventKind::Repositioned { piece, to, hold } => {
             o.key("peca")
                 .int(i64::from(*piece))
                 .key("destino")
                 .point(*to);
+            write_hold(o, *hold);
         }
         EventKind::Faced { piece, facing } => {
             o.key("peca")
@@ -1249,7 +1356,7 @@ fn write_going(o: &mut Out, going: &[Going]) {
 }
 
 /// A peça inteira do `peca_devolvida`: o `corpo`, e o `tempo`, a `ordem`, a `escondida` (a marca) e a `aliada` (as
-/// intenções), a `vida` e as `condicoes` só se ela os tem.
+/// intenções), a `vida`, as `condicoes`, a `escalada` e o `apoio` só se ela os tem.
 fn write_whole(o: &mut Out, s: &PieceState) {
     o.open().key("corpo");
     write_piece(o, &s.body);
@@ -1280,6 +1387,8 @@ fn write_whole(o: &mut Out, s: &PieceState) {
         }
         o.end();
     }
+    write_climbing(o, s.climber.map(|c| c.climbing));
+    write_hold(o, s.climber.and_then(|c| c.hold));
     o.close();
 }
 
@@ -1292,6 +1401,8 @@ fn read_whole(v: &Json) -> Result<PieceState, WireError> {
         "vida",
         "nao_desmaia",
         "condicoes",
+        "escalada",
+        "apoio",
     ];
     let f = Fields::of(v, "estado", &["corpo"], more)?;
     let mut vitals = Vitals {
@@ -1315,6 +1426,12 @@ fn read_whole(v: &Json) -> Result<PieceState, WireError> {
         }
     }
     let flag = |key| f.has(key).then(|| f.flag(key)).transpose();
+    let hold = read_hold(&f)?;
+    let climber = read_climbing(&f)?.map(|climbing| Climber { climbing, hold });
+    // só quem escala sai do chão
+    if hold.is_some() && climber.is_none() {
+        return Err(WireError::MissingField("escalada"));
+    }
     Ok(PieceState {
         body: read_piece(f.get("corpo")?)?,
         time: f
@@ -1328,6 +1445,7 @@ fn read_whole(v: &Json) -> Result<PieceState, WireError> {
         hidden: flag("escondida")?,
         ally: flag("aliada")?,
         vitals,
+        climber,
     })
 }
 
@@ -1487,7 +1605,7 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
             piece, body, hp, ..
         } => {
             o.key("peca").int(i64::from(*piece)).key("corpo");
-            write_body(&mut o, body, Some(*hp));
+            write_body(&mut o, body, Some(*hp), None);
         }
         Intent::Hp { piece, gesture } => {
             o.key("peca").int(i64::from(*piece));
@@ -1910,16 +2028,28 @@ fn head<'a>(v: &'a Json, within: &'static str, names: &[&str]) -> Result<&'a str
 /// O corpo da peça que entra, com a Vida dela, se a tem.
 fn read_body(v: &Json) -> Result<(Piece, Option<Wounds>), WireError> {
     let piece = read_numbers(v, &["enxame", "vida"])?;
+    Ok((piece, read_body_hp(v)?))
+}
+
+/// O corpo no evento `colocada`, que também diz como a peça escala. Nenhuma intenção o pede ainda.
+fn read_placed(v: &Json) -> Result<(Piece, Option<Wounds>, Option<Climbing>), WireError> {
+    let piece = read_numbers(v, &["enxame", "vida", "escalada"])?;
+    let Json::Object(list) = v else {
+        return Err(WireError::WrongType("corpo"));
+    };
+    Ok((piece, read_body_hp(v)?, read_climbing(&Fields(list))?))
+}
+
+fn read_body_hp(v: &Json) -> Result<Option<Wounds>, WireError> {
     let Json::Object(list) = v else {
         return Err(WireError::WrongType("corpo"));
     };
     let f = Fields(list);
     if !f.has("vida") {
-        return Ok((piece, None));
+        return Ok(None);
     }
     // o `null` escrito daria outro texto para o mesmo evento
-    let hp = read_hp(&f)?.ok_or(WireError::BadValue("vida"))?;
-    Ok((piece, Some(hp)))
+    read_hp(&f)?.ok_or(WireError::BadValue("vida")).map(Some)
 }
 
 fn read_piece(v: &Json) -> Result<Piece, WireError> {
@@ -2192,8 +2322,10 @@ fn kind_from(
     let keys: &[&str] = match name {
         "colocada" => &["peca", "corpo"],
         "retirada" => &["peca"],
+        // a narração do lote não diz o apoio: o número do muro é o do mapa do Mestre
+        "movida" if with_positions => &["peca", "caminho", "custo", "apoio"],
         "movida" => &["peca", "caminho", "custo"],
-        "reposicionada" => &["peca", "destino"],
+        "reposicionada" => &["peca", "destino", "apoio"],
         "virada" => &["peca", "direcao"],
         "porta" => &["muro", "estado", "revelou", "sabem"],
         "porta_ajustada" => &["muro", "estado", "revelou", "feitio", "ferida", "sabem"],
@@ -2257,9 +2389,14 @@ fn kind_from(
         let f = Fields::of(v, "evento", envelope, keys)?;
         match name {
             "colocada" => {
-                let (body, hp) = read_body(f.get("corpo")?)?;
+                let (body, hp, climbing) = read_placed(f.get("corpo")?)?;
                 let piece = f.u32("peca")?;
-                EventKind::Placed { piece, body, hp }
+                EventKind::Placed {
+                    piece,
+                    body,
+                    hp,
+                    climbing,
+                }
             }
             "vida" => EventKind::HpSet {
                 piece: f.u32("peca")?,
@@ -2291,10 +2428,12 @@ fn kind_from(
                 piece: f.u32("peca")?,
                 path: f.points("caminho")?,
                 cost: f.big("custo")?,
+                hold: read_hold(&f)?,
             },
             "reposicionada" => EventKind::Repositioned {
                 piece: f.u32("peca")?,
                 to: f.point("destino")?,
+                hold: read_hold(&f)?,
             },
             "caida" => EventKind::Downed {
                 piece: f.u32("peca")?,

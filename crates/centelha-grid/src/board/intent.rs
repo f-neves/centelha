@@ -19,6 +19,7 @@ use std::fmt;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::floor::SeenFloor;
+use super::holds::{self, Climber, Climbing, Hold};
 use super::objects::{Arranged, Kept, ObjectRefusal, Objects};
 use super::one::{PieceState, apply_back};
 use super::prone::{self, Rise};
@@ -501,6 +502,8 @@ pub enum EventKind {
         body: Piece,
         /// A Vida com que ela entra.
         hp: Option<Wounds>,
+        /// Como escala, se escala.
+        climbing: Option<Climbing>,
     },
     /// `retirada`.
     Removed {
@@ -515,6 +518,8 @@ pub enum EventKind {
         path: Vec<Point>,
         /// O custo.
         cost: u64,
+        /// Em que se apoia ao chegar; `None` no chão. É só do Mestre: o muro é o do mapa dele.
+        hold: Option<Hold>,
     },
     /// `reposicionada`: o destino.
     Repositioned {
@@ -522,6 +527,8 @@ pub enum EventKind {
         piece: u32,
         /// O destino.
         to: Point,
+        /// Em que se apoia ali; `None` no chão.
+        hold: Option<Hold>,
     },
     /// `caida`: o Mestre derrubou a peça.
     Downed {
@@ -1764,7 +1771,12 @@ fn walked(
     let end = path.last().copied().unwrap_or(p.pos);
     if path.len() >= 2 {
         let cost = measure((board, map, ground), role, p, &path)?;
-        out.push(EventKind::Moved { piece, path, cost });
+        out.push(EventKind::Moved {
+            piece,
+            path,
+            cost,
+            hold: None,
+        });
     }
     if let Some(into) = into {
         out.push(EventKind::Bumped {
@@ -2520,7 +2532,12 @@ fn place(
     if !fits_place(board, map, (None, &body), body.pos) {
         return Err(Refusal::Occupied);
     }
-    Ok(EventKind::Placed { piece, body, hp })
+    Ok(EventKind::Placed {
+        piece,
+        body,
+        hp,
+        climbing: None,
+    })
 }
 
 /// Pôr a peça do Mestre já escondida, sem a marca.
@@ -2849,6 +2866,7 @@ pub(crate) fn validate_with(
             vec![EventKind::Repositioned {
                 piece: *piece,
                 to: *to,
+                hold: None,
             }]
         }
         Intent::Face { piece, facing } => {
@@ -3173,6 +3191,28 @@ pub fn apply(board: &mut Board, map: &Map, event: &Event) -> Result<(), ApplyErr
 
 /// Aplica o que o evento traz, sem olhar o número. Devolve `false` (e nada muda) se não casa com o estado.
 pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
+    let held = holds::held(board);
+    let fits = change(board, map, kind);
+    if fits {
+        holds::let_go(board, map, kind, &held);
+    }
+    fits
+}
+
+/// A peça vai para `to`, no apoio `hold` ou no chão. `false`, e nada muda, se não pode estar ali.
+fn put_at(board: &mut Board, map: &Map, (piece, to): (u32, Point), hold: Option<Hold>) -> bool {
+    let fits = holds::settle(board, map, (piece, to), hold);
+    if fits {
+        if let Some(p) = board.pieces.get_mut(piece) {
+            p.pos = to;
+        }
+        out_of_reach(board, map, piece);
+    }
+    fits
+}
+
+/// O [`apply_kind`], sem olhar quem perdeu o apoio.
+fn change(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
     if let EventKind::ObjectSet { id, now } = kind {
         // antes de pôr os objetos no mapa: a lista do arquivo é que diz quais números são dele
         return board.objects.set(map, *id, now.as_ref());
@@ -3192,7 +3232,12 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
     }
     let map = &*board.objects.furnish(map);
     match kind {
-        EventKind::Placed { piece, body, hp } => {
+        EventKind::Placed {
+            piece,
+            body,
+            hp,
+            climbing,
+        } => {
             let vitals = Vitals {
                 hp: *hp,
                 ..Vitals::default()
@@ -3202,10 +3247,15 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
             let fits = !board.pieces.contains(*piece)
                 && board.pieces.len() < MAX_PIECES
                 && body.is_valid()
-                && (lies || !vitals.is_faint());
+                && (lies || !vitals.is_faint())
+                && climbing.is_none_or(|c| c.is_valid());
             if fits {
                 board.pieces.insert(*piece, *body);
                 vitals::put(board, *piece, vitals);
+                if let Some(climbing) = *climbing {
+                    let hold = None;
+                    board.climbers.insert(*piece, Climber { climbing, hold });
+                }
             }
             fits
         }
@@ -3237,6 +3287,7 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
                 board.allies.remove(*piece);
                 board.struck.remove(*piece);
                 board.vitals.remove(*piece);
+                board.climbers.remove(*piece);
                 // a ordem da peça e as que miram nela saem junto
                 board.orders = board
                     .orders
@@ -3247,25 +3298,16 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
             }
             out
         }
-        EventKind::Moved { piece, path, .. } => {
-            let fits = board.pieces.get_mut(*piece).is_some_and(|p| {
-                match (path.first(), path.last(), path.len() >= 2) {
-                    (Some(&from), Some(&to), true) if from == p.pos => {
-                        p.pos = to;
-                        true
-                    }
-                    _ => false,
-                }
-            });
-            if fits {
-                out_of_reach(board, map, *piece);
-            }
-            fits
+        EventKind::Moved {
+            piece, path, hold, ..
+        } => {
+            let at = board.pieces.get(*piece).map(|p| p.pos);
+            let to = path.last().filter(|_| path.len() >= 2);
+            let to = to.filter(|_| path.first().copied() == at);
+            to.is_some_and(|&to| put_at(board, map, (*piece, to), *hold))
         }
-        EventKind::Repositioned { piece, to } => {
-            let fits = board.pieces.get_mut(*piece).map(|p| p.pos = *to).is_some();
-            out_of_reach(board, map, *piece);
-            fits
+        EventKind::Repositioned { piece, to, hold } => {
+            board.pieces.contains(*piece) && put_at(board, map, (*piece, *to), *hold)
         }
         EventKind::Downed { piece } => prone::apply_down(board, *piece),
         EventKind::Stood { piece, to } => {

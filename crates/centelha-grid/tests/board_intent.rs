@@ -171,7 +171,8 @@ fn the_master_places_and_removes() {
             kind: EventKind::Placed {
                 piece: 1,
                 body: one,
-                hp: None
+                hp: None,
+                climbing: None
             },
         }])
     );
@@ -351,6 +352,7 @@ fn moving_out_of_combat() {
                 piece: 1,
                 path: vec![p(300, 200), p(300, 300)],
                 cost: 100_000,
+                hold: None
             },
         }])
     );
@@ -512,6 +514,7 @@ fn the_master_repositions() {
         Ok(vec![EventKind::Repositioned {
             piece: 1,
             to: p(800, 300),
+            hold: None
         }])
     );
     assert_eq!(moved.pieces().get(1).map(|q| q.pos), Some(p(800, 300)));
@@ -675,6 +678,7 @@ fn the_off_beat_move_stops_at_the_hidden() {
                 piece: 1,
                 path: vec![p(300, 200), p(300, 480)],
                 cost: 280_000,
+                hold: None
             },
         ])
     );
@@ -686,6 +690,7 @@ fn the_off_beat_move_stops_at_the_hidden() {
                 piece: 1,
                 path: vec![p(300, 200), p(300, 348)],
                 cost: 148_000,
+                hold: None
             },
             EventKind::Bumped {
                 piece: 1,
@@ -766,6 +771,7 @@ fn the_off_beat_move_is_one_intent() {
                     piece: 1,
                     path: vec![p(300, 200), p(300, 301)],
                     cost: 101_000,
+                    hold: None
                 },
             },
         ])
@@ -1215,7 +1221,8 @@ fn the_board_is_full() {
                 kind: EventKind::Placed {
                     piece: 5000,
                     body: more,
-                    hp: None
+                    hp: None,
+                    climbing: None
                 },
             }
         ),
@@ -1274,6 +1281,7 @@ fn the_event_that_does_not_fit() {
                     piece: 1,
                     body: piece(300, 500, Owner::Master),
                     hp: None,
+                    climbing: None,
                 },
             ),
             ApplyError::Mismatch,
@@ -1289,6 +1297,7 @@ fn the_event_that_does_not_fit() {
                         ..piece(300, 500, Owner::Master)
                     },
                     hp: None,
+                    climbing: None,
                 },
             ),
             ApplyError::Mismatch,
@@ -1306,6 +1315,7 @@ fn the_event_that_does_not_fit() {
                     piece: 1,
                     path: vec![p(301, 200), p(300, 300)],
                     cost: 0,
+                    hold: None,
                 },
             ),
             ApplyError::Mismatch,
@@ -1318,6 +1328,7 @@ fn the_event_that_does_not_fit() {
                     piece: 1,
                     path: vec![p(300, 200)],
                     cost: 0,
+                    hold: None,
                 },
             ),
             ApplyError::Mismatch,
@@ -1329,6 +1340,7 @@ fn the_event_that_does_not_fit() {
                 EventKind::Repositioned {
                     piece: 99,
                     to: p(300, 300),
+                    hold: None,
                 },
             ),
             ApplyError::Mismatch,
@@ -1479,7 +1491,8 @@ fn the_hide_and_the_show() {
                 EventKind::Placed {
                     piece: 4,
                     body,
-                    hp: None
+                    hp: None,
+                    climbing: None
                 }
             ),
             (

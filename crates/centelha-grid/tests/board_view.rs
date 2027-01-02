@@ -687,7 +687,8 @@ fn the_bump_names_the_lower_number() {
             EventKind::Moved {
                 piece: 1,
                 path: vec![p(100, 450), p(257, 450)],
-                cost: 157_000
+                cost: 157_000,
+                hold: None
             },
             EventKind::Bumped {
                 piece: 1,
@@ -2041,6 +2042,7 @@ fn the_unseen_closed_door_cuts_the_route() {
                         _ => None,
                     })
                     .unwrap_or_else(|| bad("custo")),
+                hold: None
             },
             EventKind::Bumped {
                 piece: 20,
@@ -2779,7 +2781,8 @@ fn the_lost_target_by_door_and_by_move() {
         vec![
             EventKind::Repositioned {
                 piece: 3,
-                to: p(700, 800)
+                to: p(700, 800),
+                hold: None
             },
             to_mark.clone()
         ]

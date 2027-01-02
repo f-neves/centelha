@@ -132,6 +132,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 piece: 1,
                 body: piece(300, 200, Owner::Player(7)),
                 hp: None,
+                climbing: None,
             },
         ),
         ("retirada".into(), EventKind::Removed { piece: 3 }),
@@ -141,6 +142,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 piece: 1,
                 path: vec![p(300, 200), p(440, 450)],
                 cost: 286_532,
+                hold: None,
             },
         ),
         (
@@ -148,6 +150,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
             EventKind::Repositioned {
                 piece: 3,
                 to: p(700, 300),
+                hold: None,
             },
         ),
         (
@@ -295,6 +298,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
                     ..piece(700, 450, Owner::Master)
                 },
                 hp: None,
+                climbing: None,
             },
         ),
         ("restaurado".into(), EventKind::Restored { seq: 18 }),
@@ -512,6 +516,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 piece: 3,
                 body: piece(400, 300, Owner::Master),
                 hp: Some(hp(30, 0, 0, 0)),
+                climbing: None,
             },
         ),
         (
