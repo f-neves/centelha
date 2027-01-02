@@ -77,14 +77,16 @@ fn table(map: &Map, who: &[Who]) -> Option<(Engine, Scene, Board)> {
             apply(&mut engine, map, &e).unwrap();
         }
     }
-    let (scene, _) = crate::combat::scene_of(&engine, (map, None), &|_| String::new(), &[]);
+    let (mut scene, _) = crate::combat::scene_of(&engine, (map, None), &|_| String::new(), &[]);
+    crate::things::furnish(&mut scene, &engine, map, &[]);
     let tiles = Board::new(&scene);
     Some((engine, scene, tiles))
 }
 
-/// O que barra o caminho, com as portas de agora.
+/// O que barra o caminho, com as portas e os objetos de agora.
 fn barriers(map: &Map, engine: &Engine) -> Vec<Wall> {
     let doors = engine.doors().all().iter().map(|d| (d.wall, d.state));
+    let map = engine.objects().furnish(map);
     map.path_walls_with(&doors.collect::<Vec<_>>())
 }
 
