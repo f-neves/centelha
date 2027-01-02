@@ -101,6 +101,17 @@ fn index(i: usize) -> u32 {
     u32::try_from(i).unwrap_or(u32::MAX)
 }
 
+/// Se a caixa do eixo do muro fica longe da do trecho de `a` a `b`, a mais que o raio e a espessura: nada que ande nele o invade. É só
+/// para poupar a conta exata dos muros distantes, que são quase todos.
+fn is_far(radius: i32, (a, b): (Point, Point), wall: &Wall) -> bool {
+    let pad = i64::from(radius) + i64::from(wall.thickness);
+    let apart = |p: i32, q: i32, c: i32, d: i32| {
+        i64::from(p.min(q)) > i64::from(c.max(d)) + pad
+            || i64::from(p.max(q)) < i64::from(c.min(d)) - pad
+    };
+    apart(a.x(), b.x(), wall.a.x(), wall.b.x()) || apart(a.y(), b.y(), wall.a.y(), wall.b.y())
+}
+
 /// CB8: confere o caminho da peça de raio `radius` contra os muros e as peças que barram, e soma o custo com o
 /// terreno difícil (polígonos) em dobro. Devolve o custo em milésimos de centímetro, ou a recusa com o primeiro
 /// trecho que bate. Caminho de um ponto só custa zero.
@@ -116,6 +127,9 @@ pub fn check_path(
         let (a, b) = (pair[0], pair[1]);
         let seg = index(i);
         for (w, wall) in walls.iter().enumerate() {
+            if is_far(radius, (a, b), wall) {
+                continue;
+            }
             // invade se a distância ao eixo do muro é menor que raio + espessura/2; em dobro, sem arredondar
             let twice = 2 * i128::from(radius) + i128::from(wall.thickness);
             let d2 = dist2_segment_segment(a, b, wall.a, wall.b);
@@ -242,6 +256,9 @@ pub(crate) fn piece_free(
     let dot = |p: (i128, i128), q: (i128, i128)| p.0 * q.0 + p.1 * q.1;
     let cross = |p: (i128, i128), q: (i128, i128)| p.0 * q.1 - p.1 * q.0;
     walls.iter().all(|wall| {
+        if is_far(radius, (s, e), wall) {
+            return true;
+        }
         let twice = 2 * i128::from(radius) + i128::from(wall.thickness);
         let t2 = twice * twice;
         let (a, b) = (v(wall.a), v(wall.b));
