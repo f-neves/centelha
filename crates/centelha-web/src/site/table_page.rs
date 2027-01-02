@@ -103,6 +103,9 @@ pub const PACKAGE_FAILED_TEXT: &str =
 /// O que o corpo mostra enquanto a aba não tem a sua fatia.
 pub const SOON_TEXT: &str = "O conteúdo desta aba chega numa próxima etapa.";
 
+/// A função global que carrega o pacote dos mapas no Escudo. A mesma do `centelha_telas::combates::mine::LOADER`.
+const MAPS_LOADER: &str = "centelhaMeusMapas";
+
 /// O pacote que a aba carrega e a entrada que ele exporta: o Escudo, as Criaturas, o Grupo e os Mapas têm o seu (ADR 0010);
 /// as outras abas, o da conta.
 #[must_use]
@@ -134,8 +137,18 @@ globalThis.{CARD_LOADER} = () => (fichaCard ||= import(\"{base}pkg/{FICHA_CARD_P
     } else {
         String::new()
     };
+    // o Escudo confere os mapas do Mestre com o pacote deles, que só vem se há algum
+    let maps = if tab == "escudo" {
+        format!(
+            "let meusMapas = null;
+globalThis.{MAPS_LOADER} = () => (meusMapas ||= import(\"{base}pkg/{MAPAS_PKG_NAME}.js\").then(async (m) => {{ await m.default(); return m; }}).catch((e) => {{ meusMapas = null; throw e; }}));
+"
+        )
+    } else {
+        String::new()
+    };
     format!(
-        "{card}const setup = document.getElementById(\"mesa-setup\"), loading = document.getElementById(\"mesa-carregando\");
+        "{card}{maps}const setup = document.getElementById(\"mesa-setup\"), loading = document.getElementById(\"mesa-carregando\");
 if (document.querySelector('meta[name=\"centelha-supabase-url\"]')) {{
   setup.hidden = true;
   loading.hidden = false;
@@ -280,11 +293,15 @@ fn body(tab: &str, base: &str, reference: String) -> AnyView {
     }
 }
 
-/// O bloco dos combates: o formulário que abre um novo num dos mapas prontos, a lista e a fala dos botões.
+/// O bloco dos combates: o formulário que abre um novo num mapa pronto ou num do Mestre, o link para os mapas dele, a lista e a
+/// fala dos botões.
 fn combats_block(base: &str) -> impl IntoView + use<> {
     view! {
         <section class="bloco">
-            <div class="bloco-cab"><h2>"Combates " <small>"· no tabuleiro"</small></h2></div>
+            <div class="bloco-cab">
+                <h2>"Combates " <small>"· no tabuleiro"</small></h2>
+                <div class="bloco-acoes"><a class="btn mini" id="ir-mapas" href="#" hidden>"Meus mapas ›"</a></div>
+            </div>
             <form id="combate-novo" class="cb-novo">
                 <label for="combate-mapa">"Mapa"</label>
                 <select id="combate-mapa">
@@ -293,6 +310,7 @@ fn combats_block(base: &str) -> impl IntoView + use<> {
                 <button id="combate-abrir" class="btn mini" type="submit" disabled>"Abrir combate novo"</button>
                 {super::ready_maps::plan(base, "combate-mapa")}
             </form>
+            <p id="combate-nota" class="nota-mini"></p>
             <div id="combates"><p class="vazio">"Carregando os combates…"</p></div>
             <p id="combates-fala" class="nota-mini" role="status"></p>
         </section>
@@ -680,6 +698,12 @@ mod tests {
         assert!(h.contains("/centelha/pkg/centelha_escudo.js") && h.contains("escudo_montar_mesa"));
         assert!(!h.contains("centelha_conta.js"));
         assert!(h.contains(&format!("globalThis.{CARD_LOADER} = ")));
+        // o dos mapas do Mestre, para conferir os dele, e o link, que nasce escondido
+        assert!(h.contains(&format!("globalThis.{MAPS_LOADER} = ")));
+        assert!(h.contains("/centelha/pkg/centelha_meus_mapas.js"));
+        let link = &h[h.find("id=\"ir-mapas\"").unwrap()..];
+        assert!(link[..link.find('>').unwrap()].contains("hidden"));
+        assert!(!html(page("grupo"), true).contains(MAPS_LOADER));
         // sem o "Em cena" e sem os relógios
         assert!(!h.contains("combate-faixa") && !h.contains("relogios"));
     }

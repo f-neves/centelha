@@ -202,6 +202,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | imagem do Mestre, ou imagem-guia (por baixo do desenho) | `Guide`, `FileId` (`centelha_mapas::guide`) | | só do Mestre; campo `imagem` do desenho |
 | ver como o grupo | `group_view` (`centelha_mapas::make`) | | o mapa pela conta do servidor (`Map::for_players`); só se olha |
 | porta secreta à vista (aviso do editor) | `Warning::SecretShows` | | na versão dos jogadores ela não some dentro da parede |
+| mapas que servem (os do Mestre na escolha do combate novo) | `Mine`, `Check` (`centelha_telas::combates::mine`) | | quem confere é o pacote dos mapas; o que passou fica anotado no navegador |
 | câmera do editor | `View` (`centelha_mapas::view`) | | em pixels por cm |
 | folha (o mapa aberto, com a versão que se conhece) | `Sheet` (`centelha_telas::mapas::editor`) | | o texto sem resposta vai de novo antes do novo |
 | fresta (aviso do editor) | `Warning::Chink` | | a ponta de um muro a até 30 cm do outro, sem encostar |

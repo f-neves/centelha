@@ -8,13 +8,14 @@
 
 #[cfg(target_arch = "wasm32")]
 mod browser;
+pub mod mine;
 #[cfg(target_arch = "wasm32")]
 pub use browser::{montar, montar_grupo};
 
 use std::cell::Cell;
 
 use centelha_supabase::{
-    CombatMap, CombatsApi, Remote, SharedCombat, SharedCombatsApi, TableCombat,
+    CombatMap, CombatsApi, NotOpened, Remote, SharedCombat, SharedCombatsApi, TableCombat,
 };
 
 use crate::{UNREACHABLE_TEXT, escape, login_url};
@@ -28,6 +29,9 @@ pub mod ids {
     pub const NEW: &str = "combate-novo";
     pub const MAP: &str = "combate-mapa";
     pub const OPEN: &str = "combate-abrir";
+    /// O link para "Meus mapas", escondido até o banco dizer que há onde guardá-los, e a frase dos que não estão na lista.
+    pub const MINE: &str = "ir-mapas";
+    pub const NOTE: &str = "combate-nota";
 }
 
 /// O que um botão da lista faz (o `data-ato` dele).
@@ -460,7 +464,20 @@ pub async fn create(
         page.say("O mapa não chegou, e nada foi aberto. Confira a rede e tente de novo.");
         return None;
     };
-    let answer = match api.new_combat(table_id, &name, &text).await {
+    let answer = api.new_combat(table_id, &name, &text).await;
+    opened(page, api, base, table_id, &name, answer).await
+}
+
+/// O fim de abrir um combate no mapa `name`, pronto ou do Mestre: a fala, a lista lida de novo e o foco no link dele.
+async fn opened(
+    page: &impl Page,
+    api: &impl CombatsApi,
+    base: &str,
+    table_id: &str,
+    name: &str,
+    answer: Remote<Result<String, NotOpened>>,
+) -> Option<Vec<TableCombat>> {
+    let answer = match answer {
         Remote::Ready(r) => Remote::Ready(Ok(r)),
         Remote::Unreachable => Remote::Unreachable,
         Remote::NoSession => Remote::NoSession,

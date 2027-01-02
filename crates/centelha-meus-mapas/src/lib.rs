@@ -2,7 +2,7 @@
 //! (`centelha_telas::mesa`) e depois a lista "Meus mapas" (`centelha_telas::mapas`), com a sessão do `centelha-conta-api`.
 //! Leva o leitor de mapas do motor, para conferir o que entra e o que vira combate; o resto do motor, não.
 //!
-//! O nome da entrada (`mapas_montar_mesa`) não muda entre versões, como o da conta: os arquivos não têm hash no nome.
+//! O nome da entrada (`mapas_montar_mesa`) e a função do Escudo (`mapas_para_combate`) não mudam entre versões, como as da conta: os arquivos não têm hash no nome.
 
 #[cfg(target_arch = "wasm32")]
 pub mod browser {
@@ -23,5 +23,16 @@ pub mod browser {
         {
             centelha_telas::mapas::montar(&doc, &base, &header.table, api).await;
         }
+    }
+
+    /// O mapa do combate que sai do desenho guardado: o Escudo a chama para oferecer só os mapas que servem, e para abrir o
+    /// combate num deles. O texto sai sem o nome do mapa.
+    ///
+    /// # Errors
+    ///
+    /// A frase da recusa.
+    #[wasm_bindgen]
+    pub fn mapas_para_combate(texto: &str) -> Result<String, String> {
+        centelha_telas::mapas::combat_map(texto)
     }
 }

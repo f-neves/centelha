@@ -299,11 +299,11 @@ pub(super) fn options() -> impl IntoView {
         .collect_view()
 }
 
-/// Troca a planta pela do mapa escolhido. Sem mapa (o "Em branco"), ela some.
+/// Troca a planta pela do mapa escolhido. Sem mapa (o "Em branco") e nos do Mestre (`meu:`), que não têm planta, ela some.
 const PLAN_SCRIPT: &str = r"for (const plan of document.querySelectorAll('img[data-planta]')) {
   const select = document.getElementById(plan.dataset.planta);
   const show = () => {
-    plan.hidden = !select.value;
+    plan.hidden = !select.value || select.value.startsWith('meu:');
     if (plan.hidden) return;
     plan.alt = `Planta de ${select.selectedOptions[0].textContent}`;
     const src = `${plan.dataset.pasta}${select.value}.svg`;

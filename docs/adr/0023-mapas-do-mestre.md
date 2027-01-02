@@ -34,7 +34,9 @@ Quando este ADR foi escrito, o Mestre abria o combate num de três mapas prontos
 
 ### 2. O editor
 
-Uma página própria, aberta pela lista de combates da mesa. O pacote dela não pesa no combate.
+Uma página própria, aberta pelo Escudo, no bloco dos combates. O pacote dela não pesa no combate.
+
+**No Escudo,** a escolha do mapa do combate novo ganha o grupo "Meus mapas", só com os que já servem. A lista do banco não diz se um mapa tem erro. Por isso a tela lê e confere cada um, com o pacote dos mapas, que só é baixado quando há o que conferir. O que passou fica anotado no navegador, pela versão, e não se lê de novo. Ao abrir, o texto se confere outra vez: o mapa apagado ou estragado no meio não abre nada, e a tela diz por quê. Sem a tabela no banco, nem o link aparece.
 
 - **Ferramentas:** sala (um retângulo com os quatro muros), piso livre, muro, porta, janela, terreno difícil, nível com altura, rampa e beira. Os objetos entram quando forem ligados.
 - **Medidas prontas:** o muro nasce com a espessura comum e do chão ao teto, e a porta, de tábuas e fechada. O Mestre muda no quadro ao lado. A porta corta o muro onde é posta.
@@ -71,7 +73,7 @@ O autor escolheu A na primeira versão. O B fica para depois: nele, o navegador 
 | Portas e janelas | 200 | o de hoje |
 | Mapas por mesa | 200, com 50 MiB na soma | eram 50, sem soma |
 | Desenhos por mesa | 50 | novo |
-| Imagem | 1 por desenho, até 4.096 pontos de lado e 5 MB | novo |
+| Imagem | 1 por desenho, até 4.096 pontos de lado e 3 MB | novo |
 
 **A medida (01/01/2027).** Um mapa de 100 m com 200 portas e uns 2.500 pedaços de muro dá 180 KB de texto:
 
