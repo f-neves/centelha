@@ -34,7 +34,7 @@ use crate::GridError;
 use crate::geometry::{Dir, Point, REACH_MAX, Shape};
 use crate::ground::Ground;
 use crate::rules::{AREA_FULL_ABOVE_MILLIS, AREA_HALF_ABOVE_MILLIS};
-use crate::sight::Sight;
+use crate::sight::{Sight, Viewer};
 
 /// A altura da área de contato (R80, GitLab 196): tremor, ácido, gelo, eletricidade. Pega só quem toca o chão.
 pub const AREA_CONTACT_CM: i32 = 0;
@@ -318,6 +318,83 @@ pub fn fraction_on_ground(
     Ok(fraction(base, area, sight, Some(reach)))
 }
 
+/// A [`fraction_on_ground`] do corpo de `who`, com a base redonda. No teto, o corpo vai do teto para baixo; na parede, é a faixa que sai
+/// dela (ADR 0024, seção 5). A área no chão só o pega na altura a que ele desce. `flying` só vale para quem está de pé.
+///
+/// Erro: `GridError::BadReach` se `area_height` sai de 0 a `REACH_MAX`.
+pub fn fraction_of_body(
+    (who, flying): (Viewer, bool),
+    area: Area,
+    ground: Option<&Ground>,
+    sight: Option<&Sight>,
+    area_height: i32,
+) -> Result<u32, GridError> {
+    if !who.is_up() {
+        let body = Standing {
+            foot: who.foot,
+            height: who.height,
+            flying,
+        };
+        let base = Shape::circle(who.pos, who.radius)?;
+        return fraction_on_ground(base, body, area, ground, sight, area_height);
+    }
+    let area_height = i64::from(check_len(area_height)?);
+    let ground = ground.filter(|g| !g.is_flat());
+    let (foot, top) = who.span(ground);
+    let reach = Reach {
+        ground,
+        foot: i64::from(foot),
+        top: i64::from(top),
+        area_height,
+    };
+    Ok(body_fraction(who, area, sight, Some(reach)))
+}
+
+/// A fração do corpo de `who` dentro da área que é um volume, a partir da altura `from` (da mais baixa à mais alta, em cm absolutos): a de
+/// quem lança, ou a do ponto onde ela estoura. É a da régua do Mestre (ADR 0024, resposta 6).
+///
+/// Quem está de pé entra pela conta no plano ([`fraction_seen`]). Quem está na parede ou no teto entra na Explosão e no Leque se está dentro
+/// do raio, contado também na altura; e na Linha, só se o corpo cruza a altura dela.
+pub fn fraction_in_volume(
+    who: Viewer,
+    area: Area,
+    (low, high): (i32, i32),
+    ground: Option<&Ground>,
+    sight: Option<&Sight>,
+) -> u32 {
+    if !who.is_up() {
+        return Shape::circle(who.pos, who.radius).map_or(0, |b| fraction(b, area, sight, None));
+    }
+    let wide = i64::from;
+    let (foot, top) = who.span(ground);
+    let gap = (wide(foot) - wide(high)).max(wide(low) - wide(top)).max(0);
+    // o que sobra do raio na altura do corpo
+    let left = |radius: i32| {
+        let r = wide(radius);
+        let s = u64::try_from(r * r - gap * gap).ok()?;
+        i32::try_from(s.isqrt()).ok()
+    };
+    let cut = match area {
+        Area::Burst { center, radius } => left(radius).map(|radius| Area::Burst { center, radius }),
+        Area::Fan { apex, dir, radius } => {
+            left(radius).map(|radius| Area::Fan { apex, dir, radius })
+        }
+        Area::Line { .. } => (gap == 0).then_some(area),
+    };
+    cut.map_or(0, |area| body_fraction(who, area, sight, None))
+}
+
+/// A [`fraction`] de quem está na parede ou no teto.
+fn body_fraction(who: Viewer, area: Area, sight: Option<&Sight>, reach: Option<Reach>) -> u32 {
+    let Some((least, most)) = who.strip_box() else {
+        let base = Shape::circle(who.pos, who.radius);
+        return base.map_or(0, |b| fraction(b, area, sight, reach));
+    };
+    let inside = |x: i128, y: i128| who.covers_scaled((x, y), SCALE);
+    let sides = (most.0 - least.0, most.1 - least.1);
+    sampled((least, sides, &inside), area, sight, reach)
+}
+
 fn fraction(base: Shape, area: Area, sight: Option<&Sight>, reach: Option<Reach>) -> u32 {
     let (a, b) = base.axis();
     let r = i128::from(base.radius());
@@ -325,6 +402,24 @@ fn fraction(base: Shape, area: Area, sight: Option<&Sight>, reach: Option<Reach>
     let min_y = i128::from(a.y().min(b.y())) - r;
     let span_x = i128::from(a.x().abs_diff(b.x())) + 2 * r;
     let span_y = i128::from(a.y().abs_diff(b.y())) + 2 * r;
+    let inside = |x: i128, y: i128| base_contains_scaled(base, x, y);
+    sampled(
+        ((min_x, min_y), (span_x, span_y), &inside),
+        area,
+        sight,
+        reach,
+    )
+}
+
+/// Um corpo para a amostra: o canto e os lados da caixa dele, e se o ponto escalado está nele.
+type Sampled<'a> = ((i128, i128), (i128, i128), &'a dyn Fn(i128, i128) -> bool);
+
+fn sampled(
+    ((min_x, min_y), (span_x, span_y), inside): Sampled<'_>,
+    area: Area,
+    sight: Option<&Sight>,
+    reach: Option<Reach>,
+) -> u32 {
     // os muros que podem tapar: os que encostam na caixa que junta a origem e a base (todo raio fica nela)
     let o = area.origin();
     let (ox, oy) = (i128::from(o.x()), i128::from(o.y()));
@@ -401,7 +496,7 @@ fn fraction(base: Shape, area: Area, sight: Option<&Sight>, reach: Option<Reach>
         let x = SCALE * min_x + (2 * i + 1) * span_x;
         for j in 0..SAMPLES {
             let y = SCALE * min_y + (2 * j + 1) * span_y;
-            if base_contains_scaled(base, x, y) {
+            if inside(x, y) {
                 in_base += 1;
                 if area.contains_scaled(x, y) && reached(x, y) && seen(x, y) {
                     in_area += 1;

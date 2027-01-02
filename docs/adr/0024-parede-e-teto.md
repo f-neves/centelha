@@ -90,7 +90,7 @@ Hoje a altura da peça não é estado. O motor a tira do chão sob o centro dela
 ### 6. A queda
 
 1. **Cai quem fica Caído ou perde o apoio:** derrubado, desmaiado (Vida a zero, ADR 0021), ou com o apoio desfeito. Ninguém fica Caído na parede nem no teto.
-2. **Onde:** no `pos`. Se há alguém de pé ali, no lugar livre mais perto, pela busca do ADR 0020, com as mesmas regras para o que o grupo não vê.
+2. **Onde:** no `pos`. Se há alguém de pé ali, no lugar livre mais perto, pela busca do ADR 0020, com as mesmas regras para o que o grupo não vê. Sem lugar livre, ela fica Caída; e nunca dentro de muro ou de objeto, se há para onde ir. Quem cai não atravessa porta, janela nem muro mais alto que o lugar de onde caiu.
 3. **De que altura:** da parte mais baixa do corpo ao chão (resposta 1).
 4. **O resto é a queda de hoje:** a tela diz a altura, a Dificuldade e o dano, e a mesa rola. O motor cuida da Recuperação e de quem fica Caído. Quem não pode agir despenca, sem teste.
 5. As condições continuam sendo marcas (ADR 0021): o motor não derruba por elas. O gesto `cair` do Mestre vale para a peça na parede e no teto.

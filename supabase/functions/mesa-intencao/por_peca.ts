@@ -11,8 +11,8 @@
 //    o código do erro.
 
 import { ErroBanco } from "./banco.ts";
-import { aceitaVida, DONO_INVALIDO, type Deps, erro, estadoDemais, EVENTOS_DEMAIS, insistir, passouDoTeto, pedirAoMotor, prepararGravacao, VIDA_DESLIGADA } from "./nucleo.ts";
-import type { Banco, CargaParaPor, Marcas, NumerosDaPeca, Resposta } from "./tipos.ts";
+import { aceitaEscalada, aceitaVida, DONO_INVALIDO, type Deps, erro, estadoDemais, EVENTOS_DEMAIS, insistir, PAREDE_DESLIGADA, passouDoTeto, pedirAoMotor, prepararGravacao, VIDA_DESLIGADA } from "./nucleo.ts";
+import type { Banco, CargaParaPor, Escalada, Marcas, NumerosDaPeca, Resposta } from "./tipos.ts";
 
 type Origem =
   | { tipo: "ficha"; id: string }
@@ -30,19 +30,24 @@ interface Pedido {
   origem: Origem;
   /** Em centímetros, só para a criatura cujo alcance falta na fonte. */
   alcance: number | null;
+  /** O que o Mestre mudou: nulo tira a escalada da peça; sem o campo, vale a da criatura. */
+  escalada?: Escalada | null;
 }
 
 type Recusa = { recusa: string; frase: string };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const CRIATURA = /^[a-z0-9][a-z0-9-]{0,79}$/;
-const CAMPOS = ["peca", "nome", "pos", "direcao", "lado", "dono", "escondida", "origem", "alcance"];
+const CAMPOS = ["peca", "nome", "pos", "direcao", "lado", "dono", "escondida", "origem", "alcance", "escalada"];
 /** Os limites da improvisada: os tetos da ficha sem Centelha (6, e a Raça soma 1 na Destreza). */
 const LIMITES = [
   ["raciocinio", "o Raciocínio", 0, 6],
   ["prontidao", "a Prontidão", 0, 6],
   ["destreza", "a Destreza", 1, 7],
 ] as const;
+
+/** O maior passo que o motor guarda, em centímetros. */
+const MAIOR_PASSO = 100_000;
 
 /** A maior Vida que o combate guarda. */
 const MAIOR_VIDA = 10_000;
@@ -93,6 +98,16 @@ function lerOrigem(v: unknown): Origem | string {
   return "a origem é ficha, criatura ou improvisada";
 }
 
+function lerEscalada(v: unknown): Escalada | null | string {
+  if (v === null) return null;
+  const o = objeto(v, ["batalha", "arranque", "corrida", "teto"]);
+  const passo = (k: string, min: number) => inteiro(o?.[k], min, MAIOR_PASSO);
+  if (!passo("batalha", 1) || !passo("arranque", 0) || !passo("corrida", 0) || typeof o?.teto !== "boolean") {
+    return `escalada leva batalha, arranque e corrida, em centímetros inteiros até ${MAIOR_PASSO}, a batalha de 1 em diante, e teto, true ou false`;
+  }
+  return o as unknown as Escalada;
+}
+
 /** Lê o pedido do Mestre, ou a frase do que está errado. */
 export function lerPedido(corpo: string): Pedido | string {
   let j: unknown;
@@ -120,6 +135,8 @@ export function lerPedido(corpo: string): Pedido | string {
     if (origem.tipo !== "criatura") return "alcance só vale para a criatura";
     if (!inteiro(o.alcance, 1, 100000)) return "alcance é em centímetros inteiros, de 1 a 100000";
   }
+  const escalada = o.escalada === undefined ? undefined : lerEscalada(o.escalada);
+  if (typeof escalada === "string") return escalada;
   return {
     peca: o.peca,
     nome,
@@ -130,6 +147,7 @@ export function lerPedido(corpo: string): Pedido | string {
     escondida: o.escondida,
     origem,
     alcance: o.alcance === undefined ? null : o.alcance as number,
+    escalada,
   };
 }
 
@@ -142,7 +160,7 @@ export async function porPeca(
   const pedido = lerPedido(p.corpo);
   if (typeof pedido === "string") return erro(400, "por_peca_invalida", pedido);
   // Os números se calculam uma vez: a volta do conflito usa os mesmos.
-  let numeros: NumerosDaPeca | undefined;
+  let calculados: NumerosDaPeca | undefined;
   return await insistir(deps, async () => {
     const { banco } = deps;
     const ficha = pedido.origem.tipo === "ficha" ? pedido.origem.id : null;
@@ -159,12 +177,18 @@ export async function porPeca(
     if (!comVida && pedido.origem.tipo === "improvisada" && pedido.origem.vida !== undefined) {
       return { status: 200, corpo: VIDA_DESLIGADA };
     }
+    const comEscalada = aceitaEscalada(deps.config, carga);
+    if (!comEscalada && pedido.escalada) return { status: 200, corpo: PAREDE_DESLIGADA };
 
-    if (numeros === undefined) {
+    if (calculados === undefined) {
       const n = await calcular(deps, pedido, carga);
       if ("resposta" in n) return n.resposta;
-      numeros = n.numeros;
+      calculados = n.numeros;
     }
+    // a da criatura, ou a que o Mestre disse; com a parede desligada, a peça e os números ficam como sempre foram
+    const { escalada: propria, ...numeros }: NumerosDaPeca = calculados;
+    const escalada = pedido.escalada === undefined ? propria : pedido.escalada;
+    if (comEscalada && escalada) numeros.escalada = escalada;
     // também a cada volta: o dano da ficha é o de agora
     let dano: Marcas | null | "ilegivel" = SEM_DANO;
     if (comVida && ficha !== null && numeros.vida) dano = await danoDaFicha(banco, carga.mesa, ficha);
@@ -291,6 +315,7 @@ function intencaoDe(pedido: Pedido, n: NumerosDaPeca, dano: Marcas | null): stri
       apoio: n.apoio,
       dono: pedido.dono,
       passos: n.passos,
+      ...(n.escalada ? { escalada: n.escalada } : {}),
       chaves: { iniciativa: 0, raciocinio: n.raciocinio, prontidao: n.prontidao, destreza: n.destreza, d6: 0 },
       ...(dano && n.vida ? { vida: { maxima: n.vida.maxima, nao_letal: dano.nao_letal, letal: dano.letal, agravado: dano.agravado } } : {}),
     },

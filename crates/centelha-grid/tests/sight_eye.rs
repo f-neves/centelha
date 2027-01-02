@@ -5,6 +5,7 @@ use centelha_grid::Point;
 use centelha_grid::ground::{Ground, GroundLevel, Slope};
 use centelha_grid::path::Wall;
 use centelha_grid::sight::{Sight, Viewer};
+use centelha_grid::stance::Stance;
 use proptest::prelude::*;
 
 #[allow(clippy::panic)]
@@ -83,7 +84,7 @@ proptest! {
             )])
         });
         let g = ground.as_ref();
-        let viewer = |&(x, y, r, h): &(i32, i32, i32, i32)| Viewer { pos: p(x, y), radius: r, foot: 0, height: h };
+        let viewer = |&(x, y, r, h): &(i32, i32, i32, i32)| Viewer { pos: p(x, y), radius: r, foot: 0, height: h, stance: Stance::Upright };
         let a: Vec<Viewer> = left.iter().map(viewer).collect();
         let b: Vec<Viewer> = right.iter().map(viewer).collect();
         let mut ea: Vec<_> = a.iter().map(|v| s.eye(v.pos)).collect();
@@ -107,7 +108,7 @@ proptest! {
             if half { w.with_heights(0, 100).ok() } else { Some(w) }
         }).collect();
         let s = Sight::new(&ws);
-        let vs: Vec<Viewer> = pieces.iter().map(|&(x, y, r, h)| Viewer { pos: p(x, y), radius: r, foot: 0, height: h }).collect();
+        let vs: Vec<Viewer> = pieces.iter().map(|&(x, y, r, h)| Viewer { pos: p(x, y), radius: r, foot: 0, height: h, stance: Stance::Upright }).collect();
         let mut eyes: Vec<_> = vs.iter().map(|v| s.eye(v.pos)).collect();
         for i in 0..vs.len() {
             for j in 0..vs.len() {
@@ -153,12 +154,14 @@ fn the_eye_hides_behind_full_walls() {
         radius: 25,
         foot: 0,
         height: 170,
+        stance: Stance::Upright,
     };
     let b = Viewer {
         pos: p(1700, 1300),
         radius: 25,
         foot: 0,
         height: 170,
+        stance: Stance::Upright,
     };
     let cuts: Vec<i32> = (1..64).map(|k| k * 2000 / 64).collect();
     for (walls, hidden) in [
@@ -203,6 +206,7 @@ fn the_eye_leaves_a_one_cm_gap_to_the_rays() {
         radius: 1,
         foot: 0,
         height: 170,
+        stance: Stance::Upright,
     };
     let (a, b) = (at(0, 0), at(2000, 1));
     assert!(s.sees_with_height(None, a, b));

@@ -42,6 +42,7 @@ use objects::Objects;
 pub mod batch;
 mod chase;
 mod climbs;
+mod falls;
 pub mod floor;
 mod holds;
 mod intent;
@@ -50,14 +51,16 @@ pub mod objects;
 mod one;
 pub mod preview;
 mod prone;
+mod shown;
 pub mod view;
 mod vitals;
 mod window;
 pub mod wire;
 
 pub use climbs::{Leg, On, Rested};
-pub(crate) use holds::span;
-pub use holds::{BARE_WALL_CM, Climber, Climbing, Face, Hold, foot};
+pub use falls::Fall;
+pub use holds::{BARE_WALL_CM, Climber, Climbing, Face, Hold, foot, foot_on};
+pub(crate) use holds::{clipped, span};
 pub use intent::{
     ApplyError, Bump, DoorBlow, EVENT_VERSION, Entering, Event, EventKind, Going, History, Intent,
     ROUTE_MAX, Refusal, Role, Stretch, TICK_PATHS_MAX, TickMore, apply, asks_floor, history,

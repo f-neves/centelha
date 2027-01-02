@@ -32,6 +32,7 @@ use crate::ground::Support;
 use crate::hash::Canonical;
 use crate::map::{DoorMake, DoorState, Map, Material, Opener, Opening, Toughness};
 use crate::sight::{Sight, Viewer};
+use crate::stance::Stance;
 use crate::timing::{DOOR_FORCE_TIMING, DOOR_SLAM_TIMING, DOOR_TIMING, Timing};
 
 /// Os pontos do eixo olhados (os de dentro, de 1/8 a 7/8).
@@ -882,8 +883,7 @@ fn sees_axis(
         .collect();
     let (base, top) = w.heights().unwrap_or((i32::MIN, i32::MAX));
     watchers.iter().any(|v| {
-        let foot = g.map_or(v.foot, |g| v.foot.max(g.surface_ceil(v.pos)));
-        let ez = foot.saturating_add(v.height);
+        let (eye, ez) = v.eye(g);
         points.iter().any(|&q| {
             let floor = g.map_or(0, |g| g.surface_ceil(q)).max(base);
             let roof = if top == i32::MAX {
@@ -893,7 +893,7 @@ fn sees_axis(
             };
             [floor, ez.clamp(floor, roof), roof]
                 .iter()
-                .any(|&z| sight.clear_with_height(g, v.pos, ez, q, z))
+                .any(|&z| sight.clear_with_height(g, eye, ez, q, z))
         })
     })
 }
@@ -992,9 +992,18 @@ pub(crate) fn reaches_face(
     (w, floor, top): (&crate::path::Wall, i64, i64),
 ) -> bool {
     // a faixa do corpo
-    let foot = i64::from(piece.foot).max(own_ground);
-    let head = foot + i64::from(piece.height.max(1));
+    let (foot, head) = piece.span(None);
+    let (foot, head) = match piece.stance {
+        Stance::Upright => {
+            let foot = i64::from(foot).max(own_ground);
+            (foot, foot + i64::from(piece.height.max(1)))
+        }
+        Stance::Hung | Stance::Flat { .. } => (i64::from(foot), i64::from(head)),
+    };
     let v = (floor - head).max(foot - top).max(0);
+    if matches!(piece.stance, Stance::Flat { .. }) {
+        return piece.within_wall(w, v, reach);
+    }
     let r = i128::from(reach);
     let v = i128::from(v);
     if v > r {

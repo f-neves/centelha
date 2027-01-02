@@ -6,6 +6,7 @@ use centelha_grid::door::{DoorAction, DoorActor, DoorRefusal, Doors, sees_openin
 use centelha_grid::hash::Canonical;
 use centelha_grid::map::{DoorState, Map, MapError};
 use centelha_grid::sight::Viewer;
+use centelha_grid::stance::Stance;
 use centelha_grid::{GridError, Point};
 
 #[allow(clippy::panic)]
@@ -74,6 +75,7 @@ fn player(x: i32, y: i32) -> Viewer {
         radius: 25,
         foot: 0,
         height: 170,
+        stance: Stance::Upright,
     }
 }
 

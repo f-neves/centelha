@@ -20,6 +20,7 @@ use centelha_grid::hash::Canonical;
 use centelha_grid::map::{DoorState, Map, OpeningKind};
 use centelha_grid::path::check_path;
 use centelha_grid::sight::Viewer;
+use centelha_grid::stance::Stance;
 use centelha_grid::tick::Order;
 use centelha_grid::timing::{Timing, TimingPhase};
 use centelha_grid::{Dir, Point};
@@ -228,6 +229,7 @@ fn the_mark_is_born_stays_and_goes() {
         piece: 3,
         pos: p(700, 450),
         tick: 1,
+        hold: None,
     };
     assert_eq!(v2.marks, [mark]);
     // longe da vista, ela anda de novo: a marca não muda
@@ -823,6 +825,7 @@ fn the_door_counts_by_the_middle() {
         radius: 25,
         foot: 0,
         height: 170,
+        stance: Stance::Upright,
     };
     let (players, _) = b.doors().players_map(&m);
     let states = b.doors().players_states(&m);

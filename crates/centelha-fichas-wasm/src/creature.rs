@@ -12,8 +12,8 @@ use centelha_engine::ticks::{BookLine, creature_line, flurry_cap_ticks};
 use serde_json::{Map, Value, json};
 
 use crate::piece::{
-    Paces, PieceAttack, PieceError, PieceNumbers, Roll, Tables, WithoutReach, answer, centimeters,
-    centimeters_up, kilos, tables, whole,
+    Climbing, Paces, PieceAttack, PieceError, PieceNumbers, Roll, Tables, WithoutReach, answer,
+    centimeters, centimeters_up, kilos, tables, whole,
 };
 
 /// A tabela que o `build.rs` tira de `content/data/bestiario/`.
@@ -48,11 +48,25 @@ impl Tables {
                 .ok_or(PieceError::Missing(k))
         };
         let text = |k: &str| c.get(k).and_then(Value::as_str).unwrap_or_default();
-        let pace = |i: usize| {
-            c.pointer(&format!("/passos/{i}"))
-                .and_then(Value::as_f64)
-                .ok_or(PieceError::Missing("passos"))
-                .and_then(|m| centimeters(m, "passos"))
+        let paces = |k: &'static str| {
+            let pace = |i: usize| {
+                c.pointer(&format!("/{k}/{i}"))
+                    .and_then(Value::as_f64)
+                    .ok_or(PieceError::Missing(k))
+                    .and_then(|m| centimeters(m, k))
+            };
+            Ok::<_, PieceError>(Paces {
+                battle: pace(0)?,
+                dash: pace(1)?,
+                run: pace(2)?,
+            })
+        };
+        let climbing = match c.get("escalada") {
+            None | Some(Value::Null) => None,
+            Some(e) => Some(Climbing {
+                paces: paces("escalada")?,
+                ceiling: e.get(3) != Some(&Value::Bool(false)),
+            }),
         };
         let rules = self.sheet.rules();
         let of_mass = |k: &str| c.pointer(&format!("/corpo/{k}"));
@@ -97,11 +111,8 @@ impl Tables {
             wits: whole(number("raciocinio")?, "Raciocínio")?,
             alertness: whole(number("prontidao")?, "Prontidão")?,
             dexterity: whole(number("destreza")?, "Destreza")?,
-            paces: Paces {
-                battle: pace(0)?,
-                dash: pace(1)?,
-                run: pace(2)?,
-            },
+            paces: paces("passos")?,
+            climbing,
             mode: text("modo").to_owned(),
             support: text("apoio").to_owned(),
             radius: creature_radius(number("largura")?, swarm)

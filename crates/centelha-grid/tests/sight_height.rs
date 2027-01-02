@@ -5,6 +5,7 @@ use centelha_grid::Point;
 use centelha_grid::ground::{Ground, GroundLevel, Shade, Slope};
 use centelha_grid::path::Wall;
 use centelha_grid::sight::{Sight, Viewer, column_heights, lying_height};
+use centelha_grid::stance::Stance;
 use proptest::prelude::*;
 
 #[allow(clippy::panic)]
@@ -30,6 +31,7 @@ fn at(x: i32, foot: i32, height: i32) -> Viewer {
         radius: 25,
         foot,
         height,
+        stance: Stance::Upright,
     }
 }
 
@@ -186,8 +188,8 @@ proptest! {
         let mut far = walls.clone();
         far.extend(Wall::new(p(30000, 30000), p(30100, 30000), 10).and_then(|w| w.with_heights(0, 100)));
         let s49 = Sight::new(&far);
-        let a = Viewer { pos: p(ax, ay), radius: ra, foot: z, height: ha };
-        let b = Viewer { pos: p(bx, by), radius: rb, foot: z, height: hb };
+        let a = Viewer { pos: p(ax, ay), radius: ra, foot: z, height: ha, stance: Stance::Upright };
+        let b = Viewer { pos: p(bx, by), radius: rb, foot: z, height: hb, stance: Stance::Upright };
         let flat = s.sees(a.pos, ra, b.pos, rb);
         let one = Ground::new(vec![GroundLevel::new(rect(-200, -200, 2200, 2200), Slope::Flat(z))]);
         prop_assert_eq!(s.sees_with_height(Some(&one), a, b), flat);
@@ -242,8 +244,8 @@ proptest! {
             Slope::Ramp { from, z_from: z0, to, z_to: z0 + dz },
         )]);
         let (pa, pb) = (p(ax, ay), p(ax + dx, ay + dy));
-        let a = Viewer { pos: pa, radius: ra, foot: g.floor_at(pa), height: ha };
-        let b = Viewer { pos: pb, radius: rb, foot: g.floor_at(pb), height: hb };
+        let a = Viewer { pos: pa, radius: ra, foot: g.floor_at(pa), height: ha, stance: Stance::Upright };
+        let b = Viewer { pos: pb, radius: rb, foot: g.floor_at(pb), height: hb, stance: Stance::Upright };
         prop_assert!(open().sees_with_height(Some(&g), a, b));
     }
 
@@ -268,8 +270,8 @@ proptest! {
             Wall::new(p(x0, y0), p(x1, y1), 10).and_then(|w| w.with_heights(base, base + tall)).ok()
         }).collect();
         let s = Sight::new(&ws);
-        let a = Viewer { pos: p(ax, ay), radius: 25, foot: fa, height: ha };
-        let b = Viewer { pos: p(bx, by), radius: 25, foot: fb, height: hb };
+        let a = Viewer { pos: p(ax, ay), radius: 25, foot: fa, height: ha, stance: Stance::Upright };
+        let b = Viewer { pos: p(bx, by), radius: 25, foot: fb, height: hb, stance: Stance::Upright };
         prop_assert_eq!(s.sees_with_height(Some(&g), a, b), s.sees_with_height(Some(&g), b, a));
     }
 }

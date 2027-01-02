@@ -153,7 +153,7 @@ const MAPA_COM_TETO = 7;
 const INSTANTANEO_COM_ESCALADA = 8;
 
 /** O combate aceita a peça com a escalada? Com a chave, sempre; sem ela, só o que já tem quem escale. */
-const aceitaEscalada = (config: Config, carga: Carga) => config.parede || versaoDe(carga.instantaneo) >= INSTANTANEO_COM_ESCALADA;
+export const aceitaEscalada = (config: Config, carga: Carga) => config.parede || versaoDe(carga.instantaneo) >= INSTANTANEO_COM_ESCALADA;
 
 /** O pedido põe uma peça com a escalada? Olha-se só o pedido. O texto que não é JSON quem recusa é o motor. */
 function pedeEscalada(texto: string): boolean {

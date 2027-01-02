@@ -13,7 +13,7 @@ use super::intent::{
 };
 use super::view::{Audience, seen_among};
 use super::{
-    Board, Climber, Event, EventKind, Going, MAX_PIECES, Piece, Refusal, Role, Vitals, holds,
+    Board, Climber, Event, EventKind, Going, Hold, MAX_PIECES, Piece, Refusal, Role, Vitals, holds,
     vitals,
 };
 use crate::clock::{ActionKind, ClockEvent, PieceClock};
@@ -136,7 +136,8 @@ fn joins(step: &Step, first: Option<&Event>, e: &Event, lost: impl Fn(u32) -> bo
         (
             EventKind::Clock(ClockEvent::OffBeat { .. }),
             EventKind::Moved { .. } | EventKind::Stood { .. },
-        ) => next,
+        )
+        | (_, EventKind::Fell { .. }) => next,
         (_, EventKind::Ordered { order, .. }) => {
             let chased = step.before.state.as_ref().and_then(|s| s.order.as_ref());
             step.open
@@ -234,7 +235,10 @@ fn trail(base: &Board, map: &Map, log: &[Event], id: u32) -> Result<Trail, Refus
         // o que vem na mesma intenção e não mexe na peça: as outras que perdem o alvo, e os esbarrões
         let quiet = matches!(
             e.kind,
-            EventKind::Ordered { .. } | EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. }
+            EventKind::Ordered { .. }
+                | EventKind::Bumped { .. }
+                | EventKind::BumpsOmitted { .. }
+                | EventKind::Fell { .. }
         );
         if let Some(s) = t.done.last_mut().filter(|_| !joined && !quiet) {
             s.open = false;
@@ -314,7 +318,10 @@ fn start(base: &Board, map: &Map, role: Role, log: &[Event], id: u32) -> Result<
 fn may_follow(kind: &EventKind) -> bool {
     match kind {
         EventKind::Hidden { mark, .. } => !mark,
-        EventKind::Moved { .. } | EventKind::Stood { .. } | EventKind::Ordered { .. } => true,
+        EventKind::Moved { .. }
+        | EventKind::Stood { .. }
+        | EventKind::Ordered { .. }
+        | EventKind::Fell { .. } => true,
         EventKind::Clock(ClockEvent::Declare { action, .. }) => {
             matches!(action.kind, ActionKind::Door { .. })
         }
@@ -358,7 +365,7 @@ fn back(
         return Ok(None);
     }
     if let Some(s) = &state {
-        room(board, map, id, &s.body)?;
+        room(board, map, id, (&s.body, s.climber.and_then(|c| c.hold)))?;
     }
     let event = |state, going| EventKind::PieceBack {
         piece: id,
@@ -395,20 +402,34 @@ fn back(
     Ok(Some((vec![event], after)))
 }
 
+fn hold_of(board: &Board, id: u32) -> Option<Hold> {
+    board.climbers.get(id)?.hold
+}
+
 /// A peça cabe de volta onde estava: sem muro, porta fechada nem peça que a barre. A que não sai do lugar cabe sempre.
-fn room(board: &Board, map: &Map, id: u32, body: &Piece) -> Result<(), Refusal> {
+/// Na parede e no teto, só quem está à altura dela a barra.
+fn room(
+    board: &Board,
+    map: &Map,
+    id: u32,
+    (body, hold): (&Piece, Option<Hold>),
+) -> Result<(), Refusal> {
     let size = |p: &Piece| (p.pos, p.radius, p.standing, p.swarm);
     match board.pieces.get(id) {
-        Some(now) if size(now) == size(body) => return Ok(()),
+        Some(now) if size(now) == size(body) && hold == hold_of(board, id) => return Ok(()),
         None if board.pieces.len() >= MAX_PIECES => return Err(Refusal::TooMany),
         _ => {}
+    }
+    if hold.is_some() {
+        let taken = climbs::taken_by(board, map, (id, body), hold);
+        return taken.map_or(Ok(()), |piece| Err(Refusal::TakenBy { piece }));
     }
     if fits_place(board, map, (Some(id), body), body.pos) {
         return Ok(());
     }
     let there = [body.pos, body.pos];
     let bars = |s| check_path(body.pass_radius(), &there, &[], &[s], &[]).is_err();
-    let mut others = blockers(board, Some(id), body).into_iter();
+    let mut others = blockers(board, map, Some(id), body).into_iter();
     Err(match others.find(|&(_, s)| bars(s)) {
         Some((piece, _)) => Refusal::TakenBy { piece },
         None => Refusal::Occupied,

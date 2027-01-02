@@ -2,15 +2,18 @@
 //!
 //! O caminho se anda em [`crate::climb`], e quem barra quem é do [`crate::tick`]. Aqui entram o estado da mesa e o mapa.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use super::holds::{self, Face, Hold};
 use super::intent::{Going, Intent, Refusal, halts, own, target};
-use super::{Board, ROUTE_MAX, Role, TICK_PATH_POINTS_MAX, vitals};
+use super::shown::Faces;
+use super::{Board, Piece, ROUTE_MAX, Role, TICK_PATH_POINTS_MAX, vitals};
 use crate::climb::{self, Pose, Rate, Site, Solid, Walk, Way};
 use crate::clock::Clock;
 use crate::geometry::{COORD_MAX, Point};
 use crate::map::Map;
+use crate::run::Runs;
 use crate::tick::{
     Body, Chase, Climbed, Field, Order, TICK_END, TickOutcome, Ups, resolve_tick_up, resolve_whole,
 };
@@ -82,9 +85,19 @@ pub(super) fn drawn_fits(hold: Option<Hold>, legs: &[Leg], at: Option<Point>) ->
         && legs.iter().all(|l| !l.points.is_empty())
 }
 
+/// O maior lugar na parede que se pede.
+const ALONG_MAX: i32 = 4 * COORD_MAX;
+
 /// O caminho está nos limites: até [`ROUTE_MAX`] pontos, nenhum trecho vazio, dois seguidos nunca no mesmo apoio, e as alturas e os
 /// lugares na parede dentro do que o mapa tem.
+///
+/// O lugar que se pediu ([`asked`]) se confere num muro e se guarda em outro da mesma parede, até uma parede de distância: aqui o limite é
+/// o dobro, para a conta do muro em que ele ficou não recusar o que já se aceitou.
 pub(super) fn shape(route: &[Way]) -> bool {
+    within(route, 2 * ALONG_MAX)
+}
+
+fn within(route: &[Way], most: i32) -> bool {
     let on = |w: &Way| match w {
         Way::Floor(_) => On::Floor,
         Way::Ceiling(_) => On::Ceiling,
@@ -93,7 +106,7 @@ pub(super) fn shape(route: &[Way]) -> bool {
     let fits = |w: &Way| match w {
         Way::Wall { points, .. } => points
             .iter()
-            .all(|(s, z)| (0..=4 * COORD_MAX).contains(s) && (-COORD_MAX..=COORD_MAX).contains(z)),
+            .all(|(s, z)| (-most..=most).contains(s) && (-COORD_MAX..=COORD_MAX).contains(z)),
         _ => true,
     };
     !route.is_empty()
@@ -120,8 +133,43 @@ pub(super) fn serves(board: &Board, map: &Map, id: u32, order: &Order) -> bool {
     route.iter().all(|w| match w {
         Way::Floor(_) => true,
         Way::Ceiling(_) => c.climbing.ceiling,
-        Way::Wall { wall, .. } => *wall < map.walls().len() && holds::is_plain(board, map, *wall),
+        // a secreta aberta também: o jogador que não a conhece a pede como muro, e o Tick para a peça nela
+        Way::Wall { wall, .. } => {
+            *wall < map.walls().len()
+                && (holds::is_plain(board, map, *wall) || board.doors.unknown(map, *wall))
+        }
     })
+}
+
+/// A ordem que se pede, com os muros do mapa do Mestre. O jogador fala nos do mapa dele, e a conferência usa só o que ele vê: o muro que
+/// é uma secreta aberta passa, e quem para a peça é o Tick.
+pub(super) fn asked<'a>(
+    board: &Board,
+    map: &Map,
+    role: Role,
+    (id, order): (u32, &'a Order),
+) -> Result<Cow<'a, Order>, Refusal> {
+    let (Order::Climb { route, speed }, Role::Player(_)) = (order, role) else {
+        // ao Mestre, que sabe dela, a secreta aberta se recusa
+        let bare = map.bare();
+        let plain =
+            |w: &Way| !matches!(w, Way::Wall { wall, .. } if !holds::is_plain(board, &bare, *wall));
+        let plain = !matches!(order, Order::Climb { route, .. } if !route.iter().all(plain));
+        let near = !matches!(order, Order::Climb { route, .. } if !within(route, ALONG_MAX));
+        let fits = plain && near && serves(board, map, id, order);
+        return fits
+            .then_some(Cow::Borrowed(order))
+            .ok_or(Refusal::BadOrder);
+    };
+    let c = board.climbers.get(id).ok_or(Refusal::BadOrder)?;
+    let high = route.iter().any(|w| matches!(w, Way::Ceiling(_)));
+    let (players, origin) = board.doors.players_map(map);
+    let faces = Faces::new(map, &players, &origin);
+    // só os números que ele mandou: os do mapa do Mestre diriam onde um muro se parte
+    let fits = (c.climbing.ceiling || !high) && within(route, ALONG_MAX);
+    let route = faces.order_in(route).filter(|_| fits);
+    let (route, speed) = (route.ok_or(Refusal::BadOrder)?, *speed);
+    Ok(Cow::Owned(Order::Climb { route, speed }))
 }
 
 /// Se a ordem ainda anda: fora do chão, só a por trechos; a que mira uma peça, só se as duas estão no chão; e a por trechos pede a peça
@@ -183,10 +231,11 @@ fn with_ups<T>(
     doors.retain(|&wall| !holds::is_plain(board, map, wall));
     doors.sort_unstable();
     let plain = |wall: usize| doors.binary_search(&wall).is_err();
-    let room = map.room();
+    let (room, runs) = (map.room(), Runs::new(map.walls()));
     let site = Site {
         map,
         room: &room,
+        runs: &runs,
         field,
         holds: &plain,
     };
@@ -215,6 +264,36 @@ pub(super) fn bodies_up(board: &Board, map: &Map, field: Field<'_>) -> Vec<(u32,
         Some(ups.holds.iter().filter_map(solid).collect())
     })
     .unwrap_or_default()
+}
+
+/// Quem está no lugar em que a peça `p`, de número `id`, ficaria no apoio `hold`, de cima e na altura.
+pub(super) fn taken_by(
+    board: &Board,
+    map: &Map,
+    (id, p): (u32, &Piece),
+    hold: Option<Hold>,
+) -> Option<u32> {
+    let (map, ground) = (&*map.bare(), map.ground());
+    let (room, runs) = (map.room(), Runs::new(map.walls()));
+    let site = Site {
+        map,
+        room: &room,
+        runs: &runs,
+        field: Field {
+            walls: &[],
+            difficult: &[],
+            ground: Some(&ground),
+        },
+        holds: &|_| true,
+    };
+    let solid = |p: &Piece, hold| Solid::new(&site, &p.body(), Pose { at: p.pos, hold });
+    let me = solid(p, hold);
+    let mut others = board.pieces.iter();
+    let taken = others.find(|&(&other, q)| {
+        let hold = board.climbers.get(other).and_then(|c| c.hold);
+        other != id && p.blocked_by(q) && me.meets(&solid(q, hold))
+    });
+    taken.map(|(&other, _)| other)
 }
 
 /// Onde a peça está e o que ela pode, para andar por trechos.

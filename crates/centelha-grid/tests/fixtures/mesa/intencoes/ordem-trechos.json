@@ -1,0 +1,1 @@
+{"v":1,"tipo":"ordem","peca":1,"ordem":{"tipo":"trechos","trechos":[{"em":"chao","pontos":[[300,130]]},{"em":"parede","muro":0,"lado":"direita","pontos":[[200,150],[300,200]]}],"passo":200}}
