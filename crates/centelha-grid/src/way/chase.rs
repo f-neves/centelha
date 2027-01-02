@@ -8,16 +8,19 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 use std::rc::Rc;
 
-use super::{Clear, End, OPEN, SHUT, TIGHT, Tiles, Walk, length, walls_near};
+use super::passage::Passage;
+use super::{Clear, End, NEAR_CM, OPEN, SHUT, TIGHT, Tiles, Walk, length, walls_near};
 use crate::geometry::{Point, Shape, dist2};
 use crate::ground::{Ground, Steps};
 use crate::known::KnownFloor;
 use crate::low::{LOW_CM, over_walls};
-use crate::path::check_path;
+use crate::path::{Wall, check_path};
 use crate::tick::Field;
 
 /// O que passar por cima de uma peça do outro lado, ou parar em cima de uma aliada, pesa na busca: 1 km de caminho.
 const CROWD: u32 = 100_000;
+/// Quantas células olhadas vale conferir uma linha que nenhum muro alto corta, na conta da pergunta.
+const LINE: u64 = 50;
 /// O que pesa parar num lugar em que a aliada ao lado pode barrar a chegada.
 const CLOSE: u32 = 200;
 /// A folga, em cm, que o caminho esticado guarda dos muros, onde cabe.
@@ -51,7 +54,7 @@ pub(crate) struct Goal {
 /// O que cada célula é para um corpo, e quantas peças a ocupam.
 #[derive(Debug)]
 pub(crate) struct Layer {
-    clear: Rc<Clear>,
+    pub(crate) clear: Rc<Clear>,
     marks: Vec<u8>,
     busy: Vec<u8>,
     radius: i32,
@@ -59,7 +62,7 @@ pub(crate) struct Layer {
 
 impl Layer {
     pub(crate) fn new(walk: &Walk<'_>) -> Self {
-        let clear = walk.tiles.clear(walk.field.walls, walk.body);
+        let clear = clear(walk, walk.body.radius);
         let marks = clear.marks(walk.body.radius);
         Self {
             busy: vec![0; marks.len()],
@@ -117,6 +120,15 @@ impl Draft {
     }
 }
 
+/// A folga das células para o corpo de `walk`, medida já para um de raio `widest`.
+pub(crate) fn clear(walk: &Walk<'_>, widest: i32) -> Rc<Clear> {
+    let body = super::Walker {
+        radius: widest.max(walk.body.radius),
+        ..walk.body
+    };
+    walk.tiles.clear(walk.field.walls, body)
+}
+
 /// De onde uma peça sai: o lugar dela, e as células por onde entra na busca, com o custo até cada uma.
 #[derive(Debug, Clone)]
 pub(crate) struct Start {
@@ -152,6 +164,11 @@ pub(crate) fn in_line(
     ends: (Point, Point),
 ) -> bool {
     let (_, mut near) = walls_near(field.walls, 1, ends);
+    // o caso de quase sempre, sem a conta exata: o muro alto que corta a linha
+    let high = high(field);
+    if walled(&near, high, ends) {
+        return false;
+    }
     // em cima do muro baixo, onde só o enxame passa, ele não tapa nada
     near.retain(|w| {
         let under = |q: Point| {
@@ -159,9 +176,28 @@ pub(crate) fn in_line(
             let on = || check_path(1, &[q, q], std::slice::from_ref(w), &[], &[]).is_err();
             i64::from(w.top) - i64::from(floor) <= i64::from(LOW_CM) && on()
         };
-        !under(ends.0) && !under(ends.1)
+        w.top > high || !under(ends.0) && !under(ends.1)
     });
     over_walls(1, ends, &near, field.ground).stop.is_none() && climbs(steps, field, sure, ends)
+}
+
+/// O muro de topo acima desta altura é alto em qualquer lugar do tabuleiro, e barra.
+fn high(field: Field<'_>) -> i32 {
+    LOW_CM.saturating_add(field.ground.map_or(0, Ground::most))
+}
+
+/// Um dos muros de topo acima de `high` corta a linha de um lado ao outro.
+fn walled(walls: &[Wall], high: i32, ends: (Point, Point)) -> bool {
+    { walls.iter() }.any(|w| w.top > high && cuts(ends, (w.a, w.b)))
+}
+
+/// Se os dois trechos se cruzam, cada um com uma ponta de cada lado do outro.
+fn cuts((a, b): (Point, Point), (c, d): (Point, Point)) -> bool {
+    let side = |p: Point, q: Point, r: Point| {
+        let [px, py, qx, qy, rx, ry] = [p.x(), p.y(), q.x(), q.y(), r.x(), r.y()].map(i128::from);
+        ((qx - px) * (ry - py) - (qy - py) * (rx - px)).signum()
+    };
+    side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0
 }
 
 /// Se o chão que a peça conhece a deixa ir em reta de um ponto ao outro.
@@ -232,23 +268,36 @@ impl Chaser<'_> {
     }
 
     /// Por onde a peça em `at` entra na busca. Nada, se ela não tem por onde sair do lugar.
-    pub(crate) fn start(&self, layer: &Layer, at: Point) -> Start {
+    pub(crate) fn start(&self, clear: &Clear, at: Point) -> Start {
+        let mark = |k: usize| clear.cells[k].mark(self.walk.body.radius);
+        // todas as retas daqui ficam em volta dela: bastam os muros e as peças dali
+        let (walls, tokens) = self.nearby(at, 2 * NEAR_CM + 3 * self.walk.tiles.side);
+        let field = Field {
+            walls: &walls,
+            ..self.walk.field
+        };
+        let walk = Walk {
+            field,
+            tokens: &tokens,
+            ..self.walk
+        };
         let k = self.walk.tiles.cell_of(at);
-        let spot = layer.clear.spot(k, layer.marks[k]);
-        let fits =
-            |q: Point| self.climbs(at, q) && { q == at || self.walk.passes(&[at, q]).is_ok() };
-        let cells = if layer.marks[k] == OPEN && spot.is_some_and(fits) {
+        let spot = clear.spot(k, mark(k));
+        let fits = |q: Point| self.climbs(at, q) && { q == at || walk.passes(&[at, q]).is_ok() };
+        let cells = if mark(k) == OPEN && spot.is_some_and(fits) {
             vec![(k, 0)]
         } else {
-            let (clear, marks) = (&layer.clear, &layer.marks);
-            let around = |walk: &Walk<'_>| walk.around_point(clear, marks, (at, End::From));
-            let mut cells = around(&self.walk);
+            let around = |walk: &Walk<'_>| walk.around_point(clear, &mark, (at, End::From));
+            let mut cells = around(&walk);
             if cells.is_empty() {
                 // espremida entre as peças
-                cells = around(&self.alone());
+                cells = around(&Walk {
+                    tokens: &[],
+                    ..walk
+                });
             }
             let free = |c: &(usize, u32)| {
-                let spot = clear.spot(c.0, marks[c.0]);
+                let spot = clear.spot(c.0, mark(c.0));
                 spot.is_some_and(|q| self.climbs(at, q))
             };
             if cells.iter().any(free) {
@@ -257,6 +306,67 @@ impl Chaser<'_> {
             cells
         };
         Start { at, cells }
+    }
+
+    /// Os muros e as peças que a peça pode tocar a até `cm` de `at`, em cada eixo.
+    fn nearby(&self, at: Point, cm: i32) -> (Vec<Wall>, Vec<Shape>) {
+        let radius = self.walk.body.radius;
+        let near = |p: Point, r: i32| {
+            let far = i64::from(cm) + i64::from(radius) + i64::from(r) + 1;
+            let apart = |a: i32, b: i32| (i64::from(a) - i64::from(b)).abs() > far;
+            !apart(p.x(), at.x()) && !apart(p.y(), at.y())
+        };
+        let corner = |by: i32| Point::new(at.x() + by, at.y() + by);
+        let walls = match (corner(-cm), corner(cm)) {
+            (Ok(a), Ok(b)) => walls_near(self.walk.field.walls, radius, (a, b)).1,
+            _ => self.walk.field.walls.to_vec(),
+        };
+        let tokens = self.walk.tokens.iter().copied();
+        (
+            walls,
+            tokens.filter(|t| near(t.axis().0, t.radius())).collect(),
+        )
+    }
+
+    /// Os pedaços do tabuleiro, para este corpo, em que há lugar de parar perto do alvo com a linha livre até ele. E quanto custou olhar.
+    pub(crate) fn parts(
+        &self,
+        clear: &Clear,
+        ways: &Passage,
+        goal: Goal,
+    ) -> (BTreeSet<usize>, u64) {
+        let radius = self.walk.body.radius;
+        let mark = |k: usize| clear.cells[k].mark(radius);
+        let (walls, _) = self.nearby(goal.at, self.reach(goal) + 2 * self.walk.tiles.side);
+        let field = Field {
+            walls: &walls,
+            ..self.walk.field
+        };
+        let high = high(field);
+        let (mut out, mut lines) = (BTreeSet::new(), 0);
+        let looked = self.around_goal(clear, &mark, goal, &mut |k, q| {
+            let part = ways.part(k, radius).filter(|p| !out.contains(p));
+            if let Some(part) = part.filter(|_| !walled(&walls, high, (q, goal.at))) {
+                lines += 1;
+                if in_line(self.walk.body.steps, field, self.sure, (q, goal.at)) {
+                    out.insert(part);
+                }
+            }
+        });
+        (out, looked + LINE * lines)
+    }
+
+    /// Nenhuma das entradas de `start` fica num dos pedaços `parts`: a busca também não acharia caminho.
+    pub(crate) fn is_apart(&self, ways: &Passage, start: &Start, parts: &BTreeSet<usize>) -> bool {
+        let radius = self.walk.body.radius;
+        let joins =
+            |&(k, _): &(usize, u32)| ways.part(k, radius).is_some_and(|p| parts.contains(&p));
+        !start.cells.iter().any(joins)
+    }
+
+    /// A que distância do alvo, no máximo, a busca procura onde parar.
+    fn reach(&self, goal: Goal) -> i32 {
+        goal.far.max(goal.touch + 3 * self.walk.tiles.side / 2)
     }
 
     /// O mesmo passeio sem as outras peças.
@@ -268,12 +378,13 @@ impl Chaser<'_> {
     }
 
     /// Do alvo para fora, até as células de todos em `starts`. O rascunho fica com o custo de cada célula até o alvo e a seguinte no
-    /// caminho. Devolve quantas células abriu. As de `shut` não dão passagem.
+    /// caminho. Devolve quantas células abriu. As de `shut` não dão passagem. `alone` diz que a busca é de uma peça só, e não a de um
+    /// grupo em que só uma tem passagem.
     pub(crate) fn flood(
         &self,
         layer: &Layer,
         goal: Goal,
-        starts: &[Start],
+        (starts, alone): (&[Start], bool),
         shut: &BTreeSet<usize>,
         draft: &mut Draft,
     ) -> u64 {
@@ -295,7 +406,7 @@ impl Chaser<'_> {
         // com uma peça só, a estimativa puxa a busca para ela
         let (long, slant) = tiles.paces();
         let lone = match starts {
-            [s] => Some((
+            [s] if alone => Some((
                 tiles.cell_of(s.at) as i32,
                 if s.cells.len() > 1 { 4 * slant } else { 0 },
             )),
@@ -391,29 +502,45 @@ impl Chaser<'_> {
     /// As células em que a peça para, perto do alvo e com a linha livre até ele, com o que pesa parar em cada uma. E quantas
     /// olhou, que contam no limite: o alcance pode ser grande.
     fn places(&self, layer: &Layer, goal: Goal) -> (Vec<(usize, u32)>, u64) {
+        let mut out = Vec::new();
+        let looked = self.around_goal(&layer.clear, &|k| layer.marks[k], goal, &mut |k, q| {
+            if self.sees(q, goal.at) {
+                let taken = if layer.busy[k] > 0 { CROWD } else { 0 };
+                out.push((k, self.crowd(q).max(taken)));
+            }
+        });
+        (out, looked)
+    }
+
+    /// Chama `each` com cada célula em que a peça cabe à distância em que para do alvo, e o ponto dela. Devolve quantas olhou.
+    fn around_goal(
+        &self,
+        clear: &Clear,
+        mark: &dyn Fn(usize) -> u8,
+        goal: Goal,
+        each: &mut dyn FnMut(usize, Point),
+    ) -> u64 {
         let tiles = self.walk.tiles;
-        let far = goal.far.max(goal.touch + 3 * tiles.side / 2);
+        let far = self.reach(goal);
         let square = |cm: i32| i64::from(cm) * i64::from(cm);
         let ring = square(goal.touch)..=square(far);
         let n = far / tiles.side + 1;
         let g = tiles.cell_of(goal.at) as i32;
         let (i, j) = (g % tiles.cols, g / tiles.cols);
-        let (mut out, mut looked) = (Vec::new(), 0);
+        let mut looked = 0;
         for b in (j - n).max(0)..=(j + n).min(tiles.rows - 1) {
             for a in (i - n).max(0)..=(i + n).min(tiles.cols - 1) {
                 let k = (b * tiles.cols + a) as usize;
                 looked += 1;
-                let spot = layer.clear.spot(k, layer.marks[k]);
-                let Some(q) = spot.filter(|_| layer.marks[k] != SHUT) else {
-                    continue;
-                };
-                if ring.contains(&dist2(q, goal.at)) && self.sees(q, goal.at) {
-                    let taken = if layer.busy[k] > 0 { CROWD } else { 0 };
-                    out.push((k, self.crowd(q).max(taken)));
+                let spot = clear.spot(k, mark(k));
+                if let Some(q) = spot.filter(|_| mark(k) != SHUT)
+                    && ring.contains(&dist2(q, goal.at))
+                {
+                    each(k, q);
                 }
             }
         }
-        (out, looked)
+        looked
     }
 
     /// O caminho da peça pelo que a busca deixou no rascunho, esticado. `Ok(None)`, se ela não chega ao alvo; `Err`, com as passagens
