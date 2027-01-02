@@ -84,8 +84,8 @@ pub struct Climber {
     pub hold: Option<Hold>,
 }
 
-/// O ponto do chão em que a base de raio `radius` encosta no muro, com o centro a `along` cm da ponta `de`: o inteiro mais perto que
-/// não o invade. `None` se o muro não chega até `along`, ou fora das coordenadas.
+/// O ponto do chão em que a base de raio `radius` encosta no muro, com o centro a `along` cm da ponta `de`: dos inteiros em que ela não
+/// o invade, o mais perto do lugar exato; no empate, o de menor y e, depois, o de menor x. `None` se o muro não chega até `along`, ou fora das coordenadas.
 pub fn foot(wall: &Wall, face: Face, along: i32, radius: i32) -> Option<Point> {
     let wide = i128::from;
     let (a, b) = (wall.a(), wall.b());
@@ -105,27 +105,40 @@ pub fn foot(wall: &Wall, face: Face, along: i32, radius: i32) -> Option<Point> {
         let doubled = (n * n / len2).unsigned_abs().isqrt();
         i32::try_from(doubled.div_ceil(2)).map(|v| if n < 0 { -v } else { v })
     };
-    let x = a.x() + round(2 * s * dx - out * dy).ok()?;
-    let y = a.y() + round(2 * s * dy + out * dx).ok()?;
-    // arredondar pode invadir o muro por menos de 1 cm: um dos vizinhos sempre serve
+    // o lugar exato, a partir de `a`, é `(nx, ny) / (2·√len2)`
+    let (nx, ny) = (2 * s * dx - out * dy, 2 * s * dy + out * dx);
+    let x = a.x() + round(nx).ok()?;
+    let y = a.y() + round(ny).ok()?;
+    // o lugar exato está na borda do que é livre: um dos quatro cantos do cm dele é livre, a até √2, e o mais perto está entre
+    // estes
     const NEAR: [(i32, i32); 9] = [
-        (0, 0),
-        (0, -1),
-        (-1, 0),
-        (1, 0),
-        (0, 1),
         (-1, -1),
+        (0, -1),
         (1, -1),
+        (-1, 0),
+        (0, 0),
+        (1, 0),
         (-1, 1),
+        (0, 1),
         (1, 1),
     ];
     let near = NEAR
         .into_iter()
         .filter_map(|(i, j)| Point::new(x + i, y + j).ok());
-    near.into_iter().find(|&p| {
+    let free = near.filter(|&p| {
         let apart = dist2_segment_segment(p, p, a, b).times(4);
         apart.is_some_and(|d| d.cmp_int(twice * twice).is_ge())
-    })
+    });
+    // `p` está mais perto que `q` do lugar exato se `(|p|² − |q|²)·√len2 < (p − q)·n`, com os dois a partir de `a`
+    let closer = |p: Point, q: Point| {
+        let from = |v: Point| (wide(v.x()) - wide(a.x()), wide(v.y()) - wide(a.y()));
+        let ((px, py), (qx, qy)) = (from(p), from(q));
+        let left = px * px + py * py - qx * qx - qy * qy;
+        let right = (px - qx) * nx + (py - qy) * ny;
+        let signed = |v: i128, k: i128| v.signum() * v * v * k;
+        signed(left, len2) < signed(right, 1)
+    };
+    free.reduce(|best, p| if closer(p, best) { p } else { best })
 }
 
 /// De que altura a que altura o muro serve de apoio, para quem tem o `pos` em `at`.
@@ -153,7 +166,12 @@ pub(super) fn holds(
     let map = &*map.bare();
     match climber.hold {
         None => true,
-        Some(Hold::Ceiling { z }) => climber.climbing.ceiling && map.ceiling_at(at) == Some(z),
+        // o piso de outra região pode estar acima do teto
+        Some(Hold::Ceiling { z }) => {
+            climber.climbing.ceiling
+                && map.ceiling_at(at) == Some(z)
+                && z > map.ground().surface_ceil(at)
+        }
         Some(Hold::Wall {
             wall,
             face,
