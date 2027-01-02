@@ -10,7 +10,7 @@
 //! | caminho | posição (3), distância percorrida (1) | 16 por vértice |
 
 use crate::math::Vec3;
-use crate::scene::{Region, Scene, Slope, Thing, Wall, region_at};
+use crate::scene::{Piece, Region, Scene, Slope, Thing, Wall, region_at};
 
 /// Escreve `f32` em bytes.
 #[derive(Debug, Default)]
@@ -241,27 +241,48 @@ const HIDDEN_CARD: f32 = 4.0;
 const FAINT_CARD: f32 = 8.0;
 const HIDDEN_RING: f32 = 64.0;
 
-fn veil(p: &crate::scene::Piece, plus: f32) -> f32 {
+fn veil(p: &Piece, plus: f32) -> f32 {
     if p.hidden { plus } else { 0.0 }
+}
+
+/// Os bytes de cada instância, do cartão e do anel.
+pub const INSTANCE: usize = 48;
+/// Quantos anéis uma peça pode ter: o dela e, fora do chão, a sombra embaixo e o fio até lá.
+pub const RINGS: usize = 3;
+/// O estado do anel que é só a sombra de quem está na parede ou no teto, e o do fio.
+const FALL: f32 = 128.0;
+const THREAD: f32 = 129.0;
+
+/// Onde o cartão ou o anel se prende, e o fim da instância: para onde o corpo sai e a altura do chão. Zeros, no chão.
+fn end(b: &mut Bytes, p: &Piece) {
+    match &p.perch {
+        Some(q) => b.v3(q.out).f(q.floor),
+        None => b.v3(Vec3::new(0.0, 0.0, 0.0)).f(0.0),
+    };
+}
+
+fn base(p: &Piece) -> Vec3 {
+    p.perch.map_or(p.pos, |q| q.at)
 }
 
 /// As instâncias dos cartões. `ready(camada)` diz se a ilustração já subiu.
 pub fn cards(scene: &Scene, ready: &dyn Fn(u32) -> bool) -> Bytes {
-    let mut b = Bytes::with_capacity(scene.pieces.len() * 32);
+    let mut b = Bytes::with_capacity(scene.pieces.len() * INSTANCE);
     for (i, p) in scene.pieces.iter().enumerate() {
-        b.v3(p.pos)
+        b.v3(base(p))
             .f(p.width)
             .f(p.height)
             .f(p.layer as f32)
             .f(state(scene, i) + veil(p, HIDDEN_CARD) + if p.faint { FAINT_CARD } else { 0.0 })
             .f(if ready(p.layer) { 1.0 } else { 0.0 });
+        end(&mut b, p);
     }
     b
 }
 
 /// As instâncias do contorno: a peça sob o ponteiro e a selecionada, no formato dos cartões.
 pub fn outlines(scene: &Scene) -> Bytes {
-    let mut b = Bytes::with_capacity(64);
+    let mut b = Bytes::with_capacity(2 * INSTANCE);
     let mut seen = None;
     for i in [scene.selected, scene.hovered].into_iter().flatten() {
         if seen == Some(i) {
@@ -269,12 +290,13 @@ pub fn outlines(scene: &Scene) -> Bytes {
         }
         seen = Some(i);
         if let Some(p) = scene.pieces.get(i) {
-            b.v3(p.pos)
+            b.v3(base(p))
                 .f(p.width)
                 .f(p.height)
                 .f(p.layer as f32)
                 .f(state(scene, i))
                 .f(1.0);
+            end(&mut b, p);
         }
     }
     b
@@ -284,17 +306,27 @@ pub fn outlines(scene: &Scene) -> Bytes {
 /// O estado leva também o setor marcado: `estado + 4 · (1 + setor)`, com o setor 0 frente, 1 flanco, 2 costas
 /// (o lado do ataque contra a peça sob o ponteiro, que sai do motor), e a faixa da área em que a peça está:
 /// `+ 16 · faixa` (0 fora, 1 leve, 2 metade, 3 inteiro, do motor). `bands` vem pelo índice da peça.
+/// Quem está na parede ou no teto tem o anel ali; no chão embaixo ficam a sombra, onde ela cai, e o fio do chão ao corpo.
 pub fn rings(scene: &Scene, mark: Option<(usize, u8)>, bands: &[u8]) -> Bytes {
-    let mut b = Bytes::with_capacity(scene.pieces.len() * 32);
+    let mut b = Bytes::with_capacity(scene.pieces.len() * INSTANCE);
     for (i, p) in scene.pieces.iter().enumerate() {
         let (sx, sz) = region_at(&scene.regions, p.pos.x, p.pos.z)
             .filter(|r| r.slope != Slope::Flat)
             .map_or((0.0, 0.0), Region::gradient);
-        let (fx, fz) = p.facing_xz();
+        let (fx, fz) = p.perch.map_or_else(|| p.facing_xz(), |q| q.face);
         let marked = mark
             .filter(|&(j, _)| j == i)
             .map_or(0.0, |(_, side)| 4.0 * (1.0 + f32::from(side)));
-        b.v3(p.pos)
+        if let Some(q) = &p.perch {
+            b.v3(p.pos).f(0.0).f(0.0).f(FALL).f(sx).f(sz);
+            b.v3(Vec3::new(0.0, 0.0, 0.0)).f(0.0);
+            // no teto, o fio para na cabeça
+            let hang = if q.out.y < -0.5 { p.height } else { 0.0 };
+            let long = (q.at.y - hang - p.pos.y).max(0.0);
+            b.v3(p.pos).f(0.0).f(0.0).f(THREAD).f(0.0).f(0.0);
+            b.v3(Vec3::new(0.0, long, 0.0)).f(0.0);
+        }
+        b.v3(base(p))
             .f(fx)
             .f(fz)
             .f(state(scene, i)
@@ -303,6 +335,7 @@ pub fn rings(scene: &Scene, mark: Option<(usize, u8)>, bands: &[u8]) -> Bytes {
                 + veil(p, HIDDEN_RING))
             .f(sx)
             .f(sz);
+        end(&mut b, p);
     }
     b
 }
@@ -394,7 +427,7 @@ mod tests {
         assert_eq!(f.len(), nf as usize * 12);
         let (w, nw) = walls(&s);
         assert_eq!(w.len(), nw as usize * 16);
-        assert_eq!(cards(&s, &|_| true).len(), 60 * 32);
+        assert_eq!(cards(&s, &|_| true).len(), 60 * INSTANCE);
         // o estado de cada cartão: a escondida soma 4, e a desmaiada, 8, sem se confundir com a escolhida
         let mut s = s;
         s.selected = Some(1);
@@ -402,10 +435,15 @@ mod tests {
         s.pieces[1].faint = true;
         (s.pieces[2].hidden, s.pieces[2].faint) = (true, true);
         let b = cards(&s, &|_| true);
-        let state =
-            |i: usize| f32::from_le_bytes(b.0[i * 32 + 24..i * 32 + 28].try_into().unwrap());
+        let state = |i: usize| {
+            f32::from_le_bytes(
+                b.0[i * INSTANCE + 24..i * INSTANCE + 28]
+                    .try_into()
+                    .unwrap(),
+            )
+        };
         assert_eq!([0, 1, 2, 3].map(state), [4.0, 10.0, 12.0, 0.0]);
-        assert_eq!(rings(&s, None, &[]).len(), 60 * 32);
+        assert_eq!(rings(&s, None, &[]).len(), 60 * INSTANCE);
         let one = |pts: usize| (vec![Vec3::new(0.0, 0.0, 0.0); pts], vec![0.0; pts]);
         let (b, n) = paths(&[one(3), one(1), one(4)], 0.1);
         assert_eq!(
@@ -432,8 +470,8 @@ mod tests {
         let mut s = scene();
         s.selected = Some(3);
         s.hovered = Some(3);
-        assert_eq!(outlines(&s).len(), 32);
+        assert_eq!(outlines(&s).len(), INSTANCE);
         s.hovered = Some(4);
-        assert_eq!(outlines(&s).len(), 64);
+        assert_eq!(outlines(&s).len(), 2 * INSTANCE);
     }
 }

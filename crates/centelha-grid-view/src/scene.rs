@@ -227,6 +227,8 @@ pub struct Piece {
     /// Quanto o pé fica acima do chão, em cm: 0 no chão; a peça que voa (G011) fica com o pé aí, parada. Privado:
     /// só o [`Piece::set_fly`] escreve, e ele garante os 50 cm (G014); a leitura é pelo [`Piece::fly_cm`].
     fly_cm: i32,
+    /// Na parede ou no teto, onde ela se desenha; o `pos` é onde ela cai. Nada, no chão.
+    pub perch: Option<crate::perch::Perch>,
     /// O Tamanho da postura atual: o fator do dano da queda (G012). Vem da ficha e do bestiário, nunca de
     /// `tall_cm` ou `size_cm`.
     pub size: Size,
@@ -491,13 +493,14 @@ impl Scene {
         self.doors.as_ref().map_or(Look::Stone, |d| d.look(i))
     }
 
-    /// A peça ou a porta em cima do ponto `cm` do chão, para quem aponta sem ponteiro.
+    /// A peça ou a porta em cima do ponto `cm` do chão, para quem aponta sem ponteiro. Quem está na parede ou no teto não está
+    /// ali.
     pub fn near(&self, cm: (i32, i32)) -> Option<Hit> {
         let far = |x: f32, z: f32| {
             let (dx, dz) = (cm.0 as f32 / 100.0 - x, cm.1 as f32 / 100.0 - z);
             sqrt(dx * dx + dz * dz)
         };
-        let on = |p: &Piece| far(p.pos.x, p.pos.z) <= p.width * 0.5;
+        let on = |p: &Piece| p.perch.is_none() && far(p.pos.x, p.pos.z) <= p.width * 0.5;
         if let Some(i) = self.pieces.iter().position(on) {
             return Some(Hit::Piece(i));
         }
@@ -915,6 +918,7 @@ pub(crate) fn piece(
         swarm: None,
         support: Support::Biped,
         fly_cm: 0,
+        perch: None,
         size: Size::Medium,
     }
 }

@@ -2062,7 +2062,7 @@ mod tests {
                 origin: crate::math::Vec3::new(x as f32 / 100.0, 20.0, y as f32 / 100.0),
                 dir: crate::math::Vec3::new(0.0, -1.0, 0.0),
             };
-            let hit = crate::pick::pick(&s, &ray, crate::math::Vec3::new(1.0, 0.0, 0.0));
+            let hit = crate::pick::pick(&s, &ray, facing_south(&ray));
             let Some(crate::pick::Hit::Floor { y: got, .. }) = hit else {
                 panic!("({x}, {y}): {hit:?}")
             };
@@ -2091,8 +2091,15 @@ mod tests {
             origin: from,
             dir: middle - from,
         };
-        let hit = crate::pick::pick(&s, &ray, crate::math::Vec3::new(1.0, 0.0, 0.0));
+        let hit = crate::pick::pick(&s, &ray, facing_south(&ray));
         assert_eq!(hit, Some(crate::pick::Hit::Piece(0)));
+    }
+
+    fn facing_south(ray: &crate::camera::Ray) -> crate::perch::Eye {
+        crate::perch::Eye {
+            at: ray.origin,
+            right: crate::math::Vec3::new(1.0, 0.0, 0.0),
+        }
     }
 
     /// As paredes do fosso e os lados da ponte aparecem, e onde a rampa chega ao fundo não há parede.
@@ -2159,7 +2166,7 @@ mod tests {
             origin: crate::math::Vec3::new(11.0, 20.0, 9.0),
             dir: crate::math::Vec3::new(0.0, -1.0, 0.0),
         };
-        let hit = crate::pick::pick(&s, &ray, crate::math::Vec3::new(1.0, 0.0, 0.0));
+        let hit = crate::pick::pick(&s, &ray, facing_south(&ray));
         assert!(
             matches!(hit, Some(crate::pick::Hit::Floor { y, .. }) if y == 0.0),
             "{hit:?}"

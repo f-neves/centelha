@@ -51,6 +51,7 @@
 //   tela cheia      o `p2-tela-cheia.mjs`: o tabuleiro cobre a janela, com e sem a tela cheia do navegador, e sair devolve a página;
 //   gaveta          a da tela cheia, com os painéis da página: ver a `checkDrawer` do `p2-tela-cheia.mjs`;
 //   rede gestos     os de encerrar e reabrir, no pacote publicado: encerrado, o gesto não sai, e o retorno diz isso;
+//   apoios          o `p2-apoios.mjs`: uma peça em cada parede e uma no teto, o nome com a altura e o clique no corpo;
 //   objetos         o `p2-objetos.mjs`, no mapa da versão 6: tombar, quebrar, pôr e tirar pelo menu;
 //   vida            o `p2-vida.mjs`, do passo 14: o dano, a cura, as condições e o botão da Vida dos inimigos;
 //   rede vida       a função com a Vida desligada recusa os gestos, e a mesa segue;
@@ -177,6 +178,7 @@ import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkPull, checkTrace } from './p2-tracar-caminho.mjs';
 import { LIST, WOLF, XORN, photograph, pictureRequests } from './p2-imagem-na-peca.mjs';
 import { checkMenu } from './p2-menu.mjs';
+import { HOLDS_MAP, checkHolds, holdsEvents } from './p2-apoios.mjs';
 import { OBJECTS_MAP, checkMasterObjects, swapMap } from './p2-objetos.mjs';
 import { checkLife, checkLifeOff } from './p2-vida.mjs';
 import { CARD_OWN, checkCard } from './p2-cartao-da-peca.mjs';
@@ -208,7 +210,7 @@ import { MASTER_PETITIONS, checkMasterAsks, holdAnswers, installFakePetitions } 
 export const COMBAT_REL = 'mesa/combate/';
 /** O que se diz da linha escolhida depois que a mesa mudou. */
 const STALE = 'A mesa mudou com o menu aberto: abra de novo e escolha.';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'traçar', 'traçar na luta', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'golpear', 'régua', 'objetos', 'vida', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'rede duas abas', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede imagem', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede vida', 'rede passar dano', 'rede cartão da peça', 'rede declarar', 'explica', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'traçar', 'traçar na luta', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'golpear', 'régua', 'objetos', 'apoios', 'vida', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'rede duas abas', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede imagem', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede vida', 'rede passar dano', 'rede cartão da peça', 'rede declarar', 'explica', 'celular'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -307,10 +309,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
   // o que a prova do meio do caminho acusava (a falha `[[700,200],[700,200]]` do CI) sem a página ter defeito algum. Com
   // este relógio ela sempre tem de 8 a 16 quadros, e a conferência continua a mesma: a peça tem de passar pelo meio.
   const frameClock = `(() => { const raf = window.requestAnimationFrame.bind(window); let t = 0; window.requestAnimationFrame = (cb) => raf(() => cb((t += 16))); })();`;
-  const open = async (query, { fast = false, beat = false, still = false, clock = false, book = null, sockets = false, map = null } = {}) => {
+  const open = async (query, { fast = false, beat = false, still = false, clock = false, book = null, sockets = false, map = null, events = null } = {}) => {
     const tab = await env.newTab(env.contextId, ctx);
     await tab.send('Network.enable');
     if (map) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: swapMap(map) });
+    if (events) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: swapMap(events, 'passo-00.json') });
     if (sockets) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: KEEP_SOCKETS });
     if (fast || beat || still) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: scale({ pulse: fast, beat, still }) });
     // `book`: a Espada Longa com outra régua no bloco de dados, para a declaração dela ser a da fixture
@@ -1174,6 +1177,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const page = await openStep(0, { map: OBJECTS_MAP });
     if (!page) return '';
     return checkMasterObjects({ page, kit: masterGestures({ problem, proof: true }), problem });
+  }
+
+  if (viewer === 'apoios') {
+    const page = await openStep(0, { map: HOLDS_MAP, events: holdsEvents(STEPS[2].intencao.corpo) });
+    if (!page) return '';
+    return checkHolds({ page, kit: gestures, heights: ['parede 1,7 m', 'parede 1,2 m', 'teto 3 m'], ids: [2, 3, 4, 1], screen: 'mestre', problem });
   }
 
   if (viewer === 'vida') {
