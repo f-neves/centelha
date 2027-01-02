@@ -1614,6 +1614,11 @@ impl Ground {
         self.z_of(self.level_at(&self.near(a, b), a, b, t), a, b, t)
     }
 
+    /// Uma altura de que nenhum ponto do chão passa.
+    pub(crate) fn most(&self) -> i32 {
+        self.bounds.peak
+    }
+
     /// A altura do chão no ponto, em cm.
     pub fn floor_at(&self, p: Point) -> i32 {
         let t = Param { n: 0, d: 1 };

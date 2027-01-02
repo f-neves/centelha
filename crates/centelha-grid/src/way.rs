@@ -10,6 +10,7 @@
 //! ali a célula guarda também o ponto dela mais longe dos muros, e a peça que cabe justa passa por ele.
 
 pub(crate) mod chase;
+pub(crate) mod passage;
 
 use std::cell::RefCell;
 use std::cmp::Reverse;
@@ -143,9 +144,26 @@ struct Cell {
     off: (i8, i8),
 }
 
+impl Cell {
+    /// O que ela é para um corpo de raio `radius`.
+    fn mark(&self, radius: i32) -> u8 {
+        let tenths = |cm: i32| u16::try_from(10 * cm).unwrap_or(FAR - 1);
+        match () {
+            () if self.mid >= tenths(radius + MARGIN_CM) => OPEN,
+            () if self.best >= tenths(radius) => TIGHT,
+            () => SHUT,
+        }
+    }
+
+    /// O maior raio que não a acha fechada.
+    fn widest(&self) -> i32 {
+        (i32::from(self.mid) / 10 - MARGIN_CM).max(i32::from(self.best) / 10)
+    }
+}
+
 /// A grade da folga, boa para os corpos de raio até `reach`.
 #[derive(Debug, Clone)]
-struct Clear {
+pub(crate) struct Clear {
     cols: i32,
     side: i32,
     reach: i32,
@@ -243,14 +261,7 @@ impl Clear {
 
     /// O que cada célula é para um corpo de raio `radius`.
     fn marks(&self, radius: i32) -> Vec<u8> {
-        let tenths = |cm: i32| u16::try_from(10 * cm).unwrap_or(FAR - 1);
-        let (fits, easy) = (tenths(radius), tenths(radius + MARGIN_CM));
-        let mark = |c: &Cell| match c {
-            c if c.mid >= easy => OPEN,
-            c if c.best >= fits => TIGHT,
-            _ => SHUT,
-        };
-        self.cells.iter().map(mark).collect()
+        self.cells.iter().map(|c| c.mark(radius)).collect()
     }
 
     /// O ponto por onde se passa na célula `k`, em cm: o centro, ou o de mais folga na apertada.
@@ -684,7 +695,7 @@ impl Walk<'_> {
         if marks[k] == OPEN {
             return vec![(k, 0)];
         }
-        self.around_point(clear, marks, at)
+        self.around_point(clear, &|k| marks[k], at)
     }
 
     /// Se um degrau separa a ponta do caminho da única célula dela, pelo trecho `leg`, troca-a pelas de em volta. Diz se trocou.
@@ -702,7 +713,7 @@ impl Walk<'_> {
             End::From => leg[0],
             End::To => leg[1],
         };
-        let near = self.around_point(clear, marks, (at, end));
+        let near = self.around_point(clear, &|k| marks[k], (at, end));
         if near.len() > 1 {
             *list = near;
             return true;
@@ -715,7 +726,7 @@ impl Walk<'_> {
     fn around_point(
         &self,
         clear: &Clear,
-        marks: &[u8],
+        mark: &dyn Fn(usize) -> u8,
         (at, end): (Point, End),
     ) -> Vec<(usize, u32)> {
         let k = self.tiles.cell_of(at);
@@ -725,7 +736,7 @@ impl Walk<'_> {
         let free = |(i, j): (i32, i32), climb: bool| {
             let inside = (0..self.tiles.cols).contains(&i) && (0..self.tiles.rows).contains(&j);
             let m = inside.then_some((j * self.tiles.cols + i) as usize)?;
-            let spot = clear.spot(m, marks[m]).filter(|_| marks[m] != SHUT)?;
+            let spot = clear.spot(m, mark(m)).filter(|_| mark(m) != SHUT)?;
             let leg = match end {
                 End::From => [at, spot],
                 End::To => [spot, at],

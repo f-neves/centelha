@@ -21,11 +21,15 @@ use crate::ground::Ground;
 use crate::map::{DoorState, Map, OpeningKind};
 use crate::path::Wall;
 use crate::tick::{Body, Field, Order, Route};
-use crate::way::chase::{Chaser, Draft, Goal, Layer, Start, Sure, Until, in_line};
+use crate::way::chase::{Chaser, Draft, Goal, Layer, Start, Sure, Until, clear, in_line};
+use crate::way::passage::Passage;
 use crate::way::{CHASE_CELL_CM, Tiles, Walk, Walker};
 
 /// Quantas células as buscas de um Tick abrem, somadas. A que passa do limite acaba, e as seguintes esperam o Tick seguinte.
 const CELLS: u64 = 100_000;
+
+/// Quanto as perguntas de um Tick olham, somadas, em células perto dos alvos. Daí em diante a resposta é "pode haver passagem".
+const ASKED: u64 = 1_000_000;
 
 #[cfg(not(test))]
 const fn limit() -> u64 {
@@ -35,6 +39,16 @@ const fn limit() -> u64 {
 #[cfg(test)]
 fn limit() -> u64 {
     tests::LIMIT.with(std::cell::Cell::get)
+}
+
+#[cfg(not(test))]
+const fn questions() -> u64 {
+    ASKED
+}
+
+#[cfg(test)]
+fn questions() -> u64 {
+    tests::QUESTIONS.with(std::cell::Cell::get)
 }
 
 /// De quantas peças iguais atrás do mesmo alvo em diante a busca é uma só.
@@ -84,12 +98,16 @@ struct Hunter<'a> {
     body: &'a Body,
     speed: i32,
     kind: Kind,
+    /// As iguais a ela, com as sem passagem, são bastantes para uma busca só.
+    packed: bool,
 }
 
 /// O que se monta uma vez para cada modo de saber.
 struct Bench {
     tiles: Tiles,
     draft: Draft,
+    /// Por onde se passa: para quem contorna o muro baixo, e para quem passa por cima.
+    ways: [OnceCell<Passage>; 2],
     /// Por corpo e lado, as células com as peças que barram.
     layers: BTreeMap<(i32, i32, u32, bool), Layer>,
 }
@@ -279,6 +297,10 @@ impl<'a> Minds<'a> {
             () => 2,
         };
         let mut left = if whole { u64::MAX } else { limit() };
+        let mut asked = 0;
+        // a folga das células se mede uma vez só, para o maior corpo
+        let widest = { all.iter() }.filter_map(|a| bodies.get(&a.0));
+        let widest = widest.map(Body::pass_radius).max().unwrap_or(0);
         for turn in 0..3 {
             let mut mine: Vec<(u32, u32)> =
                 all.iter().copied().filter(|a| tier(a.0) == turn).collect();
@@ -324,9 +346,28 @@ impl<'a> Minds<'a> {
                         body,
                         speed: order.speed(),
                         kind,
+                        packed: false,
                     });
                 }
             }
+            let mut count: BTreeMap<Kind, usize> = BTreeMap::new();
+            for h in &hunters {
+                *count.entry(h.kind).or_default() += 1;
+            }
+            let mut ends: BTreeMap<Kind, Option<BTreeSet<usize>>> = BTreeMap::new();
+            hunters.retain_mut(|h| {
+                let kind = h.kind;
+                h.packed = count.get(&kind).is_some_and(|&n| n >= TOGETHER);
+                let (Some(others), Some(it)) = (
+                    others.get(&(kind.knows, kind.side, kind.height, kind.swarm)),
+                    bodies.get(&kind.target),
+                ) else {
+                    return true;
+                };
+                let bench = { benches.entry(kind.knows) }.or_insert_with(|| self.bench(kind.knows));
+                // sem passagem, vai em reta, e não gasta a vez das outras
+                !self.is_apart(bench, others, (h, it, widest), &mut ends, &mut asked)
+            });
             let mut done: BTreeSet<u32> = BTreeSet::new();
             let mut served = false;
             for n in 0..hunters.len() {
@@ -340,9 +381,8 @@ impl<'a> Minds<'a> {
                 }
                 served = true;
                 let kind = hunter.kind;
-                let same: Vec<&Hunter<'_>> = hunters.iter().filter(|h| h.kind == kind).collect();
-                let pack = if same.len() >= TOGETHER {
-                    same
+                let pack: Vec<&Hunter<'_>> = if hunter.packed {
+                    hunters.iter().filter(|h| h.kind == kind).collect()
                 } else {
                     vec![hunter]
                 };
@@ -372,6 +412,7 @@ impl<'a> Minds<'a> {
         Bench {
             tiles,
             draft: Draft::default(),
+            ways: Default::default(),
             layers: BTreeMap::new(),
         }
     }
@@ -401,6 +442,34 @@ impl<'a> Minds<'a> {
         }
     }
 
+    /// Se não há passagem da peça até o alvo, pelo que ela sabe. Na dúvida, há. `ends` guarda, por tipo, onde se para perto do alvo, e
+    /// `asked`, quanto já se olhou.
+    fn is_apart(
+        &self,
+        bench: &Bench,
+        others: &Others,
+        (h, it, widest): (&Hunter<'_>, &Body, i32),
+        ends: &mut BTreeMap<Kind, Option<BTreeSet<usize>>>,
+        asked: &mut u64,
+    ) -> bool {
+        let foes = without(&others.foes, &[h.kind.target]);
+        let chaser = self.chaser(h.body, h.kind.knows, &bench.tiles, (&foes, &[]));
+        let clear = clear(&chaser.walk, widest);
+        let ways = bench.ways[usize::from(h.kind.swarm)].get_or_init(|| Passage::new(&clear));
+        let parts = ends.entry(h.kind).or_insert_with(|| {
+            if *asked >= questions() {
+                return None;
+            }
+            let (parts, looked) = chaser.parts(&clear, ways, goal(h.body, it, h.kind.reach));
+            *asked += looked;
+            Some(parts)
+        });
+        let Some(parts) = parts else {
+            return false;
+        };
+        chaser.is_apart(ways, &chaser.start(&clear, h.body.pos), parts)
+    }
+
     /// A busca de `pack`, todas do mesmo tipo, até `it`. Devolve quantas células abriu. Passadas as `left`, quem ainda precisa de uma
     /// busca própria espera, menos a primeira do grupo, com `first`.
     fn search(
@@ -423,6 +492,7 @@ impl<'a> Minds<'a> {
             tiles,
             draft,
             layers,
+            ..
         } = bench;
         let chaser = self.chaser(lead.body, kind.knows, tiles, (&foes, &allies));
         let layer = layers
@@ -450,9 +520,15 @@ impl<'a> Minds<'a> {
             }
         };
         let starts: Vec<Start> = { pack.iter() }
-            .map(|h| chaser.start(layer, h.body.pos))
+            .map(|h| chaser.start(&layer.clear, h.body.pos))
             .collect();
-        let mut opened = chaser.flood(layer, goal, &starts, &BTreeSet::new(), draft);
+        let mut opened = chaser.flood(
+            layer,
+            goal,
+            (&starts, !lead.packed),
+            &BTreeSet::new(),
+            draft,
+        );
         let mut again = Vec::new();
         for (h, start) in pack.iter().zip(starts) {
             match chaser.draw(layer, goal, &start, until(h), draft) {
@@ -472,7 +548,7 @@ impl<'a> Minds<'a> {
                     out.insert(h.id, Route::Wait);
                     break;
                 }
-                opened += chaser.flood(layer, goal, &starts, &shut, draft);
+                opened += chaser.flood(layer, goal, (&starts, true), &shut, draft);
                 match chaser.draw(layer, goal, &starts[0], until(h), draft) {
                     Ok(path) => {
                         out.extend(path.map(|p| (h.id, Route::Along(p))));
@@ -524,6 +600,7 @@ mod tests {
     use crate::timing::TimingPhase;
 
     thread_local!(pub(super) static LIMIT: Cell<u64> = const { Cell::new(CELLS) });
+    thread_local!(pub(super) static QUESTIONS: Cell<u64> = const { Cell::new(ASKED) });
 
     /// O beco aberto para a esquerda, com o alvo do outro lado do fundo.
     const ALLEY: &str = r#"{"version":4,"nome":"m","fonte":"Centelha","licenca":"x","largura":1000,"altura":1000,"regioes":[{"tipo":"piso","pontos":[[0,0],[1000,0],[1000,1000],[0,1000]]}],"beiras":[],"muros":[
@@ -605,11 +682,11 @@ mod tests {
     }
 
     fn routes(b: &Board, m: &Map) -> BTreeMap<u32, Route> {
-        let walls = m.path_walls();
+        let (walls, ground) = (m.path_walls(), m.ground());
         let field = Field {
             walls: &walls,
             difficult: &[],
-            ground: None,
+            ground: Some(&ground),
         };
         let group = || super::super::view::seen_now(b, m, super::super::view::Audience::Players);
         let minds = Minds::new(b, (m, field), &group, None);
@@ -760,7 +837,7 @@ mod tests {
         ];
         let text = ALLEY.replace(
             r#"{"de":[300,300]"#,
-            r#"{"de":[20,860],"ate":[980,860],"espessura":10,"tapa":true},{"de":[300,300]"#,
+            r#"{"de":[20,860],"ate":[880,860],"espessura":10,"tapa":true},{"de":[300,300]"#,
         );
         let m = Map::from_json(&text).expect("mapa");
         let plain = on(&m, &base);
@@ -806,5 +883,125 @@ mod tests {
             assert_eq!(waiting, waits, "{count}: {found:?}");
         }
         LIMIT.with(|l| l.set(CELLS));
+    }
+
+    /// Três numa sala fechada e uma no beco, cada uma de um tamanho: seja de quem for a vez, a do beco anda já, e as outras vão em reta.
+    #[test]
+    fn who_has_no_way_takes_no_turn() {
+        LIMIT.with(|l| l.set(1));
+        let room = r#"{"de":[0,860],"ate":[1000,860],"espessura":10,"tapa":true},{"de":[300,300]"#;
+        let m = Map::from_json(&ALLEY.replace(r#"{"de":[300,300]"#, room)).expect("mapa");
+        let at = [(100, 930), (200, 930), (300, 930), (400, 400)];
+        let mut b = on(&m, &at.map(|(x, y)| (x, y, Owner::Master)));
+        for (n, id) in (0..).zip(2..6) {
+            b.pieces.get_mut(id).expect("peça").radius = 20 + n;
+        }
+        for _ in 0..4 {
+            let found = routes(&b, &m);
+            let along: Vec<u32> = found.keys().copied().collect();
+            assert!(matches!(found.get(&5), Some(Route::Along(_))), "{found:?}");
+            assert_eq!(along, [5]);
+            // sem a pergunta, a vez roda entre as quatro
+            QUESTIONS.with(|q| q.set(0));
+            assert!(routes(&b, &m).values().any(|r| *r == Route::Wait));
+            QUESTIONS.with(|q| q.set(ASKED));
+            go(&mut b, &m, &Intent::CloseTick);
+        }
+        LIMIT.with(|l| l.set(CELLS));
+    }
+
+    /// Um mapa de salas de 200 cm: cada divisa aberta, fechada, baixa ou com um vão, e uns pisos mais altos.
+    fn rooms(sides: &[(u8, i32)], floors: &[i32]) -> String {
+        let mut walls = Vec::new();
+        for (n, &(kind, gap)) in (0..).zip(sides) {
+            let (i, j) = (n % 5, n / 5 % 5);
+            let (x, y) = (200 * i, 200 * j);
+            let mut wall = |a: i32, b: i32| {
+                let [p, q] = [a, b].map(|t| if n < 25 { (x + t, y) } else { (x, y + t) });
+                let what = if kind == 1 {
+                    r#""tapa":false"#
+                } else {
+                    r#""tapa":true"#
+                };
+                walls.push(format!(
+                    r#"{{"de":[{},{}],"ate":[{},{}],"espessura":10,{what}}}"#,
+                    p.0, p.1, q.0, q.1
+                ));
+            };
+            match kind {
+                0 | 5..=8 => {}
+                1..=4 => wall(0, 200),
+                _ => {
+                    wall(0, 40);
+                    wall(40 + gap, 200);
+                }
+            }
+        }
+        let floors: Vec<String> = { (0..).zip(floors) }
+            .map(|(n, &high)| {
+                let (x, y) = (200 * (n % 5), 200 * (n / 5));
+                let (u, v) = (x + 200, y + 200);
+                let at = format!("[[{x},{y}],[{u},{y}],[{u},{v}],[{x},{v}]]");
+                format!(r#"{{"tipo":"piso","altura":{high},"pontos":{at}}}"#)
+            })
+            .collect();
+        format!(
+            r#"{{"version":4,"nome":"m","fonte":"Centelha","licenca":"x","largura":1000,"altura":1000,"regioes":[{}],"beiras":[],"muros":[{}]}}"#,
+            floors.join(","),
+            walls.join(",")
+        )
+    }
+
+    thread_local!(static ASIDE: Cell<(usize, usize)> = const { Cell::new((0, 0)) });
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig { cases: 200, failure_persistence: None, ..Default::default() })]
+
+        /// Sem o limite, a pergunta não muda nada: onde ela diz que não há passagem, a busca inteira também não acha.
+        fn asks(
+            sides in proptest::collection::vec((0..14_u8, 20..130_i32), 50),
+            floors in proptest::collection::vec(proptest::sample::select(vec![0, 0, 0, 0, 30, 100]), 25),
+            hunters in proptest::collection::vec(((10..990_i32, 10..990_i32), 5..60_i32, 0..6_u8), 1..9),
+            prey in (10..990_i32, 10..990_i32),
+        ) {
+            let m = Map::from_json(&rooms(&sides, &floors)).expect("mapa");
+            let owner = |k: u8| if k == 0 { Owner::Player(8) } else { Owner::Master };
+            // põem-se num mapa vazio, e só depois vão para o lugar sorteado
+            let at: Vec<(i32, i32, Owner)> = { (0..).zip(&hunters) }
+                .map(|(n, h)| (50 + 100 * n, 100, owner(h.2)))
+                .collect();
+            let bare = Map::from_json(&rooms(&[], &[0; 25])).expect("mapa");
+            let mut b = on(&bare, &at);
+            b.pieces.get_mut(1).expect("alvo").pos = p(prey.0, prey.1);
+            for (id, &((x, y), radius, kind)) in (2..).zip(&hunters) {
+                let q = b.pieces.get_mut(id).expect("peça");
+                q.pos = p(x, y);
+                // umas iguais, para dividirem a busca
+                q.radius = if kind < 4 { 25 } else { radius };
+                q.swarm = (kind == 5).then_some(radius / 2 + 1);
+            }
+            LIMIT.with(|l| l.set(u64::MAX));
+            QUESTIONS.with(|q| q.set(0));
+            let all = routes(&b, &m);
+            QUESTIONS.with(|q| q.set(ASKED));
+            assert_eq!(all, routes(&b, &m));
+            // com o limite no mínimo, some da fila quem não tem passagem
+            LIMIT.with(|l| l.set(1));
+            let asked = routes(&b, &m).len();
+            QUESTIONS.with(|q| q.set(0));
+            let plain = routes(&b, &m).len();
+            QUESTIONS.with(|q| q.set(ASKED));
+            LIMIT.with(|l| l.set(CELLS));
+            let (none, some) = ASIDE.get();
+            ASIDE.set((none + plain.saturating_sub(asked), some + all.len()));
+        }
+    }
+
+    #[test]
+    fn no_passage_means_no_way() {
+        asks();
+        let (none, some) = ASIDE.get();
+        println!("{none} a mais fora da fila, {some} com caminho");
+        assert!(none > 20 && some > 100, "{none} {some}");
     }
 }
