@@ -55,7 +55,7 @@ pub struct KnownFloor {
     width: i32,
     height: i32,
     /// Um bit por célula, linha a linha, do bit baixo para o alto.
-    bits: Vec<u8>,
+    bits: Box<[u8]>,
     /// A célula em que a próxima passada começa.
     at: usize,
     /// Quantas células faltam para a volta acabar; 0 é tudo conferido.
@@ -103,7 +103,7 @@ struct Pass<'a> {
     /// Cada olho, com o índice dos muros que tapam a vista dele, se há.
     eyes: Vec<(Viewer, Option<Eye>)>,
     /// O que já se tinha visto antes dela.
-    before: Vec<u8>,
+    before: Box<[u8]>,
     spent: u64,
 }
 
@@ -120,7 +120,7 @@ impl KnownFloor {
         Self {
             width,
             height,
-            bits: vec![0; bytes],
+            bits: vec![0; bytes].into_boxed_slice(),
             at: 0,
             left: 0,
         }
@@ -137,7 +137,7 @@ impl KnownFloor {
         let k = Self {
             width,
             height,
-            bits,
+            bits: bits.into_boxed_slice(),
             at,
             left,
         };

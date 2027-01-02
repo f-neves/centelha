@@ -330,6 +330,31 @@ fn the_secret_door_is_a_wall_for_all() {
     assert!(a.f.at(1).x() > 500);
 }
 
+/// A secreta que fecha a única passagem e um muro no lugar dela: a mesma vista, com a do grupo sem caminho e outra com caminho.
+#[test]
+fn the_secret_door_gives_no_passage() {
+    let world = |secret: bool| {
+        let kind = if secret { SECRET } else { "" };
+        let walls = [
+            ([500, 0, 500, 400], ""),
+            ([500, 400, 500, 500], kind),
+            ([500, 500, 500, 1000], ""),
+            ([600, 300, 800, 300], ""),
+        ];
+        let more = [(3, mine(700, 200)), (4, foe(900, 800))];
+        let mut e = player_hunt(&map(&walls, ""), (420, 450), (700, 400), &more);
+        e.order(3, approach(2));
+        e.order(4, approach(1));
+        e
+    };
+    let (a, b) = same_for_the_group(world(false), world(true), 12);
+    for e in [a, b] {
+        // a secreta fechada é muro também para a do Mestre
+        assert!(e.f.at(1).x() < 500 && e.f.at(4).x() > 500);
+        assert!(apart(e.f.at(3), e.f.at(2)) <= 151.0);
+    }
+}
+
 #[test]
 fn the_piece_of_a_player_does_not_know_of_the_closed_door() {
     // o alvo à vista por cima do muro baixo; a passagem de trás tem uma porta que o grupo não vê, aberta num mundo e fechada no outro
@@ -481,7 +506,7 @@ fn a_hidden_crowd_changes_nothing_in_view() {
         ([300, 300, 600, 300], ""),
         ([600, 300, 600, 700], ""),
         ([300, 700, 600, 700], ""),
-        ([20, 860, 980, 860], ""),
+        ([20, 860, 880, 860], ""),
     ];
     let text = map(&walls, "");
     let base = [

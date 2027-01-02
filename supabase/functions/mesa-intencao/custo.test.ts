@@ -377,9 +377,12 @@ function tickDaPerseguicao(quantas: number, atras: number, juntas: boolean) {
   });
 }
 
-/** O mapa de becos com `quantas` peças, e a ordem de cada uma das `mandadas` primeiras, pelo número e pelo lugar dela. */
-function tickNosBecos(quantas: number, mandadas: number, ordem: (i: number, onde: [number, number]) => unknown) {
-  const becos: string[] = [];
+/**
+ * O mapa de becos com `quantas` peças, e a ordem de cada uma das `mandadas` primeiras, pelo número e pelo lugar dela. Com `presas`, um
+ * muro separa os 20 primeiros becos dos outros, e cada peça é de um tamanho.
+ */
+function tickNosBecos(quantas: number, mandadas: number, ordem: (i: number, onde: [number, number]) => unknown, presas = false) {
+  const becos: string[] = presas ? [`{"de":[4020,0],"ate":[4020,3200],"espessura":10,"tapa":true}`] : [];
   for (let x = 0; x < 10; x++) {
     for (let y = 0; y < 4; y++) {
       const [a, b] = [200 + x * 780, 100 + y * 780];
@@ -410,6 +413,7 @@ function tickNosBecos(quantas: number, mandadas: number, ordem: (i: number, onde
     const corpo = JSON.parse(por(i, onde(i)));
     corpo.corpo.dono = i % 10 === 0 ? i % 4 : "mestre";
     corpo.corpo.lado = i % 10 === 0 ? 0 : 1;
+    if (presas) Object.assign(corpo.corpo, { raio: 10 + i % 16, altura: 60 + Math.floor(i / 16) });
     aplica(JSON.stringify(corpo));
   }
   const rolagens = Array.from({ length: quantas }, (_, i) => ({ peca: i, iniciativa: 10, d6: 0 }));
@@ -432,6 +436,15 @@ for (const [quantas, atras, juntas] of [[220, 200, true], [220, 200, false], [10
     assert(r.mediana <= TETO_MS, `a mediana de ${r.mediana.toFixed(0)} ms passa de ${TETO_MS} ms`);
   });
 }
+
+Deno.test("o fechamento do Tick de 1.024 perseguidoras sem passagem, cada uma de um tamanho, cabe no teto de 600 ms", async () => {
+  const c = tickNosBecos(1024, 1024, (i) => ({ tipo: "encontro", alvo: (i + 20) % 1024, passo: 250, salto: false }), true);
+  const p = { ...pior(), mapa: c.mapa };
+  const r = await medir("as 1.024 sem passagem", p, c.estado, c.vista, JSON.stringify({ v: 1, tipo: "fechar_tick" }), 3);
+  const eventos = (r.ultima.corpo as { eventos?: Evento[] }).eventos;
+  assert(eventos !== undefined && eventos.some((e) => e.tipo === "tick"), "o Tick fechou");
+  assert(r.mediana <= TETO_MS, `a mediana de ${r.mediana.toFixed(0)} ms passa de ${TETO_MS} ms`);
+});
 
 Deno.test("o fechamento do Tick de 400 peças em zigue-zague, com 250 pontos cada, cabe no teto de 600 ms", async () => {
   const c = tickNosBecos(400, 400, (_, [x, y]) => {

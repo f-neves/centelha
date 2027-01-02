@@ -692,72 +692,127 @@ mod tests {
         assert_eq!(on_wall(&m, 1, Vec3::new(2.0, 1.0, 7.1)), None);
     }
 
+    /// A peça 1 do jogador, que escala, em (400, 250): o combate, o mapa do Mestre, a tela do jogador e o que o servidor mandou a ela.
+    #[cfg(feature = "jogador")]
+    fn seated(text: &str, floor: bool) -> (Board, Map, crate::player::Seat, String) {
+        use centelha_grid::board::view::{Audience, Memory, project_with};
+        use centelha_grid::board::{Event, EventKind, wire};
+        use centelha_grid::clock::{Mode, Pace};
+        let m = Map::from_json(text).unwrap();
+        let mut b = Board::new(&m, Mode::Pgr);
+        let kind = EventKind::Placed {
+            piece: 1,
+            body: crate::perch::tests::body(p(400, 250), 25),
+            hp: None,
+            climbing: Some(Climbing {
+                pace: Pace {
+                    movement_cm: 200,
+                    dash_cm: 0,
+                    run_cm: 0,
+                },
+                ceiling: true,
+            }),
+        };
+        let (v, seq) = (kind.version(), 1);
+        apply(&mut b, &m, &Event { v, seq, kind }).unwrap();
+        let rolls = vec![(1, 12, 0)];
+        act(&mut b, &m, &Intent::Initiative { rolls });
+        let memory = if floor {
+            Memory::Floor
+        } else {
+            Memory::Nothing
+        };
+        let view = project_with(&b, &m, Audience::Players, memory);
+        let (known, _) = centelha_grid::door::Doors::new(&m).players_map(&m);
+        let known = if floor { known.without_floor() } else { known };
+        let players = known.players_text();
+        let (text, hash) = (
+            wire::view_to_json(&view).unwrap(),
+            wire::view_hash_text(&view),
+        );
+        let file = format!("{{\"mapa\":{players},\"vista\":{text},\"hash_visao\":\"{hash}\"}}");
+        let seat = crate::player::Seat::open(&text, &hash, &players, Some(7), Vec::new()).unwrap();
+        (b, m, seat, file)
+    }
+
+    /// O muro sem topo na divisa de duas regiões: o jogador sobe até o teto do lado em que está, ou até 2 m sem ele. O teto do outro
+    /// lado, que o grupo não viu, não muda um byte do que a tela recebe.
+    #[cfg(feature = "jogador")]
+    #[test]
+    fn the_ceiling_behind_the_wall_is_not_told() {
+        let map = |near: &str, far: &str| {
+            format!(
+                r#"{{"version": 7, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 600, "regioes": [
+                {{"tipo": "piso", "pontos": [[0, 0], [500, 0], [500, 600], [0, 600]]{near}}},
+                {{"tipo": "piso", "pontos": [[500, 0], [1000, 0], [1000, 600], [500, 600]]{far}}},
+                {{"tipo": "piso", "pontos": [[950, 0], [1000, 0], [1000, 50], [950, 50]], "teto": 800}}], "beiras": [], "muros": [
+                {{"de": [500, 0], "ate": [500, 600], "espessura": 20, "tapa": true}}]}}"#
+            )
+        };
+        for (near, high) in [
+            ("", 200),
+            (r#", "teto": 320"#, 320),
+            (r#", "teto": 150"#, 150),
+        ] {
+            let told = |far: &str| {
+                let (_, _, seat, file) = seated(&map(near, far), true);
+                let (board, map) = (seat.board(), seat.map());
+                let grid = tiles(board, map);
+                let face = if map.walls()[0].a().y() == 0 {
+                    Face::Right
+                } else {
+                    Face::Left
+                };
+                // o clique acima do que se alcança vai até onde dá
+                let Answer::Plan(plan) =
+                    search(board, map, (&grid, &[]), 1, wall(0, face, 250, 900))
+                else {
+                    panic!("{near} {far}")
+                };
+                let end = match plan.intent {
+                    Intent::Order {
+                        order: Order::Climb { route, .. },
+                        ..
+                    } => match route.last() {
+                        Some(Way::Wall { points, .. }) => points.last().map(|p| p.1),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                (end, file)
+            };
+            let plain = told("");
+            assert_eq!(plain.0, Some(high), "{near}");
+            for far in [r#", "teto": 120"#, r#", "teto": 700"#] {
+                assert_eq!(told(far), plain, "{near} {far}");
+            }
+        }
+    }
+
     /// O jogador sobe com a peça dele num muro em que há uma secreta que o grupo não conhece: a vista, o caminho, a linha e o texto são os
     /// do muro inteiro, byte a byte.
     #[cfg(feature = "jogador")]
     #[test]
     fn the_player_climbs_a_secret_as_a_wall() {
-        use centelha_grid::board::view::{Audience, Memory, project_with};
-        use centelha_grid::board::{Event, EventKind, wire};
-        use centelha_grid::clock::{Mode, Pace};
         let parts = MAP.replace(
             r#"{"de": [200, 400], "ate": [600, 400], "espessura": 20, "tapa": true}"#,
             r#"{"de": [200, 400], "ate": [350, 400], "espessura": 20, "tapa": true},
             {"de": [350, 400], "ate": [450, 400], "espessura": 20, "tipo": "porta", "estado": "fechada", "secreta": true, "quem_abre": "mestre"},
             {"de": [450, 400], "ate": [600, 400], "espessura": 20, "tapa": true}"#,
         );
-        // o combate de antes do chão na vista traz o teto no mapa. No de agora, a vista não diz teto nenhum, e sobra a parede até 2 m
+        // o combate de antes do chão na vista traz o teto no mapa. No de agora, quem diz o teto é a vista
         let told = |text: &str, floor: bool| {
-            let m = Map::from_json(text).unwrap();
-            let mut b = Board::new(&m, Mode::Pgr);
-            let kind = EventKind::Placed {
-                piece: 1,
-                body: crate::perch::tests::body(p(400, 250), 25),
-                hp: None,
-                climbing: Some(Climbing {
-                    pace: Pace {
-                        movement_cm: 200,
-                        dash_cm: 0,
-                        run_cm: 0,
-                    },
-                    ceiling: true,
-                }),
-            };
-            let (v, seq) = (kind.version(), 1);
-            apply(&mut b, &m, &Event { v, seq, kind }).unwrap();
-            let rolls = vec![(1, 12, 0)];
-            act(&mut b, &m, &Intent::Initiative { rolls });
-            let view = project_with(
-                &b,
-                &m,
-                Audience::Players,
-                if floor {
-                    Memory::Floor
-                } else {
-                    Memory::Nothing
-                },
-            );
-            let (known, _) = centelha_grid::door::Doors::new(&m).players_map(&m);
-            let known = if floor { known.without_floor() } else { known };
-            let players = known.players_text();
-            let (text, hash) = (
-                wire::view_to_json(&view).unwrap(),
-                wire::view_hash_text(&view),
-            );
-            let file = format!("{{\"mapa\":{players},\"vista\":{text},\"hash_visao\":\"{hash}\"}}");
-            let seat =
-                crate::player::Seat::open(&text, &hash, &players, Some(7), Vec::new()).unwrap();
+            let (b, m, seat, file) = seated(text, floor);
             let (board, map) = (seat.board(), seat.map());
             let grid = tiles(board, map);
             let wall_of = |y| map.walls().iter().position(|w| w.a().y() == y).unwrap();
             let plans = [
-                wall(wall_of(400), Face::Left, 200, if floor { 150 } else { 250 }),
+                wall(wall_of(400), Face::Left, 200, 250),
                 Goal::Ceiling(p(300, 300)),
             ]
             .map(|goal| search(board, map, (&grid, &[]), 1, goal));
-            assert_eq!(who(board, map, 1).map(|w| w.ceiling), Some(!floor));
-            assert_eq!(plans[1] == Answer::Nowhere, floor);
-            for plan in &plans[..if floor { 1 } else { 2 }] {
+            assert_eq!(who(board, map, 1).map(|w| w.ceiling), Some(true));
+            for plan in &plans {
                 let Answer::Plan(plan) = plan else {
                     panic!("{plan:?}")
                 };

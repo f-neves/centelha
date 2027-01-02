@@ -595,19 +595,13 @@ pub(crate) mod tests {
         assert_eq!(ends, [(200, 400), (700, 400)]);
         for (p, q) in scene.pieces.iter().zip(&master.pieces) {
             assert_eq!((p.pos, p.width, p.height), (q.pos, q.width, q.height));
-            // o mapa dele não diz o teto de onde o grupo não sabe
-            let bare = |p: &Piece| {
-                p.perch.map(|mut k| {
-                    k.rest.ceiling = None;
-                    k
-                })
-            };
-            assert_eq!(bare(p), bare(q));
+            // com o teto do lugar que o grupo vê
+            assert_eq!(p.perch, q.perch);
         }
         assert!(
             (0..scene.walls.len())
                 .filter_map(|i| scene.risen(i))
-                .any(|w| (w.base + w.height - 2.5).abs() < 1e-3)
+                .any(|w| (w.base + w.height - 3.0).abs() < 1e-3)
         );
     }
 

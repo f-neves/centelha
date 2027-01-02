@@ -2,7 +2,7 @@
 //!
 //! No combate que nasce com ele, o mapa dos jogadores vai sem o chão ([`Map::without_floor`]), e tudo o que diz uma
 //! altura chega por aqui, só do que já se viu:
-//! - em cada célula, o plano do chão no centro dela ([`Plane`]) e se o terreno é difícil;
+//! - em cada célula, o plano do chão no centro dela ([`Plane`]), se o terreno é difícil, e a altura do teto sobre ela, se há;
 //! - das beiras, o pedaço dentro das células vistas;
 //! - do muro que não é de altura cheia, a base e o topo, depois que o grupo vê o chão encostado nele.
 //!
@@ -56,12 +56,17 @@ pub struct SeenFloor {
     /// Os planos, na ordem em que aparecem nas células vistas, sem repetir.
     planes: Vec<Plane>,
     /// O que há em cada célula: 0 na não vista; na vista, 1 mais o dobro do número do plano, mais 1 no terreno difícil.
-    cells: Vec<u32>,
+    cells: Box<[u32]>,
+    /// O teto sobre cada célula vista. Vazia enquanto não se viu nenhum: o combate sem teto não muda.
+    ceilings: Box<[Option<i32>]>,
     /// Os pedaços das beiras, em ordem de coordenada.
     edges: Vec<[i32; 4]>,
     /// As alturas dos muros, em ordem de muro.
     walls: Vec<WallHeights>,
 }
+
+/// Quantas células seguidas têm o teto nesta altura, em cm absolutos; `None`, sem teto.
+pub type CeilingRun = (usize, Option<i32>);
 
 /// O que o chão ganhou de uma vista para a outra.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +77,8 @@ pub struct FloorGain {
     pub planes: Vec<Plane>,
     /// O que há nelas, em faixas `(quantas, o dobro do plano mais o terreno difícil)`.
     pub runs: Vec<(usize, u32)>,
+    /// O teto sobre elas, em faixas `(quantas, a altura)`. Vazia se nenhuma tem teto.
+    pub ceilings: Vec<CeilingRun>,
     /// Os pedaços novos das beiras.
     pub edges: Vec<[i32; 4]>,
     /// A lista inteira das alturas dos muros, quando muda.
@@ -127,8 +134,8 @@ fn digits(n: i64) -> usize {
 }
 
 /// Junta os valores iguais seguidos em faixas.
-fn runs(values: impl Iterator<Item = u32>) -> Vec<(usize, u32)> {
-    let mut out: Vec<(usize, u32)> = Vec::new();
+fn runs<T: PartialEq>(values: impl Iterator<Item = T>) -> Vec<(usize, T)> {
+    let mut out: Vec<(usize, T)> = Vec::new();
     for v in values {
         match out.last_mut() {
             Some((n, last)) if *last == v => *n += 1,
@@ -136,6 +143,27 @@ fn runs(values: impl Iterator<Item = u32>) -> Vec<(usize, u32)> {
         }
     }
     out
+}
+
+/// Os valores das faixas `runs`, um a um; `None` se elas não somam `count`, se há uma vazia ou se duas seguidas são iguais.
+fn unroll<T: PartialEq + Copy>(runs: &[(usize, T)], count: usize) -> Option<Vec<T>> {
+    let mut out = Vec::with_capacity(count);
+    for &(n, v) in runs {
+        if n == 0 || n > count - out.len() || out.last() == Some(&v) {
+            return None;
+        }
+        out.resize(out.len() + n, v);
+    }
+    (out.len() == count).then_some(out)
+}
+
+/// As faixas do teto; vazia se nenhuma célula tem um.
+fn ceiling_runs(values: impl Iterator<Item = Option<i32>>) -> Vec<CeilingRun> {
+    let mut all = runs(values);
+    if all.iter().all(|r| r.1.is_none()) {
+        all.clear();
+    }
+    all
 }
 
 /// Os pedaços da beira dentro das células `seen`, com as pontas no centímetro mais próximo. A que corre na divisa de duas
@@ -184,6 +212,53 @@ fn pieces_of(edge: &Wall, seen: &dyn Fn(i64, i64) -> bool, out: &mut Vec<[i32; 4
     }
 }
 
+/// O mapa inteiro em retângulos de células iguais, com o que há nelas (`None` na não vista): o trecho de uma linha que se repete nas linhas de
+/// baixo é um só.
+fn blocks<T: PartialEq + Copy>(
+    known: &KnownFloor,
+    value: impl Fn(usize) -> Option<T>,
+) -> Vec<([i32; 4], Option<T>)> {
+    let (columns, rows) = (known.columns(), known.rows());
+    let (width, height) = known.sides();
+    let cm = |cells: usize, side: i32| {
+        let v = i32::try_from(cells).unwrap_or(i32::MAX);
+        v.saturating_mul(CELL_CM).min(side)
+    };
+    let mut done: Vec<([usize; 4], Option<T>)> = Vec::new();
+    // os que a linha de cima ainda pode esticar, em ordem de coluna
+    let mut open: Vec<([usize; 4], Option<T>)> = Vec::new();
+    for j in 0..rows {
+        let line: Vec<Option<T>> = (j * columns..(j + 1) * columns).map(&value).collect();
+        let mut now = Vec::new();
+        let mut i = 0;
+        for run in line.chunk_by(|a, b| a == b) {
+            let (from, to) = (i, i + run.len());
+            i = to;
+            let Some(&v) = run.first() else {
+                continue;
+            };
+            let above = open.binary_search_by_key(&from, |(s, _)| s[0]);
+            match above.ok().and_then(|k| open.get_mut(k)) {
+                Some((s, w)) if s[2] == to && *w == v => {
+                    s[3] = j + 1;
+                    now.push((*s, v));
+                    // já está na linha nova: não fecha
+                    s[3] = 0;
+                }
+                _ => now.push(([from, j, to, j + 1], v)),
+            }
+        }
+        done.extend(open.drain(..).filter(|(s, _)| s[3] > 0));
+        open = now;
+    }
+    done.extend(open);
+    done.sort_unstable_by_key(|(s, _)| (s[1], s[0]));
+    let sides = |[i0, j0, i1, j1]: [usize; 4]| {
+        [cm(i0, width), cm(j0, height), cm(i1, width), cm(j1, height)]
+    };
+    done.into_iter().map(|(s, v)| (sides(s), v)).collect()
+}
+
 impl SeenFloor {
     /// Nada visto, no mapa dos jogadores `players`.
     pub fn new(players: &Map) -> Self {
@@ -192,9 +267,10 @@ impl SeenFloor {
 
     fn blank(known: KnownFloor) -> Self {
         Self {
-            cells: vec![0; known.total()],
+            cells: vec![0; known.total()].into_boxed_slice(),
             known,
             planes: Vec::new(),
+            ceilings: Box::default(),
             edges: Vec::new(),
             walls: Vec::new(),
         }
@@ -210,69 +286,50 @@ impl SeenFloor {
         if !self.known.has(i, j) {
             return None;
         }
-        let v = self.value(j * self.known.columns() + i)?;
-        let plane = self.planes.get(usize::try_from(v / 2).ok()?)?;
-        Some((*plane, v % 2 == 1))
+        self.patch(self.value(j * self.known.columns() + i)?)
+    }
+
+    /// A altura do teto sobre a célula da coluna `i` e da linha `j`; `None` na não vista e na que não tem teto.
+    pub fn ceiling(&self, i: usize, j: usize) -> Option<i32> {
+        if !self.known.has(i, j) {
+            return None;
+        }
+        self.over(j * self.known.columns() + i)
+    }
+
+    fn over(&self, cell: usize) -> Option<i32> {
+        self.ceilings.get(cell).copied().flatten()
     }
 
     /// O chão visto em retângulos `[x0, y0, x1, y1]`, em cm, cada um com o plano dele e se o terreno é difícil.
     pub fn patches(&self) -> Vec<([i32; 4], Plane, bool)> {
-        let patch = |(sides, v): ([i32; 4], u32)| {
-            let v = v.checked_sub(1)?;
-            let plane = *self.planes.get(usize::try_from(v / 2).ok()?)?;
-            Some((sides, plane, v % 2 == 1))
+        let blocks = blocks(&self.known, |c| self.value(c)).into_iter();
+        let patch = |(sides, v)| self.patch(v?).map(|(plane, hard)| (sides, plane, hard));
+        blocks.filter_map(patch).collect()
+    }
+
+    /// Os mesmos retângulos, partidos também onde o teto muda, com a altura dele.
+    pub(crate) fn rooms(&self) -> Vec<([i32; 4], Plane, bool, Option<i32>)> {
+        let value = |c| self.value(c).map(|v| (v, self.over(c)));
+        let room = |(sides, v): (_, Option<(u32, Option<i32>)>)| {
+            let (v, ceiling) = v?;
+            let (plane, hard) = self.patch(v)?;
+            Some((sides, plane, hard, ceiling))
         };
-        self.blocks().into_iter().filter_map(patch).collect()
+        let blocks = blocks(&self.known, value).into_iter();
+        blocks.filter_map(room).collect()
+    }
+
+    /// O plano e o terreno difícil do valor `v` de uma célula vista.
+    fn patch(&self, v: u32) -> Option<(Plane, bool)> {
+        let plane = self.planes.get(usize::try_from(v / 2).ok()?)?;
+        Some((*plane, v % 2 == 1))
     }
 
     /// O que falta ver, nos mesmos retângulos.
     pub fn unseen(&self) -> Vec<[i32; 4]> {
-        let blocks = self.blocks().into_iter();
-        blocks.filter(|b| b.1 == 0).map(|b| b.0).collect()
-    }
-
-    /// O mapa inteiro em retângulos de células iguais, com o que há nelas: o trecho de uma linha que se repete nas linhas de
-    /// baixo é um só.
-    fn blocks(&self) -> Vec<([i32; 4], u32)> {
-        let (columns, rows) = (self.known.columns(), self.known.rows());
-        let (width, height) = self.known.sides();
-        let cm = |cells: usize, side: i32| {
-            let v = i32::try_from(cells).unwrap_or(i32::MAX);
-            v.saturating_mul(CELL_CM).min(side)
-        };
-        let mut done: Vec<([usize; 4], u32)> = Vec::new();
-        // os que a linha de cima ainda pode esticar, em ordem de coluna
-        let mut open: Vec<([usize; 4], u32)> = Vec::new();
-        for j in 0..rows {
-            let line = self.cells.get(j * columns..(j + 1) * columns);
-            let mut now = Vec::new();
-            let mut i = 0;
-            for run in line.unwrap_or_default().chunk_by(|a, b| a == b) {
-                let (from, to) = (i, i + run.len());
-                i = to;
-                let Some(&v) = run.first() else {
-                    continue;
-                };
-                let above = open.binary_search_by_key(&from, |(s, _)| s[0]);
-                match above.ok().and_then(|k| open.get_mut(k)) {
-                    Some((s, w)) if s[2] == to && *w == v => {
-                        s[3] = j + 1;
-                        now.push((*s, v));
-                        // já está na linha nova: não fecha
-                        s[3] = 0;
-                    }
-                    _ => now.push(([from, j, to, j + 1], v)),
-                }
-            }
-            done.extend(open.drain(..).filter(|(s, _)| s[3] > 0));
-            open = now;
-        }
-        done.extend(open);
-        done.sort_unstable_by_key(|(s, _)| (s[1], s[0]));
-        let sides = |[i0, j0, i1, j1]: [usize; 4]| {
-            [cm(i0, width), cm(j0, height), cm(i1, width), cm(j1, height)]
-        };
-        done.into_iter().map(|(s, v)| (sides(s), v)).collect()
+        let blocks = blocks(&self.known, |c| self.value(c)).into_iter();
+        blocks.filter(|b| b.1.is_none()).map(|b| b.0).collect()
     }
 
     /// Os pedaços vistos das beiras (x e y de cada ponta).
@@ -295,6 +352,14 @@ impl SeenFloor {
         runs((0..self.cells.len()).filter_map(|c| self.value(c)))
     }
 
+    /// O teto sobre as células vistas, em ordem, em faixas (veja [`FloorGain::ceilings`]).
+    pub(super) fn ceiling_runs(&self) -> Vec<CeilingRun> {
+        if self.ceilings.is_empty() {
+            return Vec::new();
+        }
+        ceiling_runs(self.seen_cells().into_iter().map(|c| self.over(c)))
+    }
+
     fn value(&self, cell: usize) -> Option<u32> {
         self.cells.get(cell)?.checked_sub(1)
     }
@@ -310,11 +375,14 @@ impl SeenFloor {
         for (n, v) in self.runs() {
             sum += wide(n) + digits(i64::from(v));
         }
+        let height = |z: Option<i32>| z.map_or(5, |z| digits(i64::from(z)));
+        for (n, z) in self.ceiling_runs() {
+            sum += wide(n) + height(z);
+        }
         for e in &self.edges {
             sum += 2 + e.iter().map(|&v| digits(i64::from(v))).sum::<usize>();
         }
         for w in &self.walls {
-            let height = |z: Option<i32>| z.map_or(5, |z| digits(i64::from(z)));
             sum += 2 + wide(w.wall) + height(w.base) + height(w.top);
         }
         sum
@@ -365,6 +433,7 @@ impl SeenFloor {
                 }
             }
             self.fill(&values);
+            self.raise(&fresh, &self.over_fresh(g.players, &fresh));
             let mut edges = Vec::new();
             let seen = |i: i64, j: i64| match (usize::try_from(i), usize::try_from(j)) {
                 (Ok(i), Ok(j)) => self.known.has(i, j),
@@ -385,32 +454,82 @@ impl SeenFloor {
 
     /// As células `fresh` com o centro em terreno difícil.
     fn difficult(&self, players: &Map, fresh: &[usize]) -> Vec<bool> {
-        let columns = self.known.columns();
+        // falta conferir: a que já se sabe difícil sai
+        let mut open = self.marked(fresh);
+        let mut hard = vec![false; self.cells.len()];
+        for poly in players.difficult() {
+            for c in self.inside(&open, &poly) {
+                (open[c], hard[c]) = (false, true);
+            }
+        }
+        hard
+    }
+
+    /// A altura do teto no centro das células `fresh`, em ordem: a da última região com teto, como em [`Map::ceiling_at`].
+    fn over_fresh(&self, players: &Map, fresh: &[usize]) -> Vec<Option<i32>> {
+        if !players.has_ceiling() {
+            return vec![None; fresh.len()];
+        }
+        let mut open = self.marked(fresh);
+        let mut over = vec![None; self.cells.len()];
+        for r in players.regions().iter().rev() {
+            let Some(z) = r.ceiling() else {
+                continue;
+            };
+            for c in self.inside(&open, r.points()) {
+                (open[c], over[c]) = (false, Some(z));
+            }
+        }
+        fresh.iter().map(|&c| over[c]).collect()
+    }
+
+    /// Um sim em cada célula de `fresh`.
+    fn marked(&self, fresh: &[usize]) -> Vec<bool> {
         let mut open = vec![false; self.cells.len()];
         for &c in fresh {
             open[c] = true;
         }
-        let mut hard = vec![false; self.cells.len()];
-        // de região em região, só as células da caixa dela: com muitas regiões, cada célula olhar todas custa demais
-        for poly in players.difficult() {
-            let range = |of: fn(&Point) -> i32| {
-                let cell = |cm: i32| usize::try_from(cm.max(0) / CELL_CM).unwrap_or(0);
-                let (low, high) = (poly.iter().map(of).min(), poly.iter().map(of).max());
-                cell(low.unwrap_or(0))..cell(high.unwrap_or(0)) + 1
-            };
-            let across = range(|p| p.x());
-            for j in range(|p| p.y()) {
-                for i in across.start..across.end.min(columns) {
-                    let c = j * columns + i;
-                    if !open.get(c).is_some_and(|&o| o) || hard[c] {
-                        continue;
-                    }
-                    let center = self.known.center(i, j);
-                    hard[c] = center.is_some_and(|p| point_in_polygon(p, &poly));
+        open
+    }
+
+    /// As células de `open` com o centro no polígono. Só olha as da caixa dele: com muitas regiões, cada célula olhar todas custa
+    /// demais.
+    fn inside(&self, open: &[bool], poly: &[Point]) -> Vec<usize> {
+        let columns = self.known.columns();
+        let range = |of: fn(&Point) -> i32| {
+            let cell = |cm: i32| usize::try_from(cm.max(0) / CELL_CM).unwrap_or(0);
+            let (low, high) = (poly.iter().map(of).min(), poly.iter().map(of).max());
+            cell(low.unwrap_or(0))..cell(high.unwrap_or(0)) + 1
+        };
+        let across = range(|p| p.x());
+        let mut out = Vec::new();
+        for j in range(|p| p.y()) {
+            for i in across.start..across.end.min(columns) {
+                let c = j * columns + i;
+                let center = || self.known.center(i, j);
+                if open.get(c).is_some_and(|&o| o)
+                    && center().is_some_and(|p| point_in_polygon(p, poly))
+                {
+                    out.push(c);
                 }
             }
         }
-        hard
+        out
+    }
+
+    /// Põe o teto `over` sobre as células novas `fresh`.
+    fn raise(&mut self, fresh: &[usize], over: &[Option<i32>]) {
+        if self.ceilings.is_empty() {
+            if over.iter().all(Option::is_none) {
+                return;
+            }
+            self.ceilings = vec![None; self.cells.len()].into_boxed_slice();
+        }
+        for (&c, &z) in fresh.iter().zip(over) {
+            if let Some(slot) = self.ceilings.get_mut(c) {
+                *slot = z;
+            }
+        }
     }
 
     /// As alturas dos muros com chão visto encostado.
@@ -485,7 +604,7 @@ impl SeenFloor {
     pub(super) fn from_parts(
         known: KnownFloor,
         planes: &[Plane],
-        runs: &[(usize, u32)],
+        (runs, over): (&[(usize, u32)], &[CeilingRun]),
         edges: Vec<[i32; 4]>,
         walls: Vec<WallHeights>,
     ) -> Option<Self> {
@@ -506,7 +625,7 @@ impl SeenFloor {
         if named != planes.len() || once.list != planes || !planes.iter().all(|p| p.is_reduced()) {
             return None;
         }
-        let mut cells = vec![0; known.total()];
+        let mut cells = vec![0; known.total()].into_boxed_slice();
         let mut runs = runs.iter();
         let (mut left, mut value) = (0, 0);
         for (c, slot) in cells.iter_mut().enumerate() {
@@ -520,14 +639,29 @@ impl SeenFloor {
             left -= 1;
             *slot = value;
         }
-        let out = Self {
+        let mut out = Self {
             known,
             planes: planes.to_vec(),
             cells,
+            ceilings: Box::default(),
             edges,
             walls,
         };
+        if !over.is_empty() {
+            let seen = out.seen_cells();
+            out.raise(&seen, &unroll(over, seen.len())?);
+            // a lista sem teto nenhum não se escreve
+            if out.ceilings.is_empty() {
+                return None;
+            }
+        }
         (left == 0 && runs.next().is_none() && out.in_order()).then_some(out)
+    }
+
+    /// As células vistas, em ordem.
+    fn seen_cells(&self) -> Vec<usize> {
+        let all = 0..self.cells.len();
+        all.filter(|&c| self.known.bit(c)).collect()
     }
 
     fn in_order(&self) -> bool {
@@ -563,6 +697,7 @@ impl SeenFloor {
             cells,
             planes: planes.list,
             runs,
+            ceilings: ceiling_runs(fresh.iter().map(|&c| new.over(c))),
             edges: new.edges.iter().filter(is_new).copied().collect(),
             walls: (self.walls != new.walls).then(|| new.walls.clone()),
             at,
@@ -591,6 +726,9 @@ impl SeenFloor {
         };
         if !cells.is_empty() {
             out.fill(&spread(&cells, &gain.planes, &gain.runs)?);
+        }
+        if !gain.ceilings.is_empty() {
+            out.raise(&cells, &unroll(&gain.ceilings, cells.len())?);
         }
         out.edges.extend(&gain.edges);
         out.edges.sort_unstable();
@@ -633,6 +771,20 @@ impl SeenFloor {
             c.u32(len(w.wall))
                 .i32(w.base.unwrap_or(i32::MIN))
                 .i32(w.top.unwrap_or(i32::MAX));
+        }
+    }
+
+    /// Os bytes do teto no hash da vista, depois de todo o resto e só quando se viu algum: a marca 4, quantas faixas (`u32`), e de cada
+    /// uma quantas células (`u32`) e a altura (`i32`, o menor do tipo sem teto).
+    pub(super) fn write_ceilings(&self, c: &mut Canonical) {
+        let len = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        let runs = self.ceiling_runs();
+        if runs.is_empty() {
+            return;
+        }
+        c.u8(4).u32(len(runs.len()));
+        for (n, z) in runs {
+            c.u32(len(n)).i32(z.unwrap_or(i32::MIN));
         }
     }
 }
@@ -709,7 +861,7 @@ mod tests {
                     last.0 += left;
                 }
             }
-            let short = SeenFloor::from_parts(known.clone(), &planes, &runs, Vec::new(), Vec::new());
+            let short = SeenFloor::from_parts(known.clone(), &planes, (&runs, &[]), Vec::new(), Vec::new());
             proptest::prop_assert_eq!(short, cell_by_cell(known, &planes, &runs));
         }
     }
@@ -769,11 +921,13 @@ mod tests {
             ("faixa sobrando", &[flat(0)], &[(6, 0), (1, 1)], false),
         ];
         for (why, planes, runs, reads) in cases {
-            let read = SeenFloor::from_parts(known.clone(), planes, runs, Vec::new(), Vec::new());
+            let read =
+                SeenFloor::from_parts(known.clone(), planes, (runs, &[]), Vec::new(), Vec::new());
             assert_eq!(read.is_some(), reads, "{why}");
             assert_eq!(read, cell_by_cell(known.clone(), planes, runs), "{why}");
         }
-        let long = SeenFloor::from_parts(known, &[flat(0)], &[(7, 0)], Vec::new(), Vec::new());
+        let long =
+            SeenFloor::from_parts(known, &[flat(0)], (&[(7, 0)], &[]), Vec::new(), Vec::new());
         assert_eq!(long, None, "faixa mais longa que o visto");
     }
 

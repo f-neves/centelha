@@ -267,14 +267,14 @@ export async function checkTallWall({ page, kit, problem }) {
   return 'o muro de 7 m';
 }
 
-/** O que a tela do jogador de quem escala abre: o mapa com teto, e o de agora, em que o teto não chega. O teste `the_player_climbs_a_secret_as_a_wall` o grava. */
+/** O que a tela do jogador de quem escala abre: o de antes, com o teto no mapa, e o de agora, em que ele chega com o chão visto. O teste `the_player_climbs_a_secret_as_a_wall` o grava. */
 export const PLAYER_CLIMBS = JSON.parse(readFileSync(new URL('../../crates/centelha-grid-view/tests/fixtures/sobe.json', import.meta.url), 'utf8'));
 
 /** A tela do jogador: o caminho pela parede, e o pedido que sai dele. `plays` dá os pedidos que o servidor recebeu. */
 export async function checkPlayerClimb({ page, kit, ceiling, plays, problem }) {
   await kit.choose(page, 1);
   const got = await shownButtons((p, text) => p.eval(text), page, 'jogador');
-  const want = ceiling ? ['na-parede', 'no-teto', 'tracar'] : ['na-parede', 'tracar'];
+  const want = ['na-parede', 'no-teto', 'tracar'];
   if (q(got) !== q(want)) problem(`os botões do jogador: ${q(got)}, e não ${q(want)}`);
   await kit.press(page, 'na-parede');
   const at = await kit.seek(page, 'muro(0)', (s) => s.muro === 0);
@@ -285,5 +285,5 @@ export async function checkPlayerClimb({ page, kit, ceiling, plays, problem }) {
   for (let i = 0; i < 100 && plays().length === was; i += 1) await kit.frame(page);
   const sent = plays().at(-1)?.body;
   if (plays().length !== was + 1 || !sent?.includes('parede')) problem(`o pedido do jogador: ${q(sent)}`);
-  return `o jogador na parede${ceiling ? ', com teto' : ''}`;
+  return `o jogador na parede, com o teto ${ceiling ? 'no mapa' : 'na vista'}`;
 }
