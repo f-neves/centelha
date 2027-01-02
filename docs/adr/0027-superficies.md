@@ -1,13 +1,13 @@
 # 0027 · As superfícies: fogo, óleo, gelo e água
 
-Data: 02/01/2027. Estado: proposto. Nada disto entra no código antes da peça comprida (ADR 0026).
+Data: 02/01/2027. Estado: aceito em 02/01/2027, por construir. O autor respondeu com o recomendado; só o dano definitivo do fogo segue em aberto. Nada disto entra no código antes da peça comprida (ADR 0026).
 
 ## Contexto
 
 O chão do tabuleiro tem altura e terreno difícil, e mais nada. O autor quer que o cenário participe da luta, e decidiu em 01/01/2027:
 
 - **Fogo:** quem entra ou fica pega "Em chamas", 3 de dano a cada 6 Ticks até apagar. **O dano não é definitivo.** O fogo só passa sozinho para o óleo encostado.
-- **Óleo e gelo:** terreno difícil, com teste para não cair só ao correr. O óleo pega fogo.
+- **Óleo e gelo:** terreno difícil, com teste para não cair só ao correr. O óleo pega fogo. A exceção é o gelo do sopro do dragão-branco-jovem (seção 4).
 - **Água:** apaga o fogo e "Em chamas". Eletrificada, só quando uma Arte disser.
 - **Duração:** o Mestre ou a Arte diz os Ticks; sem isso, fica até alguém tirar.
 
@@ -37,7 +37,7 @@ O chão do tabuleiro tem altura e terreno difícil, e mais nada. O autor quer qu
 | fogo | gelo | fogo; quem quiser o gelo derretido pinta água |
 | qualquer outra | qualquer outra | a que chegou |
 
-No fechar do Tick, o óleo encostado num quadro em chamas pega fogo, até 1 m por Tick (pergunta 3).
+No fechar do Tick, o óleo encostado num quadro em chamas pega fogo, até 1 m por Tick (resposta 3).
 
 ### 3. O fogo e o dano
 
@@ -55,13 +55,15 @@ No fechar do Tick, o óleo encostado num quadro em chamas pega fogo, até 1 m po
 - a ação *Equilibrar-se*, para terreno instável, rola Destreza + Atletismo, secundária Equilíbrio (Corpo e Movimento), sem dar a Dificuldade deste caso;
 - na descida íngreme, correr ou investir soma 5 à Dificuldade, e o chão com gelo soma 5. Quem falha fica Caído onde pisou, e o movimento acaba (Corpo e Movimento). É uma regra de rampa, usada aqui por semelhança.
 
-**A proposta** (perguntas 1 e 2): Destreza + Atletismo, secundária Equilíbrio, **Dificuldade 10**, uma vez ao entrar na superfície, só correndo ou investindo. Quem falha fica Caído onde pisou, e o movimento acaba. O 10 é proposta, e não número do livro: são os dois acréscimos da descida.
+**A regra** (respostas 1 e 2): Destreza + Atletismo, secundária Equilíbrio, **Dificuldade 10**, uma vez ao entrar na superfície, só correndo ou investindo. Quem falha fica Caído onde pisou, e o movimento acaba. O 10 é decisão do autor, e não número do livro: são os dois acréscimos da descida.
 
 **Como corre:** o motor não rola. Quem conduz a peça rola: o jogador pela sua, o Mestre pelos NPCs.
 
 1. **A superfície que o grupo conhece no caminho:** a tela pede o teste junto com a ordem, e o resultado vai nela. Sem o resultado, a ordem é recusada.
 2. **A que o grupo não conhece:** a ordem é aceita como qualquer outra. A peça para ao entrar, e o teste se pede ali. Passou: segue no Tick seguinte, sem novo teste nessa superfície. Falhou: cai pelo gesto do ADR 0020.
 3. Os quadros encostados do mesmo tipo são uma superfície só, para contar "uma vez ao entrar".
+
+**O gelo do sopro do dragão-branco-jovem** (resposta 5) pede o teste também a quem só anda, e só no Tick seguinte ao sopro. Depois, é gelo como os outros. Na primeira versão quem pinta é o Mestre, e ele marca ali que o gelo é do sopro. Essa marca fica guardada com os quadros até o fim daquele Tick.
 
 ### 5. Quem conta e quem não conta
 
@@ -79,13 +81,14 @@ O fogo não ilumina, não faz fumaça e não tapa a visão. Escuro e luz vêm de
 **O que vem da ficha:**
 
 1. **Imune ao fogo não pega "Em chamas".** Vale a ficha de hoje, em `elementos.imunidades`, com o tipo `fogo`: são 29 criaturas. Não há marca nova. A resistência não conta aqui.
-2. **Quem ignora terreno difícil** leva uma marca nova na ficha, que diz em qual: `todo`, `pantano` ou `gelo`. Hoje só o texto das habilidades o diz:
+2. **Quem ignora terreno difícil** leva uma marca nova na ficha, que diz em qual: `todo`, `pantano` ou `gelo`. Hoje só o texto das habilidades o diz, e em sete criaturas nem ele:
 
 | Criatura | Marca | O que a ficha diz |
 |---|---|---|
 | marilith | `todo` | desliza sem perder deslocamento em terreno difícil |
 | boggard | `pantano` | a lama, a água rasa e a vegetação do pântano não o atrasam |
 | dragão-branco-jovem | `gelo` | anda, corre e luta no gelo e na neve sem penalidade e sem cair |
+| lobo-do-inverno, yeti, linnorm-do-gelo, golem-de-gelo, gigante-do-gelo, diabo-de-gelo e urso-polar | `gelo` | nada: é decisão do autor (resposta 4) |
 
    - `gelo` tira o passo pela metade e também o teste. `todo` e `pantano` tiram só o passo: a ficha não fala em cair.
    - `pantano` só age quando o terreno difícil disser de que tipo é, o que o mapa ainda não faz. Até lá, o Mestre julga.
@@ -153,11 +156,14 @@ A página nova funciona com a função antiga: só oferece pintar quando a funç
 - Na tela: com o aviso do dano aberto, Enter e Espaço não o aplicam sem o Mestre ir até o botão.
 - O Tick cheio dentro dos 256 KiB e dos 600 ms.
 
-## Perguntas ao autor, com a recomendação
+## As respostas do autor (02/01/2027)
 
-1. **Que teste se faz ao correr no óleo ou no gelo?** Destreza + Atletismo (Equilíbrio), Dificuldade 10, uma vez ao entrar; quem falha fica Caído onde pisou.
-2. **Investir conta como correr nesse teste?** Sim, como na descida íngreme.
-3. **Com que velocidade o fogo anda pelo óleo?** 1 m por Tick.
-4. **Qual é o dano definitivo do fogo, e a Absorção desconta?** Sem pressa: só trava a fatia 5. Até lá, 3 direto.
-5. **Quem mais anda no gelo sem penalidade e sem cair?** Lobo-do-inverno, yeti, linnorm-do-gelo, golem-de-gelo, gigante-do-gelo, diabo-de-gelo e urso-polar. Hoje a ficha deles não diz nada.
-6. **O gelo do sopro do dragão-branco-jovem derruba também quem só anda?** Sim, como exceção dele, só no Tick seguinte ao sopro: a ficha pede Equilíbrio a quem atravessa, sem falar em correr.
+1. **O teste ao correr no óleo ou no gelo:** Destreza + Atletismo (Equilíbrio), Dificuldade 10, uma vez ao entrar. Quem falha fica Caído onde pisou.
+2. **Investir conta como correr** nesse teste, como na descida íngreme.
+3. **O fogo anda 1 m por Tick** pelo óleo.
+4. **Também andam no gelo sem penalidade e sem cair:** lobo-do-inverno, yeti, linnorm-do-gelo, golem-de-gelo, gigante-do-gelo, diabo-de-gelo e urso-polar.
+5. **O gelo do sopro do dragão-branco-jovem derruba também quem só anda.** É exceção dele, só no Tick seguinte ao sopro.
+
+## Em aberto
+
+**O dano definitivo do fogo, e se a Absorção desconta.** Só trava a fatia 5. Até lá, 3 direto, marcado como provisório.
