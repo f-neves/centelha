@@ -65,7 +65,7 @@ import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkPull, checkTrace } from './p2-tracar-caminho.mjs';
 import { LIST, WOLF, XORN, photograph, pictureRequests } from './p2-imagem-na-peca.mjs';
 import { checkMenu } from './p2-menu.mjs';
-import { PLAYER_HOLDS, checkHoldMarks, checkHolds } from './p2-apoios.mjs';
+import { PLAYER_CLIMBS, PLAYER_HOLDS, checkHoldMarks, checkHolds, checkPlayerClimb } from './p2-apoios.mjs';
 import { checkPlayerBlow, checkPlayerObjects } from './p2-objetos.mjs';
 import { checkWindow } from './p2-passar-pela-janela.mjs';
 import { checkStrike } from './p2-golpear-porta.mjs';
@@ -1039,7 +1039,13 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const seen = await checkHolds({ page, kit, heights: ['parede 2,5 m', 'teto 3 m'], ids: [1], screen: 'jogador', problem });
     for (const id of [2, 3]) await kit.seekPiece(page, id);
     const gone = await table(2, 43, at(1));
-    return gone.page ? `${seen}, ${await checkHoldMarks({ page: gone.page, problem })}` : '';
+    const marks = gone.page ? await checkHoldMarks({ page: gone.page, problem }) : '';
+    const climbs = [];
+    for (const [i, { mapa: map, vista, hash_visao }] of PLAYER_CLIMBS.entries()) {
+      const { c, page: up } = await table(3 + i, 43, { vista: JSON.stringify(vista), hash_visao, mapa: { m: 1, a: 0, t: JSON.stringify(map) } });
+      if (up) climbs.push(await checkPlayerClimb({ page: up, kit: playerGestures({ problem }), ceiling: i === 0, plays: () => c.plays, problem }));
+    }
+    return [seen, marks, ...climbs].join(', ');
   }
 
   if (viewer === 'objetos') {

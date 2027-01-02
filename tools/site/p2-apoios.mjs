@@ -172,3 +172,118 @@ export async function checkHoldMarks({ page, problem }) {
   await shot(page, 'marcas');
   return 'as marcas no alto';
 }
+
+/** Um salão de 7 m de teto: um muro sem topo no meio, uma criatura nele e uma pessoa atrás. */
+export const TALL_MAP = q({
+  version: 7, nome: 'Salão alto', fonte: 'Centelha', licenca: 'x', largura: 1200, altura: 1000,
+  regioes: [{ tipo: 'piso', pontos: [[0, 0], [1200, 0], [1200, 1000], [0, 1000]], teto: 700 }],
+  beiras: [],
+  muros: [{ de: [200, 500], ate: [1000, 500], espessura: 20, tapa: true }],
+});
+export const tallEvents = (body) => {
+  const escalada = { batalha: 200, arranque: 0, corrida: 0, teto: true };
+  const apoio = { em: 'parede', muro: 0, lado: 'direita', s: 400, z: 500, direcao: [0, 1] };
+  return q([
+    { tipo: 'colocada', peca: 1, corpo: { ...body, pos: [600, 380], lado: 0, dono: 7 } },
+    { tipo: 'colocada', peca: 2, corpo: { ...body, pos: [600, 700], raio: 60, lado: 1, dono: 'mestre', altura: 40, escalada } },
+    { tipo: 'reposicionada', peca: 2, destino: [600, 570], apoio },
+  ].map((e, i) => ({ v: 1, seq: i + 1, ...e })));
+};
+
+/** O clique de quem escala em `at`: o aviso, a busca e o caminho à espera. Devolve o que se diz dele. */
+const findWay = async ({ page, kit, until, at, by, what, problem }) => {
+  await kit.tap(page, at);
+  const done = `(() => { const s = JSON.parse(window.${kit.api}.estado()).escalar; return s.plano !== null && !s.procurando; })()`;
+  await until(page, done, 10000);
+  const plan = (await kit.state(page)).escalar.plano;
+  if (!plan?.startsWith(by) || !/: \d+(,\d)? m, \d+ Ticks? no passo de Batalha$/.test(plan)) problem(`${what}: ${q(plan)}, e não ${q(by)}`);
+  return plan;
+};
+const shownButtons = (ev, page, side) => ev(page, `['na-parede', 'no-teto', 'tracar'].filter((w) => !document.getElementById('${side}-' + w).hidden)`);
+
+/** A sala do `holdsEvents` com a luta aberta: o clique no teto, na parede e no chão, a ordem e a linha dela; e quem não escala, como sempre. */
+export async function checkMasterClimb({ page, kit, problem }) {
+  const { ev, until, state, settle, press, tap, seek } = kit;
+  const ask = async () => JSON.parse((await state(page)).intencoes.at(-1) ?? 'null');
+  const buttons = async (what, want) => {
+    const got = await shownButtons(ev, page, 'mesa');
+    if (q(got) !== q(want)) problem(`os botões ${what}: ${q(got)}, e não ${q(want)}`);
+  };
+  await kit.show(page);
+  await kit.choose(page, 4);
+  await buttons('fora da luta', ['tracar']);
+  await ev(page, `centelhaMesa.mandar(${q(q({ v: 1, tipo: 'iniciativa', rolagens: [1, 2, 3, 4].map((peca) => ({ peca, iniciativa: 12, d6: peca })) }))})`);
+  await settle(page);
+  await kit.choose(page, 1);
+  await buttons('de quem não escala', ['tracar']);
+  await kit.choose(page, 4);
+  await buttons('de quem está no teto', ['na-parede', 'no-teto']);
+  // o teto, pelo chão debaixo dele: o segundo clique no mesmo lugar manda
+  await press(page, 'mesa-no-teto');
+  const over = await seek(page, 'tela(250, 600)', (s) => s.chao !== null);
+  await findWay({ page, kit, until, at: over, by: 'Pelo teto: ', what: 'o clique no teto', problem });
+  await shot(page, 'teto-caminho');
+  await tap(page, over);
+  await settle(page);
+  let order = await ask();
+  if (order?.tipo !== 'ordem' || order.peca !== 4 || !q(order).includes('teto')) problem(`a ordem pelo teto: ${q(order)}`);
+  if ((await state(page)).escalar.modo !== null) problem('o botão do teto ficou ligado depois da ordem');
+  await shot(page, 'teto-ordem');
+  // a parede, acima do desenho de sempre, e o botão que manda
+  await kit.choose(page, 2);
+  await press(page, 'mesa-na-parede');
+  await kit.frame(page);
+  await shot(page, 'parede-modo');
+  const wall = await seek(page, 'muro(0)', (s) => s.muro === 0);
+  await findWay({ page, kit, until, at: wall, by: 'Pela parede: ', what: 'o clique na parede', problem });
+  await shot(page, 'parede-caminho');
+  await kit.escape(page);
+  let now = await state(page);
+  if (now.escalar.plano !== null || now.escalar.modo !== 'parede') problem(`o Esc com o caminho: ${q(now.escalar)}`);
+  await findWay({ page, kit, until, at: wall, by: 'Pela parede: ', what: 'o clique de novo', problem });
+  await press(page, 'mesa-ir');
+  await settle(page);
+  order = await ask();
+  if (order?.tipo !== 'ordem' || order.peca !== 2 || !q(order).includes('parede')) problem(`a ordem pela parede: ${q(order)}`);
+  // da parede ao chão, sem botão nenhum
+  await kit.choose(page, 3);
+  const floor = await seek(page, 'tela(800, 600)', (s) => s.sob === null && s.chao !== null);
+  await findWay({ page, kit, until, at: floor, by: 'Pela parede: ', what: 'o clique no chão', problem });
+  await shot(page, 'descida-caminho');
+  await kit.escape(page);
+  now = await state(page);
+  if (now.escalar.plano !== null) problem('o Esc não largou o caminho');
+  return 'o clique no teto, na parede e no chão';
+}
+
+/** O muro alto com alguém nele: o que há atrás ainda se vê, e a pessoa se escolhe através da parte que subiu. */
+export async function checkTallWall({ page, kit, problem }) {
+  await kit.show(page);
+  await kit.choose(page, 2);
+  await shot(page, 'muro-alto');
+  await kit.choose(page, 1);
+  await shot(page, 'muro-alto-atras');
+  if ((await kit.state(page)).escolhida !== 1) problem('a pessoa atrás do muro alto não se escolhe');
+  return 'o muro de 7 m';
+}
+
+/** O que a tela do jogador de quem escala abre: o mapa com teto, e o de agora, em que o teto não chega. O teste `the_player_climbs_a_secret_as_a_wall` o grava. */
+export const PLAYER_CLIMBS = JSON.parse(readFileSync(new URL('../../crates/centelha-grid-view/tests/fixtures/sobe.json', import.meta.url), 'utf8'));
+
+/** A tela do jogador: o caminho pela parede, e o pedido que sai dele. `plays` dá os pedidos que o servidor recebeu. */
+export async function checkPlayerClimb({ page, kit, ceiling, plays, problem }) {
+  await kit.choose(page, 1);
+  const got = await shownButtons((p, text) => p.eval(text), page, 'jogador');
+  const want = ceiling ? ['na-parede', 'no-teto', 'tracar'] : ['na-parede', 'tracar'];
+  if (q(got) !== q(want)) problem(`os botões do jogador: ${q(got)}, e não ${q(want)}`);
+  await kit.press(page, 'na-parede');
+  const at = await kit.seek(page, 'muro(0)', (s) => s.muro === 0);
+  await findWay({ page, kit, until: kit.until, at, by: 'Pela parede: ', what: 'o clique do jogador na parede', problem });
+  await shot(page, `jogador-parede-${ceiling ? 'teto' : 'agora'}`);
+  const was = plays().length;
+  await kit.press(page, 'ir');
+  for (let i = 0; i < 100 && plays().length === was; i += 1) await kit.frame(page);
+  const sent = plays().at(-1)?.body;
+  if (plays().length !== was + 1 || !sent?.includes('parede')) problem(`o pedido do jogador: ${q(sent)}`);
+  return `o jogador na parede${ceiling ? ', com teto' : ''}`;
+}

@@ -79,6 +79,15 @@ pub(super) struct At {
     pub(super) shift: bool,
 }
 
+/// O chão em `at`, para o Enter do teclado.
+pub(super) fn floor_hit(at: Point) -> Hit {
+    Hit::Floor {
+        x_cm: at.x(),
+        z_cm: at.y(),
+        y: 0.0,
+    }
+}
+
 impl From<&PointerEvent> for At {
     fn from(e: &PointerEvent) -> Self {
         Self {
@@ -232,7 +241,7 @@ pub(super) struct Stage {
     pub(super) scene: Scene,
     /// O número da peça de cada índice da cena.
     pub(super) ids: Vec<u32>,
-    cam: Camera,
+    pub(super) cam: Camera,
     /// Com a gaveta aberta, a câmera de antes e a que trouxe a peça escolhida para o que sobrou do tabuleiro.
     lent: Option<(Camera, Camera)>,
     /// As ilustrações das peças.
@@ -242,7 +251,7 @@ pub(super) struct Stage {
     chained: bool,
     pub(super) dirty_inst: bool,
     /// O objeto sob o ponteiro é outro: os muros se desenham de novo.
-    dirty_walls: bool,
+    pub(super) dirty_walls: bool,
     /// A peça que saiu da parede ou do teto antes da resposta da mesa: o lugar e o apoio, se ela voltar.
     #[cfg(feature = "mestre")]
     off: Option<(usize, (i32, i32), crate::perch::Perch)>,
@@ -258,7 +267,9 @@ pub(super) struct Stage {
     /// O Shift está apertado: o clique no chão poria um ponto de passagem, e o da porta a fecharia depressa.
     pub(super) shift: bool,
     /// Onde o ponteiro parou, enquanto o alvo é o dele, e não o do teclado.
-    last: Option<At>,
+    pub(super) last: Option<At>,
+    /// O clique na parede e no teto.
+    pub(super) climb: super::climb::Climb,
     /// A peça sob o ponteiro e o botão dela: ver [`Stage::hold`].
     held: Cell<Option<Area>>,
     /// O muro sob o ponteiro.
@@ -372,6 +383,7 @@ impl Stage {
             goal: None,
             shift: false,
             last: None,
+            climb: super::climb::Climb::default(),
             held: Cell::new(None),
             wall: None,
             told: Vec::new(),
@@ -521,12 +533,17 @@ impl Stage {
         }
     }
 
-    /// O que está sob o ponteiro. Com `floor_only`, só o chão: o cartão de uma peça na frente não tapa o lugar.
-    pub(super) fn pick_at(&self, at: At, floor_only: bool) -> Option<Hit> {
+    /// O raio da câmera pelo ponteiro.
+    pub(super) fn ray(&self, at: At) -> Option<crate::camera::Ray> {
         let (w, h) = (self.css.0.max(1.0), self.css.1.max(1.0));
         let x = (2.0 * at.x / w - 1.0) as f32;
         let y = (1.0 - 2.0 * at.y / h) as f32;
-        let ray = self.cam.ray(x, y)?;
+        self.cam.ray(x, y)
+    }
+
+    /// O que está sob o ponteiro. Com `floor_only`, só o chão: o cartão de uma peça na frente não tapa o lugar.
+    pub(super) fn pick_at(&self, at: At, floor_only: bool) -> Option<Hit> {
+        let ray = self.ray(at)?;
         if floor_only {
             let t = self
                 .scene
@@ -1151,7 +1168,7 @@ impl Stage {
     }
 
     /// Desenha o caminho achado no chão, ou a base da peça que está para entrar.
-    pub(super) fn show_route(&mut self) {
+    pub(super) fn show_route(&mut self, map: &centelha_grid::map::Map) {
         #[cfg(feature = "mestre")]
         if let Some((at, radius, fits)) = self.base {
             let line = self.scene.ring((at.x(), at.y()), radius);
@@ -1163,6 +1180,14 @@ impl Stage {
             let kinds = vec![kind; line.len()];
             self.scene.path.clear();
             let (bytes, n) = crate::mesh::path(&line, &kinds, 0.04);
+            if let Some(r) = self.r.as_mut() {
+                r.set_path(&bytes.0, n);
+            }
+            return;
+        }
+        if let Some(line) = self.climb_line(map) {
+            self.scene.path = line.iter().map(|b| b.at).collect();
+            let (bytes, n) = crate::mesh::bends(&line, 0.12);
             if let Some(r) = self.r.as_mut() {
                 r.set_path(&bytes.0, n);
             }
@@ -1222,8 +1247,12 @@ impl Stage {
             scene.lit_thing = self.scene.lit_thing;
         }
         // o muro sobe e desce com quem está nele
-        let tall = |s: &Scene| s.walls.iter().map(|w| w.height).collect::<Vec<_>>();
+        let tall = |s: &Scene| {
+            let up = |i| s.raised.get(i).copied().unwrap_or(0.0);
+            (0..s.walls.len()).map(up).collect::<Vec<_>>()
+        };
         self.dirty_walls |= tall(&self.scene) != tall(&scene);
+        self.new_scene();
         #[cfg(feature = "mestre")]
         {
             self.off = None;
@@ -1463,6 +1492,13 @@ impl Stage {
     /// O ponto do chão em `cm`, em pixels do canvas.
     pub(super) fn floor(&self, cm: (i32, i32)) -> Option<(f64, f64)> {
         let (x, y) = self.cam.project(self.scene.foot(cm))?;
+        Some(self.px(x, y))
+    }
+
+    /// O ponto `(x, altura, z)`, em cm, em pixels do canvas.
+    pub(super) fn spot(&self, (x, y, z): (i32, i32, i32)) -> Option<(f64, f64)> {
+        let m = |v: i32| v as f32 / 100.0;
+        let (x, y) = self.cam.project(Vec3::new(m(x), m(y), m(z)))?;
         Some(self.px(x, y))
     }
 

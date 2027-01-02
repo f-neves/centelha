@@ -179,6 +179,31 @@ pub fn pick(scene: &Scene, ray: &Ray, eye: Eye) -> Option<Hit> {
     best.map(|(_, h)| h)
 }
 
+/// O que se acha quando se escolhe um lugar na parede: a peça ou o muro, contada a parte dele que subiu ([`Scene::raised`]), com o ponto do
+/// muro. Nada, se o raio não bate em nenhum dos dois.
+#[cfg(feature = "mesa")]
+pub fn pick_wall(scene: &Scene, ray: &Ray, eye: Eye) -> Option<(Hit, Vec3)> {
+    let pieces = scene.pieces.iter().enumerate();
+    let pieces = pieces.filter_map(|(i, p)| {
+        Some((
+            ray_card(ray, p.card(eye), p.width, p.height)?,
+            Hit::Piece(i),
+        ))
+    });
+    let walls =
+        (0..scene.walls.len()).filter_map(|i| Some((wall_at(scene, ray, i)?, Hit::Wall(i))));
+    let (t, hit) = pieces.chain(walls).min_by(|a, b| a.0.total_cmp(&b.0))?;
+    Some((hit, ray.at(t)))
+}
+
+/// A distância até o muro `i`, contada a parte que subiu.
+#[cfg(feature = "mesa")]
+pub fn wall_at(scene: &Scene, ray: &Ray, i: usize) -> Option<f32> {
+    let parts = [scene.drawn_wall(i), scene.risen(i)];
+    let hits = parts.iter().flatten().filter_map(|w| ray_wall(ray, w));
+    hits.min_by(f32::total_cmp)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
