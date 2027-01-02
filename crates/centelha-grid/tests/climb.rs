@@ -516,6 +516,39 @@ fn who_is_on_the_wall_bars_the_floor() {
     assert_eq!(walk(100, 140, 1), (800, 140));
 }
 
+/// Quem persegue contorna a aranha da parede só se o corpo dela chega à altura do de quem anda (ADR 0025).
+#[test]
+fn the_chase_goes_around_the_low_spider_only() {
+    let walk = |z: i32, y: i32| {
+        let mut t = Mesa::new();
+        let body = spider(700, 185);
+        t.put(3, body, Some(900));
+        t.order(3, vec![wall(0, Face::Right, &[(600, z)])]);
+        t.close();
+        assert_eq!(t.spot(3), Some((0, 600, z)));
+        let mut runner = piece(500, y, Owner::Player(7));
+        runner.pace = pace(900, 900, 900);
+        t.put(4, runner, None);
+        t.put(5, piece(840, y, Owner::Master), None);
+        let order = Order::Follow {
+            target: 5,
+            speed: 900,
+        };
+        t.act(&Intent::Order { piece: 4, order });
+        let events = t.close();
+        let path = events.iter().find_map(|e| match &e.kind {
+            EventKind::TickClosed { more, .. } => {
+                more.paths.iter().find(|w| w.0 == 4).map(|w| w.1.len())
+            }
+            _ => None,
+        });
+        (t.at(4).0 > 780, path.unwrap_or(0) > 2)
+    };
+    // alta, ela passa por baixo, em reta; baixa, dá a volta
+    assert_eq!(walk(245, 140), (true, false));
+    assert_eq!(walk(100, 140), (true, true));
+}
+
 /// Fora do chão só se anda por trechos: a rota, a porta e as outras ordens recusam, e também mirar quem está lá. O jogador ainda não pede a
 /// ordem por trechos, e quem não escala não a recebe.
 #[test]

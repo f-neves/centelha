@@ -1023,8 +1023,8 @@ fn goes_forward(start: (i32, i32), route: &[(i32, i32)], speed: i32, others: &[(
     most
 }
 
-/// Dois caminhos em que o desvio passa de 5 cm: rente a uma peça parada, que a segura a 1 ou 2 cm por Tick, e sem
-/// ninguém por perto, num trecho longo a passo curto.
+/// Um caminho em que o desvio passa de 5 cm, sem ninguém por perto: um trecho longo a passo curto. Rente a uma peça parada, que
+/// a segura a 1 ou 2 cm por Tick, a ordem acaba antes de o desvio crescer (ADR 0025).
 #[test]
 fn the_rounding_adds_up_to_a_limit() {
     let beside = goes_forward(
@@ -1034,7 +1034,7 @@ fn the_rounding_adds_up_to_a_limit() {
         &[(150, 300)],
     );
     let alone = goes_forward((500, 187), &[(416, 895)], 30, &[]);
-    assert!((5.0..6.0).contains(&beside), "{beside}");
+    assert!(beside < 2.0, "{beside}");
     assert!((5.0..6.0).contains(&alone), "{alone}");
 }
 

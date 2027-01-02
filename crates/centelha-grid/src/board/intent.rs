@@ -18,6 +18,7 @@ use std::fmt;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::chase::Minds;
 use super::climbs::{self, Rested};
 use super::floor::SeenFloor;
 use super::holds::{self, Climber, Climbing, Hold};
@@ -41,14 +42,13 @@ use crate::geometry::{
     Dir, Point, REACH_MAX, Shape, dist2_segment_segment, length_millis, lerp, prev_turn,
 };
 use crate::ground::{ClimbRefusal, Ground, JumpDown, walked_limit};
-use crate::known::KnownFloor;
 use crate::low::{fits, over_walls};
 use crate::map::{DOOR_NUMBER_MAX, DoorMake, DoorState, Map, Object, Opener, Opening, OpeningKind};
 use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
 use crate::rules::{OBJECT_MATERIAL, door_damage};
 use crate::sight::{Viewer, lying_height};
 use crate::tick::{
-    Body, Field, Order, PATH_POINTS_MAX, TICK_END, TickOutcome, passed_points, split_path,
+    Body, Chase, Field, Order, PATH_POINTS_MAX, TICK_END, TickOutcome, passed_points, split_path,
     swarm_walk,
 };
 use crate::timing::TimingPhase;
@@ -2067,7 +2067,7 @@ fn pass_now(
         ) {
             // o que o grupo ainda não viu, no chão do caminho ou na altura do peitoril: as peças que ele vê recusam antes, como
             // se ela passasse, ou a resposta contaria o que há ali
-            if floor.known.misses(&route) || floor.map.walls().get(wall) != window {
+            if floor.floor.known().misses(&route) || floor.map.walls().get(wall) != window {
                 walk(&route, window)?;
             }
             route.pop();
@@ -2624,8 +2624,8 @@ pub fn validate(
 pub(crate) struct Shown<'a> {
     /// O mapa sem o chão, com as alturas dos muros que ele já viu.
     map: &'a Map,
-    /// Por onde ele já viu o chão.
-    known: &'a KnownFloor,
+    /// O chão que ele já viu.
+    floor: &'a SeenFloor,
 }
 
 /// Das peças dadas, as que o grupo via antes da intenção.
@@ -2644,18 +2644,30 @@ pub fn validate_seen(
     intent: &Intent,
     floor: &SeenFloor,
 ) -> Result<Vec<Event>, Refusal> {
-    if role == Role::Master {
+    // do Mestre, só o que fecha o Tick ou completa uma ação olha o que o grupo viu: quem persegue desvia pelo que sabe
+    if role == Role::Master && !chases(intent) {
         return validate(board, map, role, intent);
     }
     let (_, origin) = board.doors.players_map(map);
     let shown = map.without_floor().with_wall_heights(floor, &origin);
     let group = || seen_now(board, map, Audience::Players);
     let before = |ids: &BTreeSet<u32>| seen_among(board, map, Audience::Players, ids);
-    let shown = Shown {
-        map: &shown,
-        known: floor.known(),
-    };
+    let shown = Shown { map: &shown, floor };
     validate_with(board, map, role, intent, (&group, &before), Some(shown))
+}
+
+/// Se a intenção move quem persegue: o que o grupo viu do chão diz por onde a peça dele vai (ADR 0025).
+pub(crate) fn moves_a_chaser(board: &Board, intent: &Intent) -> bool {
+    match intent {
+        Intent::CloseTick => board.orders.iter().any(|(_, o)| target(o).is_some()),
+        Intent::Complete { piece } => board.orders.get(*piece).and_then(target).is_some(),
+        _ => false,
+    }
+}
+
+/// O que move quem persegue: fechar o Tick e completar a ação.
+fn chases(intent: &Intent) -> bool {
+    matches!(intent, Intent::CloseTick | Intent::Complete { .. })
 }
 
 /// Se a [`validate_seen`] pode responder outra coisa que o [`validate`] à intenção: só o que anda ou passa por uma janela olha
@@ -2733,6 +2745,8 @@ pub(crate) fn validate_with(
     let once = OnceCell::new();
     let group: &dyn Fn() -> Seen = &|| once.get_or_init(group).clone();
     // com os objetos no lugar: o que recusa a rota do jogador é só o que ele vê ([`Known`])
+    let seen_floor = floor.map(|f| f.floor);
+    let floor = floor.filter(|_| role != Role::Master);
     let known = Known::new(board, map, role, group, floor.map(|f| f.map));
     let bare = map;
     let map = &*board.objects.furnish(map);
@@ -3155,11 +3169,11 @@ pub(crate) fn validate_with(
         }
         Intent::CloseTick => {
             master(role)?;
-            close(board, map, &ground, before)
+            close(board, (map, &ground), before, (group, seen_floor))
         }
         Intent::Complete { piece } => {
             master(role)?;
-            complete(board, map, &ground, *piece, before)?
+            complete(board, (map, &ground), *piece, before, (group, seen_floor))?
         }
         Intent::Undo { .. }
         | Intent::Restore { .. }
@@ -3897,7 +3911,14 @@ pub fn stretch(board: &Board, map: &Map, piece: u32, order: &Order) -> Option<St
 /// dele vêm os `esbarrou`, os que cabem em [`CLOSE_EVENTS_MAX`] ([`fitted`]).
 ///
 /// As ordens que não acabaram vão no `seguem` ([`goes_on`]), e a que perdeu o alvo de vista segue até a marca (a R1).
-fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<EventKind> {
+///
+/// Quem persegue com a reta barrada contorna ([`Minds`]), com o que o grupo vê (`group`) e o chão que ele já viu (`floor`).
+fn close(
+    board: &Board,
+    (map, ground): (&Map, &Ground),
+    before: Before<'_>,
+    (group, floor): (&dyn Fn() -> Seen, Option<&SeenFloor>),
+) -> Vec<EventKind> {
     let bodies: BTreeMap<u32, Body> = board.pieces.iter().map(|(&id, p)| (id, p.body())).collect();
     let paces: ById<Pace> = board.pieces.iter().map(|(&id, p)| (id, p.pace)).collect();
     let orders: BTreeMap<u32, Order> = board
@@ -3917,8 +3938,15 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
         difficult: &difficult,
         ground: Some(ground),
     };
+    let minds = Minds::new(board, (map, field), group, floor);
+    let in_line = |id: u32, a: Point, b: Point| minds.in_line(id, a, b);
     let mut out = step_with(&mut clock, &orders, &paces, &|clock, allowed| {
-        climbs::tick(board, map, (&bodies, allowed), field, clock)
+        let routes = minds.routes(&bodies, allowed, false);
+        let chase = Chase {
+            routes: &routes,
+            in_line: &in_line,
+        };
+        climbs::tick(board, map, (&bodies, allowed), field, clock, Some(chase))
     });
     let crossed = crossings(board, (map, ground), &out.tick.positions, acting(board));
     cross(board, &mut out.tick, &crossed);
@@ -3933,7 +3961,7 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
             if let Order::Climb { .. } = o {
                 return climbs::goes_on(board, (id, o), &out.tick);
             }
-            let goes = || goes_on(board, (id, o), &out.tick, field);
+            let goes = || goes_on(board, (id, o), &out.tick, field, &minds);
             match arrived(board, map, (id, o), &out.tick, (&clock, &turned)) {
                 Arrival::Not => goes(),
                 Arrival::Done => None,
@@ -4039,10 +4067,10 @@ fn risen(
 /// A ordem de parar não é o que completar, e fica: ela acaba com o Tick, como sempre.
 fn complete(
     board: &Board,
-    map: &Map,
-    ground: &Ground,
+    (map, ground): (&Map, &Ground),
     piece: u32,
     before: Before<'_>,
+    (group, floor): (&dyn Fn() -> Seen, Option<&SeenFloor>),
 ) -> Result<Vec<EventKind>, Refusal> {
     let me = board.pieces.get(piece).ok_or(Refusal::UnknownPiece)?;
     let rising = prone::is_rising(board, piece);
@@ -4059,7 +4087,8 @@ fn complete(
                 difficult: &map.difficult(),
                 ground: Some(ground),
             };
-            climbs::complete(board, map, (piece, o), &bodies, field).ok_or(Refusal::TooLong)?
+            climbs::complete(board, map, (piece, o), &bodies, field, None)
+                .ok_or(Refusal::TooLong)?
         }
         Some(o) if o.speed().min(me.pace.movement_cm) > 0 => {
             let field = Field {
@@ -4068,14 +4097,40 @@ fn complete(
                 ground: Some(ground),
             };
             let order = paced(board, piece, o);
+            let minds = Minds::new(board, (map, field), group, floor);
+            let in_line = |id: u32, a: Point, b: Point| minds.in_line(id, a, b);
             let unseen = |t| is_player(board, piece) && before(&BTreeSet::from([t])).is_empty();
             if target(o).is_some_and(unseen) {
                 let order = in_phase(board, piece, &order);
                 let orders = BTreeMap::from([(piece, order)]);
-                climbs::tick(board, map, (&bodies, &orders), field, &board.clock)
+                let chase = Chase {
+                    routes: &BTreeMap::new(),
+                    in_line: &in_line,
+                };
+                climbs::tick(
+                    board,
+                    map,
+                    (&bodies, &orders),
+                    field,
+                    &board.clock,
+                    Some(chase),
+                )
             } else {
-                climbs::complete(board, map, (piece, &order), &bodies, field)
-                    .ok_or(Refusal::TooLong)?
+                let one = BTreeMap::from([(piece, order)]);
+                let routes = minds.routes(&bodies, &one, true);
+                let chase = Chase {
+                    routes: &routes,
+                    in_line: &in_line,
+                };
+                climbs::complete(
+                    board,
+                    map,
+                    (piece, &one[&piece]),
+                    &bodies,
+                    field,
+                    Some(chase),
+                )
+                .ok_or(Refusal::TooLong)?
             }
         }
         _ => TickOutcome::default(),
@@ -4521,7 +4576,7 @@ fn in_gap(board: &Board, map: &Map, wall: usize) -> BTreeSet<u32> {
 }
 
 /// O grupo vê o que a peça `id` tenta: a de jogador, e o aliado que mostra as intenções.
-fn shows(board: &Board, id: u32) -> bool {
+pub(super) fn shows(board: &Board, id: u32) -> bool {
     is_player(board, id) || board.allies.get(id) == Some(&true)
 }
 
@@ -4532,7 +4587,8 @@ fn holds(board: &Board, id: u32, gap: &BTreeSet<u32>, seen: impl FnOnce() -> boo
 }
 
 /// Como a ordem `order` (com o passo que o fechamento usou) da peça `id` segue no Tick seguinte. `None` se acabou: a
-/// peça saltou, chegou ao fim do caminho, ou podia andar e não saiu do lugar. A que mira uma peça só acaba no salto.
+/// peça saltou, chegou ao fim do caminho, ou podia andar e não saiu do lugar, ou quase: as outras peças a deixaram andar menos de um
+/// décimo do que andaria sem elas (ADR 0025, item 5). A que mira uma peça só acaba no salto.
 /// Quem não podia andar nesta fase guarda a ordem inteira.
 ///
 /// Só lê o que o grupo vê: a ordem, a fase da peça e onde ela terminou. "Foi barrada" não serve: o passo dela pode
@@ -4542,6 +4598,7 @@ fn goes_on(
     (id, order): (u32, &Order),
     out: &TickOutcome,
     field: Field<'_>,
+    minds: &Minds<'_>,
 ) -> Option<Going> {
     if out.drops.contains_key(&id) {
         return None;
@@ -4564,7 +4621,8 @@ fn goes_on(
         }
         _ => (1, 0),
     };
-    (passed < len && (at != p.pos || passed > before)).then(|| Going::Same {
+    let held = || minds.is_held(id, &in_phase(board, id, order), at);
+    (passed < len && (at != p.pos || passed > before) && !held()).then(|| Going::Same {
         piece: id,
         passed: u32::try_from(passed).unwrap_or(u32::MAX),
     })
@@ -4613,7 +4671,7 @@ fn fitted(bumps: Vec<EventKind>, room: usize, player: &dyn Fn(u32) -> bool) -> V
 }
 
 /// A peça de jogador.
-fn is_player(board: &Board, id: u32) -> bool {
+pub(super) fn is_player(board: &Board, id: u32) -> bool {
     board
         .pieces
         .get(id)

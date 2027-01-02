@@ -10,6 +10,7 @@ export interface Cola {
   initSync(modulo: { module: BufferSource }): unknown;
   novo_combate: Motor["novo_combate"];
   intencao: Motor["intencao"];
+  intencao_vista: Motor["intencao_vista"];
   intencao_jogador_vista: Motor["intencao_jogador_vista"];
   desfazer: Motor["desfazer"];
   refazer: Motor["refazer"];
@@ -29,6 +30,7 @@ export function carregarMotor(cola: Cola, bytes: BufferSource): Motor {
   return {
     novo_combate: cola.novo_combate,
     intencao: cola.intencao,
+    intencao_vista: cola.intencao_vista,
     intencao_jogador_vista: cola.intencao_jogador_vista,
     desfazer: cola.desfazer,
     refazer: cola.refazer,

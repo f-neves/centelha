@@ -1668,6 +1668,66 @@ impl Ground {
         })
     }
 
+    /// O [`Ground::check_climb`] da reta `a-b` só no que `known` viu: a divisa com chão não visto de um dos lados não conta, nem a rampa
+    /// não vista. A resposta não depende do que há fora dele.
+    pub(crate) fn climbs_where_seen(
+        &self,
+        steps: Steps,
+        (a, b): (Point, Point),
+        known: &KnownFloor,
+    ) -> bool {
+        if self.levels.is_empty() || a == b || self.climb_block(steps, a, b).is_none() {
+            return true;
+        }
+        // cortada também nas linhas das células vistas, cada pedaço fica dentro de uma só
+        let side = i64::from(crate::known::CELL_CM);
+        let ends = [(a.x(), b.x()), (a.y(), b.y())];
+        let mut lines: Vec<Param> = Vec::new();
+        for (p, q) in ends.map(|(p, q)| (i64::from(p), i64::from(q))) {
+            let (low, high) = (p.min(q), p.max(q));
+            let inside = (low.div_euclid(side) + 1..=high.div_euclid(side)).map(|k| k * side);
+            lines.extend(inside.filter(|&v| v < high).map(|v| Param {
+                n: i128::from((v - p).abs()),
+                d: i128::from(high - low),
+            }));
+        }
+        let sw = self.sweep(a, b, &lines);
+        let seen = |w: &[Param]| {
+            let (p, q) = (w[0], w[1]);
+            let (n, d) = (p.n * q.d + q.n * p.d, 2 * p.d * q.d);
+            let cell = |(from, to): (i32, i32), count: usize| {
+                let (from, to) = (i128::from(from), i128::from(to));
+                let at = (from * d + (to - from) * n).div_euclid(d * i128::from(side));
+                usize::try_from(at).map_or(0, |at| at.min(count.saturating_sub(1)))
+            };
+            known.has(cell(ends[0], known.columns()), cell(ends[1], known.rows()))
+        };
+        let seen: Vec<bool> = sw.params.windows(2).map(seen).collect();
+        let mut from = 0;
+        for run in seen.chunk_by(|x, y| x == y) {
+            let to = from + run.len();
+            if run[0] {
+                // o corte das pontas é da divisa com o não visto: vale o nível do pedaço
+                let mut part = Sweep {
+                    params: sw.params[from..=to].to_vec(),
+                    levels: sw.levels[2 * from..=2 * to].to_vec(),
+                };
+                let last = part.levels.len() - 1;
+                if from > 0 {
+                    part.levels[0] = part.levels[1];
+                }
+                if to < seen.len() {
+                    part.levels[last] = part.levels[last - 1];
+                }
+                if self.first_refusal(0, steps, a, b, &part).is_some() {
+                    return false;
+                }
+            }
+            from = to;
+        }
+        true
+    }
+
     /// `climb_block` sem o salto.
     #[cfg(test)]
     pub(crate) fn climb_limit(&self, steps: Steps, a: Point, b: Point) -> Option<(Param, bool)> {

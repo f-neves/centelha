@@ -40,6 +40,7 @@ use crate::tick::{Body, Order};
 use objects::Objects;
 
 pub mod batch;
+mod chase;
 mod climbs;
 pub mod floor;
 mod holds;

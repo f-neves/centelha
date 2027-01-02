@@ -33,6 +33,20 @@ pub mod server {
         wire::intent(snapshot, map_json, role, intent_json)
     }
 
+    /// A `intencao` com a chave do combate e a vista guardada dos jogadores (o texto dela, `""` ou `chao`), que diz o chão que o grupo
+    /// já viu a quem persegue: o `wire::intent_seen` (ADR 0025).
+    #[wasm_bindgen(js_name = intencao_vista)]
+    pub fn intent_seen(
+        snapshot: &[u8],
+        map_json: &str,
+        role: &str,
+        intent_json: &str,
+        key_hex: &str,
+        view_json: &str,
+    ) -> String {
+        wire::intent_seen(snapshot, map_json, role, intent_json, key_hex, view_json)
+    }
+
     /// A intenção do jogador (`jogador:N`, do banco), nos números da audiência, com a chave do combate: o
     /// `wire::player_intent` (ADR 0018, item 11, fatia c5). Ao jogador vai só o campo `jogador` da resposta.
     #[wasm_bindgen(js_name = intencao_jogador)]

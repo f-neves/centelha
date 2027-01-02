@@ -220,6 +220,20 @@ impl Solid {
         }
     }
 
+    /// Visto de cima, o corpo em círculos, para quem anda no chão em `foot` com `height` cm de altura. Nada, se ele fica acima dela.
+    pub(crate) fn over_floor(&self, foot: i32, height: i32) -> Vec<(Point, i32)> {
+        if self.low >= foot.saturating_add(height) || self.high <= foot {
+            return Vec::new();
+        }
+        let middle = self.strip.and_then(|c| {
+            let sum = |v: fn(&Fine) -> i64| c.iter().map(v).sum::<i64>() / (4 * FINE);
+            let (x, y) = (sum(|q| q.0), sum(|q| q.1));
+            Point::new(i32::try_from(x).ok()?, i32::try_from(y).ok()?).ok()
+        });
+        let spots = [Some(self.pose.at), middle].into_iter().flatten();
+        spots.map(|q| (q, self.radius)).collect()
+    }
+
     /// Até onde, de cima, a peça pode tocar outra, em cm do `pos`.
     pub(crate) fn reach(body: &Body, hold: Option<Hold>) -> i64 {
         let long = if matches!(hold, Some(Hold::Wall { .. })) {

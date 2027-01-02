@@ -149,6 +149,8 @@ play('cenario-objetos-golpe');
 play('cenario-caido');
 // a de quem se fere e se cura
 play('cenario-vida');
+// a de quem persegue por um beco, no mapa dela
+play('cenario-perseguicao');
 
 // As recusas.
 for (const name of list('recusas')) {
@@ -304,6 +306,19 @@ for (const name of list('mapa-jogadores')) {
   if (p.antes === undefined && !revealed) {
     same(`${file} (mapa-jogadores.json)`, JSON.stringify(reply.mapa), playersMap);
     checked += 1;
+  }
+}
+
+// Quem persegue por um chão que o grupo não viu: o fechamento do Tick com a vista guardada.
+{
+  const pit = read('', 'mapa-fosso.json');
+  for (const name of list('chao-perseguicao')) {
+    const file = `chao-perseguicao/${name}`;
+    const text = read('chao-perseguicao', name);
+    const c = JSON.parse(text);
+    if (c.chamada !== 'intencao_vista') fail(`${file}: chamada desconhecida ${c.chamada}`);
+    const intent = JSON.stringify(c.intencao);
+    check(file, text, mesa.intencao_vista(bytes(c.instantaneo_base64), pit, c.papel, intent, c.chave, c.vista_texto));
   }
 }
 

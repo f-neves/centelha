@@ -24,7 +24,7 @@
 // refazer e o que se grava.
 
 import { deBase64 } from "./motor.ts";
-import { chaoDaVista, ErroProjecao, mapaDosJogadores, mexeNoMapa, primeiraVista, projetar } from "./projecao.ts";
+import { chaoDaVista, ErroProjecao, mapaDosJogadores, mexeNoMapa, primeiraVista, projetar, vistaRefeita } from "./projecao.ts";
 import { ErroBanco } from "./banco.ts";
 import type { Aviso, Banco, Carga, Evento, Fichas, Gravacao, Motor, Resposta, RespostaMotor, ResultadoAnexo } from "./tipos.ts";
 
@@ -656,8 +656,16 @@ export async function pedirAoMotor(
   papel: string,
   texto: string,
 ): Promise<RespostaMotor | Resposta> {
-  const pedir = (instantaneo: string) =>
-    lerMotor(deps.motor.intencao(deBase64(instantaneo), carga.mapa, papel, texto));
+  const pedir = (instantaneo: string) => {
+    const { chave, mapa, vista } = carga;
+    const estado = deBase64(instantaneo);
+    // sem a chave, a projeção recusa depois
+    if (chave === null) return lerMotor(deps.motor.intencao(estado, mapa, papel, texto));
+    // o chão que o grupo já viu diz por onde a peça dele persegue (ADR 0025)
+    const com = (v: string) => lerMotor(deps.motor.intencao_vista(estado, mapa, papel, texto, chave, v));
+    const r = com(vista ?? "");
+    return "recusa" in r && r.recusa === "vista_invalida" ? com(vistaRefeita(vista)) : r;
+  };
   const resposta = pedir(carga.instantaneo);
   if (!("recusa" in resposta) || resposta.recusa !== "instantaneo_invalido") return resposta;
   const refeito = await refazer(deps, combate, carga);
