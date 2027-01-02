@@ -94,6 +94,8 @@ pub struct Shown {
     pub text: String,
     /// Por onde ela quer ir, a partir de onde está: os pontos do caminho.
     pub way: Vec<Point>,
+    /// Por onde ela quer ir pela parede e pelo teto, desde onde está, em cm: `(x, altura, z)`.
+    pub climb: Vec<(i32, i32, i32)>,
     /// A peça que ela mira: a linha vai até onde ela está na tela.
     pub target: Option<u32>,
     /// Quem olha pode mandar parar.
@@ -142,7 +144,6 @@ pub fn shown(
         let (way, target) = match order {
             Order::GoAlong { path, .. } | Order::Use { path, .. } => (path.clone(), None),
             Order::GoTo { dest, .. } => (vec![*dest], None),
-            // a linha na parede e no teto vem com a tela deles
             Order::Climb { .. } => (Vec::new(), None),
             Order::Follow { target, .. } | Order::Approach { target, .. } => {
                 (Vec::new(), Some(*target))
@@ -153,6 +154,7 @@ pub fn shown(
             name: label(piece),
             text: capital(&text),
             way,
+            climb: crate::climb::ordered(board, map, piece),
             target,
             stops: stops(piece),
         })
@@ -888,6 +890,7 @@ mod tests {
                 name: "Peça 1".to_owned(),
                 text,
                 way,
+                climb: Vec::new(),
                 target,
                 stops: true,
             };

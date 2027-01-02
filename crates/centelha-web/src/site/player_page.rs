@@ -106,6 +106,8 @@ pub fn PlayerPage(base: String) -> impl IntoView {
                     <button type="button" class="btn" id=ids::WAY[2] aria-disabled="true" title="Manda a peça até o último ponto">"Ir"</button>
                     <button type="button" class="btn" id=ids::WAY[3] aria-disabled="true">"Limpar caminho"</button>
                     <button type="button" class="btn" id=ids::WAY[4] aria-pressed="false" title="O próximo clique no chão é um salto da beira" hidden>"Saltar para baixo"</button>
+                    <button type="button" class="btn" id=ids::WAY[5] aria-pressed="false" title="O clique escolhe um lugar na parede: os muros sem topo sobem até o teto" hidden>"Na parede"</button>
+                    <button type="button" class="btn" id=ids::WAY[6] aria-pressed="false" title="O clique no chão escolhe o teto em cima dele" hidden>"No teto"</button>
                 </div>
                 <button type="button" class="btn grid-cheia" disabled>{centelha_grid_view::ids::FULL_ENTER}</button>
                 <DrawerButton label="Fita"/>

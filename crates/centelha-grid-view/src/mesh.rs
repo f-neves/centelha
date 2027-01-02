@@ -99,6 +99,8 @@ fn wall_box(b: &mut Bytes, w: &Wall, look: f32) {
 
 /// O código do material da moldura, depois dos de [`crate::doors::Look::code`].
 const LOOK_FRAME: f32 = 5.0;
+/// E o da parte do muro que subiu, quase toda vazia.
+const LOOK_RISEN: f32 = 10.0;
 /// A grossura da moldura, em metros: a mesma do contorno da peça.
 const FRAME_M: f32 = 0.07;
 
@@ -210,6 +212,11 @@ pub fn walls(scene: &Scene) -> (Bytes, i32) {
             prism(&mut b, &t.outline, (w.base, w.base + w.height), look, 1.0);
         } else if let Some(w) = scene.drawn_wall(i) {
             wall_box(&mut b, &w, scene.look(i).code());
+        }
+    }
+    for i in 0..scene.raised.len() {
+        if let Some(w) = scene.risen(i) {
+            wall_box(&mut b, &w, LOOK_RISEN);
         }
     }
     for w in &scene.sides {
@@ -402,6 +409,33 @@ pub fn paths(list: &[(Vec<Vec3>, Vec<f32>)], width: f32) -> (Bytes, i32) {
         n += k;
     }
     (out, n)
+}
+
+/// O caminho por trechos: cada pedaço, uma faixa deitada no apoio dele, 3 cm para fora. Entre um e outro, vértices repetidos.
+#[cfg(feature = "mesa")]
+pub fn bends(line: &[crate::climb::Bend], width: f32) -> (Bytes, i32) {
+    let mut b = Bytes::with_capacity(line.len() * 6 * 20);
+    let (mut n, mut dist) = (0, 0.0);
+    for pair in line.windows(2) {
+        let (from, to, out) = (pair[0].at, pair[1].at, pair[1].out);
+        let way = to - from;
+        let side = way.cross(out).normalize() * (width * 0.5);
+        let end = dist + way.length();
+        let (from, to) = (from + out * 0.03, to + out * 0.03);
+        let corners = [
+            (from + side, dist),
+            (from - side, dist),
+            (to + side, end),
+            (to - side, end),
+        ];
+        for k in [0, 0, 1, 2, 3, 3] {
+            let (at, d) = corners[k];
+            b.v3(at).f(d).f(KIND_NORMAL);
+        }
+        n += 6;
+        dist = end;
+    }
+    (b, n)
 }
 
 #[cfg(test)]

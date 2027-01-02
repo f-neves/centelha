@@ -178,7 +178,7 @@ import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkPull, checkTrace } from './p2-tracar-caminho.mjs';
 import { LIST, WOLF, XORN, photograph, pictureRequests } from './p2-imagem-na-peca.mjs';
 import { checkMenu } from './p2-menu.mjs';
-import { HOLDS_MAP, checkClimbPanel, checkHolds, checkMasterHolds, climbingPlacings, holdsEvents } from './p2-apoios.mjs';
+import { HOLDS_MAP, TALL_MAP, checkClimbPanel, checkHolds, checkMasterClimb, checkMasterHolds, checkTallWall, climbingPlacings, holdsEvents, tallEvents } from './p2-apoios.mjs';
 import { OBJECTS_MAP, checkMasterObjects, swapMap } from './p2-objetos.mjs';
 import { checkLife, checkLifeOff } from './p2-vida.mjs';
 import { CARD_OWN, checkCard } from './p2-cartao-da-peca.mjs';
@@ -1185,8 +1185,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!page) return '';
     const seen = await checkHolds({ page, kit: gestures, heights: ['parede 1,7 m', 'parede 1,2 m', 'teto 3 m'], ids: [2, 3, 4, 1], screen: 'mestre', problem });
     const did = await checkMasterHolds({ page, kit: masterGestures({ problem, proof: true }), problem });
+    const body = STEPS[2].intencao.corpo;
+    const fight = await openStep(0, { map: HOLDS_MAP, events: holdsEvents(body) });
+    const climbed = fight ? await checkMasterClimb({ page: fight, kit: masterGestures({ problem, proof: true }), problem }) : '';
+    const hall = await openStep(0, { map: TALL_MAP, events: tallEvents(body) });
+    const tall = hall ? await checkTallWall({ page: hall, kit: masterGestures({ problem, proof: true }), problem }) : '';
     const other = await openStep(4, { placings: climbingPlacings() });
-    return `${seen}, ${did}, ${other ? await checkClimbPanel({ page: other, kit: masterGestures({ problem, proof: true }), problem }) : ''}`;
+    return `${seen}, ${did}, ${climbed}, ${tall}, ${other ? await checkClimbPanel({ page: other, kit: masterGestures({ problem, proof: true }), problem }) : ''}`;
   }
 
   if (viewer === 'vida') {

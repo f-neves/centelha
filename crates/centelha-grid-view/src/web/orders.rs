@@ -136,7 +136,12 @@ impl Orders {
             let Some(line) = &d.line else { continue };
             // um ponto atrás da câmera não tem lugar na tela, e a linha some inteira
             let ends = o.way.iter().map(|p| stage.floor((p.x(), p.y())));
-            let points: Option<Vec<_>> = std::iter::once(stage.foot(o.piece))
+            let up = o.climb.iter().map(|&p| stage.spot(p));
+            // a da parede e do teto já começa na peça
+            let from = o.climb.is_empty().then(|| stage.foot(o.piece));
+            let points: Option<Vec<_>> = from
+                .into_iter()
+                .chain(up)
                 .chain(ends)
                 .chain(o.target.map(|t| stage.foot(t)))
                 .collect();

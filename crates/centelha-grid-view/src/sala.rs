@@ -530,6 +530,7 @@ pub fn from_seen(map: &Map, floor: Option<&SeenFloor>, arts: &[Art]) -> Scene {
         height,
         regions,
         walls,
+        raised: Vec::new(),
         ledges,
         difficult,
         sides,

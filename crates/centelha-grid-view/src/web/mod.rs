@@ -2614,6 +2614,8 @@ fn request_id(win: &Window) -> String {
 #[cfg(any(feature = "mestre", feature = "jogador"))]
 mod card;
 #[cfg(any(feature = "mestre", feature = "jogador"))]
+mod climb;
+#[cfg(any(feature = "mestre", feature = "jogador"))]
 mod form;
 #[cfg(any(feature = "mestre", feature = "jogador"))]
 mod menu;

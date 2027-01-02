@@ -408,7 +408,7 @@ impl Board {
             .collect()
     }
 
-    fn tokens(&self, scene: &Scene, mover: usize) -> Vec<Shape> {
+    pub(crate) fn tokens(&self, scene: &Scene, mover: usize) -> Vec<Shape> {
         self.blocker_ids(scene, mover)
             .into_iter()
             .filter_map(|i| self.in_the_way(scene, mover, i))

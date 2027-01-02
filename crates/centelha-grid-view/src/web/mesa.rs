@@ -35,7 +35,7 @@ use super::form::FormBox;
 use super::menu::{MenuBox, asks_menu, long_press};
 use super::orders::{Act, Orders};
 use super::pictures::Came;
-use super::stage::{At, Key, Stage, StageIds, Walk, on_frame};
+use super::stage::{At, Key, Stage, StageIds, Walk, floor_hit, on_frame};
 use super::{by_id, listen, request_id, stay_still, typing};
 use crate::board;
 use crate::fita::Weapon;
@@ -635,6 +635,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     click(doc, ids::RELEASE, |a| {
         a.stage.set_tracing(false);
         a.stage.set_jumping(false);
+        a.stage.set_up(None, None, a.table.map());
         a.stage.way().clear();
         a.cancel();
     });
@@ -861,6 +862,7 @@ impl Mesa {
         if !self.stage.begin(ts) {
             return;
         }
+        self.find_climb();
         self.look_under();
         let again = self.stage.route_dirty;
         self.refresh_route();
@@ -876,6 +878,7 @@ impl Mesa {
         self.place_petitions();
         self.orders.place(&self.stage);
         self.stage.ask_pictures(picture_came);
+        self.stage.told_hunt();
     }
 
     /// O caminho até o ponteiro (a busca da régua) e a prévia do motor para o clique ali.
@@ -884,6 +887,15 @@ impl Mesa {
             return;
         }
         self.stage.route_dirty = false;
+        let ground = (self.table.board(), self.table.map());
+        let asks = self.armed.is_none() && !self.free && !self.closed;
+        if let Some(told) = self.stage.climb_preview(ground).filter(|_| asks) {
+            self.stage.route = None;
+            self.stage.base = None;
+            self.stage.preview = Some(told);
+            self.stage.show_route(self.table.map());
+            return;
+        }
         let walks = self.armed.is_none() && !self.free;
         let piece = self.stage.scene.selected.filter(|_| walks);
         self.stage.find_route(piece);
@@ -935,7 +947,7 @@ impl Mesa {
                     }),
             },
         };
-        self.stage.show_route();
+        self.stage.show_route(self.table.map());
     }
 
     /// Manda a intenção. `moved`: a peça que vai ao destino na tela assim que a intenção sai (e volta se vier a
@@ -1419,6 +1431,7 @@ impl Mesa {
             }
         }
         self.stage.replace(scene, ids, walks, doors_changed);
+        self.stage.raise(self.table.map());
         self.gauge.outdate();
         self.wear();
     }
@@ -1460,7 +1473,12 @@ impl Mesa {
             &|_| !self.closed,
         ));
         let walker = self.walker();
-        super::trace::show(&mut self.stage, ids::WAY, walker);
+        super::trace::show(
+            &mut self.stage,
+            ids::WAY,
+            walker,
+            (self.table.board(), self.table.map()),
+        );
         let chosen = self.stage.selected_id();
         let way = self.stage.way().label();
         if let Some(el) = &self.selected_el {
@@ -1607,6 +1625,9 @@ impl Mesa {
         if self.stage.tracing() {
             return self.stage.traced_at(at);
         }
+        if self.stage.up().is_some() {
+            return self.stage.upward(at);
+        }
         let walks = self.armed.is_none() && !self.free;
         if walks && at.shift && self.stage.scene.selected.is_some() {
             if let Some(Hit::Wall(w)) = self.stage.shifted_wall(at)
@@ -1650,6 +1671,7 @@ impl Mesa {
         match self.stage.key(e) {
             Some(Key::Click(at)) => match self.stage.stop_at(at) {
                 Some(k) if self.stage.tracing() => self.take_stop(k),
+                _ if self.climb_click(floor_hit(at), None) => {}
                 _ => self.floor_click(at, e.shift_key()),
             },
             Some(Key::Next(on)) => {
@@ -1704,7 +1726,11 @@ impl Mesa {
         {
             return self.take_stop(k);
         }
-        match self.under(e.into()) {
+        let hit = self.under(e.into());
+        if hit.is_some_and(|h| self.climb_click(h, Some(e.into()))) {
+            return;
+        }
+        match hit {
             Some(Hit::Piece(i)) if self.armed.is_none() || self.measuring().is_some() => {
                 let next = if self.stage.scene.selected == Some(i) {
                     None
@@ -1886,6 +1912,8 @@ impl Mesa {
             self.stop_placing();
         } else if self.armed.is_some() {
             self.arm(None);
+        } else if self.stage.leave_climb(self.table.map()) {
+            self.refresh_panels();
         } else if self.stage.jumping() {
             self.stage.set_jumping(false);
             self.refresh_panels();
@@ -1964,7 +1992,7 @@ impl Mesa {
         );
         let opt = |v: Option<String>| v.unwrap_or_else(|| "null".to_owned());
         format!(
-            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"previaRefazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{},\"passagens\":{},\"tracando\":{},\"arrastando\":{},\"livre\":{},\"levando\":{},\"muro\":{},\"destaque\":{},\"portasDitas\":{},{}}}",
+            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"previaRefazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{},\"passagens\":{},\"tracando\":{},\"arrastando\":{},\"livre\":{},\"levando\":{},\"muro\":{},\"destaque\":{},\"portasDitas\":{},\"escalar\":{},{}}}",
             opt(self
                 .stage
                 .scene
@@ -2008,6 +2036,7 @@ impl Mesa {
             opt(self.stage.wall.map(|w| w.to_string())),
             self.stage.lit_json(),
             list(self.stage.told.iter().map(usize::to_string).collect()),
+            self.stage.climb_json(),
             self.gauge_json(),
         )
     }
@@ -2026,19 +2055,97 @@ impl Mesa {
         match act {
             Act::Toggle => {
                 let on = !self.stage.tracing();
+                self.stage.set_up(None, None, self.table.map());
                 self.stage.set_tracing(on);
             }
             Act::Jump => {
                 let on = !self.stage.jumping();
+                self.stage.set_up(None, None, self.table.map());
                 self.stage.set_jumping(on);
             }
-            Act::Go => return self.go_way(),
+            Act::Up(up) => {
+                let who = self.stage.climber((self.table.board(), self.table.map()));
+                let next = (self.stage.up() != Some(up)).then_some(up);
+                self.stage.set_up(who, next, self.table.map());
+                super::trace::focus(&self.stage);
+            }
+            Act::Go => {
+                let Some(plan) = self.stage.take_plan() else {
+                    return self.go_way();
+                };
+                super::trace::focus(&self.stage);
+                return self.send_plan(plan);
+            }
             Act::Clear => {
+                self.stage.forget_climb();
                 self.stage.way().clear();
                 super::trace::focus(&self.stage);
             }
         }
         self.stage.route_dirty = true;
+        self.refresh_panels();
+    }
+
+    /// O clique da peça que escala: num lugar da parede, do teto ou do chão. Diz se era dele.
+    fn climb_click(&mut self, hit: Hit, at: Option<At>) -> bool {
+        let Some(id) = self.walker() else {
+            return false;
+        };
+        let ground = (self.table.board(), self.table.map());
+        let Some(goal) = self.stage.aim_climb(ground, hit, at) else {
+            return false;
+        };
+        if let Some(why) = self.held() {
+            self.say(why.to_owned());
+        } else if let Some(plan) = self.stage.click_climb(id, goal) {
+            self.send_plan(plan);
+        }
+        self.refresh_panels();
+        self.stage.request();
+        true
+    }
+
+    /// A busca que o clique pediu, se o aviso dela já se desenhou.
+    fn find_climb(&mut self) {
+        use crate::climb::{Answer, HERE, NOWHERE};
+        let Some((goal, answer)) = self.stage.hunt((self.table.board(), self.table.map())) else {
+            return;
+        };
+        match answer {
+            Answer::Floor(intent) => {
+                if let Some(i) = self.stage.scene.selected {
+                    self.send_walk(i, intent);
+                }
+            }
+            Answer::Plan(plan) => {
+                let text = match self.table.preview(&plan.intent) {
+                    Ok(_) => self.stage.keep_plan(plan),
+                    Err(why) => crate::combat::capital(&why.to_string()),
+                };
+                self.say(text);
+            }
+            Answer::Here => self.say(HERE.to_owned()),
+            // a pé, a resposta de sempre diz por que não
+            Answer::Nowhere => match goal {
+                centelha_grid::board::seek::Goal::Floor(at) if !self.hangs() => {
+                    self.floor_click(at, false);
+                }
+                _ => self.say(NOWHERE.to_owned()),
+            },
+        }
+        self.refresh_panels();
+    }
+
+    /// A peça escolhida está fora do chão.
+    fn hangs(&self) -> bool {
+        let who = self.stage.climber((self.table.board(), self.table.map()));
+        who.is_some_and(|w| w.up)
+    }
+
+    fn send_plan(&mut self, plan: crate::climb::Plan) {
+        if self.send(plan.intent, None) {
+            self.stage.set_up(None, None, self.table.map());
+        }
         self.refresh_panels();
     }
 

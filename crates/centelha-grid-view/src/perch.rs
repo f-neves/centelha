@@ -235,19 +235,16 @@ pub fn settle(scene: &mut Scene, map: &Map, i: usize, support: Grip) {
             && (w.b().x(), w.b().y()) == b
             && w.heights().is_none_or(|(_, top)| top == i32::MAX)
     };
-    for (w, _) in scene
-        .walls
-        .iter_mut()
-        .zip(map.walls())
-        .filter(|(_, w)| same(w))
-    {
-        w.height = w.height.max(top - w.base);
+    scene.raised.resize(scene.walls.len(), 0.0);
+    let walls = scene.walls.iter().zip(&mut scene.raised);
+    for ((w, up), _) in walls.zip(map.walls()).filter(|(_, w)| same(w)) {
+        *up = up.max(top - w.base - w.height);
     }
 }
 
 #[cfg(test)]
 #[cfg(feature = "mesa")]
-mod tests {
+pub(crate) mod tests {
     use centelha_grid::board::{Board, Climbing, Event, EventKind, Face, Hold, Owner, apply, foot};
     use centelha_grid::clock::{Mode, Pace};
     use centelha_grid::{Dir, Point};
@@ -258,18 +255,18 @@ mod tests {
     use crate::pick::{Hit, pick, ray_card};
 
     /// Uma sala com teto de 3 m e três muros: um sem topo, um com topo e um torto, escrito da direita para a esquerda.
-    const MAP: &str = r#"{"version": 7, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1200, "altura": 1000,
+    pub(crate) const MAP: &str = r#"{"version": 7, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1200, "altura": 1000,
         "regioes": [{"tipo": "piso", "pontos": [[0, 0], [1200, 0], [1200, 1000], [0, 1000]], "teto": 300}], "beiras": [], "muros": [
         {"de": [200, 400], "ate": [600, 400], "espessura": 20, "tapa": true},
         {"de": [100, 700], "ate": [400, 700], "espessura": 20, "tapa": true, "topo": 180},
         {"de": [1000, 800], "ate": [700, 400], "espessura": 20, "tapa": true}]}"#;
     const R: i32 = 60;
 
-    fn map() -> Map {
+    pub(crate) fn map() -> Map {
         Map::from_json(MAP).unwrap()
     }
 
-    fn body(pos: Point, radius: i32) -> centelha_grid::board::Piece {
+    pub(crate) fn body(pos: Point, radius: i32) -> centelha_grid::board::Piece {
         let side = u32::from(radius == R);
         centelha_grid::board::Piece {
             pos,
@@ -296,7 +293,14 @@ mod tests {
         }
     }
 
-    fn on(m: &Map, wall: usize, face: Face, along: i32, z: i32, look: (i32, i32)) -> (Point, Hold) {
+    pub(crate) fn on(
+        m: &Map,
+        wall: usize,
+        face: Face,
+        along: i32,
+        z: i32,
+        look: (i32, i32),
+    ) -> (Point, Hold) {
         let at = foot(&m.walls()[wall], face, along, R).unwrap();
         let facing = Dir::new(look.0, look.1).unwrap();
         let hold = Hold::Wall {
@@ -310,7 +314,7 @@ mod tests {
     }
 
     /// Uma pessoa, a 1, e uma aranha em cada apoio, da 2 em diante. Sem `climb`, todas no chão.
-    fn board(m: &Map, holds: &[(Point, Hold)], climb: bool) -> Board {
+    pub(crate) fn board(m: &Map, holds: &[(Point, Hold)], climb: bool) -> Board {
         let mut b = Board::new(m, Mode::Pgr);
         let mut go = |kind: EventKind| {
             let e = Event {
@@ -352,7 +356,7 @@ mod tests {
         b
     }
 
-    fn everywhere(m: &Map) -> Vec<(Point, Hold)> {
+    pub(crate) fn everywhere(m: &Map) -> Vec<(Point, Hold)> {
         vec![
             on(m, 0, Face::Left, 200, 150, (1, 1)),
             on(m, 0, Face::Right, 90, 30, (0, 1)),
@@ -517,8 +521,22 @@ mod tests {
     /// O muro sem topo sobe até o teto só com alguém nele; o que tem topo fica como está.
     #[test]
     fn the_wall_goes_up_with_the_climber() {
-        let tall = |s: &Scene| s.walls.iter().map(|w| w.height).collect::<Vec<_>>();
+        let tall = |s: &Scene| {
+            let up = |i| s.risen(i).map_or(0.0, |w| w.height);
+            let walls = s.walls.iter().enumerate();
+            walls.map(|(i, w)| w.height + up(i)).collect::<Vec<_>>()
+        };
         assert_eq!(tall(&scene(true)), [3.0, 1.8, 3.0]);
+        // o que subiu é outra caixa, em cima da de sempre, que não muda
+        assert!(
+            scene(true)
+                .walls
+                .iter()
+                .zip(&scene(false).walls)
+                .all(|(a, b)| a == b)
+        );
+        let boxes = |up| crate::mesh::walls(&scene(up)).1;
+        assert_eq!(boxes(true), boxes(false) + 2 * 30);
         let low = tall(&scene(false));
         assert!(low[0] < 3.0 && low[1] == 1.8 && low[2] < 3.0);
     }
@@ -587,9 +605,8 @@ mod tests {
             assert_eq!(bare(p), bare(q));
         }
         assert!(
-            scene
-                .walls
-                .iter()
+            (0..scene.walls.len())
+                .filter_map(|i| scene.risen(i))
                 .any(|w| (w.base + w.height - 2.5).abs() < 1e-3)
         );
     }

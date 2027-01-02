@@ -25,7 +25,7 @@ use super::form::FormBox;
 use super::menu::{MenuBox, asks_menu, long_press};
 use super::orders::{Act, Orders};
 use super::pictures::Came;
-use super::stage::{At, Key, Stage, StageIds, Walk, on_frame};
+use super::stage::{At, Key, Stage, StageIds, Walk, floor_hit, on_frame};
 use super::{by_id, listen, request_id};
 use crate::combat::{fita_columns, intent_text, json_quoted, mark_faint, refusal_line};
 use crate::ids::player as ids;
@@ -403,6 +403,7 @@ fn wire_buttons(win: &Window, doc: &web_sys::Document) {
     click(ids::RELEASE, |a| {
         a.stage.set_tracing(false);
         a.stage.set_jumping(false);
+        a.stage.set_up(None, None, a.seat.map());
         a.stage.way().clear();
         a.cancel();
     });
@@ -522,6 +523,7 @@ impl Player {
         self.turning &= !faint;
         self.stage.route_dirty = true;
         self.stage.replace(scene, ids, walks, walls);
+        self.stage.raise(self.seat.map());
         self.wear();
         self.draw_marks();
         self.refresh_panels();
@@ -547,12 +549,14 @@ impl Player {
                 said: None,
             });
         }
+        self.find_climb();
         self.look_under();
         self.refresh_route();
         self.stage.draw(&[]);
         self.place_marks();
         self.orders.place(&self.stage);
         self.stage.ask_pictures(picture_came);
+        self.stage.told_hunt();
     }
 
     /// A imagem de cada peça, pelo nome que o grupo vê.
@@ -585,6 +589,8 @@ impl Player {
         let mut had = true;
         if self.turning {
             self.turning = false;
+        } else if self.stage.leave_climb(self.seat.map()) {
+            // só o caminho achado, ou o botão
         } else if self.stage.jumping() {
             self.stage.set_jumping(false);
         } else if self.stage.way().back() {
@@ -618,7 +624,11 @@ impl Player {
         {
             return self.take_stop(k);
         }
-        match self.under(e.into()) {
+        let hit = self.under(e.into());
+        if hit.is_some_and(|h| self.climb_click(h, Some(e.into()))) {
+            return;
+        }
+        match hit {
             None => {
                 self.cancel();
             }
@@ -698,6 +708,9 @@ impl Player {
         if self.stage.tracing() {
             return self.stage.traced_at(at);
         }
+        if self.stage.up().is_some() {
+            return self.stage.upward(at);
+        }
         let mine = self.mine().filter(|_| at.shift && !self.turning);
         let Some(id) = mine else {
             return self.stage.pick_at(at, self.turning);
@@ -738,6 +751,7 @@ impl Player {
         match self.stage.key(e) {
             Some(Key::Click(at)) => match self.stage.stop_at(at) {
                 Some(k) if self.stage.tracing() => self.take_stop(k),
+                _ if self.climb_click(floor_hit(at), None) => {}
                 _ => self.floor_click(at, e.shift_key()),
             },
             Some(Key::Next(on)) => {
@@ -896,6 +910,14 @@ impl Player {
         }
         self.stage.route_dirty = false;
         let mine = self.mine();
+        let ground = (self.seat.board(), self.seat.map());
+        let asks = mine.is_some() && !self.turning;
+        if let Some(told) = self.stage.climb_preview(ground).filter(|_| asks) {
+            self.stage.route = None;
+            self.stage.preview = Some(told);
+            self.stage.show_route(self.seat.map());
+            return;
+        }
         let piece = self.stage.scene.selected;
         self.stage
             .find_route(piece.filter(|_| mine.is_some() && !self.turning));
@@ -929,7 +951,7 @@ impl Player {
                     (text, fits)
                 }),
         };
-        self.stage.show_route();
+        self.stage.show_route(self.seat.map());
     }
 
     /// Os rótulos das marcas, por cima do canvas.
@@ -952,7 +974,12 @@ impl Player {
     /// Os painéis fora do canvas: quem olha, a escolhida, o Tick e a fita.
     fn refresh_panels(&mut self) {
         let walker = self.walker();
-        super::trace::show(&mut self.stage, ids::WAY, walker);
+        super::trace::show(
+            &mut self.stage,
+            ids::WAY,
+            walker,
+            (self.seat.board(), self.seat.map()),
+        );
         let way = self.stage.way().label();
         let seat = &self.seat;
         let all = crate::orders::shown(seat.board(), seat.map(), &|id| seat.label(id), &|id| {
@@ -1078,7 +1105,7 @@ impl Player {
             })
             .collect();
         format!(
-            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"ordens\":{},\"previa\":{},\"passagens\":{},\"tracando\":{},\"arrastando\":{},\"destaque\":{}}}",
+            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"ordens\":{},\"previa\":{},\"passagens\":{},\"tracando\":{},\"arrastando\":{},\"destaque\":{},\"escalar\":{}}}",
             self.stage.drawing(),
             self.stage.moving(),
             self.seat.board().clock().tick(),
@@ -1109,6 +1136,7 @@ impl Player {
             self.stage.tracing(),
             self.stage.carries_stop(),
             self.stage.lit_json(),
+            self.stage.climb_json(),
         )
     }
 }
@@ -1125,19 +1153,95 @@ impl Player {
         match act {
             Act::Toggle => {
                 let on = !self.stage.tracing();
+                self.stage.set_up(None, None, self.seat.map());
                 self.stage.set_tracing(on);
             }
             Act::Jump => {
                 let on = !self.stage.jumping();
+                self.stage.set_up(None, None, self.seat.map());
                 self.stage.set_jumping(on);
+            }
+            Act::Up(up) => {
+                let who = self.stage.climber((self.seat.board(), self.seat.map()));
+                let next = (self.stage.up() != Some(up)).then_some(up);
+                self.stage.set_up(who, next, self.seat.map());
+                super::trace::focus(&self.stage);
+            }
+            Act::Go if self.stage.plan().is_some() => {
+                if !self.busy()
+                    && let Some(plan) = self.stage.take_plan()
+                {
+                    super::trace::focus(&self.stage);
+                    self.send_plan(plan);
+                }
+                return;
             }
             Act::Go => return self.go_way(),
             Act::Clear => {
+                self.stage.forget_climb();
                 self.stage.way().clear();
                 super::trace::focus(&self.stage);
             }
         }
         self.changed();
+    }
+
+    /// O clique da peça que escala: num lugar da parede, do teto ou do chão. Diz se era dele.
+    fn climb_click(&mut self, hit: Hit, at: Option<At>) -> bool {
+        let Some(id) = self.walker() else {
+            return false;
+        };
+        let ground = (self.seat.board(), self.seat.map());
+        let Some(goal) = self.stage.aim_climb(ground, hit, at) else {
+            return false;
+        };
+        if self.busy() {
+            return true;
+        }
+        match self.stage.click_climb(id, goal) {
+            Some(plan) => self.send_plan(plan),
+            None => {
+                self.say(Some(crate::climb::SEEKING));
+                self.changed();
+            }
+        }
+        true
+    }
+
+    /// A busca que o clique pediu, se o aviso dela já se desenhou.
+    fn find_climb(&mut self) {
+        use crate::climb::{Answer, HERE, NOWHERE};
+        let Some((goal, answer)) = self.stage.hunt((self.seat.board(), self.seat.map())) else {
+            return;
+        };
+        self.unsay(crate::climb::SEEKING);
+        match answer {
+            Answer::Floor(intent) => return self.walk_way(Some(intent)),
+            Answer::Plan(plan) => {
+                let text = match self.seat.preview(&plan.intent) {
+                    Ok(_) => self.stage.keep_plan(plan),
+                    Err(why) => crate::combat::capital(&why.to_string()),
+                };
+                self.say(Some(&text));
+            }
+            Answer::Here => self.say(Some(HERE)),
+            // a pé, a resposta de sempre diz por que não
+            Answer::Nowhere => {
+                let who = self.stage.climber((self.seat.board(), self.seat.map()));
+                match goal {
+                    centelha_grid::board::seek::Goal::Floor(at) if who.is_some_and(|w| !w.up) => {
+                        return self.floor_click(at, false);
+                    }
+                    _ => self.say(Some(NOWHERE)),
+                }
+            }
+        }
+        self.changed();
+    }
+
+    fn send_plan(&mut self, plan: crate::climb::Plan) {
+        self.stage.set_up(None, None, self.seat.map());
+        self.send(Some(plan.intent));
     }
 
     /// Manda a peça pelo caminho posto, até o último ponto. Sem ponto, nada.

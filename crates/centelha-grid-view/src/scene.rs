@@ -316,6 +316,9 @@ pub struct Scene {
     pub height: f32,
     pub regions: Vec<Region>,
     pub walls: Vec<Wall>,
+    /// Quanto cada muro sobe além do desenho de sempre, em metros, e translúcido: o de quem está nele, e o de quem escolhe um lugar
+    /// na parede. Vazia, nenhum.
+    pub raised: Vec<f32>,
     /// As beiras que barram o caminho: as das plataformas (menos onde a rampa chega) e os lados das rampas.
     pub ledges: Vec<Ledge>,
     /// O terreno difícil, em polígonos de centímetros inteiros (o motor cobra o trecho dentro em dobro).
@@ -485,6 +488,17 @@ impl Scene {
                 }
             }
             _ => w,
+        })
+    }
+
+    /// A parte que subiu do muro `i` ([`Scene::raised`]), sem a de sempre.
+    pub fn risen(&self, i: usize) -> Option<Wall> {
+        let up = self.raised.get(i).copied().filter(|&up| up > 0.01)?;
+        let w = *self.walls.get(i)?;
+        Some(Wall {
+            base: w.base + w.height,
+            height: up,
+            ..w
         })
     }
 
@@ -986,6 +1000,7 @@ pub fn fixed(count: usize, arts: &[Art]) -> Scene {
         height: MAP_H,
         regions,
         walls,
+        raised: Vec::new(),
         ledges,
         difficult: difficult(),
         sides,
@@ -1014,6 +1029,7 @@ pub fn single_card(art: &Art) -> Scene {
         height: MAP_H,
         regions,
         walls: Vec::new(),
+        raised: Vec::new(),
         ledges: Vec::new(),
         difficult: Vec::new(),
         sides: Vec::new(),

@@ -130,13 +130,15 @@ pub mod ids {
         pub const TURN: &str = "jogador-virar";
         pub const RELEASE: &str = "jogador-soltar";
         /// O caminho traçado ponto a ponto, por cima do tabuleiro: a barra, o liga e desliga, mandar a peça, limpar os
-        /// pontos e saltar para baixo.
-        pub const WAY: [&str; 5] = [
+        /// pontos, saltar para baixo e, a quem escala, escolher um lugar na parede ou no teto.
+        pub const WAY: [&str; 7] = [
             "jogador-caminho",
             "jogador-tracar",
             "jogador-ir",
             "jogador-limpar",
             "jogador-saltar",
+            "jogador-na-parede",
+            "jogador-no-teto",
         ];
         /// O que a mesa respondeu ao último gesto.
         pub const SAID: &str = "jogador-fala";
@@ -299,13 +301,15 @@ pub mod ids {
         /// O grupo dos botões que mexem na peça escolhida. Sem nenhuma, leva `data-vazia`, e o CSS esconde os botões no lugar.
         pub const CHOSEN_BAR: &str = "mesa-da-peca";
         /// O caminho traçado ponto a ponto, por cima do tabuleiro: a barra, o liga e desliga, mandar a peça, limpar os
-        /// pontos e saltar para baixo.
-        pub const WAY: [&str; 5] = [
+        /// pontos, saltar para baixo e, a quem escala, escolher um lugar na parede ou no teto.
+        pub const WAY: [&str; 7] = [
             "mesa-caminho",
             "mesa-tracar",
             "mesa-ir",
             "mesa-limpar",
             "mesa-saltar",
+            "mesa-na-parede",
+            "mesa-no-teto",
         ];
         pub const MASTER_DOOR: &str = "mesa-porta-mestre";
         /// O botão que copia o link da página do jogador.
@@ -390,6 +394,8 @@ pub mod art;
 pub mod breach;
 #[cfg(feature = "mesa")]
 pub mod card;
+#[cfg(feature = "mesa")]
+pub mod climb;
 #[cfg(feature = "mesa")]
 pub mod combat;
 #[cfg(feature = "mesa")]
