@@ -10,9 +10,9 @@
 mod common;
 
 use centelha_grid::GridError;
-use centelha_grid::map::{DoorState, MapError, OpeningKind, RegionKind, RegionPart};
+use centelha_grid::map::{DoorState, MapError, ObjectKind, OpeningKind, RegionKind, RegionPart};
 use centelha_mapas::check::{Trouble, Warning, check, warnings};
-use centelha_mapas::{Drawing, Gap, Part, edit};
+use centelha_mapas::{Drawing, Gap, Part, edit, objects};
 use common::{any_drawing, p, plain};
 use proptest::prelude::*;
 
@@ -236,4 +236,41 @@ fn a_chink_and_a_wall_off_the_floor_are_warned() {
     d.walls.pop();
     edit::wall(&mut d, &[p(2000, 1500), p(2500, 1500)]).unwrap();
     assert_eq!(warnings(&d, check(&d).map.as_ref()), [Warning::OffFloor(8)]);
+}
+
+/// O objeto em cima do muro ou no vão da porta se avisa; encostado, não. O combate abre dos dois jeitos.
+#[test]
+fn an_object_on_a_wall_is_warned() {
+    let mut d = good();
+    let said = |d: &Drawing| {
+        let found = check(d);
+        assert!(found.map.is_some());
+        let on = |w: &Warning| matches!(w, Warning::ObjectOnWall { .. });
+        let all = warnings(d, found.map.as_ref());
+        all.into_iter().filter(on).collect::<Vec<_>>()
+    };
+    // o muro de cima está no y 100, com 20 cm: o corpo acaba no 110
+    objects::put(&mut d, ObjectKind::Table, false, p(400, 150)).unwrap();
+    assert_eq!(said(&d), []);
+    let on = [Warning::ObjectOnWall { object: 0, wall: 0 }];
+    for (x, y) in [(400, 145), (400, 100), (400, 60)] {
+        d.objects.clear();
+        objects::put(&mut d, ObjectKind::Table, false, p(x, y)).unwrap();
+        assert_eq!(said(&d), on, "{x}, {y}");
+    }
+    // o muro inteiro debaixo do objeto, e a ponta do muro que entra nele
+    let mut d = Drawing::blank(1000, 1000);
+    edit::rect(&mut d, RegionKind::Floor, p(0, 0), p(1000, 1000)).unwrap();
+    edit::wall(&mut d, &[p(480, 500), p(520, 500)]).unwrap();
+    objects::put(&mut d, ObjectKind::OakTable, false, p(500, 500)).unwrap();
+    assert_eq!(said(&d), on);
+    d.walls[0].b = p(900, 500);
+    assert_eq!(said(&d), on);
+    // só a ponta encosta demais, e pode ser qualquer uma das duas
+    d.walls[0].a = p(605, 500);
+    assert_eq!(said(&d), on);
+    (d.walls[0].a, d.walls[0].b) = (d.walls[0].b, d.walls[0].a);
+    assert_eq!(said(&d), on);
+    (d.walls[0].a, d.walls[0].b) = (p(620, 500), p(900, 500));
+    assert_eq!(said(&d), []);
 }

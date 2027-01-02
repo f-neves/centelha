@@ -2,14 +2,17 @@
 
 use centelha_grid::Point;
 use centelha_grid::ground::Slope;
-use centelha_grid::map::{DoorState, OpeningKind, RegionKind};
+use centelha_grid::map::{DoorState, Object, OpeningKind, RegionKind};
 use centelha_mapas::board::metres;
 use centelha_mapas::hit;
+use centelha_mapas::objects;
 use centelha_mapas::snap::{GRID, To};
 use centelha_mapas::view::View;
 use centelha_mapas::{Drawing, DrawnWall, Gap, Part, Shown};
 use wasm_bindgen::JsValue;
 use web_sys::{CanvasRenderingContext2d, CssStyleDeclaration};
+
+use super::editor::object_name;
 
 /// Abaixo destes pixels por casa, a grade só suja.
 const GRID_PX: f64 = 8.0;
@@ -241,7 +244,24 @@ impl Brush<'_> {
             self.ctx.fill();
             self.ctx.set_global_alpha(1.0);
             self.stroke(&self.inks.wall, 1.0);
+            self.name(o);
         }
+    }
+
+    /// O nome do objeto, se cabe nele.
+    fn name(&self, o: &Object) {
+        let (Some(at), Some((w, h))) = (objects::middle(o), objects::size(o)) else {
+            return;
+        };
+        let text = object_name(o.kind);
+        self.ctx.set_font("600 11px 'EB Garamond', Georgia, serif");
+        let wide = self.ctx.measure_text(text).map_or(f64::MAX, |m| m.width());
+        if wide + 4.0 > f64::from(w) * self.view.scale || 14.0 > f64::from(h) * self.view.scale {
+            return;
+        }
+        let (x, y) = self.px(whole(at));
+        self.ctx.set_fill_style_str(&self.inks.wall);
+        let _ = self.ctx.fill_text(text, x - wide / 2.0, y + 4.0);
     }
 
     fn thick(&self, w: &DrawnWall) -> f64 {
@@ -432,9 +452,7 @@ pub(super) fn paint(
     for part in &shown.chosen {
         b.outline(d, *part, &b.inks.chosen);
     }
-    if let (Some(only), 1) = (shown.chosen.first(), shown.chosen.len())
-        && !d.reserved(*only)
-    {
+    if let (Some(only), 1) = (shown.chosen.first(), shown.chosen.len()) {
         for p in hit::points(d, *only) {
             b.dot(p, 5.0, &b.inks.paper);
         }

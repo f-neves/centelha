@@ -1,5 +1,5 @@
 // Os primeiros mapas prontos da mesa: salas, um corredor, um campo e uma ponte.
-import { THICK, rect, floor, rough, low, pillar, wall, corner, door, hidden, pane } from './formas.mjs';
+import { THICK, rect, floor, rough, low, pillar, wall, corner, door, hidden, pane, thing } from './formas.mjs';
 
 export const SIMPLE = {
   // uma sala fechada no meio do pátio: uma porta, duas janelas e uma mesa virada como cobertura
@@ -49,7 +49,8 @@ export const SIMPLE = {
       { de: [1300, 200], ate: [1900, 200] }, { de: [1900, 200], ate: [1900, 800] }, { de: [1300, 800], ate: [1900, 800] },
     ],
   },
-  // um prédio com a rua em volta: o salão, com um palco de meio metro, e o depósito nos fundos; o balcão e as mesas são muretas
+  // um prédio com a rua em volta: o salão, com um palco de meio metro, e o depósito nos fundos. O balcão é mureta, e o que se
+  // vira, se empurra ou se quebra é objeto do motor (versão 6)
   taverna: {
     nome: 'Taverna', largura: 1600, altura: 1300,
     regioes: [
@@ -64,11 +65,21 @@ export const SIMPLE = {
       ...wall([200, 1100], [200, 200], [pane(150), pane(350)]),
       ...wall([1050, 200], [1050, 1100], [door(600)]),
       low([850, 300], [850, 600]),
-      low([500, 700], [620, 700], 80),
-      low([350, 950], [470, 950], 80),
-      low([820, 850], [820, 950], 80),
     ],
     beiras: [],
+    objetos: [
+      // a mesa de carvalho e as duas comuns, com as cadeiras
+      thing('mesa-de-carvalho', 560, 700), thing('cadeira', 510, 610), thing('cadeira', 610, 610), thing('cadeira', 510, 790), thing('cadeira', 610, 790),
+      thing('mesa', 410, 950), thing('cadeira', 370, 870), thing('cadeira', 450, 870), thing('cadeira', 410, 1030),
+      thing('mesa', 820, 900, true), thing('cadeira', 740, 870), thing('cadeira', 740, 940), thing('cadeira', 900, 900),
+      // a cadeira de quem toca, no palco
+      thing('cadeira', 270, 270),
+      // atrás do balcão
+      thing('barril', 1000, 250), thing('barril', 1000, 320), thing('estante', 1015, 430, true),
+      // o depósito
+      thing('caixote', 1180, 260), thing('caixote', 1270, 260), thing('caixote', 1225, 325), thing('barril', 1350, 1050), thing('barril', 1230, 990),
+      thing('estante', 1085, 500, true), thing('bau-com-ferragens', 1120, 1050),
+    ],
   },
   // um fosso de 3 m de ponta a ponta e a casa da guarda do outro lado da ponte; sem beira, para se poder saltar: a altura já não
   // deixa descer andando. O chão tem uma altura só em cada ponto, e a ponte corta o fosso em dois: por baixo dela não se passa, e

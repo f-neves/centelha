@@ -1,6 +1,6 @@
 // Os campos de batalha da cidade (tarefa 174, lote 2). A casa em que se entra tem muros e o chão da rua; a que só serve de
 // telhado é um piso alto, cheio por baixo.
-import { around, box, corner, door, floor, low, pane, rect, rough, round, trunks, wall } from './formas.mjs';
+import { around, box, corner, door, floor, low, pane, rect, rough, round, thing, trunks, wall } from './formas.mjs';
 
 const ALL = (width, height) => floor(rect(0, 0, width, height));
 const gate = (em) => ({ ...door(em), largura: 200 });
@@ -9,6 +9,9 @@ const tall = (topo, walls) => walls.map((w) => ({ ...w, topo }));
 const THIN = 10;
 /** Um caixote de lado `size`, num muro só: com dois, a tela do jogador mostra meio caixote quando ele só viu um. */
 const crate = (x, y, size = 80, topo = 90) => ({ de: [x - Math.round(size * 0.4), y], ate: [x + Math.round(size * 0.4), y], espessura: size, tapa: true, topo });
+
+/** Um caixote que se quebra, do tamanho do de cima. */
+const box90 = (x, y, size = 80) => thing('caixote', x, y, [size, size, 90]);
 
 // a praça: o chafariz no meio, as barracas em volta, casas ao norte e ao sul e três ruas de saída
 function market() {
@@ -40,9 +43,13 @@ function market() {
       ...stall(560, 1660, 130), ...stall(920, 1660, 130), ...stall(2140, 1680, 130),
       // a carroça e as sobras da feira
       low([540, 1230], [720, 1290], 90), low([2540, 1230], [2700, 1180], 90),
-      crate(1330, 560), crate(1890, 590), crate(1000, 2040), crate(1165, 2070, 60, 60), crate(1800, 2040), crate(2900, 1900),
     ],
     beiras: [],
+    // os caixotes e os barris da feira
+    objetos: [
+      ...[[1330, 560], [1890, 590], [1000, 2040], [1800, 2040], [2900, 1900]].map(([x, y]) => box90(x, y)), thing('caixote', 1165, 2070, [60, 60, 60]),
+      thing('barril', 1975, 600), thing('barril', 925, 2060), thing('barril', 2815, 1960),
+    ],
   };
 }
 
@@ -138,16 +145,22 @@ function docks() {
     muros: [
       // o armazém
       ...corner(wall([1900, 150], [2950, 150], [pane(250), pane(700)])), ...wall([2950, 150], [2950, 780], [door(260)]), ...corner(wall([2950, 780], [1900, 780], [pane(150), gate(430), pane(800)])), ...wall([1900, 780], [1900, 150], [door(380)]),
-      crate(2080, 260, 110, 110), crate(2190, 260, 110, 110), crate(2080, 370, 110, 220), crate(2720, 300, 110, 220), crate(2830, 300, 110, 110), crate(2760, 620, 110, 110), low([2350, 430], [2530, 430], 80),
-      // a beira do cais: caixas empilhadas, fardos e os cabeços
-      crate(380, 760, 120, 120), crate(500, 760, 120, 230), crate(440, 880, 120, 120), crate(1180, 560, 120, 230), crate(1300, 560, 120, 120), crate(1240, 680, 120, 120), low([820, 520], [1000, 480], 90), low([1560, 860], [1740, 860], 90), low([320, 320], [500, 300], 90), crate(1600, 300, 120, 120), crate(3080, 940, 110, 120),
-      // nos píeres
-      crate(770, 1380, 90), crate(860, 1680, 90), crate(2390, 1350, 90), crate(2330, 1760, 90),
+      crate(2080, 370, 110, 220), crate(2720, 300, 110, 220), low([2350, 430], [2530, 430], 80),
+      // a beira do cais: as pilhas de dois caixotes, amarradas, e os fardos
+      crate(500, 760, 120, 230), crate(1180, 560, 120, 230), low([820, 520], [1000, 480], 90), low([1560, 860], [1740, 860], 90), low([320, 320], [500, 300], 90),
+      // um fardo em cada píer e um na ponta leste, que ficam quando a carga se quebra
+      crate(3080, 940, 110, 120), crate(860, 1680, 90), crate(2330, 1760, 90),
       // a amurada dos barcos, do lado da água
       rail([1190, 1430], [1190, 1830]), rail([970, 1430], [1190, 1430]), rail([970, 1830], [1190, 1830]),
       rail([1970, 1310], [1970, 1750]), rail([1970, 1310], [2190, 1310]), rail([1970, 1750], [2190, 1750]),
     ],
     beiras: [],
+    // os caixotes soltos do armazém, os da beira do cais e a carga dos píeres
+    objetos: [
+      ...[[2080, 260], [2190, 260], [2876, 300], [2760, 620]].map(([x, y]) => thing('caixote', x, y, [110, 110, 110])),
+      ...[[330, 760], [440, 880], [1350, 560], [1240, 680], [1600, 300]].map(([x, y]) => thing('caixote', x, y, [120, 120, 120])),
+      box90(770, 1380, 90), thing('barril', 760, 1465), box90(2390, 1350, 90), thing('barril', 2400, 1435),
+    ],
   };
 }
 

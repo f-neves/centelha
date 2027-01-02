@@ -16,6 +16,7 @@
 //! lateral de uma rampa é uma divisa como as outras: barra se a diferença passar do degrau.
 
 use crate::geometry::{Point, length_millis, lerp, next_turn, prev_turn};
+use crate::known::KnownFloor;
 use core::cmp::Ordering;
 use std::collections::BTreeSet;
 
@@ -568,6 +569,9 @@ pub struct Ground {
     levels: Vec<GroundLevel>,
     /// A grade dos limites do chão, montada com os níveis: só poupa conta da visão, nunca muda a resposta.
     bounds: Bounds,
+    /// As células que o grupo já viu, no chão montado só com elas ([`Map::with_floor`](crate::map::Map::with_floor)). Fora delas a
+    /// altura é 0 por falta de notícia: quem apoia algo no chão pergunta antes. `None` no chão inteiro.
+    seen: Option<KnownFloor>,
 }
 
 /// Quantas células a grade dos limites tem, no máximo (com a folga): 16.384, 128 KB (dois `i32` por célula).
@@ -1489,7 +1493,26 @@ impl Ground {
     /// O chão com os níveis dados.
     pub fn new(levels: Vec<GroundLevel>) -> Self {
         let bounds = Bounds::new(&levels);
-        Self { levels, bounds }
+        Self {
+            levels,
+            bounds,
+            seen: None,
+        }
+    }
+
+    /// Este chão, que só vale nas células vistas `seen`.
+    pub(crate) fn with_seen(self, seen: Option<KnownFloor>) -> Self {
+        Self { seen, ..self }
+    }
+
+    /// Se este chão sabe a altura do ponto.
+    pub(crate) fn knows(&self, at: Point) -> bool {
+        self.seen.as_ref().is_none_or(|k| k.has_point(at))
+    }
+
+    /// O meio da célula vista mais perto do ponto, a até 6 m. `None` no chão inteiro, que não precisa dela.
+    pub(crate) fn nearest_seen(&self, at: Point) -> Option<Point> {
+        self.seen.as_ref()?.nearest(at)
     }
 
     /// Os níveis, na ordem.

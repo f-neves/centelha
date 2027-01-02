@@ -245,6 +245,12 @@ impl Standing<'_> {
         self.hurt.is_some_and(|h| h.left == 0)
     }
 
+    /// O pé e o topo dele no chão `ground`, em cm absolutos, como barram e tapam; o quebrado não tem altura.
+    pub fn heights(&self, ground: &Ground) -> Option<(i32, i32)> {
+        let (foot, rest) = crate::map::stand(self.outline, ground, |p| ground.floor_at(p))?;
+        Some((foot, rest + if self.is_broken() { 0 } else { self.height }))
+    }
+
     /// Se tapa a visão e cobre quem está atrás.
     pub fn hides(&self) -> bool {
         !self.is_broken() && (self.fallen.is_some() || !self.object.open_below())
@@ -291,7 +297,8 @@ impl<'a> Eyes<'a> {
         front: &[(&[Point], Sight)],
     ) -> bool {
         let ground = &self.ground;
-        let floor = crate::map::rest(outline, |p| ground.surface_ceil(p)).unwrap_or(0);
+        let stand = crate::map::stand(outline, ground, |p| ground.surface_ceil(p));
+        let floor = stand.map_or(0, |(_, rest)| rest);
         let top = floor + if broken { 0 } else { height };
         // o que tapou o ponto anterior costuma tapar o seguinte: começa por ele
         let mut last = 0;

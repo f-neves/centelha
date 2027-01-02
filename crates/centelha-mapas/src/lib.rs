@@ -9,6 +9,7 @@
 //! - [`make`]: do desenho para o `mapa.json`, e de volta.
 //! - [`check`](mod@check): o que está errado, e em que parte.
 //! - [`edit`]: o que as ferramentas fazem.
+//! - [`objects`]: a mesa, o caixote e os outros, e o tamanho de cada um.
 //! - [`snap`](mod@snap): o encaixe do ponteiro.
 //! - [`editor`]: o desenho aberto, com desfazer, refazer e a tranca.
 //! - [`guide`]: a imagem do Mestre por baixo do desenho.
@@ -28,6 +29,7 @@ pub mod file;
 pub mod guide;
 pub mod hit;
 pub mod make;
+pub mod objects;
 pub mod snap;
 pub mod view;
 

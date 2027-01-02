@@ -8,7 +8,7 @@ use centelha_grid::board::Board;
 use centelha_grid::board::objects::{KnownObject, Objects, Standing};
 use centelha_grid::map::{Map, ObjectKind};
 
-use crate::scene::{Region, Scene, Thing, ThingLook, height_at};
+use crate::scene::{Scene, Thing, ThingLook};
 
 /// O nome do objeto, com a inicial maiúscula.
 pub(crate) const fn kind_name(kind: ObjectKind) -> &'static str {
@@ -24,22 +24,14 @@ pub(crate) const fn kind_name(kind: ObjectKind) -> &'static str {
     }
 }
 
-/// Os objetos do tabuleiro para o desenho. `remembered` diz quais a tela só lembra.
-fn drawn(
-    board: &Board,
-    map: &Map,
-    regions: &[Region],
-    remembered: &dyn Fn(u32) -> bool,
-) -> Vec<Thing> {
+/// Os objetos do tabuleiro para o desenho, no chão em que o motor os põe: na tela do jogador, só com o que o grupo viu. `remembered`
+/// diz quais a tela só lembra.
+fn drawn(board: &Board, map: &Map, remembered: &dyn Fn(u32) -> bool) -> Vec<Thing> {
+    let ground = map.ground();
     let thing = |s: Standing<'_>| {
         let m = |v: i32| v as f32 / 100.0;
         let outline: Vec<(f32, f32)> = s.outline.iter().map(|p| (m(p.x()), m(p.y()))).collect();
-        let n = outline.len().max(1) as f32;
-        let sum = outline
-            .iter()
-            .fold((0.0, 0.0), |a, p| (a.0 + p.0, a.1 + p.1));
-        let floor = |(x, z): (f32, f32)| height_at(regions, x, z);
-        let middle = floor((sum.0 / n, sum.1 / n));
+        let (base, top) = s.heights(&ground).unwrap_or_default();
         let look = if remembered(s.id) {
             ThingLook::Remembered
         } else if s.is_broken() {
@@ -51,9 +43,8 @@ fn drawn(
         };
         Thing {
             id: s.id,
-            // o pé no chão mais baixo e o topo pelo chão do meio, como no motor
-            base: outline.iter().map(|&p| floor(p)).fold(middle, f32::min),
-            top: middle + if s.is_broken() { RUBBLE_M } else { m(s.height) },
+            base: m(base),
+            top: m(top) + if s.is_broken() { RUBBLE_M } else { 0.0 },
             legs: !s.is_broken() && s.fallen.is_none() && s.object.open_below(),
             broken: s.is_broken(),
             look,
@@ -70,7 +61,7 @@ pub(crate) fn furnish(scene: &mut Scene, board: &Board, map: &Map, known: &[Know
         let i = usize::try_from(id).ok();
         i.and_then(|i| known.get(i)).is_some_and(|k| k.remembered)
     };
-    scene.things = drawn(board, map, &scene.regions, &remembered);
+    scene.things = drawn(board, map, &remembered);
     if scene.things.is_empty() {
         return;
     }

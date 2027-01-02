@@ -260,7 +260,7 @@ const GROUPS: &[Group] = &[
             ReadyMap {
                 id: "taverna",
                 name: "Taverna",
-                about: "16 × 13 m, salão com palco, depósito e a rua em volta",
+                about: "16 × 13 m, salão com palco, mesas e cadeiras que se viram, depósito e a rua em volta",
                 text: include_str!("../../art/grid/mapas/taverna.json"),
             },
             ReadyMap {
