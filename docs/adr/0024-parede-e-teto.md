@@ -1,6 +1,6 @@
 # 0024 · A peça na parede e no teto
 
-Data: 01/01/2027. Estado: proposto. Nada disto entra no código antes da 25ª publicação.
+Data: 01/01/2027. Estado: aceito. Nada disto entra no código antes da 25ª publicação.
 
 ## Contexto
 
@@ -12,7 +12,7 @@ Data: 01/01/2027. Estado: proposto. Nada disto entra no código antes da 25ª pu
 
 Hoje a altura da peça não é estado. O motor a tira do chão sob o centro dela, em toda conta de visão, alcance e terreno alto. As contas em si já aceitam um pé em qualquer altura.
 
-**O que o livro diz:** a escalada com teste (Corpo e Movimento, *Escalar*), a queda (*Quedas*) e quem perde o voo (*Perder o voo*). Sobre a criatura que anda em parede, só a velocidade na ficha. O que falta está nas perguntas, no fim.
+**O que o livro diz:** a escalada com teste (Corpo e Movimento, *Escalar*), a queda (*Quedas*) e quem perde o voo (*Perder o voo*). Sobre a criatura que anda em parede, só a velocidade na ficha. O que falta o autor respondeu, no fim.
 
 ## Decisão
 
@@ -85,13 +85,13 @@ Hoje a altura da peça não é estado. O motor a tira do chão sob o centro dela
 2. **Visão e cobertura:** as contas de hoje, com a faixa de altura do corpo. Os olhos ficam na ponta oposta aos pés: embaixo, no teto; do lado de fora, na parede. O muro em que a peça se apoia não a cobre, e a parte da silhueta que cairia dentro dele não conta.
 3. **Terreno alto:** a regra de hoje, com o pé no apoio: a altura do teto, ou o `z` na parede. Contra uma pessoa de 1,70 m, vale a partir de 1 m. Quem está num apoio não conta como voando Rente, que tiraria a vantagem entre 50 cm e 2 m.
 4. **Flanco e costas:** no teto, a direção vista de cima, como hoje. Na parede, a mesma conta no plano dela. Quem ataca de frente para a parede, sem desvio para um lado nem para o outro, conta como pela frente: na dúvida, ganha quem defende.
-5. **Áreas:** a área no chão só pega o corpo que ela alcança na altura, como já faz com o desnível. O volume pega quem está dentro. A régua do Mestre é toda no plano, e passa a dizer quem está fora do chão (pergunta 6).
+5. **Áreas:** a área no chão só pega o corpo que ela alcança na altura, como já faz com o desnível. O volume pega quem está dentro. A régua do Mestre é toda no plano, e passa a dizer quem está fora do chão (resposta 6).
 
 ### 6. A queda
 
 1. **Cai quem fica Caído ou perde o apoio:** derrubado, desmaiado (Vida a zero, ADR 0021), ou com o apoio desfeito. Ninguém fica Caído na parede nem no teto.
 2. **Onde:** no `pos`. Se há alguém de pé ali, no lugar livre mais perto, pela busca do ADR 0020, com as mesmas regras para o que o grupo não vê.
-3. **De que altura:** da parte mais baixa do corpo ao chão (pergunta 1).
+3. **De que altura:** da parte mais baixa do corpo ao chão (resposta 1).
 4. **O resto é a queda de hoje:** a tela diz a altura, a Dificuldade e o dano, e a mesa rola. O motor cuida da Recuperação e de quem fica Caído. Quem não pode agir despenca, sem teste.
 5. As condições continuam sendo marcas (ADR 0021): o motor não derruba por elas. O gesto `cair` do Mestre vale para a peça na parede e no teto.
 
@@ -142,16 +142,19 @@ A ordem é função, site, mapas e chave. Mapa com teto só vai ao ar depois da 
 - Desfazer e refazer, o da mesa e o de uma peça só, em cada troca de apoio.
 - O Tick cheio dentro dos 256 KiB e dos 600 ms.
 
-## Perguntas ao autor
+## Respostas do autor (01/01/2027)
 
-1. **A altura da queda** conta de onde? Num teto de 3 m, a aranha gigante tem 2,67 m livres: conta 2 m, sem dano. Contando dos pés seriam 3 m, com 2 de dano. *Sugestão:* da parte mais baixa do corpo.
-2. **Atordoado, Paralisado, Imobilizado e Inconsciente** soltam da parede, como fazem com quem voa? *Sugestão:* sim, e despencam.
-3. **Preso (rede, teia) e Agarrado** soltam? *Sugestão:* não. Preso fica onde está. Agarrado fica, e cai junto se quem o segura o arrasta para fora do apoio.
-4. **Empurrado** na parede ou no teto: anda o recuo ou cai? *Sugestão:* cai, com o teste do Aterrissar, e antes dele pode tentar Agarrar a borda, Dificuldade 15, para continuar preso.
-5. **Quem cai em cima de alguém** machuca quem está embaixo? O livro só fala do golpe ao aterrissar e do corpo empurrado contra outro. *Sugestão:* não, e vai para o lugar livre ao lado.
-6. **A explosão e o leque da régua** pegam quem está no teto? *Sugestão:* sim, se a criatura está dentro do raio, contado também na altura. A linha, só na altura de quem a lança.
-7. **Muro sem topo num mapa sem teto:** sobe até quanto? *Sugestão:* 2 m, a altura desenhada. Para subir mais, o mapa diz o topo.
-8. **Correr até a parede e subir:** a corrida continua contando quando volta ao chão? *Sugestão:* não. Os Ticks de Arranque recomeçam.
+1. **A altura da queda** conta da parte mais baixa do corpo. Num teto de 3 m, a aranha gigante tem 2,67 m livres: conta 2 m, sem dano.
+2. **Atordoado, Paralisado, Imobilizado e Inconsciente** soltam, como fazem com quem voa, e despencam.
+3. **Preso (rede, teia) e Agarrado** não soltam. Preso fica onde está. Agarrado fica, e cai junto se quem o segura o arrasta para fora do apoio.
+4. **Empurrado** na parede ou no teto cai, com o teste do Aterrissar. Antes dele pode tentar Agarrar a borda, Dificuldade 15, para continuar preso.
+5. **Quem cai em cima de alguém** não machuca quem está embaixo, e vai para o lugar livre ao lado.
+6. **A explosão e o leque da régua** pegam quem está no teto, se está dentro do raio, contado também na altura. A linha, só na altura de quem a lança.
+7. **A corrida** não continua contando quando a peça sobe na parede e volta ao chão: os Ticks de Arranque recomeçam.
+
+**Decidido sem pergunta,** por seguir o que a tela já faz: o muro sem topo num mapa sem teto se sobe até 2 m, a altura desenhada. Para subir mais, o mapa diz o topo.
+
+Os itens 2 e 4 são avisos da tela ao Mestre: as condições continuam sendo marcas, e quem derruba é o gesto `cair`.
 
 ## Na lista do motor, fora deste assunto
 
