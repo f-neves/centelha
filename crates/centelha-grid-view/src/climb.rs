@@ -609,6 +609,18 @@ mod tests {
         assert_eq!(line.len(), go.line.len());
         assert_eq!(line.first(), Some(&(300, 300, 300)));
         assert_eq!(line.last(), Some(&(500, 100, 390)));
+        let all = crate::orders::shown(&b, &m, &|_| String::new(), &|_| false);
+        assert!(all.iter().any(|o| o.piece == 2 && o.climb == line));
+        // a faixa do pedaço que sobe tem largura, como a do deitado
+        let bends = [(0.0, UP), (2.0, Vec3::new(0.0, 0.0, 1.0))].map(|(y, out)| Bend {
+            at: Vec3::new(0.0, y, 0.0),
+            out,
+            walked: 0.0,
+        });
+        let (bytes, n) = crate::mesh::bends(&bends, 0.12);
+        let x = |k: usize| f32::from_le_bytes(bytes.0[k * 20..k * 20 + 4].try_into().unwrap());
+        assert_eq!(n, 6);
+        assert!(((x(1) - x(2)).abs() - 0.12).abs() < 1e-4);
     }
 
     /// O clique de cada lado do muro é na face daquele lado, também no muro torto.
@@ -657,6 +669,20 @@ mod tests {
             .map(|(up, w)| up + w.height)
             .collect();
         assert_eq!(tall, [3.0, 1.8, 3.0]);
+        // só a parede que subiu recebe o clique a 2,5 m
+        let ray = crate::camera::Ray {
+            origin: Vec3::new(4.0, 2.5, 2.0),
+            dir: Vec3::new(0.0, 0.0, 1.0),
+        };
+        let eye = crate::perch::Eye {
+            at: ray.origin,
+            right: Vec3::new(1.0, 0.0, 0.0),
+        };
+        let mut high = s.0.clone();
+        high.raised = raised(&s.0, &m);
+        let hit = |s: &Scene| crate::pick::pick_wall(s, &ray, eye).map(|h| h.0);
+        assert!(hit(&s.0) != Some(crate::pick::Hit::Wall(0)));
+        assert_eq!(hit(&high), Some(crate::pick::Hit::Wall(0)));
         let door = MAP.replace(
             "\"tapa\": true, \"topo\": 180",
             "\"tipo\": \"porta\", \"estado\": \"fechada\", \"secreta\": false, \"quem_abre\": \"todos\"",
