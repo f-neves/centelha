@@ -4,7 +4,8 @@
 //!
 //! O canal é `combate:<id>:jogadores`, privado. Ele leva o lote da vista dos jogadores (`{a, h, n, l}`), que o banco
 //! manda a cada intenção que muda o que os jogadores veem. A tela do Mestre o usa só como aviso de que há eventos
-//! novos. O que não muda a vista dos jogadores não gera mensagem: o pulso cobre.
+//! novos. O que não muda a vista dos jogadores não gera mensagem nele: avisa o canal só do Mestre ([`master_topic`]), e sem ele o
+//! pulso cobre.
 
 use serde_json::{Value, json};
 
@@ -43,11 +44,17 @@ pub fn topic(combat: &str) -> String {
     format!("combate:{combat}:jogadores")
 }
 
+/// O tópico só do Mestre que abriu o combate: o banco manda nele o número de cada evento (`{s}`), também dos que o grupo não vê.
+#[must_use]
+pub fn master_topic(combat: &str) -> String {
+    format!("combate:{combat}:mestre")
+}
+
 /// A mensagem de entrada no canal privado, com o token do usuário.
 #[must_use]
-pub fn join_frame(combat: &str, token: &str, r: u32) -> String {
+pub fn join_frame(topic: &str, token: &str, r: u32) -> String {
     json!({
-        "topic": format!("realtime:{}", topic(combat)),
+        "topic": format!("realtime:{topic}"),
         "event": "phx_join",
         "payload": {
             "config": {
@@ -73,9 +80,9 @@ pub fn heartbeat_frame(r: u32) -> String {
 
 /// O token novo, para o canal que segue aberto (o token da entrada vence em uma hora).
 #[must_use]
-pub fn token_frame(combat: &str, token: &str, r: u32) -> String {
+pub fn token_frame(topic: &str, token: &str, r: u32) -> String {
     json!({
-        "topic": format!("realtime:{}", topic(combat)),
+        "topic": format!("realtime:{topic}"),
         "event": "access_token",
         "payload": { "access_token": token },
         "ref": r.to_string(),
@@ -106,14 +113,14 @@ pub enum Frame {
     Other,
 }
 
-/// Lê uma mensagem do servidor.
+/// Lê uma mensagem do servidor, do canal `topic`.
 #[must_use]
-pub fn read_frame(text: &str, combat: &str) -> Frame {
+pub fn read_frame(text: &str, topic: &str) -> Frame {
     let Ok(v) = serde_json::from_str::<Value>(text) else {
         return Frame::Other;
     };
     let get = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or_default();
-    let ours = get("topic") == format!("realtime:{}", topic(combat));
+    let ours = get("topic") == format!("realtime:{topic}");
     match get("event") {
         "phx_reply" if get("topic") == "phoenix" => Frame::Beat,
         "phx_reply" if ours => {
@@ -173,6 +180,59 @@ pub fn read_frame(text: &str, combat: &str) -> Frame {
 #[must_use]
 pub fn is_missing_partition(reason: &str) -> bool {
     reason.contains("MissingPartition")
+}
+
+// ------------------------------------------------------------ o canal a mais
+
+/// O canal a mais da página, no mesmo socket (o do Mestre). A página serve sem ele: a recusa não se diz na tela, e o servidor
+/// que ainda não o tem só o nega de novo de vez em quando.
+#[derive(Debug, Clone, Default)]
+pub struct Extra {
+    live: bool,
+    /// As recusas desde a última entrada que deu certo, neste socket.
+    refusals: u32,
+    /// Os pulsos desde a última recusa.
+    pulses: u32,
+}
+
+impl Extra {
+    /// Entrou no canal.
+    pub fn joined(&mut self) {
+        *self = Self {
+            live: true,
+            ..Self::default()
+        };
+    }
+
+    #[must_use]
+    pub fn live(&self) -> bool {
+        self.live
+    }
+
+    /// O servidor recusou a entrada ou derrubou o canal. Diz se vale tentar de novo já, daqui a [`RETRY_MS`]: uma vez, no que
+    /// caiu de pé e na partição que faltava.
+    pub fn refused(&mut self, why: &str) -> bool {
+        let soon = self.live || (self.refusals == 0 && is_missing_partition(why));
+        *self = Self {
+            live: false,
+            refusals: self.refusals + 1,
+            pulses: 0,
+        };
+        soon
+    }
+
+    /// Venceu o pulso. Diz se é hora de tentar de novo.
+    pub fn pulse(&mut self) -> bool {
+        if self.live || self.refusals == 0 {
+            return false;
+        }
+        self.pulses += 1;
+        let due = self.pulses >= REJOIN_EVERY;
+        if due {
+            self.pulses = 0;
+        }
+        due
+    }
 }
 
 // ------------------------------------------------------------ a regra do canal
@@ -244,8 +304,8 @@ pub enum Output {
     /// Chama [`Input::RecheckDue`] com o número `n` daqui a `ms` milissegundos.
     RecheckIn { ms: u32, n: u32 },
     /// Liga o pulso de tantos em tantos milissegundos, para o resto da vida da página (se já está ligado, nada muda).
-    /// Com o canal de pé o pulso é silencioso: só confere. É ele que traz o que o Mestre faz fora da vista dos
-    /// jogadores, que não gera mensagem no canal.
+    /// Com o canal de pé o pulso é silencioso: só confere. Sem o canal do Mestre ([`Extra`]), é ele que traz o que o Mestre
+    /// faz fora da vista dos jogadores.
     StartPulse(u32),
     /// Manda um sinal de vida agora: o canal parece de pé, e a rede pode ter sumido sem avisar.
     Probe,
@@ -552,13 +612,17 @@ mod tests {
 
     const COMBAT: &str = "00000000-0000-4000-8000-000000000136";
 
+    fn players() -> String {
+        topic(COMBAT)
+    }
+
     fn frame(v: &Value) -> String {
         v.to_string()
     }
 
     #[test]
     fn the_join_asks_for_the_private_channel_of_the_combat_with_the_token() {
-        let v: Value = serde_json::from_str(&join_frame(COMBAT, "tok", 3)).unwrap();
+        let v: Value = serde_json::from_str(&join_frame(&players(), "tok", 3)).unwrap();
         assert_eq!(v["topic"], format!("realtime:combate:{COMBAT}:jogadores"));
         assert_eq!(v["event"], "phx_join");
         assert_eq!(v["ref"], "3");
@@ -572,7 +636,7 @@ mod tests {
             (b["topic"].as_str(), b["event"].as_str(), b["ref"].as_str()),
             (Some("phoenix"), Some("heartbeat"), Some("9"))
         );
-        let t: Value = serde_json::from_str(&token_frame(COMBAT, "novo", 4)).unwrap();
+        let t: Value = serde_json::from_str(&token_frame(&players(), "novo", 4)).unwrap();
         assert_eq!(t["event"], "access_token");
         assert_eq!(t["payload"]["access_token"], "novo");
         assert_eq!(t["topic"], format!("realtime:combate:{COMBAT}:jogadores"));
@@ -583,7 +647,7 @@ mod tests {
         let topic = format!("realtime:combate:{COMBAT}:jogadores");
         let ok = json!({"topic": topic, "event": "phx_reply", "payload": {"status": "ok", "response": {}}, "ref": "1"});
         assert_eq!(
-            read_frame(&frame(&ok), COMBAT),
+            read_frame(&frame(&ok), &players()),
             Frame::Reply {
                 ok: true,
                 reason: String::new(),
@@ -591,17 +655,17 @@ mod tests {
             }
         );
         let bad = json!({"topic": topic, "event": "phx_reply", "payload": {"status": "error", "response": {"reason": "MissingPartition: Realtime was unable to find the expected messages partition"}}, "ref": "1"});
-        match read_frame(&frame(&bad), COMBAT) {
+        match read_frame(&frame(&bad), &players()) {
             Frame::Reply {
                 ok: false, reason, ..
             } => assert!(is_missing_partition(&reason)),
             other => panic!("{other:?}"),
         }
         let beat = json!({"topic": "phoenix", "event": "phx_reply", "payload": {"status": "ok", "response": {}}, "ref": "2"});
-        assert_eq!(read_frame(&frame(&beat), COMBAT), Frame::Beat);
+        assert_eq!(read_frame(&frame(&beat), &players()), Frame::Beat);
         let lote = json!({"topic": topic, "event": "broadcast", "payload": {"type": "broadcast", "event": "lote", "payload": {"a": 3}}});
         assert_eq!(
-            read_frame(&frame(&lote), COMBAT),
+            read_frame(&frame(&lote), &players()),
             Frame::Broadcast {
                 event: "lote".to_owned(),
                 payload: json!({ "a": 3 })
@@ -609,19 +673,19 @@ mod tests {
         );
         // outro combate, outro canal: nada
         let other = json!({"topic": "realtime:combate:outro:jogadores", "event": "broadcast", "payload": {"event": "lote"}});
-        assert_eq!(read_frame(&frame(&other), COMBAT), Frame::Other);
+        assert_eq!(read_frame(&frame(&other), &players()), Frame::Other);
         let system = json!({"topic": topic, "event": "system", "payload": {"status": "error", "message": "Unauthorized: sem permissão"}});
         assert_eq!(
-            read_frame(&frame(&system), COMBAT),
+            read_frame(&frame(&system), &players()),
             Frame::SystemError("Unauthorized: sem permissão".to_owned())
         );
         let fine = json!({"topic": topic, "event": "system", "payload": {"status": "ok", "message": "Subscribed"}});
-        assert_eq!(read_frame(&frame(&fine), COMBAT), Frame::Other);
+        assert_eq!(read_frame(&frame(&fine), &players()), Frame::Other);
         for e in ["phx_close", "phx_error"] {
             let closed = json!({"topic": topic, "event": e, "payload": {}});
-            assert_eq!(read_frame(&frame(&closed), COMBAT), Frame::Closed);
+            assert_eq!(read_frame(&frame(&closed), &players()), Frame::Closed);
         }
-        assert_eq!(read_frame("isto não é JSON", COMBAT), Frame::Other);
+        assert_eq!(read_frame("isto não é JSON", &players()), Frame::Other);
         assert!(!is_missing_partition("Unauthorized"));
     }
 
@@ -652,6 +716,47 @@ mod tests {
 
     fn refusal(why: &str) -> Input {
         Input::Refused(why.to_owned())
+    }
+
+    #[test]
+    fn each_topic_reads_only_its_own_messages() {
+        let text = json!({
+            "topic": format!("realtime:{}", master_topic(COMBAT)),
+            "event": "broadcast",
+            "payload": { "type": "broadcast", "event": "seq", "payload": { "s": 128, "id": "x" } },
+        })
+        .to_string();
+        assert_eq!(read_frame(&text, &players()), Frame::Other);
+        let Frame::Broadcast { event, payload } = read_frame(&text, &master_topic(COMBAT)) else {
+            panic!("era para ser um aviso")
+        };
+        assert_eq!((event.as_str(), payload["s"].as_u64()), ("seq", Some(128)));
+    }
+
+    #[test]
+    fn the_server_without_the_extra_channel_is_asked_only_every_ten_pulses() {
+        let mut e = Extra::default();
+        assert!(!e.pulse(), "antes da primeira entrada, nada");
+        for _ in 0..3 {
+            assert!(!e.refused("Unauthorized: You do not have permissions"));
+            let asked: Vec<bool> = (0..REJOIN_EVERY).map(|_| e.pulse()).collect();
+            assert!(asked.iter().rev().skip(1).all(|a| !a));
+            assert_eq!(asked.last(), Some(&true));
+        }
+        e.joined();
+        assert!(e.live());
+        assert!(!(0..30).any(|_| e.pulse()), "de pé, não pede de novo");
+    }
+
+    #[test]
+    fn the_extra_channel_that_falls_or_lacks_the_partition_tries_once_more_soon() {
+        let mut e = Extra::default();
+        assert!(e.refused("MissingPartition: x"));
+        assert!(!e.refused("MissingPartition: x"));
+        e.joined();
+        assert!(e.refused("Token has expired"));
+        assert!(!e.refused("Token has expired"));
+        assert!(!e.live());
     }
 
     #[test]

@@ -35,6 +35,16 @@ pub fn intention_request(
     })
 }
 
+/// Diz à função o Tick que a tela mostrava, no pedido de fechá-lo: o servidor recusa o que já fechou. O servidor de antes não lê o
+/// campo.
+#[must_use]
+pub fn with_tick(mut r: Request, tick: Option<u32>) -> Request {
+    if let Some(t) = tick {
+        r.url.push_str(&format!("&tick={t}"));
+    }
+    r
+}
+
 /// O pedido de pôr uma peça (`por_peca`), com as mesmas condições de [`intention_request`]: os números dela são conta do
 /// servidor.
 #[must_use]

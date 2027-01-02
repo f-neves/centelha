@@ -366,7 +366,9 @@ impl FakeDatabase {
                     }
                 }
             } else {
-                let id = req.url.split("&id=").nth(1).unwrap().to_owned();
+                // como o servidor de antes: o que vem depois do identificador não se lê
+                let id = req.url.split("&id=").nth(1).unwrap();
+                let id = id.split('&').next().unwrap().to_owned();
                 self.external(text, &id)
             };
             if matches!(fault, Some(Fault::LostReply)) {
@@ -664,7 +666,7 @@ fn the_intention_goes_to_the_function_with_the_session_and_the_events_come_back_
     let moves = RealTransport::new(Rc::clone(&r), Rc::new(|| {}));
     let intent = hide(); // o evento 5: a peça 3 escondida
     let id = uuid(50);
-    let body = block_on(moves.send(intent.clone(), id.clone())).unwrap();
+    let body = block_on(moves.send(intent.clone(), id.clone(), None)).unwrap();
     let calls = b.function_calls();
     let call = calls.last().unwrap();
     assert_eq!(call.body.as_deref(), Some(intent.as_str()));
@@ -696,7 +698,7 @@ fn a_refusal_of_the_engine_comes_through_untouched_and_the_screen_changes_nothin
     let screen = Screen::open(&b);
     let t = RealTransport::new(r, Rc::new(|| {}));
     // mostrar a peça que já está à mostra (o passo 28 do cenário)
-    let body = block_on(t.send(show(), uuid(60))).unwrap();
+    let body = block_on(t.send(show(), uuid(60), None)).unwrap();
     let Reply::Refused { code, phrase } = read_reply(&body).unwrap() else {
         panic!("era para vir a recusa: {body}")
     };
@@ -714,7 +716,8 @@ fn a_dropped_network_repeats_the_request_with_the_same_id_and_the_server_answers
     let intent = hide();
     // a rede cai antes do pedido chegar
     b.fail_next(Fault::Network);
-    let body = block_on(r.intend(&intent, &uuid(70), &|| unsure.set(unsure.get() + 1))).unwrap();
+    let body =
+        block_on(r.intend(&intent, &uuid(70), None, &|| unsure.set(unsure.get() + 1))).unwrap();
     assert!(body.contains("eventos"));
     let calls = b.function_calls();
     assert_eq!(calls.len(), 2);
@@ -725,11 +728,41 @@ fn a_dropped_network_repeats_the_request_with_the_same_id_and_the_server_answers
     // a resposta que se perde: o servidor gravou, o mesmo id devolve os mesmos eventos, e não grava de novo
     let intent = show();
     b.fail_next(Fault::LostReply);
-    let body = block_on(r.intend(&intent, &uuid(71), &|| unsure.set(unsure.get() + 1))).unwrap();
+    let body =
+        block_on(r.intend(&intent, &uuid(71), None, &|| unsure.set(unsure.get() + 1))).unwrap();
     assert!(body.contains("eventos") || body.contains("recusa"));
     assert_eq!(unsure.get(), 0);
     let applied = b.0.borrow().events.len();
     assert_eq!(applied, b.seq());
+}
+
+/// O Tick da tela vai na URL, fora da intenção, e o pedido repetido leva o mesmo. O servidor de antes não o lê (o de mentira
+/// faz como ele), e o de agora recusa com a frase.
+#[test]
+fn the_tick_of_the_screen_goes_beside_the_intention_and_the_gone_one_is_a_refusal() {
+    let b = with_four_events();
+    let r = remote(&b);
+    b.fail_next(Fault::Network);
+    let body = block_on(r.intend(&hide(), &uuid(72), Some(5), &|| {})).unwrap();
+    assert!(body.contains("eventos"));
+    let calls = b.function_calls();
+    assert_eq!(calls.len(), 2);
+    for c in &calls {
+        assert!(
+            c.url.ends_with(&format!("&id={}&tick=5", uuid(72))),
+            "{}",
+            c.url
+        );
+        assert_eq!(c.body.as_deref(), Some(hide().as_str()));
+    }
+    let gone = r#"{"recusa":"tick_ja_fechado","frase":"Outra tela já fechou este Tick."}"#;
+    b.fail_next(Fault::Status(200, gone));
+    let body = block_on(r.intend(&show(), &uuid(73), Some(5), &|| {})).unwrap();
+    let Ok(Reply::Refused { code, phrase }) = read_reply(&body) else {
+        panic!("era para vir a recusa: {body}")
+    };
+    assert_eq!(code, centelha_grid_view::mesa::TICK_GONE);
+    assert_eq!(phrase, "Outra tela já fechou este Tick.");
 }
 
 #[test]
@@ -741,7 +774,8 @@ fn without_an_answer_after_the_second_try_the_server_may_have_it_and_the_screen_
     let intent = hide();
     b.fail_next(Fault::LostReply);
     b.fail_next(Fault::LostReply);
-    let err = block_on(r.intend(&intent, &uuid(80), &|| unsure.set(unsure.get() + 1))).unwrap_err();
+    let err =
+        block_on(r.intend(&intent, &uuid(80), None, &|| unsure.set(unsure.get() + 1))).unwrap_err();
     assert_eq!(err, NO_CONNECTION);
     assert_eq!(b.function_calls().len(), 2);
     assert_eq!(unsure.get(), 1);
@@ -762,12 +796,13 @@ fn the_database_that_does_not_answer_is_asked_again_and_then_told() {
     let unsure = Cell::new(0u32);
     let intent = hide();
     b.fail_next(Fault::Status(503, r#"{"erro":"banco_indisponivel"}"#));
-    assert!(block_on(r.intend(&intent, &uuid(90), &|| unsure.set(unsure.get() + 1))).is_ok());
+    assert!(block_on(r.intend(&intent, &uuid(90), None, &|| unsure.set(unsure.get() + 1))).is_ok());
     assert_eq!(b.function_calls().len(), 2);
     b.fail_next(Fault::Status(503, r#"{"erro":"banco_indisponivel"}"#));
     b.fail_next(Fault::Status(503, r#"{"erro":"banco_indisponivel"}"#));
     let next = show();
-    let err = block_on(r.intend(&next, &uuid(91), &|| unsure.set(unsure.get() + 1))).unwrap_err();
+    let err =
+        block_on(r.intend(&next, &uuid(91), None, &|| unsure.set(unsure.get() + 1))).unwrap_err();
     assert_eq!(err, "o banco da mesa não respondeu, tente de novo");
     assert_eq!(unsure.get(), 1);
 }
@@ -819,8 +854,8 @@ fn the_answers_that_are_final_are_not_repeated_and_say_why() {
     ] {
         let before = b.function_calls().len();
         b.fail_next(Fault::Status(status, body));
-        let err =
-            block_on(r.intend(&intent, &uuid(100), &|| unsure.set(unsure.get() + 1))).unwrap_err();
+        let err = block_on(r.intend(&intent, &uuid(100), None, &|| unsure.set(unsure.get() + 1)))
+            .unwrap_err();
         assert_eq!(err, message);
         assert_eq!(
             b.function_calls().len() - before,
@@ -837,7 +872,7 @@ fn the_session_that_is_gone_sends_nothing() {
     let b = with_four_events();
     let r = Remote::new(URL, ANON, COMBAT, b.clone(), MemoryStorage::new(), now).unwrap();
     let intent = hide();
-    let err = block_on(r.intend(&intent, &uuid(110), &|| {})).unwrap_err();
+    let err = block_on(r.intend(&intent, &uuid(110), None, &|| {})).unwrap_err();
     assert_eq!(err, SESSION_OVER);
     assert!(b.function_calls().is_empty());
     assert!(block_on(r.open()).is_err());
@@ -882,7 +917,7 @@ fn the_session_that_expired_is_renewed_and_when_it_cannot_be_the_reason_is_said(
     assert_eq!(block_on(r.session().token()).unwrap_err(), NO_CONNECTION);
     let (intent, calls) = (hide(), b.function_calls().len());
     assert_eq!(
-        block_on(r.intend(&intent, &uuid(5), &|| {})).unwrap_err(),
+        block_on(r.intend(&intent, &uuid(5), None, &|| {})).unwrap_err(),
         NO_CONNECTION
     );
     assert_eq!(b.function_calls().len(), calls, "sem token, nada saiu");
@@ -1208,7 +1243,7 @@ fn the_reply_that_arrives_after_the_check_already_brought_the_events_does_not_en
     let screen = Screen::open(&b);
     let t = RealTransport::new(Rc::clone(&r), Rc::new(|| {}));
     let intent = hide();
-    let body = block_on(t.send(intent.clone(), uuid(160))).unwrap();
+    let body = block_on(t.send(intent.clone(), uuid(160), None)).unwrap();
     // o canal avisou antes da resposta chegar à tela: a conferência traz o evento
     assert!(matches!(
         block_on(Catcher::new().run(&*r, &screen)),

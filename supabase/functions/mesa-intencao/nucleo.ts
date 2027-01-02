@@ -452,11 +452,25 @@ async function responderEventos(
   return { status: 200, corpo: avisos === null || avisos.length > 0 ? { ...corpo, avisos } : corpo };
 }
 
-/** A intenção (o texto JSON, byte a byte como chegou) de quem pede no combate. */
+/** O pedido de fechar o Tick que a tela mostrava, com a mesa já noutro. Nada se grava. */
+export const TICK_JA_FECHADO = { recusa: "tick_ja_fechado", frase: "Outra tela já fechou este Tick." };
+/** O mesmo, com a mesa num Tick anterior ao da tela. */
+export const TICK_DESFEITO = { recusa: "tick_ja_fechado", frase: "Outra tela voltou a um Tick anterior." };
+/** O que recusa o fechamento de um Tick que não é o `tick` da tela. Sem ele (a página antiga), nada. */
+function outroTick(tick: number | undefined, eventos: Evento[] | undefined): typeof TICK_JA_FECHADO | null {
+  const fecha = (eventos ?? []).find((e) => e.tipo === "tick")?.tick;
+  if (tick === undefined || typeof fecha !== "number" || fecha === tick) return null;
+  return fecha > tick ? TICK_JA_FECHADO : TICK_DESFEITO;
+}
+
+/**
+ * A intenção (o texto JSON, byte a byte como chegou) de quem pede no combate. `tick`: o que a tela mostrava, no pedido de
+ * fechá-lo.
+ */
 export async function intencao(
   deps: Deps,
   usuario: string,
-  p: { combate: string; id: string; texto: string },
+  p: { combate: string; id: string; texto: string; tick?: number },
   /** Só os testes passam outro papel; a função usa o que o banco devolve (`mestre`). */
   papelForcado?: string,
 ): Promise<Resposta> {
@@ -528,7 +542,7 @@ export function prepararGravacao(
 async function tentar(
   deps: Deps,
   usuario: string,
-  p: { combate: string; id: string; texto: string },
+  p: { combate: string; id: string; texto: string; tick?: number },
   papelForcado?: string,
 ): Promise<Resposta | "conflito"> {
   const { banco } = deps;
@@ -562,6 +576,9 @@ async function tentar(
 
   if ("erro" in resposta) return erro(500, "motor");
   if ("recusa" in resposta) return { status: 200, corpo: resposta };
+  // A cada volta do conflito, pelo combate de agora: é aí que dois pedidos juntos fechariam dois Ticks.
+  const outro = outroTick(p.tick, resposta.eventos);
+  if (outro !== null) return { status: 200, corpo: outro };
   // Olha o que ia ser gravado, e não a intenção: vale para o pôr e para o refazer. O combate que já tem objeto segue.
   if (!deps.config.objetos && !comObjetos(carga.mapa) && await poeObjeto(deps, p.combate, carga.instantaneo, resposta)) {
     return { status: 200, corpo: OBJETOS_DESLIGADOS };

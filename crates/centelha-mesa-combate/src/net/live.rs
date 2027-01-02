@@ -17,7 +17,7 @@ use super::request::{
     intention_request, looks_request, map_request, name_request, names_list, note_request,
     notes_request, open_request, own_request, petitions_request, placing_request, players_list,
     players_request, read_answer, read_end, read_harm, read_map, read_opened, read_page,
-    read_placing, read_verdict, sheets_list, sheets_request, verdict_request,
+    read_placing, read_verdict, sheets_list, sheets_request, verdict_request, with_tick,
 };
 use super::sync::Source;
 
@@ -149,7 +149,8 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
 
     /// Manda a intenção e devolve o corpo da resposta da função. A rede que cai e o banco que não responde repetem o
     /// pedido uma vez, com o mesmo id (o servidor devolve o mesmo resultado a um id repetido). Se o servidor pode ter
-    /// gravado o pedido sem a resposta chegar, `uncertain` é chamado: a tela confere os eventos dela com os dele.
+    /// gravado o pedido sem a resposta chegar, `uncertain` é chamado: a tela confere os eventos dela com os dele. `tick`: o
+    /// que a tela mostra, no pedido de fechá-lo.
     ///
     /// # Errors
     ///
@@ -158,6 +159,7 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
         &self,
         text: &str,
         id: &str,
+        tick: Option<u32>,
         uncertain: &dyn Fn(),
     ) -> Result<String, String> {
         let token = self.session.token().await?;
@@ -169,7 +171,9 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
             text,
         )
         .ok_or("o pedido não tem um id válido")?;
-        self.session.ask(request, read_answer, uncertain).await
+        self.session
+            .ask(with_tick(request, tick), read_answer, uncertain)
+            .await
     }
 
     /// Pede a peça nova e devolve o corpo da resposta, como [`Self::intend`].
@@ -305,10 +309,10 @@ impl<T: Transport, S: SessionStorage> std::fmt::Debug for RealTransport<T, S> {
 }
 
 impl<T: Transport + 'static, S: SessionStorage + 'static> MesaTransport for RealTransport<T, S> {
-    fn send(&self, intent: String, id: String) -> Pending {
+    fn send(&self, intent: String, id: String, tick: Option<u32>) -> Pending {
         let remote = Rc::clone(&self.remote);
         let uncertain = Rc::clone(&self.uncertain);
-        Box::pin(async move { remote.intend(&intent, &id, &*uncertain).await })
+        Box::pin(async move { remote.intend(&intent, &id, tick, &*uncertain).await })
     }
 
     fn place(&self, request: String, id: String) -> Pending {
