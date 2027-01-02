@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 
 use super::holds::{self, Face, Hold};
 use super::intent::{Going, Intent, Refusal, halts, own, target};
-use super::{Board, ROUTE_MAX, Role, TICK_PATH_POINTS_MAX, vitals};
-use crate::climb::{self, Pose, Rate, Site, Walk, Way};
+use super::{Board, Piece, ROUTE_MAX, Role, TICK_PATH_POINTS_MAX, vitals};
+use crate::climb::{self, Pose, Rate, Site, Solid, Walk, Way};
 use crate::clock::Clock;
 use crate::geometry::{COORD_MAX, Point};
 use crate::map::Map;
@@ -198,6 +198,35 @@ fn with_ups<T>(
     };
     let any = !ups.holds.is_empty() || !ups.walks.is_empty();
     run(any.then_some(&ups))
+}
+
+/// Quem está no lugar em que a peça `p`, de número `id`, ficaria no apoio `hold`, de cima e na altura.
+pub(super) fn taken_by(
+    board: &Board,
+    map: &Map,
+    (id, p): (u32, &Piece),
+    hold: Option<Hold>,
+) -> Option<u32> {
+    let (map, ground) = (&*map.bare(), map.ground());
+    let room = map.room();
+    let site = Site {
+        map,
+        room: &room,
+        field: Field {
+            walls: &[],
+            difficult: &[],
+            ground: Some(&ground),
+        },
+        holds: &|_| true,
+    };
+    let solid = |p: &Piece, hold| Solid::new(&site, &p.body(), Pose { at: p.pos, hold });
+    let me = solid(p, hold);
+    let mut others = board.pieces.iter();
+    let taken = others.find(|&(&other, q)| {
+        let hold = board.climbers.get(other).and_then(|c| c.hold);
+        other != id && p.blocked_by(q) && me.meets(&solid(q, hold))
+    });
+    taken.map(|(&other, _)| other)
 }
 
 /// Onde a peça está e o que ela pode, para andar por trechos.

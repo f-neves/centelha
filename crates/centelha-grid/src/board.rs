@@ -41,6 +41,7 @@ use objects::Objects;
 
 pub mod batch;
 mod climbs;
+mod falls;
 pub mod floor;
 mod holds;
 mod intent;
@@ -55,6 +56,7 @@ mod window;
 pub mod wire;
 
 pub use climbs::{Leg, On, Rested};
+pub use falls::Fall;
 pub use holds::{BARE_WALL_CM, Climber, Climbing, Face, Hold, foot};
 pub(crate) use holds::{clipped, span};
 pub use intent::{

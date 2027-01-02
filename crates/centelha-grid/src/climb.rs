@@ -995,7 +995,7 @@ mod tests {
             // o que falta, no passo de um Tick só
             let rate = Rate { floor: floor * ticks, climb: climb * ticks };
             let cost = |from: Pose, left: &[Way]| {
-                let all = Rate { floor: rate.floor * 60, climb: rate.climb * 60 };
+                let all = Rate { floor: rate.floor * 600, climb: rate.climb * 600 };
                 let w = walk(&site, who, from, left, all);
                 (points(left), w.stops.last().map_or(0, |s| s.spent), w.end)
             };

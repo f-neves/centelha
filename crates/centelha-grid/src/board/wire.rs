@@ -31,6 +31,7 @@ use super::batch::{
     Change, ViewBatch, apply_batch as apply_view_batch, canonical, filter_with as filter_view,
 };
 use super::climbs::drawn_fits;
+use super::falls::{Fall, HEIGHT_MAX};
 use super::number::{Key, renumber_batch, renumber_intent, renumber_view, to_audience, to_engine};
 use super::objects::{Arranged, Kept, KnownObject};
 use super::view::{
@@ -1042,6 +1043,7 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::Moved { .. } => "movida",
         EventKind::Repositioned { .. } => "reposicionada",
         EventKind::Downed { .. } => "caida",
+        EventKind::Fell { .. } => "despencou",
         EventKind::Stood { .. } => "de_pe",
         EventKind::Faced { .. } => "virada",
         EventKind::Clock(_) => "relogio",
@@ -1227,6 +1229,18 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
                 Bump::Object(n) => o.key("objeto").int(i64::from(*n)),
             };
             o.close().key("pos").point(*pos);
+        }
+        EventKind::Fell { falls } => {
+            o.key("quedas").list();
+            for f in falls {
+                o.open().key("peca").int(i64::from(f.piece));
+                o.key("altura").int(i64::from(f.height));
+                if let Some(to) = f.to {
+                    o.key("lugar").point(to);
+                }
+                o.close();
+            }
+            o.end();
         }
         EventKind::BumpsOmitted { count } => {
             o.key("quantos").int(i64::from(*count));
@@ -2232,7 +2246,7 @@ fn name_version(name: &str) -> u8 {
         | "ajustar_objeto" | "tirar_objeto" | "objeto_golpeado" | "golpear_objeto" | "caida"
         | "de_pe" | "cair" | "levantar" | "vida" | "condicao" | "ferir" | "curar"
         | "ajustar_vida" | "marcar" | "desmarcar" | "nao_desmaia" | "vida_dos_inimigos"
-        | "mostrar_vida" => 2,
+        | "mostrar_vida" | "despencou" => 2,
         _ => EVENT_VERSION,
     }
 }
@@ -2454,7 +2468,7 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
     })
 }
 
-const EVENT_NAMES: [&str; 30] = [
+const EVENT_NAMES: [&str; 31] = [
     "colocada",
     "retirada",
     "movida",
@@ -2485,6 +2499,7 @@ const EVENT_NAMES: [&str; 30] = [
     "condicao",
     "nao_desmaia",
     "vida_dos_inimigos",
+    "despencou",
 ];
 
 const CLOCK_NAMES: [&str; 9] = [
@@ -2618,6 +2633,7 @@ fn kind_from(
         "escondida" => &["peca", "marca"],
         "mostrada" | "sem_aliado" | "caida" => &["peca"],
         "de_pe" => &["peca", "lugar"],
+        "despencou" => &["quedas"],
         "vida" => &["peca", "gesto", "valor", "vida", "caiu"],
         "nao_desmaia" => &["peca", "sim", "caiu", "de_pe"],
         "vida_dos_inimigos" => &["a_vista"],
@@ -2688,6 +2704,9 @@ fn kind_from(
                     Json::Null => None,
                     _ => Some(f.point("lugar")?),
                 },
+            },
+            "despencou" => EventKind::Fell {
+                falls: read_falls(&f)?,
             },
             "virada" => EventKind::Faced {
                 piece: f.u32("peca")?,
@@ -2958,6 +2977,27 @@ fn read_going(f: &Fields<'_>, drops: &[(u32, JumpDown)]) -> Result<Vec<Going>, W
         going.push(one);
     }
     Ok(going)
+}
+
+/// As quedas do `despencou`: pelo menos uma, em ordem de peça e sem repetição.
+fn read_falls(f: &Fields<'_>) -> Result<Vec<Fall>, WireError> {
+    f.get("quedas")?;
+    let one = |v: &Json| {
+        let f = Fields::of(v, "quedas", &["peca", "altura", "lugar"], &[])?;
+        Ok(Fall {
+            piece: f.u32("peca")?,
+            height: i32::try_from(f.int("altura", 0, i64::from(HEIGHT_MAX))?)
+                .map_err(|_| WireError::OutOfRange("altura"))?,
+            to: f.has("lugar").then(|| f.point("lugar")).transpose()?,
+        })
+    };
+    let falls = some_list(f, "quedas", MAX_PIECES)?.iter().map(one);
+    let falls: Vec<Fall> = falls.collect::<Result<_, WireError>>()?;
+    if falls.windows(2).all(|w| w[0].piece < w[1].piece) {
+        Ok(falls)
+    } else {
+        Err(WireError::BadValue("quedas"))
+    }
 }
 
 /// A lista opcional `key` do `tick`, com até `max` itens: vazia quando falta, e a vazia escrita não é canônica.

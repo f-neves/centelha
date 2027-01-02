@@ -296,7 +296,15 @@ pub(super) fn held(board: &Board) -> Vec<(u32, Point)> {
 
 /// Depois do evento `kind`, quem estava fora do chão (`before`), ou passou a estar com ele, e caiu, desmaiou, perdeu o apoio (a porta secreta que o grupo passou a
 /// conhecer) ou mudou de lugar está no chão, onde o `pos` diz. Os eventos que dizem o apoio já puseram o novo.
-pub(super) fn let_go(board: &mut Board, map: &Map, kind: &EventKind, before: &[(u32, Point)]) {
+///
+/// Devolve quem caiu, com o apoio que tinha. Quem o Mestre arrasta, e a peça que volta a como estava, não caem.
+pub(super) fn let_go(
+    board: &mut Board,
+    map: &Map,
+    kind: &EventKind,
+    before: &[(u32, Point)],
+) -> Vec<(u32, Hold)> {
+    let mut fell = Vec::new();
     let moved = matches!(
         kind,
         EventKind::Moved { .. } | EventKind::Repositioned { .. } | EventKind::PieceBack { .. }
@@ -318,8 +326,10 @@ pub(super) fn let_go(board: &mut Board, map: &Map, kind: &EventKind, before: &[(
         }) && !vitals::is_faint(board, id);
         if !stays {
             board.climbers.insert(id, Climber { hold: None, ..c });
+            fell.extend(c.hold.filter(|_| !moved).map(|h| (id, h)));
         }
     }
+    fell
 }
 
 /// No hash: o tamanho em `u32` e os bytes do instantâneo.

@@ -7,7 +7,7 @@
 //! secreta no meio dão o mesmo corpo.
 
 use crate::board::Face;
-use crate::geometry::{Dir, Point, Side, attack_side, length_millis, side_of};
+use crate::geometry::{Dir, Point, Shape, Side, attack_side, length_millis, side_of};
 use crate::ground::Ground;
 use crate::path::Wall;
 use crate::sight::Viewer;
@@ -269,6 +269,29 @@ impl Viewer {
         side_of(fx * side + fy * up, (fx * up - fy * side).abs())
     }
 
+    /// O corpo visto de cima, numa forma só: a base ou, na parede, a maior cápsula que cabe na faixa.
+    pub(crate) fn plan_shape(&self) -> Option<Shape> {
+        let Stance::Flat { along, face, .. } = self.stance else {
+            return Shape::circle(self.pos, self.radius).ok();
+        };
+        let (r, tall) = (self.radius, self.height.max(1));
+        if tall >= 2 * r {
+            let end = self.ahead(along, face, tall - 2 * r);
+            return Shape::capsule(self.pos, end, r).ok();
+        }
+        // mais larga que comprida: deitada ao longo do muro
+        let thick = tall / 2;
+        let middle = self.ahead(along, face, thick - r);
+        let (x, y) = along.components();
+        let long = i64::try_from(length_millis(x, y)).ok()?.max(1);
+        let side = |n: i32, d: i32| {
+            let v = i64::from(r - thick) * i64::from(n) * 1000 / long;
+            i32::try_from(v).ok().map(|v| d * v)
+        };
+        let at = |d: i32| Point::new(middle.x() + side(x, d)?, middle.y() + side(y, d)?).ok();
+        Shape::capsule(at(-1)?, at(1)?, thick).ok()
+    }
+
     /// O mais longe do `pos` a que o corpo chega, de cima, em cm.
     pub(crate) fn reach_out(&self) -> i32 {
         match self.stance {
@@ -302,18 +325,16 @@ impl Viewer {
     /// A caixa da faixa, em cm: o canto menor e o maior. `None` de quem não está na parede.
     pub(crate) fn strip_box(&self) -> Option<((i128, i128), (i128, i128))> {
         let strip = self.strip()?;
-        // os cantos exatos ficam a menos de 1/1024 de cm destes
-        let low = |f: fn(&Fine) -> i64| strip.iter().map(f).min().map(|v| (v + 2).div_euclid(FINE));
-        let high = |f: fn(&Fine) -> i64| {
-            let most = strip.iter().map(f).max();
-            most.map(|v| (v - 2).div_euclid(FINE) + 1)
-        };
-        let (x, y): (fn(&Fine) -> i64, fn(&Fine) -> i64) = (|c| c.0, |c| c.1);
-        let wide = |v: Option<i64>| v.map(i128::from);
-        Some((
-            (wide(low(x))?, wide(low(y))?),
-            (wide(high(x))?, wide(high(y))?),
-        ))
+        let mut least = (i64::MAX, i64::MAX);
+        let mut most = (i64::MIN, i64::MIN);
+        for c in strip {
+            least = (least.0.min(c.0), least.1.min(c.1));
+            most = (most.0.max(c.0), most.1.max(c.1));
+        }
+        // os cantos exatos ficam a menos de 2/1024 de cm destes
+        let low = |v: i64| i128::from((v + 2).div_euclid(FINE));
+        let high = |v: i64| i128::from((v - 2).div_euclid(FINE) + 1);
+        Some(((low(least.0), low(least.1)), (high(most.0), high(most.1))))
     }
 
     fn plan(&self) -> Plan {

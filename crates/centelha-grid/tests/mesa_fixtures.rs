@@ -15,8 +15,8 @@ use centelha_grid::board::wire::{
     self, event_from_json, event_to_json, intent_from_json, intent_to_json,
 };
 use centelha_grid::board::{
-    Board, Bump, ConditionMark, DoorBlow, Entering, Event, EventKind, Going, HpGesture, Intent,
-    Owner, Piece, PieceState, Rise, Role, TickMore, Vitals, apply, validate,
+    Board, Bump, ConditionMark, DoorBlow, Entering, Event, EventKind, Fall, Going, HpGesture,
+    Intent, Owner, Piece, PieceState, Rise, Role, TickMore, Vitals, apply, validate,
 };
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, Mode, MoveRefusal, OffBeat, Pace,
@@ -605,6 +605,23 @@ fn event_examples() -> Vec<(String, EventKind)> {
         (
             "vida-dos-inimigos".into(),
             EventKind::FoesShown { on: true },
+        ),
+        (
+            "despencou".into(),
+            EventKind::Fell {
+                falls: vec![
+                    Fall {
+                        piece: 1,
+                        height: 267,
+                        to: None,
+                    },
+                    Fall {
+                        piece: 3,
+                        height: 130,
+                        to: Some(p(250, 200)),
+                    },
+                ],
+            },
         ),
     ]
 }

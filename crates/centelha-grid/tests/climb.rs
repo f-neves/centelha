@@ -6,8 +6,8 @@ use centelha_grid::Point;
 use centelha_grid::board::batch::filter;
 use centelha_grid::board::view::{Audience, project};
 use centelha_grid::board::{
-    Board, Climbing, Event, EventKind, Face, Going, Hold, Intent, On, Owner, Piece, Refusal, Role,
-    apply, foot, redo_piece, restore, undo, undo_piece, validate, wire,
+    Board, Climbing, Event, EventKind, Face, Fall, Going, Hold, Intent, On, Owner, Piece, Refusal,
+    Role, apply, foot, redo_piece, restore, undo, undo_piece, validate, wire,
 };
 use centelha_grid::climb::Way;
 use centelha_grid::clock::{Action, ActionKind, Mode, Pace};
@@ -872,13 +872,8 @@ fn all_is_sound(t: &Mesa) {
                 assert!(!body.points().iter().any(inside), "{id} dentro do muro {k}");
             }
         }
-        // quem perde o apoio na porta que se abre cai no `pos`, mesmo sobre alguém
-        let open = t
-            .board
-            .doors()
-            .get(4)
-            .is_some_and(|d| d.state == DoorState::Open);
-        for &other in ids.iter().filter(|o| **o > id && !open) {
+        // quem perde o apoio na porta que se abre também cai onde não há ninguém
+        for &other in ids.iter().filter(|o| **o > id) {
             let meets = Solid::of(t, other).is_some_and(|o| body.meets(&o));
             assert!(
                 !meets,
@@ -1142,4 +1137,269 @@ fn the_full_tick() {
             (clock.elapsed() - asked).as_millis()
         );
     }
+}
+
+impl Mesa {
+    /// Põe a peça no teto da sala, em cima de `at`, com a mão do Mestre.
+    fn hang(&mut self, id: u32, at: (i32, i32)) {
+        self.event(EventKind::Repositioned {
+            piece: id,
+            to: p(at.0, at.1),
+            hold: Some(Hold::Ceiling { z: 300 }),
+        });
+    }
+
+    /// Desfaz e refaz o que os `n` últimos eventos fizeram, da mesa, e diz como estava antes.
+    fn back_and_forth(&self, n: usize) -> Board {
+        let (from, last) = (self.log.len() - n, self.log[self.log.len() - 1].seq);
+        let first = self.log[from].seq;
+        let (events, before) = undo(&self.base, &self.m, GM, &self.log, first, Some(last))
+            .unwrap_or_else(|e| bad(&format!("{e}")));
+        assert_eq!(events.len(), n);
+        let log = [&self.log[..], &events[..]].concat();
+        let (events, now) =
+            restore(&self.base, &self.m, GM, &log, first).unwrap_or_else(|e| bad(&format!("{e}")));
+        assert_eq!(events.len(), n);
+        assert_eq!(now.pieces(), self.board.pieces());
+        assert_eq!(now.climbers(), self.board.climbers());
+        before
+    }
+}
+
+fn falls(events: &[Event]) -> Vec<Fall> {
+    let list = events.iter().find_map(|e| match &e.kind {
+        EventKind::Fell { falls } => Some(falls.clone()),
+        _ => None,
+    });
+    list.unwrap_or_default()
+}
+
+/// Derrubada, a aranha cai do teto de 3 m: 2,67 m, da parte mais baixa do corpo. O Mestre que a arrasta ao chão não a derruba.
+#[test]
+fn it_falls_from_the_lowest_part_of_the_body() {
+    let mut t = Mesa::new();
+    t.put(3, spider(600, 700), Some(200));
+    t.hang(3, (600, 700));
+    let events = t.act(&Intent::Down { piece: 3 });
+    let fall = Fall {
+        piece: 3,
+        height: 267,
+        to: None,
+    };
+    assert_eq!(falls(&events), [fall]);
+    assert_eq!((events.len(), t.at(3), t.spot(3)), (2, (600, 700), None));
+    let before = t.back_and_forth(2);
+    let held = |b: &Board| b.climbers().get(3).and_then(|c| c.hold);
+    assert_eq!(held(&before), Some(Hold::Ceiling { z: 300 }));
+    assert!(before.pieces().get(3).is_some_and(|q| q.standing));
+    // só a queda, sem dizer até onde: sai também o que a causou
+    let last = t.board.seq();
+    let (gone, _) = undo(&t.base, &t.m, GM, &t.log, last, None).unwrap_or_else(|_| bad("desfaz"));
+    assert_eq!(gone.len(), 2);
+
+    // na parede, com o centro da base a 2 m: o corpo desce o raio dela
+    let mut t = Mesa::new();
+    t.put(3, spider(600, 185), Some(200));
+    let z = 200;
+    let hold = Some(Hold::Wall {
+        wall: 0,
+        face: Face::Right,
+        along: 500,
+        z,
+        facing: centelha_grid::Dir::new(0, 1).unwrap_or_else(|_| bad("direção")),
+    });
+    let (piece, to) = (3, p(600, 185));
+    t.event(EventKind::Repositioned { piece, to, hold });
+    let mut dragged = t.board.clone();
+    let drag = Intent::Reposition {
+        piece: 3,
+        to: p(600, 700),
+    };
+    let events = validate(&dragged, &t.m, GM, &drag).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!((events.len(), falls(&events)), (1, vec![]));
+    assert_eq!(apply(&mut dragged, &t.m, &events[0]), Ok(()));
+    assert_eq!(held(&dragged), None);
+    let events = t.act(&Intent::Down { piece: 3 });
+    assert_eq!(falls(&events)[0].height, z - 75);
+}
+
+/// Quem cai em cima de alguém de pé vai para o lugar livre ao lado, sem machucar quem está embaixo, e a volta dela sobe de novo.
+#[test]
+fn it_falls_beside_who_stands_below() {
+    let mut t = Mesa::new();
+    t.put(1, piece(600, 700, Owner::Player(7)), None);
+    t.put(3, spider(600, 700), Some(200));
+    t.hang(3, (600, 700));
+    let high = t.board.climbers().get(3).copied();
+    let life = centelha_grid::wounds::Wounds::new(5, 0, 0, 0).ok();
+    t.act(&Intent::AdjustHp { piece: 3, hp: life });
+    let harm = centelha_grid::wounds::Harm::Lethal;
+    let hurt = Intent::Hp {
+        piece: 3,
+        gesture: centelha_grid::board::HpGesture::Hurt(harm, 9),
+    };
+    let events = t.act(&hurt);
+    let list = falls(&events);
+    assert_eq!((events.len(), list.len(), list[0].height), (2, 1, 267));
+    let at = t.at(3);
+    assert_eq!(list[0].to, Some(p(at.0, at.1)));
+    let (dx, dy) = (at.0 - 600, at.1 - 700);
+    let gap = dx * dx + dy * dy;
+    assert!((100 * 100..=130 * 130).contains(&gap), "{at:?}");
+    t.back_and_forth(2);
+
+    // a volta de uma peça só: uma mudança, e quem está embaixo não a barra
+    for up in [true, false] {
+        let turn = if up { undo_piece } else { redo_piece };
+        let done = turn(&t.base, &t.m, GM, &t.log, 3);
+        let (events, board) = done.unwrap_or_else(|e| bad(&format!("{e}")));
+        t.keep(&events);
+        assert_eq!(t.board, board);
+        assert_eq!(t.at(3), if up { (600, 700) } else { at });
+        assert_eq!(t.board.climbers().get(3).copied() == high, up);
+    }
+}
+
+/// Embaixo do teto há um muro de 1,5 m, ou um caixote: ela cai ao lado.
+#[test]
+fn it_does_not_land_inside_things() {
+    let mut t = Mesa::new();
+    t.put(3, spider(400, 400), Some(200));
+    t.hang(3, (400, 400));
+    let to = falls(&t.act(&Intent::Down { piece: 3 }))[0].to;
+    let to = to.unwrap_or_else(|| bad("dentro do muro"));
+    assert!((to.y() - 400).abs() >= 85 || to.x() < 225, "{to:?}");
+
+    let text = MAP.replace(
+        r#""beiras""#,
+        r#""objetos": [{"tipo": "caixote", "pontos": [[600, 600], [850, 600], [850, 850], [600, 850]], "altura": 100}], "beiras""#,
+    );
+    let mut t = Mesa::on(map_of(&text));
+    t.put(3, spider(725, 725), Some(200));
+    t.hang(3, (725, 725));
+    let fall = falls(&t.act(&Intent::Down { piece: 3 }))[0];
+    let to = fall.to.unwrap_or_else(|| bad("dentro do caixote"));
+    let out = |v: i32| v <= 525 || v >= 925;
+    assert!(out(to.x()) || out(to.y()), "{to:?}");
+}
+
+/// Quem está no teto, acima da cabeça, não barra quem se levanta nem quem o Mestre põe embaixo; quem desce até lá, sim.
+#[test]
+fn who_is_above_the_head_does_not_bar() {
+    for (long, bars) in [(33, false), (190, true)] {
+        let mut t = Mesa::new();
+        let mut above = spider(600, 700);
+        above.height = long;
+        t.put(3, above, Some(200));
+        t.hang(3, (600, 700));
+        t.put(1, piece(700, 1000, Owner::Player(7)), None);
+        let drag = Intent::Reposition {
+            piece: 1,
+            to: p(600, 700),
+        };
+        let got = validate(&t.board, &t.m, GM, &drag);
+        assert_eq!(got.is_err(), bars, "{got:?}");
+    }
+}
+
+/// O jogador vê onde ela parou, e nem a altura nem a queda vão no lote.
+#[test]
+fn the_players_only_see_where_it_landed() {
+    let mut t = Mesa::new();
+    t.put(1, piece(600, 900, Owner::Player(7)), None);
+    t.put(3, spider(600, 700), Some(200));
+    t.hang(3, (600, 700));
+    let view = project(&t.board, &t.m, Audience::Players, None);
+    assert!(view.pieces.iter().any(|q| q.piece == 3));
+    let events = t.act(&Intent::Down { piece: 3 });
+    let (lot, _) = filter(Some(&view), &t.board, &t.m, Audience::Players, &events);
+    let text = lot.map(|b| wire::batch_to_json(&b).unwrap_or_default());
+    let text = text.unwrap_or_else(|| bad("sem lote"));
+    for word in ["despencou", "quedas", "267"] {
+        assert!(!text.contains(word), "{text}");
+    }
+}
+
+/// Golpear a porta de cima: o alcance conta também na altura.
+#[test]
+fn it_strikes_from_the_ceiling() {
+    let blow = |t: &Mesa, reach: i32| {
+        let mut b = t.board.clone();
+        let mut body = *b.pieces().get(3).unwrap_or_else(|| bad("peça"));
+        body.reach = reach;
+        let take = |b: &mut Board, kind: EventKind| {
+            let (v, seq) = (kind.version(), b.seq() + 1);
+            apply(b, &t.m, &Event { v, seq, kind })
+        };
+        assert_eq!(take(&mut b, EventKind::Removed { piece: 3 }), Ok(()));
+        let climbing = Some(climbing(pace(200, 0, 0)));
+        let put = EventKind::Placed {
+            piece: 3,
+            body,
+            hp: None,
+            climbing,
+        };
+        assert_eq!(take(&mut b, put), Ok(()));
+        let hold = Some(Hold::Ceiling { z: 300 });
+        let (piece, to) = (3, body.pos);
+        let up = EventKind::Repositioned { piece, to, hold };
+        assert_eq!(take(&mut b, up), Ok(()));
+        let strike = Intent::StrikeDoor {
+            piece: 3,
+            wall: 4,
+            blow: centelha_grid::board::DoorBlow {
+                weapon: centelha_grid::door::Weapon::Other,
+                damage: 5,
+                bonus: 0,
+            },
+            price: None,
+        };
+        validate(&b, &t.m, GM, &strike).is_ok()
+    };
+    let mut t = Mesa::new();
+    t.put_as(3, spider(700, 800), None);
+    // 115 cm da borda da base à face da porta, e 67 do vão, de 2 m, à barriga dela
+    assert!(blow(&t, 134));
+    assert!(!blow(&t, 133));
+}
+
+/// O `despencou` é estrito no JSON, e só se aplica a quem escala e já está no chão.
+#[test]
+fn the_fall_is_strict() {
+    let read = |falls: &str| {
+        let text = format!(r#"{{"v":2,"seq":4,"tipo":"despencou","quedas":{falls}}}"#);
+        wire::event_from_json(&text)
+    };
+    assert!(read(r#"[{"peca":3,"altura":0},{"peca":4,"altura":9,"lugar":[1,2]}]"#).is_ok());
+    for wrong in [
+        "[]",
+        "{}",
+        r#"[{"peca":3}]"#,
+        r#"[{"peca":3,"altura":-1}]"#,
+        r#"[{"peca":3,"altura":70000}]"#,
+        r#"[{"peca":3,"altura":9,"lugar":null}]"#,
+        r#"[{"peca":3,"altura":9,"muro":1}]"#,
+        r#"[{"peca":3,"altura":9},{"peca":3,"altura":9}]"#,
+        r#"[{"peca":4,"altura":9},{"peca":3,"altura":9}]"#,
+    ] {
+        assert!(read(wrong).is_err(), "{wrong}");
+    }
+    let mut t = Mesa::new();
+    t.put(1, piece(300, 700, Owner::Master), None);
+    t.put(3, spider(600, 700), Some(200));
+    let takes = |t: &Mesa, piece: u32, to: Option<Point>| {
+        let falls = vec![Fall {
+            piece,
+            height: 9,
+            to,
+        }];
+        let (kind, seq) = (EventKind::Fell { falls }, t.board.seq() + 1);
+        let e = Event { v: 2, seq, kind };
+        apply(&mut t.board.clone(), &t.m, &e).is_ok()
+    };
+    assert!(takes(&t, 3, None) && takes(&t, 3, Some(p(650, 700))));
+    assert!(!takes(&t, 3, Some(p(600, 700))));
+    assert!(!takes(&t, 1, None) && !takes(&t, 9, None));
+    t.hang(3, (600, 700));
+    assert!(!takes(&t, 3, None));
 }
