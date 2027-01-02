@@ -25,7 +25,7 @@ use crate::way::chase::{Chaser, Draft, Goal, Layer, Start, Sure, Until, in_line}
 use crate::way::{CHASE_CELL_CM, Tiles, Walk, Walker};
 
 /// Quantas células as buscas de um Tick abrem, somadas. A que passa do limite acaba, e as seguintes esperam o Tick seguinte.
-const CELLS: u64 = 250_000;
+const CELLS: u64 = 100_000;
 
 #[cfg(not(test))]
 const fn limit() -> u64 {

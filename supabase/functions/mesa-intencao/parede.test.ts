@@ -77,7 +77,7 @@ Deno.test("o combate que já tem quem escale segue sem a chave, e a conta da vol
     const { escalada, ...corpo } = QUE_ESCALA.corpo;
     c.deps.nucleo.motor = {
       ...real,
-      intencao: (antes, mapa, papel) => {
+      intencao_vista: (antes, mapa, papel) => {
         const r = JSON.parse(real.intencao(antes, mapa, papel, JSON.stringify({ ...QUE_ESCALA, corpo })));
         r.eventos[0].corpo.escalada = escalada;
         return JSON.stringify({ ...JSON.parse(motor.aplicar(antes, mapa, JSON.stringify(r.eventos[0]))), eventos: r.eventos });
