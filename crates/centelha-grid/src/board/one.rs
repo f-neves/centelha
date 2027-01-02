@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use super::climbs;
 use super::intent::{
     apply_kind, bad_history, blockers, fits_place, history, is_turn, lost_after, marks_were_seen,
     may_hide, may_use, placed_hidden, starts_after, still_going, target, to_mark, use_fits,
@@ -466,7 +467,9 @@ pub(super) fn apply_back(
             let fits = (!new || b.pieces.len() <= MAX_PIECES)
                 && s.body.is_valid()
                 && s.time.as_ref().is_none_or(PieceClock::is_valid)
-                && s.order.as_ref().is_none_or(|o| use_fits(&b, map, id, o))
+                && s.order
+                    .as_ref()
+                    .is_none_or(|o| use_fits(&b, map, id, o) && climbs::serves(&b, map, id, o))
                 && door.is_none_or(|(_, wall, what)| may_use(&b, map, id, (wall, what)))
                 && (s.climber.as_ref())
                     .is_none_or(|c| holds::holds(&b, map, (&s.body, s.body.pos), c));

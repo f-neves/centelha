@@ -412,6 +412,13 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
         door_numbers(own, clock, number);
         let Some(order) = &own.order else { continue };
         let (line, speed) = match order {
+            // a vista ainda não traz a parede nem o teto: fica só que há uma ordem, para o dono poder pará-la
+            Order::Climb { speed, .. } => {
+                let (path, speed, jump) = (vec![q.pos], *speed, false);
+                let own_piece = matches!(own.owner, Owner::Player(_));
+                own.order = own_piece.then_some(Order::GoAlong { path, speed, jump });
+                continue;
+            }
             Order::Approach { target, .. } | Order::Follow { target, .. } => {
                 if !seen.contains(target) {
                     own.order = None;

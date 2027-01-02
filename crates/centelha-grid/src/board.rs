@@ -28,6 +28,7 @@
 
 use std::fmt;
 
+use crate::climb::Way;
 use crate::clock::{ById, Clock, DeclareKey, Mode, Pace};
 use crate::codec::{CodecError, Reader, Writer};
 use crate::door::{DoorUse, Doors};
@@ -39,6 +40,7 @@ use crate::tick::{Body, Order};
 use objects::Objects;
 
 pub mod batch;
+mod climbs;
 pub mod floor;
 mod holds;
 mod intent;
@@ -52,6 +54,8 @@ mod vitals;
 mod window;
 pub mod wire;
 
+pub use climbs::{Leg, On, Rested};
+pub(crate) use holds::span;
 pub use holds::{BARE_WALL_CM, Climber, Climbing, Face, Hold, foot};
 pub use intent::{
     ApplyError, Bump, DoorBlow, EVENT_VERSION, Entering, Event, EventKind, Going, History, Intent,
@@ -383,6 +387,27 @@ pub(crate) fn write_order(o: &Order, c: &mut Canonical) {
             }
             c.i32(*speed);
         }
+        Order::Climb { route, speed } => {
+            let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+            c.u8(5).u32(count(route.len()));
+            for way in route {
+                let pairs: Vec<(i32, i32)> = match way {
+                    Way::Floor(p) | Way::Ceiling(p) => {
+                        c.u8(if matches!(way, Way::Floor(_)) { 0 } else { 2 });
+                        p.iter().map(|q| (q.x(), q.y())).collect()
+                    }
+                    Way::Wall { wall, face, points } => {
+                        c.u8(1).u32(count(*wall)).u8(u8::from(*face == Face::Right));
+                        points.clone()
+                    }
+                };
+                c.u32(count(pairs.len()));
+                for (a, b) in pairs {
+                    c.i32(a).i32(b);
+                }
+            }
+            c.i32(*speed);
+        }
     }
 }
 
@@ -431,6 +456,25 @@ fn encode_order(o: &Order, w: &mut Writer) {
             encode_path(path, w);
             w.i(i64::from(*speed));
         }
+        Order::Climb { route, speed } => {
+            w.byte(5).len(route.len());
+            for way in route {
+                match way {
+                    Way::Floor(path) => encode_path(path, w.byte(0)),
+                    Way::Ceiling(path) => encode_path(path, w.byte(2)),
+                    Way::Wall { wall, face, points } => {
+                        w.byte(1)
+                            .len(*wall)
+                            .byte(u8::from(*face == Face::Right))
+                            .len(points.len());
+                        for (s, z) in points {
+                            w.i(i64::from(*s)).i(i64::from(*z));
+                        }
+                    }
+                }
+            }
+            w.i(i64::from(*speed));
+        }
     }
 }
 
@@ -468,6 +512,29 @@ fn decode_order(r: &mut Reader<'_>) -> Result<Order, BoardError> {
             path: points(r)?,
             speed: r.i32()?,
         },
+        5 => {
+            let n = len_max(r, 4, ROUTE_MAX)?;
+            let way = |r: &mut Reader<'_>| {
+                Ok(match r.byte()? {
+                    0 => Way::Floor(points(r)?),
+                    1 => Way::Wall {
+                        wall: usize::try_from(r.u()?).map_err(|_| BoardError::Overflow)?,
+                        face: if flag(r)? { Face::Right } else { Face::Left },
+                        points: {
+                            let n = len_max(r, 2, ROUTE_MAX)?;
+                            let pair = |_| Ok((r.i32()?, r.i32()?));
+                            (0..n).map(pair).collect::<Result<_, BoardError>>()?
+                        },
+                    },
+                    2 => Way::Ceiling(points(r)?),
+                    _ => return Err(BoardError::Invalid),
+                })
+            };
+            Order::Climb {
+                route: (0..n).map(|_| way(r)).collect::<Result<_, _>>()?,
+                speed: r.i32()?,
+            }
+        }
         _ => return Err(BoardError::Invalid),
     })
 }
@@ -737,7 +804,8 @@ impl Board {
     /// ([`intent::order_fits`]), cada escondida e cada aliado é uma peça do Mestre no tabuleiro, e a Vida e as condições valem.
     fn check(&self) -> Result<(), BoardError> {
         let orders_ok = self.orders.iter().all(|(&id, o)| {
-            self.clock.phase(id).is_some() && intent::order_fits(id, o, &self.pieces)
+            let climbs = !matches!(o, Order::Climb { .. }) || self.climbers.contains(id);
+            climbs && self.clock.phase(id).is_some() && intent::order_fits(id, o, &self.pieces)
         });
         // a porta da ordem de usar e a da ação em curso são do mapa
         let used = self.orders.iter().filter_map(|(_, o)| match o {
@@ -791,7 +859,7 @@ impl Board {
     /// (bípede 0, quadrúpede 1, outro 2), o dono (`u8` 0 do Mestre, ou 1 e o membro em `u32`), os três passos em
     /// `i32` e as chaves (`u8` 0, ou 1, as quatro em `i32` e o 1d6 em `u8`)), e as ordens pendentes (a contagem em
     /// `u32` e, por ordem em ordem de número, a peça em `u32` e a ordem: o tipo em `u8` (0 ir a um ponto, 1 ir pelo
-    /// caminho, 2 ir de encontro, 3 seguir, 4 usar a porta), o destino (x, y em `i32`), o caminho (a contagem em `u32` e
+    /// caminho, 2 ir de encontro, 3 seguir, 4 usar a porta, 5 ir por trechos), o destino (x, y em `i32`), o caminho (a contagem em `u32` e
     /// os pontos), o alvo (`u32`) ou o muro (`u32`), o que se faz (`u8`) e o caminho, o passo em `i32` e, menos no seguir
     /// e no usar, o salto em `u8`). Com peça escondida, segue o marcador
     /// 2 em `u8`, a contagem em `u32` e, por escondida em ordem de número, a peça em `u32` e a marca em `u8`; sem

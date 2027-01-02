@@ -235,6 +235,7 @@ fn more_mut(more: &mut TickMore, f: &dyn Fn(u32) -> u32) {
     order_by(&mut more.windows, |w| u64::from(w.0));
     pairs_mut(&mut more.forced, f);
     pairs_mut(&mut more.risen, f);
+    pairs_mut(&mut more.climbs, f);
     for (_, piece) in more.noise.iter_mut().chain(&mut more.in_gap) {
         *piece = f(*piece);
     }

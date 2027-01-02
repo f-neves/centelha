@@ -57,6 +57,8 @@ export interface Config {
   caido: boolean;
   /** O Mestre anota a Vida e as condições das peças, e elas entram com a Vida? Só vale com a `caido`. O combate que já as tem segue. */
   vida: boolean;
+  /** Combate novo pode nascer em mapa com teto, e a peça pode entrar com a escalada? Só vale com a `vida`. O combate que já tem quem escale segue. */
+  parede: boolean;
 }
 
 export const PADRAO: Config = {
@@ -76,14 +78,20 @@ export const PADRAO: Config = {
   objetos: false,
   caido: false,
   vida: false,
+  parede: false,
 };
 
-/** As chaves dos combates, do ambiente: só o valor `1` liga. A `MESA_VIDA` sem a `MESA_CAIDO` fica desligada, com um aviso no log. */
-export function lerChaves(ler: (nome: string) => string | undefined): Pick<Config, "chao" | "objetos" | "caido" | "vida"> {
+/**
+ * As chaves dos combates, do ambiente: só o valor `1` liga. A `MESA_VIDA` sem a `MESA_CAIDO` fica desligada, com um aviso no log, e a
+ * `MESA_PAREDE` sem as duas também: quem está na parede cai derrubado ou desmaiado.
+ */
+export function lerChaves(ler: (nome: string) => string | undefined): Pick<Config, "chao" | "objetos" | "caido" | "vida" | "parede"> {
   const ligada = (nome: string) => ler(nome) === "1";
   const caido = ligada("MESA_CAIDO"), vida = ligada("MESA_VIDA");
   if (vida && !caido) console.warn("mesa-intencao: MESA_VIDA sem MESA_CAIDO: a Vida fica desligada");
-  return { chao: ligada("MESA_CHAO"), objetos: ligada("MESA_OBJETOS"), caido, vida: vida && caido };
+  const parede = ligada("MESA_PAREDE");
+  if (parede && !(vida && caido)) console.warn("mesa-intencao: MESA_PAREDE sem MESA_VIDA e MESA_CAIDO: a parede fica desligada");
+  return { chao: ligada("MESA_CHAO"), objetos: ligada("MESA_OBJETOS"), caido, vida: vida && caido, parede: parede && vida && caido };
 }
 
 export interface Deps {
@@ -113,12 +121,17 @@ export const OBJETOS_DESLIGADOS = { recusa: "objetos_desligados", frase: "Os obj
 const MAPA_COM_OBJETOS = 6;
 const INSTANTANEO_COM_OBJETOS = 5;
 /** O motor pula um BOM no começo do mapa, e o `JSON.parse` não. */
-const comObjetos = (mapa: string) => JSON.parse(mapa.replace(/^\uFEFF/, "")).version >= MAPA_COM_OBJETOS;
+const lerMapa = (mapa: string): { version: number; objetos?: unknown[] } => JSON.parse(mapa.replace(/^\uFEFF/, ""));
+/** O mapa da 7 pode não ter objeto nenhum: ela é a de quem tem teto. */
+const comObjetos = (mapa: string) => {
+  const { version, objetos } = lerMapa(mapa);
+  return version === MAPA_COM_OBJETOS || (objetos?.length ?? 0) > 0;
+};
 /** A versão do instantâneo em base64: o byte depois de `CGB`. */
 const versaoDe = (base64: string) => atob(base64.slice(0, 8)).charCodeAt(3);
 const temObjeto = (eventos: Evento[] | undefined) => (eventos ?? []).some((e) => e.tipo === "objeto");
 /**
- * A resposta põe o primeiro objeto do combate? A versão 6 é a de quem se levanta, e a 7, a da Vida, com ou sem objeto: nelas, quem diz é o
+ * A resposta põe o primeiro objeto do combate? A versão 6 é a de quem se levanta, a 7, a da Vida, e a 8, a de quem escala, com ou sem objeto: nelas, quem diz é o
  * evento, e se já havia algum, o histórico inteiro, que só se lê quando ia recusar. O Tick que volta da 6 para a 5 não põe nada.
  */
 async function poeObjeto(
@@ -131,6 +144,25 @@ async function poeObjeto(
   if (tem <= INSTANTANEO_COM_OBJETOS) return tem === INSTANTANEO_COM_OBJETOS && tinha < INSTANTANEO_COM_OBJETOS;
   if (tinha === INSTANTANEO_COM_OBJETOS || !temObjeto(r.eventos)) return false;
   return !temObjeto((await deps.banco.historico(combate, 0))?.eventos);
+}
+
+/** A parede e o teto (ADR 0024) com a chave `MESA_PAREDE` desligada. */
+export const PAREDE_DESLIGADA = { recusa: "parede_desligada", frase: "Andar na parede e no teto ainda não está ligado nesta mesa." };
+/** A versão do mapa que traz o teto, e a do instantâneo que guarda quem escala. */
+const MAPA_COM_TETO = 7;
+const INSTANTANEO_COM_ESCALADA = 8;
+
+/** O combate aceita a peça com a escalada? Com a chave, sempre; sem ela, só o que já tem quem escale. */
+const aceitaEscalada = (config: Config, carga: Carga) => config.parede || versaoDe(carga.instantaneo) >= INSTANTANEO_COM_ESCALADA;
+
+/** O pedido põe uma peça com a escalada? Olha-se só o pedido. O texto que não é JSON quem recusa é o motor. */
+function pedeEscalada(texto: string): boolean {
+  try {
+    const i = JSON.parse(texto);
+    return ["por", "por_escondida"].includes(i?.tipo) && i.corpo?.escalada !== undefined;
+  } catch {
+    return false;
+  }
 }
 
 /** Cair e levantar-se com a chave `MESA_CAIDO` desligada. */
@@ -204,7 +236,10 @@ export async function caidoDesligado(
 
 /** A Vida e as condições das peças (ADR 0021) com a chave `MESA_VIDA` desligada. */
 export const VIDA_DESLIGADA = { recusa: "vida_desligada", frase: "A Vida e as condições das peças ainda não estão ligadas nesta mesa." };
-/** A versão do instantâneo que guarda alguma Vida, uma condição ou a Vida dos inimigos à vista. */
+/**
+ * A versão do instantâneo que guarda alguma Vida, uma condição ou a Vida dos inimigos à vista. A 8, de quem escala, também as guarda, e só
+ * começa com a `MESA_VIDA` ligada.
+ */
 const INSTANTANEO_COM_VIDA = 7;
 const GESTOS_DA_VIDA = ["ferir", "curar", "ajustar_vida", "marcar", "desmarcar", "nao_desmaia", "mostrar_vida"];
 
@@ -213,7 +248,7 @@ const GESTOS_DA_VIDA = ["ferir", "curar", "ajustar_vida", "marcar", "desmarcar",
  * só o que já as tem, para a peça desmaiada não ficar presa: quem diz é a versão do instantâneo, sem ler o histórico.
  */
 export const aceitaVida = (config: Config, carga: Carga) =>
-  (config.vida && config.caido) || versaoDe(carga.instantaneo) === INSTANTANEO_COM_VIDA;
+  (config.vida && config.caido) || versaoDe(carga.instantaneo) >= INSTANTANEO_COM_VIDA;
 
 /** O pedido fere, cura, marca, ou põe uma peça já com Vida? Olha-se só o pedido. O texto que não é JSON quem recusa é o motor. */
 export function pedeVida(texto: string): boolean {
@@ -276,6 +311,7 @@ export async function novoCombate(
   const resposta = lerMotor(deps.motor.novo_combate(texto, p.sistema));
   if ("recusa" in resposta) return { status: 200, corpo: resposta };
   if ("erro" in resposta) return erro(500, "motor");
+  if (!deps.config.parede && lerMapa(texto).version >= MAPA_COM_TETO) return { status: 200, corpo: PAREDE_DESLIGADA };
   if (!deps.config.objetos && comObjetos(texto)) return { status: 200, corpo: OBJETOS_DESLIGADOS };
   let paraJogadores;
   try {
@@ -560,6 +596,7 @@ async function tentar(
     return { status: 200, corpo: CAIDO_DESLIGADO };
   }
   if (pedeVida(p.texto) && !aceitaVida(deps.config, carga)) return { status: 200, corpo: VIDA_DESLIGADA };
+  if (pedeEscalada(p.texto) && !aceitaEscalada(deps.config, carga)) return { status: 200, corpo: PAREDE_DESLIGADA };
 
   let resposta: RespostaMotor;
   const volta = tipoDaVolta(p.texto);

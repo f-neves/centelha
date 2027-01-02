@@ -372,6 +372,7 @@ pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) 
                     Order::Approach { target, .. } | Order::Follow { target, .. } => known(*target),
                     // a de caminho que cruza um muro do grupo a vista não traz
                     Order::GoTo { .. } | Order::GoAlong { .. } => shown(*piece) == Some(order),
+                    Order::Climb { .. } => false,
                     // a de usar vai com a porta no número do mapa dos jogadores, o da vista
                     Order::Use { .. } => {
                         if let Some(order @ Order::Use { .. }) = shown(*piece) {

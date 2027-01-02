@@ -360,6 +360,22 @@ impl Region {
     }
 }
 
+/// O chão e os tetos de um mapa.
+pub(crate) struct Room {
+    /// O chão.
+    pub(crate) ground: Ground,
+    /// Os tetos, do último ao primeiro.
+    over: Vec<(GroundLevel, i32)>,
+}
+
+impl Room {
+    /// O mesmo que [`Map::ceiling_at`].
+    pub(crate) fn ceiling_at(&self, p: Point) -> Option<i32> {
+        let over = self.over.iter().find(|(level, _)| level.contains(p));
+        over.map(|o| o.1)
+    }
+}
+
 /// Um mapa lido e conferido.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Map {
@@ -836,6 +852,15 @@ impl Map {
         let over = |r: &Region| r.ceiling_level().is_some_and(|l| l.contains(p));
         let over = self.regions.iter().rev().find(|r| over(r));
         over.and_then(Region::ceiling)
+    }
+
+    /// O chão e os tetos prontos, para quem pergunta muitas vezes.
+    pub(crate) fn room(&self) -> Room {
+        let over = |r: &Region| Some((r.ceiling_level()?, r.ceiling?));
+        Room {
+            ground: self.ground(),
+            over: self.regions.iter().rev().filter_map(over).collect(),
+        }
     }
 
     /// Se alguma região tem teto.

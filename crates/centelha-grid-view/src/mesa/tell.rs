@@ -148,6 +148,7 @@ impl Table {
         let order = self.board().orders().get(id).and_then(|o| match o {
             Order::GoAlong { path, .. } if path.is_empty() => None,
             Order::GoAlong { .. } | Order::GoTo { .. } => Some("a caminhada".to_owned()),
+            Order::Climb { .. } => Some("a escalada".to_owned()),
             Order::Use { wall, .. } => Some(named(self.map(), *wall, "a ida até a porta")),
             Order::Follow { target, .. } | Order::Approach { target, .. } => {
                 Some(format!("a ida até {}", self.who(*target)))
