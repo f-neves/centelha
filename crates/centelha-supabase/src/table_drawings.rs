@@ -146,8 +146,8 @@ impl From<&Error> for DrawingError {
                 F::BadName,
                 "O nome tem de ter de 1 a 120 letras, sem quebra de linha.",
             ),
-            // a função que o PostgREST não conhece
-            (_, Some("PGRST202")) => Self::new(
+            // a função ou a tabela que o PostgREST não conhece
+            (_, Some("PGRST202" | "PGRST205")) => Self::new(
                 F::NotYet,
                 "Os mapas da mesa ainda não estão ligados no site.",
             ),

@@ -9,16 +9,17 @@ use centelha_grid::map::ObjectKind;
 use centelha_mapas::check::warnings;
 use centelha_mapas::edit::Refusal;
 use centelha_mapas::file::read;
+use centelha_mapas::guide::FileId;
 use centelha_mapas::make::group_view;
 use centelha_mapas::view::View;
-use centelha_mapas::{Board, Drawing, Opened, Part, Problem, Tool, check};
-use centelha_supabase::{DrawingFault, DrawingsApi, Remote, WholeDrawing};
+use centelha_mapas::{Board, Drawing, Guide, Opened, Part, Problem, Tool, check};
+use centelha_supabase::{DrawingFault, DrawingsApi, GuideApi, Remote, WholeDrawing};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen_futures::spawn_local;
 use web_sys::{
-    CanvasRenderingContext2d, Element, HtmlAnchorElement, HtmlCanvasElement, HtmlElement,
-    HtmlInputElement, HtmlSelectElement, KeyboardEvent, PointerEvent, WheelEvent,
+    CanvasRenderingContext2d, Element, File, HtmlAnchorElement, HtmlCanvasElement, HtmlElement,
+    HtmlInputElement, HtmlSelectElement, ImageBitmap, KeyboardEvent, PointerEvent, WheelEvent,
 };
 
 use crate::dom::listen;
@@ -28,8 +29,9 @@ use super::browser::DomPage;
 use super::editor::{
     Change, Kept, Sheet, apply, new_object_html, notes_html, panel_html, read_part,
 };
-use super::paint::paint;
-use super::{Desk, Page, Table, copy_name, edit_href, ids, list_href};
+use super::guide::{self, CLEAR, CLEAR_MAX, Corner, Picture, corner_html};
+use super::paint::{Around, Under, paint};
+use super::{Desk, Page, Table, copy_name, edit_href, ids, list_href, picture};
 
 /// O que a tela já mostra, para não escrever de novo o que não mudou.
 #[derive(Default)]
@@ -39,6 +41,24 @@ struct Written {
     wrong: Vec<Part>,
     panel: String,
     notes: String,
+}
+
+/// Uma imagem de fundo que esta aba já buscou ou enviou.
+enum Loaded {
+    Coming,
+    Here(ImageBitmap),
+    Missing,
+}
+
+/// As imagens de fundo, e como a desta aba aparece. Nada disto se salva.
+struct Sight {
+    all: RefCell<Vec<(FileId, Loaded)>>,
+    shown: Cell<bool>,
+    clear: Cell<u32>,
+    /// Uma imagem nova está a caminho do banco. Salvar não espera por ela: ela só entra no desenho depois de chegar.
+    sending: Cell<bool>,
+    /// O segundo ponto da escala acabou de entrar: o foco vai ao campo da distância.
+    ask: Cell<bool>,
 }
 
 struct Studio<A> {
@@ -59,6 +79,7 @@ struct Studio<A> {
     /// A página sai por um botão daqui: o navegador não pergunta.
     leaving: Cell<bool>,
     written: RefCell<Written>,
+    sight: Sight,
 }
 
 fn tool_of(key: &str) -> Option<Tool> {
@@ -100,7 +121,7 @@ fn closest(e: &web_sys::Event, what: &str) -> Option<Element> {
     e.target()?.dyn_into::<Element>().ok()?.closest(what).ok()?
 }
 
-impl<A: DrawingsApi + 'static> Studio<A> {
+impl<A: DrawingsApi + GuideApi + 'static> Studio<A> {
     fn say(&self, text: &str) {
         self.page.say(text, None);
     }
@@ -141,20 +162,33 @@ impl<A: DrawingsApi + 'static> Studio<A> {
             .request_animation_frame(work.unchecked_ref());
     }
 
-    fn draw(&self) {
+    fn draw(self: &Rc<Self>) {
         let board = self.board.borrow();
         let shown = board.shown();
+        if let Some(g) = board.editor().drawing().guide {
+            self.need(g.file());
+        }
         self.write(&board);
         if let Ok(Some(style)) = self.page.window.get_computed_style(&self.canvas) {
-            paint(
-                &self.ctx,
-                &style,
-                self.page.window.device_pixel_ratio(),
-                board.view,
-                &shown,
-                &self.written.borrow().wrong,
-                self.pointer.get(),
-            );
+            let all = self.sight.all.borrow();
+            let image = shown.drawing.guide.and_then(|g| {
+                let at = all.iter().find(|(id, _)| *id == g.file());
+                match at {
+                    Some((_, Loaded::Here(image))) if self.sight.shown.get() => Some(image),
+                    _ => None,
+                }
+            });
+            let under = image.map(|image| Under {
+                image,
+                alpha: 1.0 - f64::from(self.sight.clear.get()) / 100.0,
+            });
+            let around = Around {
+                wrong: &self.written.borrow().wrong,
+                under,
+                pointer: self.pointer.get(),
+            };
+            let ratio = self.page.window.device_pixel_ratio();
+            paint(&self.ctx, &style, ratio, board.view, &shown, &around);
         }
         let v = board.view;
         let _ = self
@@ -185,14 +219,21 @@ impl<A: DrawingsApi + 'static> Studio<A> {
                 new_object_html(kind)
             }
             _ => panel_html(d, board.chosen(), editor.locked()),
-        };
+        } + &self.corner(board);
         if w.panel != panel {
             self.write_panel(&panel);
             w.panel = panel;
         }
+        if self.sight.ask.take() {
+            self.each("[data-campo=\"guia-distancia\"]", |e| {
+                if let Some(e) = e.dyn_ref::<HtmlElement>() {
+                    let _ = e.focus();
+                }
+            });
+        }
         let (undo, redo) = editor.steps();
         for (act, on) in [
-            ("desfazer", undo || board.busy()),
+            ("desfazer", undo || board.busy() || !board.span().is_empty()),
             ("refazer", redo),
             ("salvar", self.unsaved(board)),
         ] {
@@ -249,6 +290,111 @@ impl<A: DrawingsApi + 'static> Studio<A> {
             // o que se apagou deixa o foco no desenho
             let _ = to.map_or_else(|| self.canvas.focus(), |e| e.focus());
         }
+    }
+
+    /// A parte da imagem de fundo no quadro. Com algo escolhido, no mapa do grupo ou no desenho trancado, nada.
+    fn corner(&self, board: &Board) -> String {
+        let editor = board.editor();
+        if !board.chosen().is_empty() || board.as_group() || editor.locked() {
+            return String::new();
+        }
+        let all = self.sight.all.borrow();
+        let picture = editor.drawing().guide.map_or(Picture::None, |g| {
+            match all.iter().find(|(id, _)| *id == g.file()) {
+                Some((_, Loaded::Here(_))) => Picture::Here,
+                Some((_, Loaded::Missing)) => Picture::Missing,
+                _ => Picture::Coming,
+            }
+        });
+        corner_html(&Corner {
+            picture,
+            sending: self.sight.sending.get(),
+            shown: self.sight.shown.get(),
+            clear: self.sight.clear.get(),
+            tool: board.tool(),
+            points: board.span().len(),
+        })
+    }
+
+    /// Guarda como está uma imagem.
+    fn hold(&self, file: FileId, now: Loaded) {
+        let mut all = self.sight.all.borrow_mut();
+        all.retain(|(id, _)| *id != file);
+        all.push((file, now));
+    }
+
+    /// Busca a imagem, se esta aba ainda não a pediu.
+    fn need(self: &Rc<Self>, file: FileId) {
+        if self.sight.all.borrow().iter().any(|(id, _)| *id == file) {
+            return;
+        }
+        self.hold(file, Loaded::Coming);
+        let me = Rc::clone(self);
+        spawn_local(async move {
+            let got = match guide::fetch(&*me.api, &me.table.id, file).await {
+                Ok(bytes) => picture::open(&me.page.window, &bytes)
+                    .await
+                    .ok_or_else(|| guide::UNREAD.to_owned()),
+                Err(why) => Err(why),
+            };
+            match got {
+                Ok(image) => me.hold(file, Loaded::Here(image)),
+                Err(why) => {
+                    me.hold(file, Loaded::Missing);
+                    me.say(&why);
+                }
+            }
+            me.later();
+        });
+    }
+
+    /// Reduz, envia e põe no desenho a imagem escolhida. Ela só entra depois de estar no banco.
+    fn put_image(self: &Rc<Self>, file: File) {
+        if self.sight.sending.replace(true) {
+            return;
+        }
+        self.say("Preparando a imagem…");
+        self.later();
+        let me = Rc::clone(self);
+        spawn_local(async move {
+            let done = me.sent(&file).await;
+            me.sight.sending.set(false);
+            match done {
+                Ok((id, size)) => {
+                    me.sight.shown.set(true);
+                    me.hand(|b| {
+                        let d = b.editor().drawing();
+                        let guide = Guide::place(id, size, (d.width, d.height))?;
+                        b.set_guide(Some(guide))
+                    });
+                    if me.board.borrow().editor().drawing().guide.is_some() {
+                        me.say("Imagem posta. Acerte a escala dela e salve o mapa.");
+                    }
+                }
+                Err(why) => {
+                    me.say(&why);
+                    me.later();
+                }
+            }
+        });
+    }
+
+    /// Leva a imagem ao banco. Devolve o nome dela e o tamanho em pontos.
+    async fn sent(&self, file: &File) -> Result<(FileId, (u32, u32)), String> {
+        let ready = picture::prepare(&self.page.window, &self.page.doc, file).await?;
+        let id = FileId::read(&self.page.new_id().to_ascii_lowercase()).ok_or(guide::UNREAD)?;
+        self.say("Enviando a imagem…");
+        guide::send(&*self.api, &self.table.id, id, &ready.bytes).await?;
+        let size = (ready.bitmap.width(), ready.bitmap.height());
+        self.hold(id, Loaded::Here(ready.bitmap));
+        Ok((id, size))
+    }
+
+    /// Pega a ferramenta da imagem, ou a larga. A imagem escondida aparece: não se mexe no que não se vê.
+    fn take_guide(self: &Rc<Self>, tool: Tool) {
+        let held = self.board.borrow().tool() == tool;
+        self.sight.shown.set(true);
+        self.hand(|b| b.take(if held { Tool::Choose } else { tool }));
     }
 
     /// Um pedido ao banco por vez.
@@ -385,6 +531,21 @@ impl<A: DrawingsApi + 'static> Studio<A> {
                 Some(part) => b.raise(part),
                 None => Ok(()),
             }),
+            "guia-por" => {
+                if let Some(input) = self.page.by_id::<HtmlInputElement>(ids::IMAGE) {
+                    input.click();
+                }
+            }
+            "guia-mover" => self.take_guide(Tool::MoveGuide),
+            "guia-escala" => self.take_guide(Tool::ScaleGuide),
+            "guia-tirar" => self.hand(|b| b.set_guide(None)),
+            "guia-buscar" => {
+                let mut all = self.sight.all.borrow_mut();
+                all.retain(|(_, l)| !matches!(l, Loaded::Missing));
+                drop(all);
+                self.say("");
+                self.later();
+            }
             "girar" => self.hand(Board::turn),
             "apagar" => self.hand(Board::remove),
             "salvar" => {
@@ -566,6 +727,10 @@ impl<A: DrawingsApi + 'static> Studio<A> {
             if me.board.borrow().busy() {
                 me.hand(|b| b.release(at, e.alt_key()));
             }
+            if me.board.borrow().span().len() > 1 {
+                me.sight.ask.set(true);
+                me.later();
+            }
         });
         on("pointercancel", |me, _| {
             me.pan.set(None);
@@ -640,13 +805,25 @@ impl<A: DrawingsApi + 'static> Studio<A> {
             let me = Rc::clone(self);
             listen(&all, "change", move |e| me.changed(&e));
         }
+        if let Some(input) = self.page.by_id::<HtmlInputElement>(ids::IMAGE) {
+            let me = Rc::clone(self);
+            listen(&input.clone(), "change", move |_| {
+                let file = input.files().and_then(|l| l.get(0));
+                // o mesmo arquivo pode ser escolhido de novo depois
+                input.set_value("");
+                if let Some(file) = file {
+                    me.put_image(file);
+                }
+            });
+        }
         let me = Rc::clone(self);
         listen(&self.page.window, "resize", move |_| me.later());
         let me = Rc::clone(self);
         listen(&self.page.window, "beforeunload", move |e| {
             let board = me.board.borrow();
             // com um pedido no ar, ainda não se sabe o que o banco guarda
-            let open = me.unsaved(&board) || board.busy() || me.busy.get();
+            let open =
+                me.unsaved(&board) || board.busy() || me.busy.get() || me.sight.sending.get();
             if open && !me.leaving.get() {
                 e.prevent_default();
             }
@@ -673,6 +850,18 @@ impl<A: DrawingsApi + 'static> Studio<A> {
             value: &value,
             checked: input.is_some_and(HtmlInputElement::checked),
         };
+        match name.as_str() {
+            "guia-mostrar" => {
+                self.sight.shown.set(change.checked);
+                return self.later();
+            }
+            "guia-transparencia" => {
+                let clear = value.parse().unwrap_or(CLEAR);
+                self.sight.clear.set(clear.min(CLEAR_MAX));
+                return self.later();
+            }
+            _ => {}
+        }
         // trocar o quadro ao lado larga o campo que some: aí não há o que mudar
         let Ok(mut board) = self.board.try_borrow_mut() else {
             return;
@@ -720,7 +909,7 @@ async fn fetch<A: DrawingsApi>(
 }
 
 /// Abre o editor no lugar da lista.
-pub(super) async fn open<A: DrawingsApi + 'static>(
+pub(super) async fn open<A: DrawingsApi + GuideApi + 'static>(
     page: DomPage,
     api: Rc<A>,
     table: Table,
@@ -771,6 +960,13 @@ pub(super) async fn open<A: DrawingsApi + 'static>(
         busy: Cell::new(false),
         leaving: Cell::new(false),
         written: RefCell::default(),
+        sight: Sight {
+            all: RefCell::default(),
+            shown: Cell::new(true),
+            clear: Cell::new(CLEAR),
+            sending: Cell::new(false),
+            ask: Cell::new(false),
+        },
     });
     studio.write_name();
     studio.wire();

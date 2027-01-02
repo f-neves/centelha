@@ -615,3 +615,22 @@ fn the_notes_point_at_the_part() {
         assert_eq!(read_part(bad), None);
     }
 }
+
+/// A distância da escala se escreve no quadro, em metros.
+#[test]
+fn the_distance_sets_the_scale_of_the_image() {
+    use centelha_mapas::Guide;
+    use centelha_mapas::guide::FileId;
+    let id = FileId::read("0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4d").unwrap();
+    let mut b = board();
+    b.set_guide(Guide::new(id, (0, 0), 1000)).unwrap();
+    b.take(Tool::ScaleGuide).unwrap();
+    (b.view.scale, b.view.x, b.view.y) = (1.0, 0.0, 0.0);
+    for x in [0.0, 200.0] {
+        b.press((x, 0.0), false, false).unwrap();
+    }
+    assert!(change(&mut b, "guia-distancia", "dois", false).is_err());
+    assert!(change(&mut b, "guia-distancia", "0", false).is_err());
+    change(&mut b, "guia-distancia", "3,5", false).unwrap();
+    assert_eq!(b.editor().drawing().guide.unwrap().scale(), 1750);
+}

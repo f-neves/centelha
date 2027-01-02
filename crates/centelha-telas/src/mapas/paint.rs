@@ -8,9 +8,9 @@ use centelha_mapas::hit;
 use centelha_mapas::objects;
 use centelha_mapas::snap::{GRID, To};
 use centelha_mapas::view::View;
-use centelha_mapas::{Drawing, DrawnWall, Gap, Part, Shown};
+use centelha_mapas::{Drawing, DrawnWall, Gap, Guide, Part, Shown};
 use wasm_bindgen::JsValue;
-use web_sys::{CanvasRenderingContext2d, CssStyleDeclaration};
+use web_sys::{CanvasRenderingContext2d, CssStyleDeclaration, ImageBitmap};
 
 use super::editor::object_name;
 
@@ -112,6 +112,22 @@ impl Brush<'_> {
         );
         self.ctx.set_fill_style_str(&self.inks.paper);
         self.ctx.fill_rect(x, y, w, h);
+    }
+
+    /// A imagem do Mestre, no lugar dela e transparente, por baixo de tudo o que se desenhou.
+    fn guide(&self, g: &Guide, under: &Under<'_>) {
+        let (x, y) = g.corner();
+        let (x, y) = self.px((f64::from(x), f64::from(y)));
+        let (w, h) = g.covers((under.image.width(), under.image.height()));
+        self.ctx.set_global_alpha(under.alpha);
+        let _ = self.ctx.draw_image_with_image_bitmap_and_dw_and_dh(
+            under.image,
+            x,
+            y,
+            w * self.view.scale,
+            h * self.view.scale,
+        );
+        self.ctx.set_global_alpha(1.0);
     }
 
     /// A grade por cima dos pisos, com a linha de cada metro mais forte.
@@ -402,15 +418,31 @@ impl Brush<'_> {
     }
 }
 
-/// Pinta o quadro. `pointer` é o ponteiro em pixels, e `wrong`, as partes com erro.
+/// A imagem que vai por baixo, e quanto ela se vê.
+pub(super) struct Under<'a> {
+    pub(super) image: &'a ImageBitmap,
+    pub(super) alpha: f64,
+}
+
+/// O que vai com o desenho: as partes com erro, a imagem por baixo, se aparece, e o ponteiro, em pixels.
+pub(super) struct Around<'a> {
+    pub(super) wrong: &'a [Part],
+    pub(super) under: Option<Under<'a>>,
+    pub(super) pointer: Option<(f64, f64)>,
+}
+
+/// Pinta o quadro.
 pub(super) fn paint(
     ctx: &CanvasRenderingContext2d,
     style: &CssStyleDeclaration,
     ratio: f64,
     view: View,
     shown: &Shown,
-    wrong: &[Part],
-    pointer: Option<(f64, f64)>,
+    Around {
+        wrong,
+        under,
+        pointer,
+    }: &Around<'_>,
 ) {
     let Some(canvas) = ctx.canvas() else { return };
     let size = (
@@ -439,6 +471,9 @@ pub(super) fn paint(
     };
     let d = &shown.drawing;
     b.paper(d, size);
+    if let (Some(g), Some(under)) = (&d.guide, under) {
+        b.guide(g, under);
+    }
     b.regions(d);
     b.grid(d);
     b.things(d);
@@ -446,7 +481,7 @@ pub(super) fn paint(
         b.wall(w);
     }
     b.heights(d);
-    for part in wrong {
+    for part in *wrong {
         b.outline(d, *part, &b.inks.wrong);
     }
     for part in &shown.chosen {
@@ -459,6 +494,6 @@ pub(super) fn paint(
     }
     b.hand(shown);
     if let (Some(text), Some(at)) = (&shown.size, pointer) {
-        b.label(text, at);
+        b.label(text, *at);
     }
 }
