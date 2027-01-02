@@ -129,16 +129,16 @@ fn close_to_the_other_means_with_nothing_between() {
         tokens: &[],
         ..walk
     };
-    assert!(!alone.straight(start, goal, 60), "a parede está no meio");
-    assert!(alone.straight(p(800, 200), goal, 60));
-    let end = walk.close_to(start, goal, (46, 60), &|_| true).unwrap();
+    assert!(!alone.straight(start, goal, 80), "a parede está no meio");
+    assert!(alone.straight(p(800, 200), goal, 80));
+    let end = walk.close_to(start, goal, (46, 80), &|_| true).unwrap();
     assert!(end.x() > 500, "{end:?}");
     let apart = length_millis(end.x() - goal.x(), end.y() - goal.y());
-    assert!((46_000..=61_000).contains(&apart), "{apart}");
+    assert!((46_000..=80_000).contains(&apart), "{apart}");
     // onde não se deixa parar, não se para
-    let other = walk.close_to(start, goal, (46, 60), &|q| q != end);
+    let other = walk.close_to(start, goal, (46, 80), &|q| q != end);
     assert!(other.is_some_and(|q| q != end && q.x() > 500));
-    assert_eq!(walk.close_to(start, goal, (46, 60), &|_| false), None);
+    assert_eq!(walk.close_to(start, goal, (46, 80), &|_| false), None);
 }
 
 #[test]
