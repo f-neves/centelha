@@ -1,6 +1,6 @@
 # 0026 · A peça comprida
 
-Data: 02/01/2027. Estado: proposto. Nada disto entra no código antes da peça na parede e no teto (ADR 0024) e da perseguição que contorna (ADR 0025).
+Data: 02/01/2027. Estado: aceito em 02/01/2027, por construir. O autor respondeu às cinco perguntas com o recomendado. Nada disto entra no código antes da peça na parede e no teto (ADR 0024) e da perseguição que contorna (ADR 0025).
 
 ## Contexto
 
@@ -48,7 +48,7 @@ A 109 é o que torna isto viável: o caminho de hoje, do círculo, não muda. S�
 1. **Ao dar a ordem,** a tela mostra o corpo no destino, no rumo da chegada. Se não cabe, tenta os outros rumos, do mais perto ao mais longe, e mostra o primeiro que serve. Quem dá a ordem pode girar o corpo ali.
 2. **Sem rumo que sirva,** a tela recusa o destino com a frase. O Mestre pode pôr a peça onde quiser, e ela fica apertada.
 3. **O rumo passa a andar junto.** Hoje só a ordem de virar muda a direção guardada. O fim do movimento de quem tem eixo grava o rumo novo. Quem não tem continua como hoje.
-4. **Girar parada** não custa nada, como hoje. É recusado se o corpo fosse parar num muro ou em cima de outra peça (pergunta 3).
+4. **Girar parada** não custa nada, como hoje. É recusado se o corpo fosse parar num muro ou em cima de outra peça (resposta 3).
 
 ### 3. O instantâneo
 
@@ -94,10 +94,10 @@ O plano da perseguição é do ADR 0025. Este só fecha o encontro dos dois:
 ### 6. O combate
 
 1. **Alcance e área:** de borda a borda, com o corpo de agora, cortado se está apertada. O motor já faz as duas contas com a cápsula.
-2. **Ser vista e cobertura:** a silhueta é a da cápsula vista do olho, com as 7 colunas e as 7 alturas de hoje. Ver qualquer parte mostra a peça inteira (pergunta 1).
-3. **Os olhos** ficam na ponta da frente (pergunta 2); na serpente enrolada, no centro.
+2. **Ser vista e cobertura:** a silhueta é a da cápsula vista do olho, com as 7 colunas e as 7 alturas de hoje. Ver qualquer parte mostra a peça inteira (resposta 1).
+3. **Os olhos** ficam na ponta da frente (resposta 2); na serpente enrolada, no centro.
 4. **Frente, flanco e costas:** pelo ângulo a partir do centro, como hoje.
-5. **Ataca de qualquer parte do corpo** (pergunta 4).
+5. **Ataca de qualquer parte do corpo** (resposta 4).
 6. **Usar porta:** de borda a borda. A porta não fecha com o corpo no vão, nem com uma ponta dele.
 7. **Caída,** ocupa o mesmo lugar, com a altura da A2.
 
@@ -116,7 +116,7 @@ O plano da perseguição é do ADR 0025. Este só fecha o encontro dos dois:
 ### 8. Os dados
 
 1. O comprimento sai da ficha quando a criatura é posta. O Mestre o vê e o muda, como faz com os passos.
-2. **A serpente é uma marca na ficha:** `"serpente": true` em `corpo`. Hoje só o texto da `postura` o diz. São 18, fora o enxame de sanguessugas: cobra-de-ferro, couatl, grande wyrm vermelho, jararaca, jiboia, lesma-gigante, os três linnorms, marilith, as três nagas, neothelid, salamandra, sanguessuga-gigante, serpente-venenosa e verme-púrpura.
+2. **A serpente é uma marca na ficha:** `"serpente": true` em `corpo`. Hoje só o texto da `postura` o diz. São 16, fora o enxame de sanguessugas: cobra-de-ferro, couatl, grande wyrm vermelho, jararaca, jiboia, os três linnorms, marilith, as três nagas, neothelid, salamandra, serpente-venenosa e verme-púrpura. A lesma-gigante e a sanguessuga-gigante também rastejam, mas não enrolam: levam `false` (resposta 5).
 3. Um teste acusa a ficha com "serpente", "serpentino", "verme" ou "rasteja" na postura e sem a marca. Quem não deve enrolar diz `false`.
 
 ### 9. O tempo
@@ -156,9 +156,10 @@ A página nova funciona com a função antiga: só manda o comprimento quando a 
 - Desfazer e refazer, o da mesa e o de uma peça só, com a apertada no meio.
 - O Tick cheio dentro dos 256 KiB e dos 600 ms.
 
-## Perguntas ao autor, com a recomendação
+## As respostas do autor (02/01/2027)
 
-1. **Quem vê só a cauda vê a criatura inteira?** Sim: hoje, ver a borda já mostra a peça.
-2. **De onde ela enxerga?** Da ponta da frente.
-3. **Ela gira parada?** Sim, sem custo. É recusado se o corpo fosse parar num muro ou em cima de alguém.
-4. **Ela ataca de qualquer parte do corpo?** Sim, de borda a borda.
+1. **Quem vê só a cauda vê a criatura inteira.** Ver a borda já mostra a peça, como hoje.
+2. **Ela enxerga da ponta da frente.**
+3. **Ela gira parada, sem custo.** É recusado se o corpo fosse parar num muro ou em cima de alguém.
+4. **Ela ataca de qualquer parte do corpo,** de borda a borda.
+5. **A lesma-gigante e a sanguessuga-gigante não se enrolam paradas.** As outras 16 se enrolam.
