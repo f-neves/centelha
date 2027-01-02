@@ -459,6 +459,14 @@ mod tests {
         }
         assert_eq!(rings(&floor, None, &[]).len(), n * INSTANCE);
         assert_eq!(rings(&up, None, &[]).len(), (1 + 6 * RINGS) * INSTANCE);
+        // e fora dele, o cartão e o anel saem do apoio, com a sombra antes, onde ela cai
+        let at = |p: Vec3| [p.x, p.y, p.z].map(f32::to_le_bytes).concat();
+        let perch = up.pieces[1].perch.unwrap();
+        let (card, ring) = (cards(&up, &|_| true), rings(&up, None, &[]));
+        assert_eq!(card.0[INSTANCE..][..12], at(perch.at));
+        assert_eq!(card.0[INSTANCE + 32..][..12], at(perch.out));
+        assert_eq!(ring.0[INSTANCE..][..12], at(up.pieces[1].pos));
+        assert_eq!(ring.0[3 * INSTANCE..][..12], at(perch.at));
     }
 
     /// O muro sem topo sobe até o teto só com alguém nele; o que tem topo fica como está.
