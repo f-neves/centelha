@@ -4,7 +4,8 @@
 //! encosta, a faixa do corpo e as quinas saem da parede, e não do pedaço: ela é a mesma nos dois mapas. O lugar de um muro é o da parede
 //! mais ou menos um número inteiro de cm ([`Shift`]), e a ida e a volta são exatas, também na diagonal.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use crate::board::Face;
@@ -82,6 +83,8 @@ pub(crate) struct Run {
     pub(crate) axis: Wall,
     /// Os muros, na ordem em que começam.
     pub(crate) parts: Vec<Part>,
+    /// O comprimento do maior deles.
+    longest: i32,
 }
 
 fn from_to(p: Point, q: Point) -> (i64, i64) {
@@ -112,7 +115,7 @@ impl Run {
     /// A parede do muro `wall`.
     pub(crate) fn of(walls: &[Wall], wall: usize) -> Option<Self> {
         let w = walls.get(wall)?;
-        let (mut from, mut to) = ends(w);
+        let (from, to) = ends(w);
         let (ux, uy) = from_to(from, to);
         let on = |p: Point| {
             let (vx, vy) = from_to(from, p);
@@ -129,20 +132,23 @@ impl Run {
             .map(|(i, o)| (i, ends(o).0, ends(o).1))
             .collect();
         line.sort_unstable_by_key(|&(i, a, b)| (order(a), order(b), i));
-        // na reta, a ordem de x e y é a dos lugares: os de trás para a frente, e depois os da frente
-        loop {
-            let before = (from, to);
-            for &(_, a, b) in &line {
-                if order(a) <= order(to) && order(b) >= order(from) {
-                    from = if order(a) < order(from) { a } else { from };
-                    to = if order(b) > order(to) { b } else { to };
+        // na reta, a ordem de x e y é a dos lugares: cada um continua a parede de antes dele, ou começa outra
+        let (mut first, mut to) = (0, from);
+        let mut found = false;
+        let mut end = line.len();
+        for (k, &(i, a, b)) in line.iter().enumerate() {
+            if k == 0 || order(a) > order(to) {
+                if found {
+                    end = k;
+                    break;
                 }
+                (first, to) = (k, b);
             }
-            if before == (from, to) {
-                break;
-            }
+            to = if order(b) > order(to) { b } else { to };
+            found |= i == wall;
         }
-        let inside = |p: Point| order(from) <= order(p) && order(p) <= order(to);
+        let line = line.get(first..end)?;
+        let from = line.first()?.1;
         let part = |&(i, a, b): &(usize, Point, Point)| {
             let o = walls.get(i)?;
             Some(Part {
@@ -154,13 +160,11 @@ impl Run {
                 },
             })
         };
+        let parts: Vec<Part> = line.iter().filter_map(part).collect();
         Some(Self {
             axis: Wall::new(from, to, w.thickness()).ok()?,
-            parts: line
-                .iter()
-                .filter(|l| inside(l.1))
-                .filter_map(part)
-                .collect(),
+            longest: parts.iter().map(|p| p.span.1 - p.span.0).max()?,
+            parts,
         })
     }
 
@@ -169,8 +173,13 @@ impl Run {
         self.parts.first().map_or(usize::MAX, |p| p.wall)
     }
 
-    pub(crate) fn part(&self, wall: usize) -> Option<&Part> {
-        self.parts.iter().find(|p| p.wall == wall)
+    /// Os muros em que fica o lugar `along`, do que começa mais longe ao que começa mais perto. Numa parede de muitos muros, olha só os
+    /// que podem chegar até ele.
+    pub(crate) fn at(&self, along: i32) -> impl Iterator<Item = &Part> {
+        let started = self.parts.partition_point(|p| p.span.0 <= along);
+        let parts = self.parts.iter().take(started).rev();
+        let near = parts.take_while(move |p| along - p.span.0 <= self.longest);
+        near.filter(move |p| p.has(along))
     }
 
     /// O comprimento, em cm inteiros.
@@ -187,6 +196,8 @@ pub(crate) struct Runs<'a> {
     walls: &'a [Wall],
     /// De cada muro, a parede e o pedaço dela que ele é.
     known: RefCell<Vec<Option<Place>>>,
+    /// O primeiro muro de cada par de pontas, `a` e `b`.
+    names: OnceCell<BTreeMap<[(i32, i32); 2], usize>>,
 }
 
 impl<'a> Runs<'a> {
@@ -194,7 +205,24 @@ impl<'a> Runs<'a> {
         Self {
             walls,
             known: RefCell::default(),
+            names: OnceCell::new(),
         }
+    }
+
+    pub(crate) fn walls(&self) -> &'a [Wall] {
+        self.walls
+    }
+
+    /// O muro que vai da primeira ponta à segunda.
+    pub(crate) fn named(&self, (a, b): (Point, Point)) -> Option<usize> {
+        let names = self.names.get_or_init(|| {
+            let mut names = BTreeMap::new();
+            for (i, w) in self.walls.iter().enumerate() {
+                names.entry([order(w.a()), order(w.b())]).or_insert(i);
+            }
+            names
+        });
+        names.get(&[order(a), order(b)]).copied()
     }
 
     /// A parede do muro, e o pedaço dela que ele é.

@@ -47,6 +47,7 @@ use crate::low::{fits, over_walls};
 use crate::map::{DOOR_NUMBER_MAX, DoorMake, DoorState, Map, Object, Opener, Opening, OpeningKind};
 use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
 use crate::rules::{OBJECT_MATERIAL, door_damage};
+use crate::run::Runs;
 use crate::sight::{Viewer, lying_height};
 use crate::stance::Stance;
 use crate::tick::{
@@ -3317,7 +3318,8 @@ pub(super) fn put_up(board: &mut Board, map: &Map, kind: &EventKind) -> Option<V
 
 /// A peça vai para `to`, no apoio `hold` ou no chão. `false`, e nada muda, se não pode estar ali.
 fn put_at(board: &mut Board, map: &Map, (piece, to): (u32, Point), hold: Option<Hold>) -> bool {
-    let fits = holds::settle(board, map, (piece, to), hold);
+    let bare = &*map.bare();
+    let fits = holds::settle(board, (bare, &Runs::new(bare.walls())), (piece, to), hold);
     if fits {
         if let Some(p) = board.pieces.get_mut(piece) {
             p.pos = to;

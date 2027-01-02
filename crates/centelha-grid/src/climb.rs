@@ -543,7 +543,7 @@ impl Walker<'_> {
         facing: Dir,
     ) -> Result<Pose, End> {
         self.support(wall)?;
-        let part = side.run.part(wall).ok_or(End::Barred)?;
+        let (_, part) = self.run(wall)?;
         let at = foot(&side.run.axis, side.face, along, self.body.pass_radius());
         Ok(Pose {
             at: at.filter(|_| part.has(along)).ok_or(End::Barred)?,
@@ -884,17 +884,18 @@ impl Walker<'_> {
     /// O muro da parede que apoia em `along`. Na emenda, o em que a peça está; depois o que se pediu, o que encosta no dela, e o primeiro.
     fn place(&self, run: &Run, along: i32, asked: usize) -> Result<usize, End> {
         let on = self.on_wall().filter(|h| *h.side.run == *run);
-        let now = on.and_then(|h| run.part(h.wall).copied());
+        let now = on.and_then(|h| Some(self.site.runs.get(h.wall)?.1));
         let order = |p: &&Part| {
             let next = |n: Part| n.span.1 == p.span.0 || n.span.0 == p.span.1;
             (
                 now.is_none_or(|n| n.wall != p.wall),
                 p.wall != asked,
                 !now.is_some_and(next),
+                p.span,
+                p.wall,
             )
         };
-        let fits = |p: &&Part| p.has(along) && (self.site.holds)(p.wall);
-        let parts = run.parts.iter().filter(fits);
+        let parts = run.at(along).filter(|p| (self.site.holds)(p.wall));
         parts.min_by_key(order).map(|p| p.wall).ok_or(End::Barred)
     }
 
@@ -908,7 +909,7 @@ impl Walker<'_> {
             return Ok(());
         }
         let facing = self.facing(ds, dz)?;
-        let mut part = *side.run.part(here.wall).ok_or(End::Barred)?;
+        let (_, mut part) = self.run(here.wall)?;
         self.turn();
         let start = self.last().spent;
         let each = self.climb.ok_or(End::Spent)?;
@@ -924,7 +925,7 @@ impl Walker<'_> {
             let swaps = !part.has(s);
             if swaps {
                 let wall = self.place(&side.run, s, part.wall)?;
-                part = *side.run.part(wall).ok_or(End::Barred)?;
+                (_, part) = self.run(wall)?;
             }
             let to = if s == last && !swaps {
                 // a prumo, o lugar no chão não muda

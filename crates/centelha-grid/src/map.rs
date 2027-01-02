@@ -966,8 +966,13 @@ impl Map {
     /// Se o ponto está dentro de um dos objetos postos por [`Map::with_furniture`]. Os lados só barram quem os toca, e no
     /// meio de um objeto grande não se toca nenhum.
     pub(crate) fn is_solid(&self, at: Point) -> bool {
+        self.solids().any(|outline| covers(outline, at))
+    }
+
+    /// Os contornos dos objetos inteiros postos por [`Map::with_furniture`].
+    pub(crate) fn solids(&self) -> impl Iterator<Item = &[Point]> {
         let solid = self.furnished.iter().flat_map(|f| &f.solid);
-        solid.into_iter().any(|outline| covers(outline, at))
+        solid.map(Vec::as_slice)
     }
 
     /// Este mapa com os lados dos objetos em jogo, cada um com se tapa, os escombros deles e o contorno dos inteiros.

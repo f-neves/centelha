@@ -1517,3 +1517,167 @@ fn the_fall_is_strict() {
     t.act(&Intent::Down { piece: 3 });
     assert!(takes(&t, 3, None) && !fits(&t, 3, None, true));
 }
+
+/// Muitos perdem o apoio juntos: a secreta de 78 m em que estão `n` peças, dos dois lados e uma por cima da outra, se revela. Embaixo, `crowd` peças
+/// no chão, e um caixote de `chest` cm de largura ao longo da parede, de cada lado. Com `shut`, o corredor não tem mais nada, e quem
+/// cai fica onde estava. Dá quantas ficam
+/// Caídas e o tempo, em ms.
+fn many_falls((chest, shut): (i32, bool), (n, crowd): (i32, i32)) -> (usize, u128) {
+    let mut walls = vec![
+        r#"{"de": [100, 600], "ate": [7900, 600], "espessura": 20, "tipo": "porta", "estado": "fechada", "secreta": true, "quem_abre": "mestre"}"#.to_owned(),
+    ];
+    if shut {
+        for (a, b) in [
+            ((90, 400), (7910, 400)),
+            ((90, 800), (7910, 800)),
+            ((90, 400), (90, 800)),
+            ((7910, 400), (7910, 800)),
+        ] {
+            walls.push(format!(
+                r#"{{"de": [{}, {}], "ate": [{}, {}], "espessura": 20, "tapa": true}}"#,
+                a.0, a.1, b.0, b.1
+            ));
+        }
+    }
+    let mut boxes = Vec::new();
+    for k in 0..if chest > 0 { 39 } else { 0 } {
+        for (y, z) in [(610, 610 + chest - 10), (590 - chest + 10, 590)] {
+            let (a, b) = (100 + k * 200, 300 + k * 200);
+            boxes.push(format!(
+                r#"{{"tipo": "caixote", "pontos": [[{a}, {y}], [{b}, {y}], [{b}, {z}], [{a}, {z}]], "altura": 5}}"#
+            ));
+        }
+    }
+    let text = format!(
+        r#"{{"version": 7, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 8000, "altura": 1200, "regioes": [
+        {{"tipo": "piso", "pontos": [[0, 0], [8000, 0], [8000, 1200], [0, 1200]], "teto": 300}}], "objetos": [{}], "beiras": [], "muros": [{}]}}"#,
+        boxes.join(","),
+        walls.join(",")
+    );
+    let m = map_of(&text);
+    let mut b = Board::new(&m, Mode::Pgr);
+    let put = |b: &mut Board, kind: EventKind| {
+        let e = Event {
+            v: kind.version(),
+            seq: b.seq() + 1,
+            kind,
+        };
+        apply(b, &m, &e).unwrap_or_else(|why| bad(&format!("{why} {e:?}")));
+    };
+    for k in 0..n {
+        let (face, s, z) = (
+            [Face::Left, Face::Right][k as usize % 2],
+            50 + k / 2 % 192 * 40,
+            40 + k / 384 * 45,
+        );
+        let at = foot(&m.walls()[0], face, s, 20).unwrap_or_else(|| bad("pé"));
+        let mut body = spider(at.x(), at.y());
+        (body.radius, body.height) = (20, 20);
+        let piece = k as u32 + 1;
+        put(
+            &mut b,
+            EventKind::Placed {
+                piece,
+                body,
+                hp: None,
+                climbing: Some(climbing(pace(200, 0, 0))),
+            },
+        );
+        let facing = centelha_grid::Dir::new(0, 1).unwrap_or_else(|_| bad("direção"));
+        let hold = Some(Hold::Wall {
+            wall: 0,
+            face,
+            along: s,
+            z,
+            facing,
+        });
+        put(
+            &mut b,
+            EventKind::Repositioned {
+                piece,
+                to: at,
+                hold,
+            },
+        );
+    }
+    for k in 0..crowd {
+        let (x, y) = (
+            60 + k % 190 * 41,
+            [655, 545, 700, 500, 741][k as usize / 190],
+        );
+        let mut body = piece(x, y, Owner::Master);
+        (body.radius, body.height) = (20, 170);
+        put(
+            &mut b,
+            EventKind::Placed {
+                piece: 2000 + k as u32,
+                body,
+                hp: None,
+                climbing: None,
+            },
+        );
+    }
+    let it = Intent::Door {
+        piece: None,
+        wall: 0,
+        action: centelha_grid::door::DoorAction::Reveal,
+    };
+    let now = std::time::Instant::now();
+    let events = validate(&b, &m, GM, &it).unwrap_or_else(|e| bad(&format!("{e}")));
+    let took = now.elapsed().as_millis();
+    let falls = falls(&events);
+    let down = falls.iter().filter(|f| f.down).count();
+    assert_eq!(falls.len(), n as usize);
+    for e in &events {
+        apply(&mut b, &m, e).unwrap_or_else(|why| bad(&format!("{why} {e:?}")));
+    }
+    // ninguém para dentro de muro nem de objeto, e quem ficou de pé está sozinho no lugar
+    let all: Vec<(Point, bool)> = b
+        .pieces()
+        .iter()
+        .map(|(_, p)| (p.pos, p.standing))
+        .collect();
+    for f in &falls {
+        let q = *b.pieces().get(f.piece).unwrap_or_else(|| bad("peça"));
+        assert!(
+            check_path(20, &[q.pos, q.pos], m.walls(), &[], &[]).is_ok(),
+            "{:?}",
+            q.pos
+        );
+        // a distância ao caixote do lado dela
+        let (x, y) = (q.pos.x(), (q.pos.y() - 600).abs());
+        let off = (100 - x).max(x - 7900).max(0).pow(2) + (10 - y).max(y - chest).max(0).pow(2);
+        assert!(chest == 0 || shut || off >= 400, "{:?}", q.pos);
+        let near = |o: &&(Point, bool)| {
+            o.1 && i64::from(o.0.x() - q.pos.x()).pow(2) + i64::from(o.0.y() - q.pos.y()).pow(2)
+                < 1600
+        };
+        assert!(
+            !q.standing || all.iter().filter(near).count() == 1,
+            "{:?}",
+            q.pos
+        );
+    }
+    (down, took)
+}
+
+#[test]
+#[ignore = "medida: rode em release"]
+fn the_many_falls() {
+    for (what, chest, shut) in [
+        ("livre", 0, false),
+        ("caixote", 120, false),
+        ("sem lugar", 190, true),
+    ] {
+        for (n, crowd) in [(200, 0), (200, 824), (1024, 0)] {
+            let (down, took) = many_falls((chest, shut), (n, crowd));
+            println!("{what}, {n} caem, {crowd} no chão: {took} ms, {down} ficam Caídas");
+        }
+    }
+}
+
+/// Com tanta gente que a procura passa a olhar só os lugares mais perto, quem cai segue sem parar dentro de nada.
+#[test]
+fn who_falls_late_is_never_inside() {
+    many_falls((120, false), (200, 824));
+}

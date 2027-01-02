@@ -46,6 +46,7 @@ mod falls;
 pub mod floor;
 mod holds;
 mod intent;
+mod lots;
 pub mod number;
 pub mod objects;
 mod one;
