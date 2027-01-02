@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 
 use centelha_grid::Point;
+use centelha_grid::geometry::point_in_polygon;
 use centelha_grid::ground::Slope;
 use centelha_grid::map::{
     DoorMake, DoorState, Opener, OpeningKind, OpeningPart, RegionKind, RegionPart,
@@ -22,6 +23,8 @@ pub const OPENING: i32 = 100;
 pub const OPENING_MIN: i32 = 30;
 /// A altura do nível novo e do alto da rampa nova, em cm: o que se sobe num passo é menos que isto.
 pub const LEVEL: i32 = 100;
+/// A altura do teto que a sala nova propõe, em cm acima do piso.
+pub const CEILING: i32 = 300;
 /// O menor lado de uma sala ou de um piso retangular, em cm.
 pub const ROOM_MIN: i32 = 50;
 /// O maior lado do mapa no editor, em cm (ADR 0023).
@@ -208,6 +211,40 @@ pub fn set_slope(d: &mut Drawing, part: Part, slope: Option<Slope>) -> Done {
     Ok(())
 }
 
+/// Se a região pode mudar de teto: o piso, e o terreno difícil que já veio com um.
+pub fn takes_ceiling(r: &RegionPart) -> bool {
+    r.kind == RegionKind::Floor || r.ceiling.is_some()
+}
+
+/// Dá a cada piso o teto `to`, em cm a partir do nível 0, ou nenhum. O resto fica como está. Se ele serve, quem diz é a conferência.
+///
+/// # Errors
+///
+/// Não há piso nenhum entre as partes.
+pub fn set_ceiling(d: &mut Drawing, parts: &Chosen, to: Option<i32>) -> Done {
+    let mut any = false;
+    for part in parts {
+        if let Part::Region(i) = part
+            && let Some(r) = d.regions.get_mut(*i)
+            && takes_ceiling(r)
+        {
+            r.ceiling = to;
+            any = true;
+        }
+    }
+    if any { Ok(()) } else { Err(Refusal::Missing) }
+}
+
+/// A altura do piso com altura que está no ponto; da rampa, a do alto. Sem nenhum, 0.
+fn floor_near(d: &Drawing, p: Point) -> i32 {
+    let under = |r: &&RegionPart| r.slope.is_some() && point_in_polygon(p, &r.points);
+    match d.regions.iter().rev().find(under).and_then(|r| r.slope) {
+        Some(Slope::Flat(z)) => z,
+        Some(Slope::Ramp { z_from, z_to, .. }) => z_from.max(z_to),
+        _ => 0,
+    }
+}
+
 /// O caminho da rampa que cobre o polígono pelo lado maior da caixa dele, para o piso que vira rampa.
 pub fn ramp_over(points: &[Point], z_from: i32, z_to: i32) -> Option<Slope> {
     let xs = points.iter().map(|p| p.x());
@@ -275,14 +312,19 @@ fn segments(d: &Drawing, points: &[Point]) -> Done<Vec<(Point, Point)>> {
 }
 
 /// A sala: o piso e os quatro muros, pelos dois cantos. Os muros deitados passam meia espessura de cada ponta, para o canto ficar
-/// cheio.
+/// cheio. O teto fica a [`CEILING`] do piso que há no meio dela; no fosso, a [`CEILING`] do nível 0, que é o que o motor conta como o
+/// piso dela.
 ///
 /// # Errors
 ///
 /// Pequena demais, ou fora do mapa.
 pub fn room(d: &mut Drawing, a: Point, b: Point) -> Done<Vec<Part>> {
     let [x0, y0, x1, y1] = sides(d, a, b)?;
-    let mut made = vec![rect(d, RegionKind::Floor, a, b)?];
+    let middle = inside(d, i32::midpoint(x0, x1), i32::midpoint(y0, y1))?;
+    let ceiling = floor_near(d, middle).max(0) + CEILING;
+    let floor = rect(d, RegionKind::Floor, a, b)?;
+    set_ceiling(d, &Chosen::from([floor]), Some(ceiling))?;
+    let mut made = vec![floor];
     let (w0, w1) = ((x0 - THICK / 2).max(0), (x1 + THICK / 2).min(d.width));
     for [ax, ay, bx, by] in [
         [w0, y0, w1, y0],

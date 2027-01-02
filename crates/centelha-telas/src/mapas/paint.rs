@@ -2,7 +2,7 @@
 
 use centelha_grid::Point;
 use centelha_grid::ground::Slope;
-use centelha_grid::map::{DoorState, Object, OpeningKind, RegionKind};
+use centelha_grid::map::{DoorState, Object, OpeningKind, RegionKind, RegionPart};
 use centelha_mapas::board::metres;
 use centelha_mapas::hit;
 use centelha_mapas::objects;
@@ -61,6 +61,20 @@ struct Brush<'a> {
 
 fn whole(p: Point) -> (f64, f64) {
     (f64::from(p.x()), f64::from(p.y()))
+}
+
+/// O meio dos vértices.
+fn middle(points: &[Point]) -> (f64, f64) {
+    let n = f64::from(u32::try_from(points.len()).unwrap_or(1).max(1));
+    points.iter().fold((0.0, 0.0), |(x, y), p| {
+        (x + f64::from(p.x()) / n, y + f64::from(p.y()) / n)
+    })
+}
+
+/// A altura de um piso, com o sinal.
+fn level(z: i32) -> String {
+    let plus = if z > 0 { "+" } else { "" };
+    format!("{plus}{}", metres(f64::from(z))).replace('-', "−")
 }
 
 impl Brush<'_> {
@@ -187,16 +201,16 @@ impl Brush<'_> {
         }
     }
 
-    /// As alturas por cima de tudo: a do nível no meio dele, e a da rampa nas duas pontas do caminho, com a seta para cima.
+    /// As alturas por cima de tudo: a do nível no meio dele, e a da rampa nas duas pontas do caminho, com a seta para cima. O teto,
+    /// no meio do piso, debaixo da altura.
     fn heights(&self, d: &Drawing) {
         for r in &d.regions {
+            if let Some(z) = r.ceiling {
+                self.ceiling(r, z);
+            }
             match r.slope {
                 Some(Slope::Flat(z)) => {
-                    let n = f64::from(u32::try_from(r.points.len()).unwrap_or(1).max(1));
-                    let (x, y) = r.points.iter().fold((0.0, 0.0), |(x, y), p| {
-                        (x + f64::from(p.x()) / n, y + f64::from(p.y()) / n)
-                    });
-                    self.tag(z, self.px((x, y)));
+                    self.tag(&level(z), self.px(middle(&r.points)));
                 }
                 Some(Slope::Ramp {
                     from,
@@ -211,8 +225,8 @@ impl Brush<'_> {
                         (to, from)
                     };
                     self.arrow(self.px(whole(low)), self.px(whole(high)));
-                    self.tag(z_from, self.px(whole(from)));
-                    self.tag(z_to, self.px(whole(to)));
+                    self.tag(&level(z_from), self.px(whole(from)));
+                    self.tag(&level(z_to), self.px(whole(to)));
                 }
                 _ => {}
             }
@@ -233,18 +247,39 @@ impl Brush<'_> {
         self.stroke(&self.inks.wall, 1.5);
     }
 
-    fn tag(&self, z: i32, at: (f64, f64)) {
-        let plus = if z > 0 { "+" } else { "" };
-        let text = format!("{plus}{}", metres(f64::from(z))).replace('-', "−");
+    /// A marca do piso com teto: a altura dele, se cabe no piso, ou só um telhado.
+    fn ceiling(&self, r: &RegionPart, z: i32) {
+        let text = format!("teto {}", metres(f64::from(z))).replace('-', "−");
+        let (x, y) = self.px(middle(&r.points));
+        let y = if r.slope.is_some() { y + 18.0 } else { y };
+        let xs = || r.points.iter().map(|p| f64::from(p.x()) * self.view.scale);
+        let room = xs().fold(f64::MIN, f64::max) - xs().fold(f64::MAX, f64::min);
+        if self.wide(&text) + 12.0 <= room {
+            self.tag(&text, (x, y));
+        } else {
+            self.ctx.begin_path();
+            self.ctx.move_to(x - 5.0, y + 2.0);
+            self.ctx.line_to(x, y - 3.0);
+            self.ctx.line_to(x + 5.0, y + 2.0);
+            self.stroke(&self.inks.wall, 1.5);
+        }
+    }
+
+    /// A largura do texto na letra das marcas, que fica posta.
+    fn wide(&self, text: &str) -> f64 {
         self.ctx.set_font("600 12px 'EB Garamond', Georgia, serif");
-        let wide = self.ctx.measure_text(&text).map_or(30.0, |m| m.width());
+        self.ctx.measure_text(text).map_or(30.0, |m| m.width())
+    }
+
+    fn tag(&self, text: &str, at: (f64, f64)) {
+        let wide = self.wide(text);
         self.ctx.set_global_alpha(0.8);
         self.ctx.set_fill_style_str(&self.inks.paper);
         self.ctx
             .fill_rect(at.0 - wide / 2.0 - 3.0, at.1 - 8.0, wide + 6.0, 16.0);
         self.ctx.set_global_alpha(1.0);
         self.ctx.set_fill_style_str(&self.inks.wall);
-        let _ = self.ctx.fill_text(&text, at.0 - wide / 2.0, at.1 + 4.0);
+        let _ = self.ctx.fill_text(text, at.0 - wide / 2.0, at.1 + 4.0);
     }
 
     fn things(&self, d: &Drawing) {

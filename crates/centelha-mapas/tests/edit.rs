@@ -13,11 +13,12 @@ mod common;
 use centelha_grid::Point;
 use centelha_grid::ground::Slope;
 use centelha_grid::map::{DoorState, ObjectKind, OpeningKind, RegionKind, Toughness};
+use centelha_mapas::check::{self, check};
 use centelha_mapas::edit::{self, Chosen, Refusal};
 use centelha_mapas::editor::STEPS;
 use centelha_mapas::file::{self, Opened};
 use centelha_mapas::snap::{To, snap};
-use centelha_mapas::{Drawing, Editor, Gap, Part, check, hit, make, objects};
+use centelha_mapas::{Drawing, Editor, Gap, Part, hit, make, objects};
 use common::{MAPS, p};
 use proptest::prelude::*;
 
@@ -684,4 +685,29 @@ fn the_edges_change_like_the_walls() {
         d.edges,
         [(p(400, 100), p(400, 300)), (p(450, 150), p(450, 350))]
     );
+}
+
+/// A sala propõe 3 m acima do piso que há no meio dela. No fosso, conta do nível 0, que é o piso dela para o motor. As outras
+/// ferramentas não põem teto.
+#[test]
+fn the_room_proposes_a_ceiling_above_its_floor() {
+    let ceiling = |z: Option<i32>, ramp: bool| {
+        let mut d = Drawing::blank(2000, 1500);
+        if ramp {
+            edit::ramp(&mut d, p(100, 400), p(1900, 1000)).unwrap();
+        } else if let Some(z) = z {
+            let level = edit::level(&mut d, p(600, 300), p(1100, 700)).unwrap();
+            edit::set_slope(&mut d, level, Some(Slope::Flat(z))).unwrap();
+        }
+        edit::rect(&mut d, RegionKind::Floor, p(0, 0), p(2000, 1500)).unwrap();
+        assert!(d.regions.iter().all(|r| r.ceiling.is_none()));
+        edit::room(&mut d, p(500, 200), p(1200, 800)).unwrap();
+        assert_eq!(check(&d).problems, []);
+        assert_eq!(check::warnings(&d, check(&d).map.as_ref()), []);
+        d.regions.last().unwrap().ceiling
+    };
+    assert_eq!(ceiling(None, false), Some(300));
+    assert_eq!(ceiling(Some(250), false), Some(550));
+    assert_eq!(ceiling(Some(-400), false), Some(300));
+    assert_eq!(ceiling(None, true), Some(400));
 }

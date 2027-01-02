@@ -179,6 +179,25 @@ fn a_drawn_room_is_a_map() {
     assert!(check::warnings(&d, check(&d).map.as_ref()).is_empty());
 }
 
+/// Só o teto leva o mapa à versão 7. Sem ele, o texto do desenho não fala de teto, e o do combate fica na versão que já tinha.
+#[test]
+fn only_the_ceiling_changes_the_version() {
+    let mut d = Drawing::blank(1400, 1000);
+    edit::room(&mut d, p(500, 200), p(1200, 800)).unwrap();
+    let version = |d: &Drawing| {
+        let text = make::combat_text(d).unwrap();
+        let version = Map::from_json(&text).unwrap().version();
+        assert_eq!(text.contains("teto"), version == 7);
+        assert_eq!(file::write(d, None).contains("teto"), version == 7);
+        version
+    };
+    assert_eq!(version(&d), 7);
+    edit::set_ceiling(&mut d, &[Part::Region(0)].into(), None).unwrap();
+    assert_eq!(version(&d), 4);
+    objects::put(&mut d, ObjectKind::Chair, false, p(700, 500)).unwrap();
+    assert_eq!(version(&d), 6);
+}
+
 #[test]
 fn a_wall_without_length_does_not_disappear() {
     let wall = DrawnWall {

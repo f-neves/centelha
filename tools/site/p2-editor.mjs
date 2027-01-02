@@ -1,6 +1,7 @@
 // O editor dos mapas do Mestre na Prova 2 (`mesa/mapas?id=<mesa>&desenho=<mapa>`, ADR 0023). Quem chama é o `p2-mapas.mjs`.
 //
 //   desenhar   uma sala com porta pelo ponteiro, o quadro da porta, o teclado, desfazer; salvar com Ctrl+S e reabrir igual;
+//   o teto     o que a sala propõe, mudar, o erro do piso que chega a ele, o aviso do muro mais alto e desfazer;
 //   alturas    nível, rampa, beira e porta secreta, e o mapa como o grupo o recebe;
 //   objetos    pôr, girar antes e depois, trocar o tipo e a medida, mover, copiar e apagar;
 //   o banco    a resposta perdida se pede de novo antes do texto novo; outra aba não se grava por cima, e dá para guardar como
@@ -70,6 +71,28 @@ export async function checkEditor({ ctx, open, ev, ready, dialogOpen, press, pro
   await tool(page, 'sala');
   await drag(page, [500, 500], [900, 800]);
   if ((await title(page)) !== '5 partes escolhidas') problem(`depois da sala, o quadro diz ${await title(page)}`);
+  // o teto que a sala propõe, mudado com ela toda ainda escolhida; o piso que sobe até ele é erro; desfeito, o teto escrito fica
+  const ceiling = () => ev(page, "document.querySelector('[data-campo=\"teto\"]')?.value");
+  const warned = () => ev(page, "document.getElementById('mapa-erros').textContent");
+  if ((await ceiling()) !== '3') problem(`o teto da sala nova: ${await ceiling()}`);
+  await set(page, 'teto', '2,5');
+  await tool(page, 'escolher');
+  await click(page, 700, 650);
+  if ((await title(page)) !== 'Piso' || (await ceiling()) !== '2,5') problem(`o teto da sala: ${await title(page)}, ${await ceiling()}`);
+  await shot(page, 'editor-teto');
+  await set(page, 'forma', 'nivel');
+  await set(page, 'altura', '2,5');
+  if (!(await warned()).includes('O teto deste piso está na altura dele, ou abaixo.')) problem(`o piso na altura do teto: ${await warned()}`);
+  await shot(page, 'editor-teto-erro');
+  await key(page, 'z', 2);
+  await key(page, 'z', 2);
+  // o aviso não impede nada: o muro de 3 m debaixo do teto de 2,5
+  await click(page, 900, 650);
+  await set(page, 'topo', '3');
+  if (!/já serve para um combate.*O topo deste muro passa do teto\./.test(await warned())) problem(`o muro acima do teto: ${await warned()}`);
+  await shot(page, 'editor-teto-aviso');
+  await key(page, 'z', 2);
+  if (/teto/.test(await warned())) problem(`desfeito, o aviso do teto ficou: ${await warned()}`);
   await tool(page, 'porta');
   await click(page, 700, 500);
   if ((await title(page)) !== 'Porta') problem(`depois da porta, o quadro diz ${await title(page)}`);
@@ -93,7 +116,7 @@ export async function checkEditor({ ctx, open, ev, ready, dialogOpen, press, pro
   await says(page, 'Mapa salvo.');
   const kept = now(d1.id);
   const door = kept.muros[0]?.aberturas?.[0];
-  if (kept.muros.length !== 4 || kept.regioes.length !== 1 || door?.material !== 'carvalho' || door?.trancada !== true) problem(`o mapa salvo: ${JSON.stringify(kept).slice(0, 500)}`);
+  if (kept.muros.length !== 4 || kept.regioes.length !== 1 || kept.regioes[0].teto !== 250 || door?.material !== 'carvalho' || door?.trancada !== true) problem(`o mapa salvo: ${JSON.stringify(kept).slice(0, 500)}`);
   if (await asks(page)) problem('depois de salvar, a página pergunta ao sair');
 
   // o campo escrito e ainda não largado entra no salvar

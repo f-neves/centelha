@@ -7,7 +7,8 @@
 use centelha_grid::GridError;
 use centelha_grid::Point;
 use centelha_grid::geometry::{point_in_polygon, segments_cross};
-use centelha_grid::map::{Map, MapError, RegionKind};
+use centelha_grid::ground::Slope;
+use centelha_grid::map::{Map, MapError, RegionKind, RegionPart};
 
 use crate::drawing::{Drawing, DrawnWall, Part};
 use crate::make::{COMBAT, parts, showing};
@@ -50,6 +51,9 @@ impl Problem {
                 (MapError::SecretInSeeThroughWall { .. }, _) => {
                     "Esta porta secreta se veria: o muro dela não tapa a visão."
                 }
+                (MapError::LowCeiling, _) => {
+                    "O teto deste piso está na altura dele, ou abaixo. Suba o teto, ou deixe-o vazio."
+                }
                 (MapError::OutOfRange, Some(_)) => {
                     "Esta parte sai do mapa ou passa das medidas aceitas."
                 }
@@ -77,6 +81,12 @@ pub enum Warning {
     SecretShows(usize, usize),
     /// O objeto está em cima do muro, ou no vão de uma porta ou janela dele.
     ObjectOnWall { object: usize, wall: usize },
+    /// O muro com topo passa do teto.
+    WallOverCeiling(usize),
+    /// O objeto não cabe debaixo do teto.
+    ObjectOverCeiling(usize),
+    /// O teto do piso `region` está na altura de outro piso que ele cobre, ou abaixo.
+    CeilingUnderFloor { region: usize, floor: usize },
 }
 
 /// A conferência de um desenho.
@@ -219,7 +229,7 @@ fn neighbours(w: &DrawnWall, o: &DrawnWall) -> bool {
     !off(w.a.x(), w.b.x(), o.a.x(), o.b.x()) && !off(w.a.y(), w.b.y(), o.a.y(), o.b.y())
 }
 
-/// Os avisos do desenho. `map` é o do [`check`]: sem ele, não há como saber das portas secretas.
+/// Os avisos do desenho. `map` é o do [`check`]: sem ele, não há como saber das portas secretas nem dos tetos.
 pub fn warnings(d: &Drawing, map: Option<&Map>) -> Vec<Warning> {
     let shown = map.map(|m| showing(d, m)).unwrap_or_default();
     let shown = shown.into_iter().map(|(w, g)| Warning::SecretShows(w, g));
@@ -271,7 +281,131 @@ pub fn warnings(d: &Drawing, map: Option<&Map>) -> Vec<Warning> {
         Some(Warning::ObjectOnWall { object, wall })
     });
     out.extend(on_wall);
+    out.extend(map.map(|m| low_ceilings(d, m)).unwrap_or_default());
     out
+}
+
+/// De quantos em quantos cm se olha o teto ao longo do muro.
+const LOOK: i32 = 50;
+/// Em quantas partes se divide cada lado do pedaço comum a dois pisos.
+const SHARES: i32 = 12;
+
+/// Onde o teto fica abaixo do que está debaixo dele. O teto e o chão de cada ponto são os do motor.
+fn low_ceilings(d: &Drawing, map: &Map) -> Vec<Warning> {
+    let roofs = d
+        .regions
+        .iter()
+        .filter_map(|r| Some((r.ceiling?, frame(&r.points)?)));
+    let roofs: Vec<(i32, Frame)> = roofs.collect();
+    if roofs.is_empty() {
+        return Vec::new();
+    }
+    let ground = map.ground();
+    // a conta rápida, que poupa a de verdade num mapa grande: se algum teto por perto é mais baixo que isto
+    let near = |points: &[Point], room: i32, top: i32| {
+        frame(points).is_some_and(|f| roofs.iter().any(|(z, o)| *z < top && f.meets(o, room)))
+    };
+    let walls = d.walls.iter().enumerate().filter_map(|(i, w)| {
+        let top = w.top.filter(|z| near(&[w.a, w.b], w.thickness, *z))?;
+        let over = beside(w).any(|p| map.ceiling_at(p).is_some_and(|z| z < top));
+        over.then_some(Warning::WallOverCeiling(i))
+    });
+    let objects = d.objects.iter().enumerate().filter_map(|(i, o)| {
+        let under = || o.outline.iter().copied().chain(crate::objects::middle(o));
+        let top = under().map(|p| ground.floor_at(p)).max()? + o.height;
+        if !near(&o.outline, 0, top) {
+            return None;
+        }
+        let over = under().any(|p| map.ceiling_at(p).is_some_and(|z| z < top));
+        over.then_some(Warning::ObjectOverCeiling(i))
+    });
+    let floors = d.regions.iter().enumerate().filter_map(|(region, r)| {
+        let z = r.ceiling?;
+        let hits = |f: &RegionPart| {
+            common(r, f).any(|p| map.ceiling_at(p) == Some(z) && ground.floor_at(p) >= z)
+        };
+        let others = d.regions.iter().enumerate();
+        let mut others = others.filter(|(i, f)| *i != region && highest(f) >= Some(z));
+        let (floor, _) = others.find(|(_, f)| hits(f))?;
+        Some(Warning::CeilingUnderFloor { region, floor })
+    });
+    walls.chain(objects).chain(floors).collect()
+}
+
+/// A altura do ponto mais alto do piso com altura, ou mais: o plano da rampa não passa das pontas dela.
+fn highest(r: &RegionPart) -> Option<i32> {
+    match r.slope? {
+        Slope::Flat(z) => Some(z),
+        Slope::Ramp { z_from, z_to, .. } => Some(z_from.max(z_to)),
+        Slope::Plane(_) => None,
+    }
+}
+
+/// A caixa de uma lista de pontos.
+struct Frame {
+    x: (i32, i32),
+    y: (i32, i32),
+}
+
+impl Frame {
+    /// Se as duas se encostam, ou ficam a menos de `room` cm.
+    fn meets(&self, o: &Self, room: i32) -> bool {
+        let on = |a: (i32, i32), b: (i32, i32)| a.0 - room <= b.1 && b.0 - room <= a.1;
+        on(self.x, o.x) && on(self.y, o.y)
+    }
+}
+
+fn frame(points: &[Point]) -> Option<Frame> {
+    let ends = |axis: fn(&Point) -> i32| {
+        let all = || points.iter().map(axis);
+        Some((all().min()?, all().max()?))
+    };
+    Some(Frame {
+        x: ends(|p| p.x())?,
+        y: ends(|p| p.y())?,
+    })
+}
+
+/// Os pontos dos dois lados do muro, na face dele: no eixo, a divisa de duas salas não diria de qual é o teto.
+fn beside(w: &DrawnWall) -> impl Iterator<Item = Point> {
+    let (dx, dy) = (f64::from(w.b.x() - w.a.x()), f64::from(w.b.y() - w.a.y()));
+    let size = w.length().max(1.0);
+    let out = f64::from(w.thickness.max(2)) / 2.0;
+    #[allow(clippy::cast_possible_truncation, reason = "a face do muro, em cm")]
+    let (nx, ny) = (
+        (-dy / size * out).round() as i32,
+        (dx / size * out).round() as i32,
+    );
+    #[allow(clippy::cast_possible_truncation, reason = "o muro cabe no mapa")]
+    let count = (size as i32 / LOOK).max(1);
+    #[allow(clippy::cast_possible_truncation, reason = "o muro cabe no mapa")]
+    let at = move |i: i32| (size * (f64::from(i) + 0.5) / f64::from(count)) as i32;
+    (0..count).flat_map(move |i| {
+        let p = w.at(at(i));
+        [(nx, ny), (-nx, -ny)]
+            .into_iter()
+            .filter_map(move |(x, y)| Point::new(p.x() + x, p.y() + y).ok())
+    })
+}
+
+/// Pontos espalhados por dentro do que os dois pisos têm em comum. Nenhum cai na borda da caixa: os pisos que só se encostam não
+/// têm nenhum.
+fn common(a: &RegionPart, b: &RegionPart) -> impl Iterator<Item = Point> {
+    let span = |a: (i32, i32), b: (i32, i32)| {
+        let (from, to) = (a.0.max(b.0), a.1.min(b.1));
+        (to - from >= 2).then_some((from, to))
+    };
+    let at = |(from, to): (i32, i32), i: i32| {
+        (from + (to - from) * (2 * i + 1) / (2 * SHARES)).clamp(from + 1, to - 1)
+    };
+    let frames = frame(&a.points).zip(frame(&b.points));
+    let both = frames.and_then(|(a, b)| span(a.x, b.x).zip(span(a.y, b.y)));
+    both.into_iter().flat_map(move |(xs, ys)| {
+        (0..SHARES * SHARES).filter_map(move |i| {
+            let p = Point::new(at(xs, i % SHARES), at(ys, i / SHARES)).ok()?;
+            (point_in_polygon(p, &a.points) && point_in_polygon(p, &b.points)).then_some(p)
+        })
+    })
 }
 
 /// Quanto o objeto pode entrar no muro sem aviso, em cm: o encosto do muro inclinado, depois do arredondamento.
