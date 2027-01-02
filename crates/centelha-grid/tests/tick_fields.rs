@@ -272,7 +272,7 @@ fn everyone_on_the_wall_fits() {
             let drawn = |k: usize| k < TICK_PATHS_MAX;
             let rested = |k: usize| Rested {
                 hold,
-                legs: drawn(k).then(|| legs.clone()).unwrap_or_default(),
+                legs: if drawn(k) { legs.clone() } else { Vec::new() },
             };
             let event = Event {
                 v: 1,

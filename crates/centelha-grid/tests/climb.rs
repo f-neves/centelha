@@ -2,16 +2,18 @@
 
 mod table;
 
+use centelha_grid::Point;
+use centelha_grid::board::batch::filter;
+use centelha_grid::board::view::{Audience, project};
 use centelha_grid::board::{
     Board, Climbing, Event, EventKind, Face, Going, Hold, Intent, On, Owner, Piece, Refusal, Role,
-    apply, foot, redo_piece, replay, restore, undo, undo_piece, validate, wire,
+    apply, foot, redo_piece, restore, undo, undo_piece, validate, wire,
 };
 use centelha_grid::climb::Way;
 use centelha_grid::clock::{Action, ActionKind, Mode, Pace};
 use centelha_grid::map::Map;
 use centelha_grid::tick::Order;
 use centelha_grid::timing::Timing;
-use centelha_grid::{Dir, Point};
 use proptest::prelude::*;
 use table::{bad, p, piece};
 
@@ -335,8 +337,11 @@ fn from_wall_to_wall() {
     assert_eq!((t.at(3), t.spot(3)), ((400, 600), None));
 }
 
+/// O lugar, e o apoio de [`Mesa::spot`].
+type End = ((i32, i32), Option<(usize, i32, i32)>);
+
 /// Anda por `route` até parar, e diz onde a peça ficou.
-fn ends(body: Piece, route: Vec<Way>) -> ((i32, i32), Option<(usize, i32, i32)>) {
+fn ends(body: Piece, route: Vec<Way>) -> End {
     let mut t = Mesa::new();
     t.put(3, body, Some(200));
     t.order(3, route);
@@ -497,7 +502,7 @@ fn who_is_on_the_wall_bars_the_floor() {
     assert_eq!(walk(245, 140, 0), (800, 140));
     assert_eq!(walk(244, 140, 0), (500, 140));
     assert_eq!(walk(100, 168, 0), (800, 168));
-    assert_eq!(walk(100, 167, 0).0 < 600, true);
+    assert!(walk(100, 167, 0).0 < 600);
     // a aliada deixa passar
     assert_eq!(walk(100, 140, 1), (800, 140));
 }
@@ -581,6 +586,30 @@ fn the_run_starts_again() {
     }
 }
 
+/// A vista dos jogadores ainda não sabe da parede: o lote do Tick não diz o apoio nem o caminho, nem da peça deles.
+#[test]
+fn the_players_are_not_told() {
+    let mut t = Mesa::new();
+    let mut body = spider(700, 335);
+    body.owner = Owner::Player(7);
+    t.put(3, body, Some(200));
+    t.order(
+        3,
+        vec![floor(&[(700, 185)]), wall(0, Face::Right, &[(600, 300)])],
+    );
+    let mut view = project(&t.board, &t.m, Audience::Players, None);
+    for _ in 0..2 {
+        let events = t.close();
+        let (lot, now) = filter(Some(&view), &t.board, &t.m, Audience::Players, &events);
+        let text = lot.map(|b| wire::batch_to_json(&b).unwrap_or_default());
+        let text = text.unwrap_or_else(|| bad("sem lote"));
+        for word in ["apoios", "trechos", "parede", "\"teto\""] {
+            assert!(!text.contains(word), "{text}");
+        }
+        view = now;
+    }
+}
+
 /// A ordem inteira de uma vez, pelo Mestre.
 #[test]
 fn the_whole_way_at_once() {
@@ -597,4 +626,403 @@ fn the_whole_way_at_once() {
     t.act(&Intent::Complete { piece: 3 });
     assert_eq!((t.at(3), t.spot(3)), ((200, 700), Some((99, 0, 300))));
     assert!(t.board.orders().is_empty());
+}
+
+/// O corpo de uma peça, em cm: os pontos dele, um a cada poucos cm, e se um ponto está dentro dele com a folga `slack`.
+enum Solid {
+    /// Um cilindro: o centro, o raio e as duas alturas.
+    Round((f64, f64), f64, (f64, f64)),
+    /// Um cilindro deitado, que sai da parede: o pé dele na face, a direção do muro, a que sai dele, o raio, a altura do centro e o
+    /// comprimento.
+    Strip((f64, f64), (f64, f64), (f64, f64), f64, f64, f64),
+}
+
+impl Solid {
+    fn of(t: &Mesa, id: u32) -> Option<Self> {
+        let b = t.board.pieces().get(id)?;
+        let at = (f64::from(b.pos.x()), f64::from(b.pos.y()));
+        let (r, h) = (f64::from(b.radius), f64::from(b.height));
+        Some(match t.hold(id) {
+            None => Self::Round(at, r, (0.0, h)),
+            Some(Hold::Ceiling { z }) => Self::Round(at, r, (f64::from(z) - h, f64::from(z))),
+            Some(Hold::Wall {
+                wall,
+                face,
+                along,
+                z,
+                ..
+            }) => {
+                let w = &t.m.walls()[wall];
+                let (a, len) = axis(w);
+                let side = if face == Face::Right { 1.0 } else { -1.0 };
+                let out = (-len.1 * side, len.0 * side);
+                let (s, half) = (f64::from(along), f64::from(w.thickness()) / 2.0);
+                let foot = (
+                    a.0 + len.0 * s + out.0 * half,
+                    a.1 + len.1 * s + out.1 * half,
+                );
+                Self::Strip(foot, len, out, r, f64::from(z), h)
+            }
+        })
+    }
+
+    fn has(&self, (x, y, z): (f64, f64, f64), slack: f64) -> bool {
+        match self {
+            Self::Round(c, r, (low, high)) => {
+                (x - c.0).hypot(y - c.1) < r - slack && z > low + slack && z < high - slack
+            }
+            Self::Strip(f, u, n, r, mid, h) => {
+                let d = (x - f.0, y - f.1);
+                let out = d.0 * n.0 + d.1 * n.1;
+                (d.0 * u.0 + d.1 * u.1).hypot(z - mid) < r - slack && out > slack && out < h - slack
+            }
+        }
+    }
+
+    fn points(&self) -> Vec<(f64, f64, f64)> {
+        let steps = || (0..=12).map(|k| f64::from(k) / 12.0);
+        let all = steps().flat_map(|a| steps().flat_map(move |b| steps().map(move |c| (a, b, c))));
+        all.map(|(a, b, c)| match self {
+            Self::Round(q, r, (low, high)) => {
+                let (r, turn) = (r * a, b * std::f64::consts::TAU);
+                (
+                    q.0 + r * turn.cos(),
+                    q.1 + r * turn.sin(),
+                    low + (high - low) * c,
+                )
+            }
+            Self::Strip(f, u, n, r, mid, h) => {
+                let (r, turn, out) = (r * a, b * std::f64::consts::TAU, h * c);
+                let at = |f: f64, u: f64, n: f64| f + u * r * turn.cos() + n * out;
+                (at(f.0, u.0, n.0), at(f.1, u.1, n.1), mid + r * turn.sin())
+            }
+        })
+        .collect()
+    }
+
+    /// Os dois ocupam um mesmo lugar, além da folga.
+    fn meets(&self, other: &Self) -> bool {
+        self.points()
+            .iter()
+            .any(|q| self.has(*q, 2.0) && other.has(*q, 2.0))
+            || other
+                .points()
+                .iter()
+                .any(|q| other.has(*q, 2.0) && self.has(*q, 2.0))
+    }
+}
+
+/// A ponta `de` do muro e a direção dele.
+fn axis(w: &centelha_grid::path::Wall) -> ((f64, f64), (f64, f64)) {
+    let (a, b) = (w.a(), w.b());
+    let d = (f64::from(b.x() - a.x()), f64::from(b.y() - a.y()));
+    let len = d.0.hypot(d.1);
+    ((f64::from(a.x()), f64::from(a.y())), (d.0 / len, d.1 / len))
+}
+
+/// Onde cada peça está vale: o `pos` bate com a parede, ninguém está dentro de muro, chão, teto ou de outra peça.
+fn all_is_sound(t: &Mesa) {
+    let ids: Vec<u32> = t.board.pieces().iter().map(|p| *p.0).collect();
+    for &id in &ids {
+        let (Some(b), Some(body)) = (t.board.pieces().get(id), Solid::of(t, id)) else {
+            return bad("peça");
+        };
+        let tops = [300, 300, 150, 150, 300, 200];
+        match t.hold(id) {
+            None => {}
+            Some(Hold::Ceiling { z }) => {
+                let (x, y) = (b.pos.x(), b.pos.y());
+                let high = if y < 900 || x > 500 {
+                    300
+                } else if x < 300 {
+                    320
+                } else {
+                    400
+                };
+                let edge = y == 900 || (y > 900 && (x == 300 || x == 500));
+                assert!(z == high || edge, "{id}: teto {z} em {x}, {y}");
+                assert!(z >= b.height && x <= 1000, "{id}");
+            }
+            Some(Hold::Wall {
+                wall,
+                face,
+                along,
+                z,
+                ..
+            }) => {
+                assert!((0..=tops[wall]).contains(&z), "{id}: {z} no muro {wall}");
+                assert_eq!(foot(&t.m.walls()[wall], face, along, b.radius), Some(b.pos));
+            }
+        }
+        // nenhum ponto do corpo dentro de um muro
+        for (k, w) in t.m.walls().iter().enumerate() {
+            let (a, u) = axis(w);
+            let len = f64::from(w.b().x() - w.a().x()).hypot(f64::from(w.b().y() - w.a().y()));
+            let half = f64::from(w.thickness()) / 2.0;
+            let inside = |&(x, y, z): &(f64, f64, f64)| {
+                let d = (x - a.0, y - a.1);
+                let (s, out) = (d.0 * u.0 + d.1 * u.1, d.0 * u.1 - d.1 * u.0);
+                s > 2.0
+                    && s < len - 2.0
+                    && out.abs() < half - 2.0
+                    && z < f64::from(tops[k]) - 2.0
+                    && z > 2.0
+            };
+            if t.hold(id).is_some() {
+                assert!(!body.points().iter().any(inside), "{id} dentro do muro {k}");
+            }
+        }
+        for &other in ids.iter().filter(|o| **o > id) {
+            let meets = Solid::of(t, other).is_some_and(|o| body.meets(&o));
+            assert!(
+                !meets,
+                "{id} e {other}: {:?} {:?}",
+                t.spot(id),
+                t.spot(other)
+            );
+        }
+    }
+}
+
+/// Um passeio sorteado: do pé de um muro, por ele, pelo teto, por cima, pela quina ou pelo chão até outro.
+fn tour(
+    radius: i32,
+    start: (usize, bool, i32),
+    steps: &[(u8, usize, bool, i32, i32)],
+) -> (Point, Vec<Way>) {
+    let m = the_map();
+    let side = |right: bool| if right { Face::Right } else { Face::Left };
+    let lens = [800, 600, 200, 200, 200, 400];
+    let at = |w: usize, f: Face, s: i32| {
+        foot(&m.walls()[w], f, s, radius).unwrap_or_else(|| bad("fora do muro"))
+    };
+    let place = |w: usize, s: i32| s * lens[w] / 1000;
+    let (mut w, mut f) = (start.0, side(start.1));
+    let mut s = place(w, start.2);
+    let first = at(w, f, s);
+    let mut route = Vec::new();
+    for &(kind, to, right, a, z) in steps {
+        let there = place(w, a);
+        let points = vec![(s, z), (there, z)];
+        match route.last_mut() {
+            Some(Way::Wall {
+                wall,
+                face,
+                points: p,
+            }) if (*wall, *face) == (w, f) => p.extend(points),
+            _ => route.push(Way::Wall {
+                wall: w,
+                face: f,
+                points,
+            }),
+        }
+        s = there;
+        match kind {
+            0 => {
+                f = if f == Face::Left {
+                    Face::Right
+                } else {
+                    Face::Left
+                };
+            }
+            1 => {
+                let corner = [(1, 0), (0, 800), (3, 0), (2, 200), (4, 0), (5, 0)][w];
+                let end = [800, 0, 200, 0, 0, 0][w];
+                if let Some(Way::Wall { points, .. }) = route.last_mut() {
+                    let back = if end == 0 { radius } else { end - radius };
+                    points.push((if f == Face::Right { back } else { end }, z));
+                }
+                (w, s) = corner;
+                if f == Face::Right {
+                    s = if s == 0 { radius } else { s - radius };
+                }
+            }
+            _ => {
+                let from = at(w, f, s);
+                (w, f) = (to, side(right));
+                s = place(w, a);
+                let line = vec![from, at(w, f, s)];
+                route.push(if kind == 2 {
+                    Way::Floor(line)
+                } else {
+                    Way::Ceiling(line)
+                });
+            }
+        }
+    }
+    (first, route)
+}
+
+/// Um muro que não é a porta.
+fn wall_at() -> impl Strategy<Value = usize> {
+    prop::sample::select(vec![0, 1, 2, 3, 5])
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 120, ..ProptestConfig::default() })]
+
+    /// Com várias peças ao mesmo tempo, na parede, no teto e no chão, todo Tick termina com todas em lugar que vale.
+    #[test]
+    fn nobody_ends_inside(
+        climbers in prop::collection::vec(
+            (20..90_i32, 30..180_i32, 0..2_u32, 100..500_i32, (wall_at(), any::<bool>(), 100..900_i32),
+             prop::collection::vec((0..4_u8, wall_at(), any::<bool>(), 0..1001_i32, 0..301_i32), 1..4)),
+            1..4),
+        walkers in prop::collection::vec(((130..870_i32, 130..870_i32), (130..870_i32, 130..870_i32), 0..2_u32), 0..3),
+    ) {
+        let mut t = Mesa::new();
+        let mut orders = Vec::new();
+        for (k, (radius, height, side, cm, start, steps)) in climbers.iter().enumerate() {
+            let (at, route) = tour(*radius, *start, steps);
+            let mut body = spider(at.x(), at.y());
+            (body.radius, body.height, body.side) = (*radius, *height, *side);
+            let id = k as u32 + 1;
+            t.put(id, body, Some(*cm));
+            orders.push((id, Order::Climb { route, speed: 300 }));
+        }
+        for (k, (from, to, side)) in walkers.iter().enumerate() {
+            let mut body = piece(from.0, from.1, Owner::Master);
+            body.side = *side;
+            let id = k as u32 + 10;
+            t.put(id, body, None);
+            orders.push((id, Order::GoTo { dest: p(to.0, to.1), speed: 250, jump: false }));
+        }
+        // quem começa um dentro do outro não conta
+        let ids: Vec<u32> = t.board.pieces().iter().map(|p| *p.0).collect();
+        let apart = ids.iter().all(|a| ids.iter().filter(|b| *b > a).all(|b| {
+            match (Solid::of(&t, *a), Solid::of(&t, *b)) {
+                (Some(a), Some(b)) => !a.meets(&b),
+                _ => false,
+            }
+        }));
+        prop_assume!(apart);
+        for (piece, order) in orders {
+            let intent = Intent::Order { piece, order };
+            prop_assume!(validate(&t.board, &t.m, GM, &intent).is_ok());
+            t.act(&intent);
+        }
+        for _ in 0..8 {
+            t.close();
+            all_is_sound(&t);
+        }
+    }
+}
+
+/// O Tick cheio: 1.024 peças num mapa com 1.056 muros e teto, um terço na parede e um terço da parede ao teto, em ziguezague por 250
+/// pontos, e um terço no chão, por 12. No chão, o mesmo ziguezague de 250 pontos já custava mais que o resto todo.
+#[test]
+#[ignore = "medida: rode em release"]
+fn the_full_tick() {
+    let mut walls = Vec::new();
+    for row in 0..32 {
+        for k in 0..33 {
+            let (x, y) = (k * 240, 50 + row * 100);
+            walls.push(format!(
+                r#"{{"de": [{x}, {y}], "ate": [{}, {y}], "espessura": 10, "tapa": true}}"#,
+                x + 240
+            ));
+        }
+    }
+    let text = format!(
+        r#"{{"version": 7, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 8000, "altura": 3300, "regioes": [
+        {{"tipo": "piso", "pontos": [[0, 0], [8000, 0], [8000, 3300], [0, 3300]], "teto": 300}}], "beiras": [], "muros": [{}]}}"#,
+        walls.join(",")
+    );
+    let m = Map::from_json(&text).unwrap_or_else(|e| bad(&format!("{e}")));
+    let base = Board::new(&m, Mode::Pgr);
+    let mut t = Mesa {
+        board: base.clone(),
+        log: Vec::new(),
+        m,
+        base,
+    };
+    let mut rolls = Vec::new();
+    for k in 0..1024_i32 {
+        let (row, col) = (k / 32, k % 32);
+        let at = foot(
+            &t.m.walls()[(row * 33 + col) as usize],
+            Face::Right,
+            100,
+            20,
+        );
+        let at = at.unwrap_or_else(|| bad("pé"));
+        let mut body = spider(at.x(), at.y());
+        (body.radius, body.height) = (20, 20);
+        body.pace = pace(300, 300, 300);
+        let id = k as u32 + 1;
+        let kind = EventKind::Placed {
+            piece: id,
+            body,
+            hp: None,
+            climbing: (k % 3 != 2).then(|| climbing(pace(300, 300, 300))),
+        };
+        let e = Event {
+            v: kind.version(),
+            seq: t.board.seq() + 1,
+            kind,
+        };
+        apply(&mut t.board, &t.m, &e).unwrap_or_else(|why| bad(&format!("{why}")));
+        rolls.push((id, 12, 0));
+    }
+    let now = |t: &mut Mesa, i: &Intent| {
+        let events = validate(&t.board, &t.m, GM, i).unwrap_or_else(|why| bad(&format!("{why}")));
+        for e in &events {
+            apply(&mut t.board, &t.m, e).unwrap_or_else(|why| bad(&format!("{why}")));
+        }
+        events
+    };
+    now(&mut t, &Intent::Initiative { rolls });
+    for k in 0..1024_i32 {
+        let (row, col) = (k / 32, k % 32);
+        let w = (row * 33 + col) as usize;
+        let at = t.board.pieces().get(k as u32 + 1).map(|p| p.pos);
+        let at = at.unwrap_or_else(|| bad("peça"));
+        let zig = |n: i32| -> Vec<(i32, i32)> {
+            let one = |j: i32| (at.x() + 3 * (j % 2), at.y() + j / 8);
+            (0..n).map(one).collect()
+        };
+        let order = match k % 3 {
+            0 => Order::Climb {
+                route: vec![wall(
+                    w,
+                    Face::Right,
+                    &(0..250)
+                        .map(|j| (100 + 3 * (j % 2), 20 + j))
+                        .collect::<Vec<_>>(),
+                )],
+                speed: 900,
+            },
+            1 => Order::Climb {
+                route: vec![wall(w, Face::Right, &[(100, 300)]), ceiling(&zig(240))],
+                speed: 900,
+            },
+            _ => Order::GoAlong {
+                path: zig(12).iter().map(|q| p(q.0, q.1)).collect(),
+                speed: 900,
+                jump: false,
+            },
+        };
+        now(
+            &mut t,
+            &Intent::Order {
+                piece: k as u32 + 1,
+                order,
+            },
+        );
+    }
+    for _ in 0..3 {
+        let clock = std::time::Instant::now();
+        let events = validate(&t.board, &t.m, GM, &Intent::CloseTick);
+        let asked = clock.elapsed();
+        let events = events.unwrap_or_else(|why| bad(&format!("{why}")));
+        for e in &events {
+            apply(&mut t.board, &t.m, e).unwrap_or_else(|why| bad(&format!("{why}")));
+        }
+        let size = wire::event_to_json(&events[0]).map_or(0, |s| s.len());
+        println!(
+            "fechar {} ms, aplicar {} ms, {size} B",
+            asked.as_millis(),
+            (clock.elapsed() - asked).as_millis()
+        );
+    }
 }

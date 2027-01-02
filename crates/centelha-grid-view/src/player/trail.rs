@@ -56,7 +56,7 @@ fn ordered(was: &SeenPiece, end: Point) -> Option<Vec<Point>> {
         Order::GoAlong { path, .. } | Order::Use { path, .. } => path.as_slice(),
         // o motor anda até ele em linha reta, como num caminho de um ponto só
         Order::GoTo { dest, .. } => std::slice::from_ref(dest),
-        Order::Approach { .. } | Order::Follow { .. } => return None,
+        Order::Approach { .. } | Order::Follow { .. } | Order::Climb { .. } => return None,
     };
     let mut via = vec![was.pos];
     for &next in path {

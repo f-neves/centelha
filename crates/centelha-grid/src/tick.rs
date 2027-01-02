@@ -1284,11 +1284,29 @@ struct High<'a, 'b> {
     at: Vec<usize>,
     /// As paradas que cada uma pode encontrar.
     near: Vec<Vec<(usize, Solid)>>,
+    /// O retângulo do caminho de cada uma, com o alcance do corpo dela.
+    boxes: Vec<Option<[i64; 4]>>,
 }
 
 impl<'a, 'b> High<'a, 'b> {
     fn new(ups: &'b Ups<'a>, ids: &[u32], all: &'b [Body]) -> Self {
+        let around = |(id, body): (&u32, &Body)| {
+            let stops = &ups.walks.get(id)?.stops;
+            let mut out = [i64::MAX, i64::MAX, i64::MIN, i64::MIN];
+            for s in stops {
+                let r = Solid::reach(body, s.pose.hold);
+                let (x, y) = (i64::from(s.pose.at.x()), i64::from(s.pose.at.y()));
+                out = [
+                    out[0].min(x - r),
+                    out[1].min(y - r),
+                    out[2].max(x + r),
+                    out[3].max(y + r),
+                ];
+            }
+            Some(out)
+        };
         Self {
+            boxes: ids.iter().zip(all).map(around).collect(),
             ups,
             all,
             held: ids.iter().map(|id| ups.holds.get(id).copied()).collect(),
@@ -1343,8 +1361,18 @@ impl<'a, 'b> High<'a, 'b> {
             return Vec::new();
         }
         let me = self.solid(i, pose);
+        let mine = Solid::reach(&self.all[i], pose.hold);
         let meets = |j: &usize| {
-            *j != i && self.all[*j].solid() && me.meets(&self.solid(*j, self.pose(*j, cur)))
+            if *j == i || !self.all[*j].solid() {
+                return false;
+            }
+            let other = self.pose(*j, cur);
+            let most = mine + Solid::reach(&self.all[*j], other.hold);
+            let apart = |a: i32, b: i32| (i64::from(a) - i64::from(b)).abs();
+            let (p, q) = (pose.at, other.at);
+            apart(p.x(), q.x()) <= most
+                && apart(p.y(), q.y()) <= most
+                && me.meets(&self.solid(*j, other))
         };
         (0..self.all.len()).filter(meets).collect()
     }
@@ -1367,7 +1395,15 @@ impl<'a, 'b> High<'a, 'b> {
                 continue;
             };
             let bars = |j: usize| j != i && self.all[i].solid() && !lets_pass(i, j);
-            self.near[i].extend(fresh.iter().filter(|f| bars(f.0)));
+            let close = |j: usize, s: &Solid| {
+                let r = Solid::reach(&self.all[j], s.pose.hold);
+                let (x, y) = (i64::from(s.pose.at.x()), i64::from(s.pose.at.y()));
+                self.boxes[i].is_none_or(|[a, b, c, d]| {
+                    (a - r..=c + r).contains(&x) && (b - r..=d + r).contains(&y)
+                })
+            };
+            let met = fresh.iter().filter(|f| bars(f.0) && close(f.0, &f.1));
+            self.near[i].extend(met);
             let end = Self::stop_at(walk, to, units);
             while self.at[i] < end {
                 let pose = walk.stops[self.at[i] + 1].pose;

@@ -179,9 +179,14 @@ fn with_ups<T>(
         return run(None);
     }
     let map = &*map.bare();
-    let plain = |wall: usize| holds::is_plain(board, map, wall);
+    let mut doors: Vec<usize> = map.openings().iter().map(|o| o.wall()).collect();
+    doors.retain(|&wall| !holds::is_plain(board, map, wall));
+    doors.sort_unstable();
+    let plain = |wall: usize| doors.binary_search(&wall).is_err();
+    let room = map.room();
     let site = Site {
         map,
+        room: &room,
         field,
         holds: &plain,
     };

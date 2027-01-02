@@ -11,7 +11,7 @@ use crate::clock::{ById, Pace};
 use crate::codec::{Reader, Writer};
 use crate::geometry::{COORD_MAX, Dir, Point, REACH_MAX, dist2_segment_segment};
 use crate::hash::Canonical;
-use crate::map::{DoorState, Map};
+use crate::map::{DoorState, Map, Room};
 use crate::path::Wall;
 
 /// Até onde se sobe o muro sem topo num mapa sem teto, em cm do chão: a altura em que a tela o desenha.
@@ -143,10 +143,10 @@ pub fn foot(wall: &Wall, face: Face, along: i32, radius: i32) -> Option<Point> {
 }
 
 /// De que altura a que altura o muro serve de apoio, para quem tem o `pos` em `at`.
-pub(crate) fn span(map: &Map, wall: &Wall, at: Point) -> (i32, i32) {
-    let ground = map.ground().surface_ceil(at);
+pub(crate) fn span(room: &Room, wall: &Wall, at: Point) -> (i32, i32) {
+    let ground = room.ground.surface_ceil(at);
     let (base, top) = wall.heights().unwrap_or((i32::MIN, i32::MAX));
-    let ceiling = map.ceiling_at(at);
+    let ceiling = room.ceiling_at(at);
     let bare = if top == i32::MAX && ceiling.is_none() {
         ground.saturating_add(BARE_WALL_CM)
     } else {
@@ -190,7 +190,7 @@ pub(super) fn holds(
             let Some(w) = map.walls().get(wall) else {
                 return false;
             };
-            let (low, high) = span(map, w, at);
+            let (low, high) = span(&map.room(), w, at);
             is_plain(board, map, wall)
                 && (low..=high).contains(&z)
                 && foot(w, face, along, body.pass_radius()) == Some(at)
