@@ -89,7 +89,7 @@ export async function checkMasterHolds({ page, kit, problem }) {
   let s = await give({ v: 2, tipo: 'marcar', peca: 4, condicao: 'paralisado', a_vista: true });
   has('o aviso da condição', s.registro.at(-1), ['no teto, a 3 m do chão', 'a condição Paralisado a solta', 'dê Cair, no menu da peça']);
   if (!(await ev(page, SHEET)).Despenca?.startsWith('Paralisado solta')) problem(`o quadro com a condição: ${q(await ev(page, SHEET))}`);
-  if (!(await ev(page, NAMES)).some((n) => n.endsWith('teto 3 m'))) problem('a condição derrubou a peça sozinha');
+  if (!(await ev(page, NAMES)).some((n) => /teto(, a)? 3 m/.test(n))) problem(`a condição derrubou a peça sozinha: ${q(await ev(page, NAMES))}`);
   await shot(page, 'condicao');
   await kit.fromMenu(page, await seek(page, 'peca(4)', (now) => now.sob === 4), 'Cair');
   await settle(page);
@@ -97,7 +97,7 @@ export async function checkMasterHolds({ page, kit, problem }) {
   has('a queda', s.registro.at(-1), ['caiu de 2,60 m, da parede ou do teto', 'A peça ficou Caída', 'Despenca, sem teste']);
   const after = await ev(page, SHEET);
   if (after['Fora do chão'] || after.Despenca) problem(`o quadro depois da queda: ${q(after)}`);
-  if ((await ev(page, NAMES)).some((n) => n.endsWith('teto 3 m'))) problem('a peça que caiu ainda está no teto');
+  if ((await ev(page, NAMES)).some((n) => /teto(, a)? 3 m/.test(n))) problem('a peça que caiu ainda está no teto');
   await shot(page, 'queda');
   return 'a régua, o aviso e a queda';
 }
@@ -133,6 +133,7 @@ export async function checkClimbPanel({ page, kit, problem }) {
   await sent('da primeira', undefined);
   await kit.fillPlace(page, wolf);
   await is('depois', [true, '200', true]);
+  await ev(page, "document.getElementById('mesa-por-escalada-linha').scrollIntoView({ block: 'center', behavior: 'instant' }) ?? true");
   await shot(page, 'painel');
   await kit.fillPlace(page, { from: 'improvisada' });
   await is('na improvisada', null);
@@ -160,7 +161,7 @@ export const PLAYER_HOLDS = JSON.parse(readFileSync(new URL('../../crates/centel
 /** As marcas de quem sumiu na parede e no teto: o rótulo diz a altura, e fica lá em cima. */
 export async function checkHoldMarks({ page, problem }) {
   const view = PLAYER_HOLDS.passos[1].vista;
-  const marks = await page.eval("[...document.querySelectorAll('.jogador-marca')].map((e) => { const r = e.getBoundingClientRect(); return [e.textContent, r.y + r.height, e.hidden]; })");
+  const marks = await page.eval("[...document.querySelectorAll('.jogador-marca')].map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.nome, r.y + r.height, e.hidden]; })");
   const ends = ['na parede, a 2,5 m do chão', 'no teto, a 3 m do chão'];
   if (marks.length !== 2 || marks.some(([t], i) => !t.endsWith(ends[i]))) problem(`as marcas no alto: ${q(marks)}`);
   const top = await page.eval("document.getElementById('jogador-tela').getBoundingClientRect().y");
