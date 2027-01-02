@@ -289,14 +289,14 @@ impl Map {
         self
     }
 
-    /// Este mapa dos jogadores, que veio sem o chão, com o chão que o grupo viu: as células vistas de volta em regiões, os
-    /// pedaços das beiras e as alturas dos muros. O que não se viu fica no 0, sem região: quem mostra ou prevê algo ali
+    /// Este mapa dos jogadores, que veio sem o chão, com o chão que o grupo viu: as células vistas de volta em regiões, com o teto
+    /// delas, os pedaços das beiras e as alturas dos muros. O que não se viu fica no 0, sem região: quem mostra ou prevê algo ali
     /// pergunta antes ao [`SeenFloor`]. O objeto em cima do que não se viu se apoia no que se viu mais perto.
     ///
     /// Na divisa de dois níveis, ela corre pela borda das células, até meia célula longe da do servidor.
     pub fn with_floor(&self, floor: &SeenFloor) -> Self {
         let mut regions = Vec::new();
-        for (sides, plane, hard) in floor.patches() {
+        for (sides, plane, hard, ceiling) in floor.rooms() {
             let [x0, y0, x1, y1] = sides;
             let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
             let points: Vec<Point> = corners
@@ -311,7 +311,7 @@ impl Map {
                 kind: RegionKind::Floor,
                 points: points.clone(),
                 slope: Some(slope),
-                ceiling: None,
+                ceiling,
             });
             if hard {
                 regions.push(Region {

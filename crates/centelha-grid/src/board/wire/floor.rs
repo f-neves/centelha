@@ -9,12 +9,14 @@
 //! - `faixas`: só das células vistas, em ordem, quantas seguidas têm o valor `v`: o dobro do número do plano, mais 1 no
 //!   terreno difícil;
 //! - `beiras`: os pedaços vistos das beiras;
-//! - `muros`: a base e o topo (`null` sem eles) dos muros vistos de perto.
+//! - `muros`: a base e o topo (`null` sem eles) dos muros vistos de perto;
+//! - `tetos`, só quando o grupo já viu algum: das células vistas, em ordem, quantas seguidas têm o teto nesta altura, em cm absolutos
+//!   (`null` sem teto).
 //!
 //! No lote, a mudança `chao` traz só o que entrou: `novas` (`[primeira, quantas, ...]`) no lugar de `lado` e `vistas`,
-//! com os planos, as faixas e as beiras delas. Os `muros` são a lista inteira, ou `null` se ela não mudou.
+//! com os planos, as faixas, as beiras e os `tetos` delas. Os `muros` são a lista inteira, ou `null` se ela não mudou.
 
-use super::super::floor::{FloorGain, SeenFloor, WallHeights};
+use super::super::floor::{CeilingRun, FloorGain, SeenFloor, WallHeights};
 use super::{Fields, Json, Out, WireError, base64, i32_of, int_of};
 use crate::geometry::COORD_MAX;
 use crate::ground::Plane;
@@ -36,6 +38,25 @@ fn write_runs(o: &mut Out, runs: &[(usize, u32)]) {
     o.end();
 }
 
+fn write_ceilings(o: &mut Out, runs: &[CeilingRun]) {
+    if runs.is_empty() {
+        return;
+    }
+    o.key("tetos").list();
+    for &(n, z) in runs {
+        o.index(n);
+        write_height(o, z);
+    }
+    o.end();
+}
+
+fn write_height(o: &mut Out, z: Option<i32>) {
+    match z {
+        Some(z) => o.int(i64::from(z)),
+        None => o.null(),
+    };
+}
+
 fn write_edges(o: &mut Out, edges: &[[i32; 4]]) {
     o.key("beiras").list();
     for e in edges {
@@ -53,10 +74,7 @@ fn write_walls(o: &mut Out, walls: &[WallHeights]) {
     for w in walls {
         o.list().index(w.wall);
         for z in [w.base, w.top] {
-            match z {
-                Some(z) => o.int(i64::from(z)),
-                None => o.null(),
-            };
+            write_height(o, z);
         }
         o.end();
     }
@@ -75,6 +93,7 @@ pub(super) fn write(o: &mut Out, f: &SeenFloor) {
     write_edges(o, f.edges());
     o.key("muros");
     write_walls(o, f.walls());
+    write_ceilings(o, &f.ceiling_runs());
     o.close();
 }
 
@@ -95,6 +114,7 @@ pub(super) fn write_gain(o: &mut Out, g: &FloorGain) {
             o.null();
         }
     }
+    write_ceilings(o, &g.ceilings);
     o.close();
 }
 
@@ -177,27 +197,52 @@ fn read_edges(f: &Fields<'_>) -> Result<Vec<[i32; 4]>, WireError> {
     f.list(key)?.iter().map(read).collect()
 }
 
-fn read_walls(v: &Json) -> Result<Vec<WallHeights>, WireError> {
-    let key = "muros";
-    let height = |v: &Json| match v {
+/// Uma altura, ou `null`.
+fn height_of(v: &Json, key: &'static str) -> Result<Option<i32>, WireError> {
+    match v {
         Json::Null => Ok(None),
         n => i32_of(n, key).map(Some),
+    }
+}
+
+fn is_high(z: Option<i32>) -> bool {
+    z.is_none_or(|z| (-COORD_MAX..=COORD_MAX).contains(&z))
+}
+
+/// Os tetos; sem a chave, nenhum. A lista vazia não se escreve.
+fn read_ceilings(f: &Fields<'_>) -> Result<Vec<CeilingRun>, WireError> {
+    let key = "tetos";
+    if !f.has(key) {
+        return Ok(Vec::new());
+    }
+    let read = |two: &[Json]| match two {
+        [n, z] => Ok((index_of(n, key)?, height_of(z, key)?)),
+        _ => Err(WireError::BadValue(key)),
     };
+    let runs: Result<Vec<_>, _> = f.list(key)?.chunks(2).map(read).collect();
+    let runs = runs?;
+    if runs.iter().all(|r| r.1.is_none()) || !runs.iter().all(|r| is_high(r.1)) {
+        return Err(WireError::BadValue(key));
+    }
+    Ok(runs)
+}
+
+fn read_walls(v: &Json) -> Result<Vec<WallHeights>, WireError> {
+    let key = "muros";
     let read = |v| match items(v, key)? {
         [wall, base, top] => {
             let w = WallHeights {
                 wall: index_of(wall, key)?,
-                base: height(base)?,
-                top: height(top)?,
+                base: height_of(base, key)?,
+                top: height_of(top, key)?,
             };
-            let flat = |z: Option<i32>| z.is_none_or(|z| (-COORD_MAX..=COORD_MAX).contains(&z));
             // o muro de altura cheia não vem, e a base fica abaixo do topo, como no mapa
             let good = match (w.base, w.top) {
                 (None, None) => false,
                 (Some(base), Some(top)) => base < top,
                 _ => true,
             };
-            if good && flat(w.base) && flat(w.top) {
+            if good && is_high(w.base) && is_high(w.top) {
                 Ok(w)
             } else {
                 Err(WireError::BadValue(key))
@@ -215,7 +260,7 @@ pub(super) fn read(v: &Json) -> Result<SeenFloor, WireError> {
         &[
             "lado", "vistas", "em", "faltam", "planos", "faixas", "beiras", "muros",
         ],
-        &[],
+        &["tetos"],
     )?;
     let side = |v| {
         let n = int_of(v, "lado", 1, i64::from(COORD_MAX))?;
@@ -237,7 +282,8 @@ pub(super) fn read(v: &Json) -> Result<SeenFloor, WireError> {
         KnownFloor::from_parts(sides, bits, at, left).ok_or(WireError::BadValue("vistas"))?;
     let (planes, runs) = (read_planes(&f)?, read_runs(&f)?);
     let walls = read_walls(f.get("muros")?)?;
-    SeenFloor::from_parts(known, &planes, &runs, read_edges(&f)?, walls)
+    let runs = (&runs[..], &read_ceilings(&f)?[..]);
+    SeenFloor::from_parts(known, &planes, runs, read_edges(&f)?, walls)
         .ok_or(WireError::BadValue("chao"))
 }
 
@@ -248,12 +294,13 @@ pub(super) fn read_gain(v: &Json) -> Result<FloorGain, WireError> {
         &[
             "novas", "em", "faltam", "planos", "faixas", "beiras", "muros",
         ],
-        &[],
+        &["tetos"],
     )?;
     Ok(FloorGain {
         cells: read_pairs(&f, "novas")?,
         planes: read_planes(&f)?,
         runs: read_runs(&f)?,
+        ceilings: read_ceilings(&f)?,
         edges: read_edges(&f)?,
         walls: match f.get("muros")? {
             Json::Null => None,

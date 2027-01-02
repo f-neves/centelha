@@ -24,12 +24,15 @@ struct Hidden {
     kind: u8,
     z: i32,
     hard: bool,
+    /// O teto, a tantos cm do ponto mais alto do piso.
+    over: Option<i32>,
 }
 
 const FLAT: Hidden = Hidden {
     kind: 0,
     z: 0,
     hard: false,
+    over: None,
 };
 
 /// As regiões de um lugar, e a mureta e as beiras dentro dele.
@@ -48,7 +51,12 @@ fn place(h: Hidden, (x0, y0, x1, y1): (i32, i32, i32, i32)) -> (Vec<String>, Str
         ),
         _ => String::new(),
     };
-    let mut regions = vec![format!(r#"{{"tipo":"piso","pontos":{points}{floor}}}"#)];
+    let top = if h.kind == 3 { 0 } else { z };
+    let over = h.over.map(|up| format!(r#","teto":{}"#, top + up));
+    let over = over.unwrap_or_default();
+    let mut regions = vec![format!(
+        r#"{{"tipo":"piso","pontos":{points}{floor}{over}}}"#
+    )];
     if h.hard {
         regions.push(format!(r#"{{"tipo":"terreno-dificil","pontos":{points}}}"#));
     }
@@ -112,8 +120,13 @@ fn map(corner: Hidden, far: Hidden) -> Map {
         w1,
         w2,
     ];
+    let version = if corner.over.or(far.over).is_some() {
+        7
+    } else {
+        4
+    };
     let text = format!(
-        r#"{{"version":4,"nome":"m","fonte":"Centelha","licenca":"x","largura":1000,"altura":1000,"regioes":[{}],"beiras":[{}],"muros":[{}]}}"#,
+        r#"{{"version":{version},"nome":"m","fonte":"Centelha","licenca":"x","largura":1000,"altura":1000,"regioes":[{}],"beiras":[{}],"muros":[{}]}}"#,
         regions.join(","),
         edges.join(","),
         walls.join(",")
@@ -225,6 +238,7 @@ fn the_floor_comes_with_what_is_in_it() {
         kind: 0,
         z: -40,
         hard: true,
+        over: None,
     };
     let mut t = Table::new(map(FLAT, far));
     assert_eq!(t.floor().known().count(), 0);
@@ -248,6 +262,59 @@ fn the_floor_comes_with_what_is_in_it() {
     // o que já se viu fica, com a porta fechada
     t.door(1, DoorAction::Close);
     assert_eq!(t.at(700, 450), Some((Plane::flat(-40), true)));
+}
+
+/// A sala atrás da secreta, com teto e sem ele: tudo igual até o grupo ver o chão dela. Daí em diante o teto vem, e a leitura o confere.
+#[test]
+fn the_ceiling_comes_with_the_floor_under_it() {
+    let far = Hidden {
+        over: Some(310),
+        ..FLAT
+    };
+    let mut plain = Table::new(map(FLAT, FLAT));
+    let mut t = Table::new(map(FLAT, far));
+    let over = |t: &Table, x: i32| {
+        let cell = |v: i32| usize::try_from(v / 25).unwrap_or(usize::MAX);
+        t.floor().ceiling(cell(x), cell(550))
+    };
+    for t in [&mut plain, &mut t] {
+        t.put(1, 250, 450, ME);
+    }
+    assert_eq!((&t.lots, &t.kept), (&plain.lots, &plain.kept));
+    for t in [&mut plain, &mut t] {
+        t.door(2, DoorAction::Reveal);
+    }
+    assert_eq!((&t.lots, &t.kept), (&plain.lots, &plain.kept));
+    for t in [&mut plain, &mut t] {
+        t.door(2, DoorAction::Open);
+    }
+    assert!(over(&t, 700).is_some() && over(&t, 250).is_none());
+    check_rebuilt(&t);
+    // sem ele, a vista e o lote são os de sempre: nenhum dos dois leva a chave
+    let text = |t: &Table| {
+        let view = wire::view_to_json(&t.kept).unwrap_or_else(|e| bad(&format!("{e}")));
+        (view, t.lots.last().cloned().unwrap_or_default())
+    };
+    let ((view, lot), (bare, bare_lot)) = (text(&t), text(&plain));
+    assert!(view.contains(r#""tetos":["#) && lot.contains(r#""tetos":["#));
+    assert!(!bare.contains("teto") && !bare_lot.contains("teto"));
+    assert_ne!(t.kept.hash(), plain.kept.hash());
+    // a leitura só aceita a lista que o motor escreve
+    let from = view.find(r#","tetos":["#).unwrap_or(0);
+    let to = from + view[from..].find(']').unwrap_or(0) + 1;
+    let runs = &view[from + 10..to - 1];
+    for odd in [
+        String::new(),
+        format!("1,310,{runs}"),
+        format!("0,5,{runs}"),
+        format!("{runs},1,5"),
+        runs.replace("310", "null"),
+        runs.replace("310", "40000"),
+        runs.replacen("310", "", 1),
+    ] {
+        let text = format!(r#"{},"tetos":[{odd}]{}"#, &view[..from], &view[to..]);
+        assert!(wire::view_from_json(&text).is_err(), "{odd}");
+    }
 }
 
 /// A secreta revelada muda os números dos muros: as alturas acompanham, como as portas.
@@ -349,6 +416,7 @@ fn who_teaches_the_floor() {
         kind: 0,
         z: -150,
         hard: false,
+        over: None,
     };
     let mut t = Table::new(map(FLAT, pit));
     t.put(1, 250, 450, ME);
@@ -572,6 +640,7 @@ fn the_plane_is_the_height() {
         kind,
         z: 130,
         hard: false,
+        over: None,
     };
     for kind in 0..4 {
         let m = map(slope(kind), slope(kind));
@@ -625,12 +694,13 @@ fn check_rebuilt(t: &Table) {
             assert_eq!(seen.floor_at(at), real.floor_at(at), "{at:?}");
             assert_eq!(seen.surface_ceil(at), real.surface_ceil(at), "{at:?}");
             assert_eq!(inside(&hard_seen), inside(&hard), "{at:?}");
+            assert_eq!(built.ceiling_at(at), players.ceiling_at(at), "{at:?}");
         } else {
             let covered = built
                 .regions()
                 .iter()
                 .any(|r| point_in_polygon(at, r.points()));
-            assert!(!covered, "{at:?}");
+            assert!(!covered && built.ceiling_at(at).is_none(), "{at:?}");
         }
     }
     let heights = t.floor().walls();
@@ -665,7 +735,13 @@ fn the_patches_are_few_and_apart() {
 }
 
 fn hidden() -> impl Strategy<Value = Hidden> {
-    (0..4u8, -900..900i32, any::<bool>()).prop_map(|(kind, z, hard)| Hidden { kind, z, hard })
+    let over = prop::option::of(1..900i32);
+    (0..4u8, -900..900i32, any::<bool>(), over).prop_map(|(kind, z, hard, over)| Hidden {
+        kind,
+        z,
+        hard,
+        over,
+    })
 }
 
 #[derive(Debug, Clone, Copy)]

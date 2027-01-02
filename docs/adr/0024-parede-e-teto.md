@@ -106,7 +106,7 @@ Hoje a altura da peça não é estado. O motor a tira do chão sob o centro dela
 4. **A marca "visto por último"** guarda o apoio que o grupo viu.
 5. **Quem esbarra numa escondida no teto** para e gera o `esbarrou` de hoje, só para o Mestre.
 6. **A queda de quem o grupo não via** chega só se ele vê o lugar em que ela para. A altura de onde caiu não vai.
-7. O teto do mapa é público como o piso.
+7. O teto do mapa é público como o piso: onde o chão chega pela vista, o teto de cada célula chega com ela, e antes disso a tela não sabe nem que há um. O muro sem topo entre duas regiões se sobe até o teto do lado em que a peça está; o do outro lado não conta.
 
 **Prova:** dois mundos, com igualdade exata: a escondida no teto contra nenhuma; no teto contra no chão; e a secreta contra o muro comum, com alguém subindo nela.
 

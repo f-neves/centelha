@@ -1118,6 +1118,9 @@ impl View {
                 hold.write(c);
             }
         }
+        if let Some(floor) = &self.floor {
+            floor.write_ceilings(c);
+        }
     }
 
     /// O XXH64 dos bytes canônicos ([`View::write`]).
