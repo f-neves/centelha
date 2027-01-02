@@ -42,7 +42,7 @@ No fechar do Tick, o óleo encostado num quadro em chamas pega fogo, até 1 m po
 ### 3. O fogo e o dano
 
 1. **A marca:** a base encostou num quadro em chamas em qualquer ponto do caminho, ou estava nele no fechar do Tick. O motor põe a marca "Em chamas". A água a tira do mesmo jeito, e o Mestre a põe e tira quando quiser.
-2. **A conta:** a cada 6 Ticks com a marca, o Mestre recebe o aviso, com um botão que aplica o dano. O motor nunca tira Vida sozinho: as condições continuam sendo marcas (ADR 0021).
+2. **A conta:** só começa quando é o fogo do chão que põe a marca; a posta à mão continua como hoje, sem conta nem aviso. A cada 6 Ticks com a marca, o Mestre recebe o aviso, com um botão que aplica o dano. O motor nunca tira Vida sozinho: as condições continuam sendo marcas (ADR 0021).
 3. **O botão não recebe o foco sozinho.** O aviso aparece sem tirar o foco de onde está, e a tecla que o Mestre estava usando não aplica nada.
 4. **O número vem só de `condicoes.json`,** no campo `porSeisTicks` de `em-chamas`. Nenhum código, tela, teste ou mensagem o repete. Ele **não é definitivo**: a tela do Mestre diz "provisório" ao lado, e um teste acusa o número escrito em outro lugar.
 5. A chave só se liga depois de o autor confirmar o número e dizer se a Absorção desconta.
@@ -106,8 +106,8 @@ Um resíduo para o trabalho.
 
 ### 7. O estado
 
-1. **Instantâneo, versão 10,** depois da 9 do ADR 0026 e pela mesma regra: uma lista no fim, `superficies`, só gravada com alguma coisa nela. Traz todas as partes anteriores, também as vazias, e a leitura a recusa vazia. Sem superfície, os bytes e o hash são os de hoje.
-2. Junto com ela vão a conta dos 6 Ticks de cada peça em chamas e quem já passou no teste de qual superfície. As duas só existem com superfície no combate; quem sai do fogo depois que a última some leva a conta consigo, e a versão segue a 10 até a marca sair.
+1. **Instantâneo, versão 10,** depois da 9 do ADR 0026 e pela mesma regra: uma lista no fim, `superficies`, e as contas do item 2. Só se grava com algo em uma delas, e a leitura a recusa com todas vazias. Traz todas as partes anteriores, também as vazias. Sem nada disso, os bytes e o hash são os de hoje.
+2. As contas são os 6 Ticks de cada peça que o fogo do chão pôs em chamas, e quem já passou no teste de qual superfície. Se a última superfície some com alguém ainda em chamas, a versão segue a 10 até a marca sair.
 3. **Os eventos:** `superficie`, com os quadros que mudaram. O que o Tick muda sozinho vai no `tick`, numa lista com limite medido: o cheio só tem 341 B de folga nos 256 KiB.
 4. **Uma escrita só:** a leitura recusa faixas sobrepostas, fora de ordem, vazias ou que se juntariam.
 5. **A chave `MESA_SUPERFICIES`,** desligada por padrão. **Ponto sem volta:** a função anterior não lê o combate que já teve uma superfície. Uma consulta conta esses combates.
