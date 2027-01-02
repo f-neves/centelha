@@ -10,9 +10,11 @@ use super::{Board, BoardError, EventKind, MAX_PIECES, Piece, flag, len_max, vita
 use crate::clock::{ById, Pace};
 use crate::codec::{Reader, Writer};
 use crate::geometry::{COORD_MAX, Dir, Point, REACH_MAX, dist2_segment_segment};
+use crate::ground::Ground;
 use crate::hash::Canonical;
 use crate::map::{DoorState, Map, Room};
 use crate::path::Wall;
+use crate::stance::Stance;
 
 /// Até onde se sobe o muro sem topo num mapa sem teto, em cm do chão: a altura em que a tela o desenha.
 pub const BARE_WALL_CM: i32 = 200;
@@ -253,6 +255,36 @@ pub(super) fn settle(
         board.climbers.insert(piece, next);
     }
     fits
+}
+
+/// O pé e o corpo de quem está na parede ou no teto ([`Viewer`](crate::sight::Viewer)). `None` de quem está no chão, e da peça `p` posta
+/// em outro lugar que não o dela.
+pub(super) fn stance(
+    board: &Board,
+    (map, ground): (&Map, &Ground),
+    (id, p): (u32, &Piece),
+) -> Option<(i32, Stance)> {
+    let hold = board.climbers.get(id)?.hold?;
+    if board.pieces.get(id)?.pos != p.pos {
+        return None;
+    }
+    match hold {
+        Hold::Ceiling { z } => Some((z, Stance::Hung)),
+        Hold::Wall { wall, face, z, .. } => {
+            let w = map.walls().get(wall)?;
+            let along = Dir::new(w.b().x() - w.a().x(), w.b().y() - w.a().y()).ok()?;
+            let top = map.ceiling_at(p.pos).unwrap_or(i32::MAX);
+            let span = clipped(z, p.pass_radius(), (ground.surface_ceil(p.pos), top));
+            Some((z, Stance::Flat { along, face, span }))
+        }
+    }
+}
+
+/// De que altura a que altura vai o corpo na parede, com o centro da base na altura `z`: o raio para cada lado, sem passar do chão nem do
+/// teto, e pelo menos 1 cm.
+pub(crate) fn clipped(z: i32, radius: i32, (floor, ceiling): (i32, i32)) -> (i32, i32) {
+    let low = z.saturating_sub(radius).max(floor).min(z - 1);
+    (low, z.saturating_add(radius).min(ceiling).max(z + 1))
 }
 
 /// Quem está fora do chão, e onde.

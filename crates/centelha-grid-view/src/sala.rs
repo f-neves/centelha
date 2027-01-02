@@ -576,6 +576,7 @@ mod tests {
     use centelha_grid::area::fraction_inside;
     use centelha_grid::door::{DoorAction, DoorActor, DoorRefusal};
     use centelha_grid::sight::Viewer;
+    use centelha_grid::stance::Stance;
     use centelha_grid::{Point, Shape};
 
     fn arts(n: usize) -> Vec<Art> {
@@ -707,6 +708,7 @@ mod tests {
             radius: TOKEN_R_CM,
             foot: 0,
             height: h,
+            stance: Stance::Upright,
         };
         let g = b.ground();
         assert!(
@@ -1785,6 +1787,7 @@ mod tests {
                 radius: TOKEN_R_CM,
                 foot: 0,
                 height: 170,
+                stance: Stance::Upright,
             },
             100,
         ))

@@ -301,6 +301,7 @@ fn differs_in_sight(a: &Eyes, b: &Eyes) -> bool {
                 radius: q.radius,
                 foot: 0,
                 height: q.height,
+                stance: centelha_grid::stance::Stance::Upright,
             })
             .collect();
         let states = w.board.doors().states();

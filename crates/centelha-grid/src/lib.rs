@@ -29,6 +29,7 @@ pub mod map;
 pub mod path;
 pub mod rules;
 pub mod sight;
+pub mod stance;
 pub mod tick;
 pub mod timing;
 pub mod way;

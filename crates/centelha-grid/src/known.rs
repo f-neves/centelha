@@ -109,8 +109,8 @@ struct Pass<'a> {
 
 /// Se o olho vê o chão em `to`.
 fn sees(ground: &Ground, sight: &Sight, v: Viewer, to: Point, z: i32) -> bool {
-    let eye = v.foot.saturating_add(v.height);
-    sight.clear_with_height(Some(ground), v.pos, eye, to, z)
+    let (at, eye) = v.eye(None);
+    sight.clear_with_height(Some(ground), at, eye, to, z)
 }
 
 impl KnownFloor {
@@ -274,7 +274,7 @@ impl KnownFloor {
                 .map(|e| e.viewer)
                 .collect();
             // o olho repetido vê o mesmo
-            let key = |v: &Viewer| (v.pos.x(), v.pos.y(), v.foot, v.height);
+            let key = |v: &Viewer| (v.pos.x(), v.pos.y(), v.foot, v.height, v.eye(None));
             list.sort_unstable_by_key(key);
             list.dedup_by_key(|v| key(v));
             list
@@ -302,7 +302,7 @@ impl KnownFloor {
             // o índice dos muros poupa a conta do raio; com muita gente, montá-lo custa mais que ela
             eyes: looking
                 .into_iter()
-                .map(|v| (v, few.then(|| sight.eye(v.pos))))
+                .map(|v| (v, few.then(|| sight.eye(v.eye_at()))))
                 .collect(),
             before: self.bits.clone(),
             spent: 0,

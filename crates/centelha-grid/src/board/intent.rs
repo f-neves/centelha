@@ -47,6 +47,7 @@ use crate::map::{DOOR_NUMBER_MAX, DoorMake, DoorState, Map, Object, Opener, Open
 use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
 use crate::rules::{OBJECT_MATERIAL, door_damage};
 use crate::sight::{Viewer, lying_height};
+use crate::stance::Stance;
 use crate::tick::{
     Body, Field, Order, PATH_POINTS_MAX, TICK_END, TickOutcome, passed_points, split_path,
     swarm_walk,
@@ -1148,7 +1149,7 @@ fn touches(board: &Board, map: &Map, piece: u32, p: &Piece, wall: usize) -> bool
         DoorActor::Npc
     };
     let reach = touch_reach(p.support, p.height, p.reach);
-    let who = viewer(&map.ground(), p);
+    let who = viewer(board, (map, &map.ground()), (piece, p));
     reaches_opening(map, &board.doors, actor, who, reach, wall).unwrap_or(false)
 }
 
@@ -1826,17 +1827,27 @@ pub(super) fn fits_place(
 /// A peça como a visão e o alcance a leem: o pé no chão exato sob o centro, e a altura de pé ou caída (leitura:
 /// caída, a menor medida entre o diâmetro da base e a altura). O enxame vê e é visto com o raio do indivíduo: a porção
 /// chega a 1 cm do muro, e a base dela sobra do outro lado.
-pub(super) fn viewer(ground: &Ground, p: &Piece) -> Viewer {
+///
+/// Na parede e no teto, o pé está no apoio ([`holds::stance`]), enquanto `p` está onde o tabuleiro a tem. `map` é o mapa do Mestre, com os
+/// objetos no lugar ou sem eles.
+pub(super) fn viewer(
+    board: &Board,
+    (map, ground): (&Map, &Ground),
+    (id, p): (u32, &Piece),
+) -> Viewer {
     let height = if p.standing {
         p.height
     } else {
         lying_height(2 * p.radius, 2 * p.radius, p.height)
     };
+    let (foot, stance) = holds::stance(board, (map, ground), (id, p))
+        .unwrap_or_else(|| (ground.surface_ceil(p.pos), Stance::Upright));
     Viewer {
         pos: p.pos,
         radius: p.pass_radius(),
-        foot: ground.surface_ceil(p.pos),
+        foot,
         height,
+        stance,
     }
 }
 
@@ -1861,12 +1872,12 @@ fn asked_wall(board: &Board, map: &Map, role: Role, wall: usize) -> Result<usize
 }
 
 /// Quem vê o vão de uma porta que se abre: os olhos do grupo, também o aliado escondido (ADR 0018, item 14).
-fn watchers(board: &Board, ground: &Ground) -> Vec<Viewer> {
+fn watchers(board: &Board, map: &Map, ground: &Ground) -> Vec<Viewer> {
     board
         .pieces
         .iter()
         .filter(|&(&id, p)| is_eye(Audience::Players, board, id, p))
-        .map(|(_, p)| viewer(ground, p))
+        .map(|(&id, p)| viewer(board, (map, ground), (id, p)))
         .collect()
 }
 
@@ -2103,7 +2114,7 @@ fn door(
         }
     };
     let wall = asked_wall(board, map, role, wall)?;
-    let watchers = watchers(board, ground);
+    let watchers = watchers(board, map, ground);
     // primeiro a recusa da porta que não lê o estado, depois o alcance, e só então a que lê (já aberta, trancada...):
     // para o jogador, a secreta escondida recusa como o muro, e a porta longe dele não diz se está aberta (ADR 0018,
     // item 11)
@@ -2129,12 +2140,12 @@ fn door(
     {
         return Err(Refusal::Door(e));
     }
-    if let Some(p) = who
+    if let (Some(p), Some(id)) = (who, piece)
         && !reaches_opening(
             map,
             &board.doors,
             actor,
-            viewer(ground, p),
+            viewer(board, (map, ground), (id, p)),
             touch_reach(p.support, p.height, p.reach),
             wall,
         )
@@ -2194,7 +2205,7 @@ fn tells(board: &Board, id: u32) -> bool {
 fn sees_change(board: &Board, (map, ground): (&Map, &Ground), wall: usize) -> bool {
     let map = &*visible(board, map, Audience::Players).0;
     let states = board.doors.states_for_group(map);
-    sees_opening(map, &states, &watchers(board, ground), wall)
+    sees_opening(map, &states, &watchers(board, map, ground), wall)
 }
 
 /// O golpe pedido numa porta ([`Intent::StrikeDoor`]).
@@ -2325,11 +2336,20 @@ fn strike_object(
     let Some(target) = board.objects.at(bare, outline, &only) else {
         return refuse(ObjectRefusal::NotInSight);
     };
-    let who = viewer(ground, p);
+    let who = viewer(board, (map, ground), (piece, p));
     let near = || {
         let own_ground = i64::from(ground.surface_ceil(p.pos));
         let sides = crate::map::sides(target.outline, target.height, ground);
-        crate::map::covers(target.outline, p.pos)
+        let over = || {
+            // de pé no objeto, ela o alcança sempre; no teto e na parede, só se ele chega perto dela
+            let (low, _) = who.span(Some(ground));
+            let stand = crate::map::stand(target.outline, ground, |q| ground.surface_ceil(q));
+            let top = stand
+                .map_or(0, |(_, rest)| rest)
+                .saturating_add(target.height);
+            !who.is_up() || low.saturating_sub(top) <= p.reach
+        };
+        (crate::map::covers(target.outline, p.pos) && over())
             || sides.iter().any(|w| {
                 let (foot, top) = w.heights().unwrap_or((0, 0));
                 let face = (w, i64::from(foot), i64::from(top));
@@ -2400,7 +2420,7 @@ fn hits_door(
     } else {
         (DoorActor::Npc, board.doors.states())
     };
-    let who = viewer(ground, p);
+    let who = viewer(board, (map, ground), (piece, p));
     let near = || reaches_opening(map, &board.doors, actor, who, p.reach, wall).unwrap_or(false);
     // para o jogador, só tapa o objeto que o grupo vê: a recusa contaria o outro
     let sees = || match actor {
@@ -4402,7 +4422,7 @@ fn turned(
     } else {
         seen_among(&after, map, Audience::Players, &all)
     };
-    let watchers = watchers(&after, ground);
+    let watchers = watchers(&after, map, ground);
     // o que o grupo fica sabendo de uma porta não pode depender de um objeto que ele não vê
     let near = visible(&after, map, Audience::Players).0;
     let sees = |wall| sees_opening(&near, &board.doors.states_for_group(map), &watchers, wall);

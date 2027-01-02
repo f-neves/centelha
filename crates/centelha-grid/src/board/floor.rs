@@ -658,6 +658,7 @@ fn spread(
 mod tests {
     use super::*;
     use crate::sight::Viewer;
+    use crate::stance::Stance;
 
     const STRIPES: &str = r#"{"version":4,"nome":"m","fonte":"m","licenca":"m","largura":1000,"altura":1000,"regioes":[
         {"tipo":"terreno-dificil","pontos":[[100,0],[125,0],[125,1000],[100,1000]]},
@@ -787,6 +788,7 @@ mod tests {
                 radius: 25,
                 foot: 0,
                 height: 170,
+                stance: Stance::Upright,
             },
             moved: true,
         };

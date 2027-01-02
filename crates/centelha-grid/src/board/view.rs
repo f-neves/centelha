@@ -296,7 +296,8 @@ pub(super) fn visible<'a>(
     let ground = players.ground();
     let eyes = board.pieces().iter();
     let eyes = eyes.filter(|&(&id, p)| is_eye(audience, board, id, p));
-    let party: Vec<Viewer> = eyes.map(|(_, p)| viewer(&ground, p)).collect();
+    let party = eyes.map(|(&id, p)| viewer(board, (&bare, &ground), (id, p)));
+    let party: Vec<Viewer> = party.collect();
     let ids = board.objects().seen(&bare, &sight, &party);
     let with = board
         .objects()
@@ -304,11 +305,17 @@ pub(super) fn visible<'a>(
     (Cow::Owned(with.into_owned()), ids)
 }
 
+/// Muros de altura cheia tapam toda a silhueta de `to` do olho `eye`, que é o de `from`.
+fn covers(eye: &mut Eye, (from, to): (&Viewer, &Viewer)) -> bool {
+    let (center, half) = to.outline(from.eye_at());
+    eye.covers(center, half)
+}
+
 /// As peças que a audiência vê, das que `only` aceita, e os olhos do grupo, que são todos, com o chão e a visão do mapa dos
-/// jogadores já montados. É a parte da vista que não depende das portas conhecidas nem da vista anterior.
+/// jogadores já montados. `map` é o do Mestre. É a parte da vista que não depende das portas conhecidas nem da vista anterior.
 fn sighted_with(
     board: &Board,
-    (ground, sight): (&Ground, &Sight),
+    (map, ground, sight): (&Map, &Ground, &Sight),
     audience: Audience,
     only: &dyn Fn(u32) -> bool,
 ) -> (Vec<SeenPiece>, Vec<Viewer>) {
@@ -316,10 +323,10 @@ fn sighted_with(
         .pieces()
         .iter()
         .filter(|&(&id, p)| is_eye(audience, board, id, p))
-        .map(|(_, p)| viewer(ground, p))
+        .map(|(&id, p)| viewer(board, (map, ground), (id, p)))
         .collect();
     // o índice de cada olho do grupo; o de cada peça de fora, só quando a ida já saiu tapada
-    let mut eyes: Vec<Eye> = party.iter().map(|w| sight.eye(w.pos)).collect();
+    let mut eyes: Vec<Eye> = party.iter().map(|w| sight.eye(w.eye_at())).collect();
     let mut pieces = Vec::new();
     for (&id, p) in board.pieces().iter() {
         if !only(id) {
@@ -333,14 +340,15 @@ fn sighted_with(
             let own = shows_intents.then(|| own(board, id, p));
             pieces.push(body(board, (id, p), true, own));
         } else {
-            let v = viewer(ground, p);
+            let v = viewer(board, (map, ground), (id, p));
             let mut own_eye: Option<Eye> = None;
             let seen = party.iter().zip(eyes.iter_mut()).any(|(&w, eye)| {
                 // os dois sentidos atrás de muros de altura cheia: não se veem, sem a conta dos raios
-                let hidden = eye.covers(v.pos, v.radius)
-                    && own_eye
-                        .get_or_insert_with(|| sight.eye(v.pos))
-                        .covers(w.pos, w.radius);
+                let hidden = covers(eye, (&w, &v))
+                    && covers(
+                        own_eye.get_or_insert_with(|| sight.eye(v.eye_at())),
+                        (&v, &w),
+                    );
                 !hidden && sight.sees_with_height(Some(ground), w, v)
             });
             if seen {
@@ -396,7 +404,7 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
         Cow::Owned(m) => Cow::Owned(board.doors().players_map(m).0),
     };
     let (ground, sight) = (players.ground(), solid_map.sight_with(&states));
-    let (mut pieces, party) = sighted_with(board, (&ground, &sight), audience, &|_| true);
+    let (mut pieces, party) = sighted_with(board, (map, &ground, &sight), audience, &|_| true);
     let clock = board.clock();
     let seen: BTreeSet<u32> = pieces.iter().map(|q| q.piece).collect();
     // a ordem que mira uma peça que o grupo não vê não vai: nem na narração, nem aqui. Nem a de caminho que cruza um muro
@@ -502,7 +510,7 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
             key: condition.is_some_and(|c| c.2.make.key && at_hand(board, &furnished, c.1)),
         });
     }
-    let place = (&*solid_map, &ground, &states[..]);
+    let place = (map, &*solid_map, &ground, &states[..]);
     for wall in doors_given_away(board, place, &pieces, &doors) {
         if let Some(d) = doors.iter_mut().find(|d| d.wall == wall) {
             d.state = DoorState::Open;
@@ -514,7 +522,7 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
         Memory::Nothing => None,
         Memory::Floor | Memory::View(_) => floor_now(
             board,
-            (&players, &solid_map, &ground),
+            (map, &players, &solid_map, &ground),
             (&pieces, &doors, open),
             memory,
         ),
@@ -567,10 +575,10 @@ fn shown_open(players: &Map, eyes: &[FloorEye], mut open: Vec<usize>) -> Vec<(us
 /// atrás de muros de altura cheia. Se podia ser vista por outra porta, nenhuma das duas sai daqui.
 ///
 /// A resposta sai só do que a vista mostra: o lugar e o raio das peças, os olhos à vista e as portas. A altura da peça não
-/// entra, porque a vista não a diz. O estado verdadeiro só poupa trabalho: a porta de que a peça precisa está sempre aberta.
+/// entra, porque a vista não a diz: na parede, onde ela muda o que se vê de cima, conta a que a vista dá. O estado verdadeiro só poupa trabalho: a porta de que a peça precisa está sempre aberta.
 fn doors_given_away(
     board: &Board,
-    (players, ground, states): (&Map, &Ground, &[(usize, DoorState)]),
+    (map, players, ground, states): (&Map, &Map, &Ground, &[(usize, DoorState)]),
     pieces: &[SeenPiece],
     doors: &[KnownDoor],
 ) -> Vec<usize> {
@@ -589,7 +597,12 @@ fn doors_given_away(
             continue;
         };
         let ours = is_eye(Audience::Players, board, q.piece, p);
-        if ours { &mut eyes } else { &mut met }.push(viewer(ground, p));
+        let mut body = *p;
+        if q.own.is_none() && board.climbers().contains(q.piece) {
+            body.height = q.height;
+        }
+        let v = viewer(board, (map, ground), (q.piece, &body));
+        if ours { &mut eyes } else { &mut met }.push(v);
     }
     // a que só um aliado escondido vê não conta: a porta diria que ele está ali
     let sight = players.sight_with(states);
@@ -600,11 +613,12 @@ fn doors_given_away(
     // as que ficam tapadas de todos os olhos com as aberturas nestes estados
     let covered = |states: &[(usize, DoorState)], met: &[Viewer]| -> Vec<Viewer> {
         let sight = players.sight_with(states);
-        let mut from: Vec<(Viewer, Eye)> = eyes.iter().map(|&w| (w, sight.eye(w.pos))).collect();
+        let mut from: Vec<(Viewer, Eye)> =
+            eyes.iter().map(|&w| (w, sight.eye(w.eye_at()))).collect();
         let hidden = |v: &Viewer| {
-            let mut back = sight.eye(v.pos);
+            let mut back = sight.eye(v.eye_at());
             from.iter_mut()
-                .all(|(w, eye)| eye.covers(v.pos, v.radius) && back.covers(w.pos, w.radius))
+                .all(|(w, eye)| covers(eye, (w, v)) && covers(&mut back, (v, w)))
         };
         met.iter().copied().filter(hidden).collect()
     };
@@ -623,7 +637,7 @@ fn doors_given_away(
 /// O chão visto de agora: o de antes, com o que as peças à vista ensinam. `None` se a vista anterior não o leva.
 fn floor_now(
     board: &Board,
-    (players, solid, ground): (&Map, &Map, &Ground),
+    (map, players, solid, ground): (&Map, &Map, &Map, &Ground),
     (pieces, doors, open): (&[SeenPiece], &[KnownDoor], Vec<usize>),
     memory: Memory<'_>,
 ) -> Option<SeenFloor> {
@@ -632,7 +646,7 @@ fn floor_now(
         Some(v) => v.floor.clone()?,
         None => SeenFloor::new(players),
     };
-    let (eyes, others) = floor_eyes(board, ground, pieces, previous);
+    let (eyes, others) = floor_eyes(board, (map, ground), pieces, previous);
     let tick = board.clock().tick();
     let glance = Glance {
         players,
@@ -651,7 +665,7 @@ fn floor_now(
 /// vista, com as desmaiadas do grupo, só pelo chão embaixo delas. O aliado escondido não está em nenhuma das duas listas.
 fn floor_eyes(
     board: &Board,
-    ground: &Ground,
+    (map, ground): (&Map, &Ground),
     pieces: &[SeenPiece],
     previous: Option<&View>,
 ) -> (Vec<FloorEye>, Vec<(Point, i32)>) {
@@ -676,9 +690,9 @@ fn floor_eyes(
             viewer: Viewer {
                 // o corpo inteiro, também no enxame: é o chão debaixo dele que conta
                 radius: p.radius,
-                ..viewer(ground, p)
+                ..viewer(board, (map, ground), (q.piece, p))
             },
-            moved: stood != Some(true),
+            moved: stood != Some(true) || board.climbers().contains(q.piece),
         });
     }
     (eyes, others)
@@ -753,7 +767,7 @@ pub(crate) fn seen_among(
     let states = board.doors().players_states(map);
     let (ground, sight) = (players.ground(), players.sight_with(&states));
     let only = |id| ids.contains(&id);
-    let (pieces, _) = sighted_with(board, (&ground, &sight), audience, &only);
+    let (pieces, _) = sighted_with(board, (map, &ground, &sight), audience, &only);
     pieces.iter().map(|q| q.piece).collect()
 }
 
@@ -776,7 +790,7 @@ pub fn seen_now(board: &Board, map: &Map, audience: Audience) -> Seen {
     let (players, origin) = board.doors().players_map(map);
     let states = board.doors().players_states(map);
     let (ground, sight) = (players.ground(), players.sight_with(&states));
-    let (pieces, party) = sighted_with(board, (&ground, &sight), audience, &|_| true);
+    let (pieces, party) = sighted_with(board, (map, &ground, &sight), audience, &|_| true);
     let doors = players
         .openings()
         .iter()
@@ -800,10 +814,9 @@ pub(super) fn sees_floor(board: &Board, players: &Map, audience: Audience, at: P
     let z = ground.surface_ceil(at);
     let mut eyes = board.pieces().iter();
     eyes.any(|(&id, p)| {
-        let v = viewer(&ground, p);
-        let foot = v.foot.max(ground.surface_ceil(v.pos));
-        let eye = foot.saturating_add(v.height);
-        is_eye(audience, board, id, p) && sight.clear_with_height(Some(&ground), v.pos, eye, at, z)
+        let v = viewer(board, (players, &ground), (id, p));
+        let (from, eye) = v.eye(Some(&ground));
+        is_eye(audience, board, id, p) && sight.clear_with_height(Some(&ground), from, eye, at, z)
     })
 }
 

@@ -8,6 +8,7 @@ use centelha_grid::door::Hurt;
 use centelha_grid::map::{Map, Object, ObjectKind, Pose, Toughness};
 use centelha_grid::path::check_path;
 use centelha_grid::sight::{CoverLevel, Viewer};
+use centelha_grid::stance::Stance;
 use centelha_grid::{Dir, Point};
 use proptest::prelude::*;
 
@@ -308,6 +309,7 @@ fn viewer(x: i32, y: i32) -> Viewer {
         radius: 25,
         foot: 0,
         height: 170,
+        stance: Stance::Upright,
     }
 }
 

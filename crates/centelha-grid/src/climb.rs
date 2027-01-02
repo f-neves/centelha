@@ -12,11 +12,12 @@
 
 use std::cell::RefCell;
 
-use crate::board::{Face, Hold, foot, span};
+use crate::board::{Face, Hold, clipped, foot, span};
 use crate::geometry::{Dir, Point, REACH_MAX, dist2_segment_segment, length_millis, lerp};
 use crate::low::fits;
 use crate::map::{Map, Room};
 use crate::path::{Astride, Wall, check_path};
+use crate::stance::{FINE, Fine, cross, turn};
 use crate::tick::{Body, Field, floor_walk};
 
 /// Até onde a base pode pular de uma parede à outra, na quina para dentro, em cm: é o arredondamento dos dois lugares ao longo dos
@@ -172,16 +173,10 @@ pub(crate) fn heights(site: &Site<'_>, body: &Body, pose: Pose) -> (i32, i32) {
         Some(Hold::Ceiling { z }) => (z.saturating_sub(body.height), z),
         Some(Hold::Wall { z, .. }) => {
             let top = site.room.ceiling_at(pose.at).unwrap_or(i32::MAX);
-            let low = z.saturating_sub(body.radius).max(floor()).min(z - 1);
-            (low, z.saturating_add(body.radius).min(top).max(z + 1))
+            clipped(z, body.radius, (floor(), top))
         }
     }
 }
-
-/// Um ponto em 1/1024 de cm.
-type Fine = (i64, i64);
-
-const FINE: i64 = 1024;
 
 /// O corpo de uma peça parada, para dizer quem barra quem: de cima, o círculo da base ou, na parede, a faixa que sai dela pelo
 /// comprimento do corpo; e a faixa de altura.
@@ -303,13 +298,6 @@ fn strip(w: &Wall, face: Face, along: i32, (radius, long): (i32, i32)) -> [Fine;
     ]
 }
 
-/// O produto vetorial de `o-a` por `o-b`.
-fn turn(o: Fine, a: Fine, b: Fine) -> i128 {
-    let d = |p: Fine| (i128::from(p.0 - o.0), i128::from(p.1 - o.1));
-    let (p, q) = (d(a), d(b));
-    p.0 * q.1 - p.1 * q.0
-}
-
 /// Se o círculo de raio `radius` em `p` invade a faixa.
 fn near(strip: &[Fine; 4], p: Point, radius: i32) -> bool {
     let c = (i64::from(p.x()) * FINE, i64::from(p.y()) * FINE);
@@ -333,19 +321,6 @@ fn near(strip: &[Fine; 4], p: Point, radius: i32) -> bool {
             h * h < reach * reach * len2
         }
     })
-}
-
-/// Se duas faixas se invadem: nenhum lado de uma delas as separa.
-fn cross(a: &[Fine; 4], b: &[Fine; 4]) -> bool {
-    let apart = |p: &[Fine; 4], q: &[Fine; 4]| {
-        (0..4).any(|i| {
-            let (u, v) = (p[i], p[(i + 1) % 4]);
-            // de que lado do lado `u-v` está a própria faixa
-            let own = turn(u, v, p[(i + 2) % 4]).signum();
-            q.iter().all(|&c| turn(u, v, c) * own <= 0)
-        })
-    };
-    !apart(a, b) && !apart(b, a)
 }
 
 struct Walker<'a> {

@@ -7,6 +7,7 @@ use centelha_grid::door::{
 use centelha_grid::ground::Support;
 use centelha_grid::map::Map;
 use centelha_grid::sight::Viewer;
+use centelha_grid::stance::Stance;
 use centelha_grid::{GridError, Point};
 
 #[allow(clippy::panic)]
@@ -46,6 +47,7 @@ fn piece(x: i32, y: i32, radius: i32, foot: i32, height: i32) -> Viewer {
         radius,
         foot,
         height,
+        stance: Stance::Upright,
     }
 }
 
