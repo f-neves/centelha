@@ -6,7 +6,7 @@
 //! O gesto com uma peça de quem olha vira intenção e vai a quem abriu a tela ([`open`]). Nada anda antes de a mudança
 //! chegar: a tela só diz que espera a mesa.
 //! `window.centelhaJogador` (`estado()`, `peca(id)`, `tela(x, y)` e `muro(i)`) é para a P2; o pacote de prova tem também
-//! `hashDaVista()`.
+//! `hashDaVista()` e `apoio(peca, numeros)`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -461,17 +461,40 @@ fn expose(win: &Window) {
     set("muro", muro.as_ref());
     muro.forget();
     #[cfg(feature = "prova")]
-    expose_hash(&obj);
+    expose_proof(&obj);
     let _ = Reflect::set(win, &JsValue::from_str("centelhaJogador"), &obj);
 }
 
-/// O hash da vista à mostra, só no pacote de prova: a página publicada não o dá a ninguém.
+/// O hash da vista à mostra, só no pacote de prova: a página publicada não o dá a ninguém. E o `apoio`, que põe uma peça da tela
+/// na parede (as pontas do muro, a altura e a direção, 7 números) ou no teto (a altura): a vista ainda não o traz.
 #[cfg(feature = "prova")]
-fn expose_hash(obj: &Object) {
+fn expose_proof(obj: &Object) {
     let hash =
         Closure::<dyn Fn() -> String>::new(|| with(|a| a.seat.hash_text()).unwrap_or_default());
     let _ = Reflect::set(obj, &JsValue::from_str("hashDaVista"), hash.as_ref());
     hash.forget();
+    let hold = Closure::<dyn Fn(u32, Vec<i32>)>::new(|id: u32, at: Vec<i32>| {
+        use crate::perch::{Grip, settle};
+        let grip = match at[..] {
+            [z] => Grip::Ceiling { z },
+            [x0, y0, x1, y1, z, along, up] => Grip::Wall {
+                ends: [(x0, y0), (x1, y1)],
+                z,
+                look: (along, up),
+            },
+            _ => return,
+        };
+        with(|a| {
+            if let Some(i) = a.stage.index_of(id) {
+                let (mut scene, ids) = (a.stage.scene.clone(), a.stage.ids.clone());
+                settle(&mut scene, a.seat.map(), i, grip);
+                a.stage.replace(scene, ids, Vec::new(), false);
+                a.stage.request();
+            }
+        });
+    });
+    let _ = Reflect::set(obj, &JsValue::from_str("apoio"), hold.as_ref());
+    hold.forget();
 }
 
 /// Chegou a lista das criaturas, ou uma imagem.

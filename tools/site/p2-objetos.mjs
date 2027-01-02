@@ -7,8 +7,8 @@ import { readMenu } from './gestos-do-tabuleiro.mjs';
 const q = JSON.stringify;
 /** O mapa da versão 6 das fixtures: a mesa em (400, 290), o barril em (710, 450) e o caixote em (890, 875). */
 export const OBJECTS_MAP = readFileSync(new URL('../../crates/centelha-grid/tests/fixtures/mesa/mapa-objetos.json', import.meta.url), 'utf8');
-/** Troca o mapa da fixture pelo `text`, antes de a página abrir. */
-export const swapMap = (text) => `{ const get = window.fetch; window.fetch = (...a) => String(a[0]?.url ?? a[0]).split('?')[0].endsWith('/fixtures/mapa.json') ? Promise.resolve(new Response(${q(text)}, { headers: { 'content-type': 'application/json' } })) : get.apply(window, a); }`;
+/** Troca o mapa da fixture (ou outro arquivo dela) pelo `text`, antes de a página abrir. */
+export const swapMap = (text, file = 'mapa.json') => `{ const get = window.fetch; window.fetch = (...a) => String(a[0]?.url ?? a[0]).split('?')[0].endsWith('/fixtures/${file}') ? Promise.resolve(new Response(${q(text)}, { headers: { 'content-type': 'application/json' } })) : get.apply(window, a); }`;
 
 const shot = async (page, name) => {
   if (process.env.FOTOS) writeFileSync(join(process.env.FOTOS, `objetos-${name}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
