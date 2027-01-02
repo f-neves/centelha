@@ -9,6 +9,8 @@
 //! passa onde essa distância é maior que o raio dela. Num vão estreito o centro da célula quase nunca cai no meio do vão:
 //! ali a célula guarda também o ponto dela mais longe dos muros, e a peça que cabe justa passa por ele.
 
+pub(crate) mod chase;
+
 use std::cell::RefCell;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -20,8 +22,10 @@ use crate::low::{LOW_CM, over_walls};
 use crate::path::{Blocker, PathRefusal, Wall, check_path};
 use crate::tick::Field;
 
-/// O lado da célula da busca, em centímetros.
+/// O lado da célula da busca do clique, em centímetros.
 pub const CELL_CM: i32 = 10;
+/// O lado da célula da busca de quem persegue, no fechamento do Tick.
+pub(crate) const CHASE_CELL_CM: i32 = 20;
 /// A folga da busca além do que o motor pede, em centímetros.
 const MARGIN_CM: i32 = 3;
 /// Quantas vezes a busca se refaz sem a passagem justa que o motor não aceitou.
@@ -29,6 +33,18 @@ const RETRIES: usize = 6;
 /// A que distância, em cm, a busca procura por onde a peça encostada em algo sai do lugar, ou chega a ele. Sem nada aí,
 /// procura até o dobro.
 const NEAR_CM: i32 = 30;
+
+/// As oito vizinhas de uma célula.
+const AROUND: [(i32, i32); 8] = [
+    (1, 0),
+    (-1, 0),
+    (0, 1),
+    (0, -1),
+    (1, 1),
+    (1, -1),
+    (-1, 1),
+    (-1, -1),
+];
 
 /// A célula livre, a que só dá passagem pelo ponto de maior folga, e a que barra.
 const OPEN: u8 = 0;
@@ -39,8 +55,8 @@ const FAR: u16 = u16::MAX;
 /// O lado, em células, dos quadrados em que os muros se separam.
 const BLOCK: i32 = 20;
 /// Quanto a folga cai para os dois lados de quem está no meio de um vão, em décimos de cm. Ao lado de um muro só, a
-/// queda de um lado é a subida do outro, e dá zero.
-const RIDGE: i32 = 50;
+/// queda de um lado é a subida do outro, e dá zero. É por cm do lado da célula.
+const RIDGE: i32 = 5;
 
 /// O comprimento do caminho em milésimos de centímetro, trecho a trecho.
 fn length(points: &[Point]) -> u64 {
@@ -51,15 +67,30 @@ fn length(points: &[Point]) -> u64 {
 }
 
 /// O centro da célula `k`, em cm.
-fn center(k: usize, cols: i32) -> (i32, i32) {
+fn center(k: usize, cols: i32, side: i32) -> (i32, i32) {
     let (i, j) = ((k as i32) % cols, (k as i32) / cols);
-    (i * CELL_CM + CELL_CM / 2, j * CELL_CM + CELL_CM / 2)
+    (i * side + side / 2, j * side + side / 2)
 }
 
 /// O mesmo, como ponto do motor.
-fn middle(k: usize, cols: i32) -> Option<Point> {
-    let (x, y) = center(k, cols);
+fn middle(k: usize, cols: i32, side: i32) -> Option<Point> {
+    let (x, y) = center(k, cols, side);
     Point::new(x, y).ok()
+}
+
+/// Os de `walls` que o corpo de raio `radius` pode tocar em reta, pela caixa do trecho, e o lugar de cada um na lista inteira.
+fn walls_near(walls: &[Wall], radius: i32, (a, b): (Point, Point)) -> (Vec<u32>, Vec<Wall>) {
+    let apart = |p: i32, q: i32, s: i32, t: i32, room: i32| {
+        p.max(q) + room < s.min(t) || s.max(t) + room < p.min(q)
+    };
+    let close = |w: &Wall| {
+        let room = radius + w.thickness / 2 + 1;
+        !apart(a.x(), b.x(), w.a.x(), w.b.x(), room) && !apart(a.y(), b.y(), w.a.y(), w.b.y(), room)
+    };
+    { (0_u32..).zip(walls) }
+        .filter(|(_, w)| close(w))
+        .map(|(i, w)| (i, *w))
+        .unzip()
 }
 
 /// A distância do ponto (em cm) até a face do muro, em décimos de cm, para baixo.
@@ -90,11 +121,11 @@ fn off(w: &Wall, (x, y): (i32, i32)) -> u16 {
     face.min(u64::from(FAR - 1)) as u16
 }
 
-/// As células, de ponta a ponta, a até `reach` cm do muro.
-fn cells(w: &Wall, reach: i32, (cols, rows): (i32, i32)) -> [i32; 4] {
+/// As células de lado `side`, de ponta a ponta, a até `reach` cm do muro.
+fn cells(w: &Wall, reach: i32, (cols, rows): (i32, i32), side: i32) -> [i32; 4] {
     let room = reach + w.thickness / 2 + 1;
-    let lo = |p: i32, q: i32| ((p.min(q) - room) / CELL_CM).max(0);
-    let hi = |p: i32, q: i32, last: i32| ((p.max(q) + room) / CELL_CM).min(last);
+    let lo = |p: i32, q: i32| ((p.min(q) - room) / side).max(0);
+    let hi = |p: i32, q: i32, last: i32| ((p.max(q) + room) / side).min(last);
     [
         lo(w.a.x(), w.b.x()),
         hi(w.a.x(), w.b.x(), cols - 1),
@@ -116,12 +147,13 @@ struct Cell {
 #[derive(Debug, Clone)]
 struct Clear {
     cols: i32,
+    side: i32,
     reach: i32,
     cells: Vec<Cell>,
 }
 
 impl Clear {
-    fn new(walls: &[&Wall], (cols, rows): (i32, i32), reach: i32) -> Self {
+    fn new(walls: &[&Wall], (cols, rows): (i32, i32), side: i32, reach: i32) -> Self {
         let size = (cols, rows);
         let far = Cell {
             mid: FAR,
@@ -130,19 +162,19 @@ impl Clear {
         };
         let mut grid = vec![far; (cols * rows) as usize];
         // duas células a mais, para a vizinha de quem interessa também ter a folga dela
-        let room = reach + MARGIN_CM + 2 * CELL_CM;
+        let room = reach + MARGIN_CM + 2 * side;
         // os muros perto de cada quadrado do mapa: o meio de um vão só olha os dele
         let across = cols / BLOCK + 1;
         let mut near = vec![Vec::new(); (across * (rows / BLOCK + 1)) as usize];
         for &wall in walls {
-            let [i0, i1, j0, j1] = cells(wall, room, size);
+            let [i0, i1, j0, j1] = cells(wall, room, size, side);
             for j in j0..=j1 {
                 for i in i0..=i1 {
                     let k = (j * cols + i) as usize;
-                    grid[k].mid = grid[k].mid.min(off(wall, center(k, cols)));
+                    grid[k].mid = grid[k].mid.min(off(wall, center(k, cols, side)));
                 }
             }
-            let [i0, i1, j0, j1] = cells(wall, room + 2 * CELL_CM, size);
+            let [i0, i1, j0, j1] = cells(wall, room + 2 * side, size, side);
             for j in j0 / BLOCK..=j1 / BLOCK {
                 for i in i0 / BLOCK..=i1 / BLOCK {
                     near[(j * across + i) as usize].push(wall);
@@ -151,6 +183,7 @@ impl Clear {
         }
         let mut out = Self {
             cols,
+            side,
             reach,
             cells: grid,
         };
@@ -175,13 +208,13 @@ impl Clear {
             |di: i32, dj: i32| i32::from(self.cells[((j + dj) * self.cols + i + di) as usize].mid);
         [(1, 0), (0, 1), (1, 1), (1, -1)]
             .into_iter()
-            .any(|(di, dj)| at(di, dj) + at(-di, -dj) + RIDGE <= 2 * i32::from(mid))
+            .any(|(di, dj)| at(di, dj) + at(-di, -dj) + RIDGE * self.side <= 2 * i32::from(mid))
     }
 
     /// O ponto inteiro da célula com mais folga, e quanta.
     fn best(&self, k: usize, walls: &[&Wall]) -> (u16, (i8, i8)) {
-        let c = center(k, self.cols);
-        let limit = self.cells[k].mid.saturating_add(20 * CELL_CM as u16);
+        let c = center(k, self.cols, self.side);
+        let limit = self.cells[k].mid.saturating_add(20 * self.side as u16);
         let near: Vec<&Wall> = { walls.iter().copied() }
             .filter(|w| off(w, c) <= limit)
             .collect();
@@ -189,7 +222,7 @@ impl Clear {
             let p = (c.0 + x, c.1 + y);
             near.iter().map(|w| off(w, p)).min().unwrap_or(FAR)
         };
-        let half = CELL_CM / 2;
+        let half = self.side / 2;
         let (mut at, mut most) = ((0, 0), self.cells[k].mid);
         for step in [3, 1] {
             loop {
@@ -222,7 +255,7 @@ impl Clear {
 
     /// O ponto por onde se passa na célula `k`, em cm: o centro, ou o de mais folga na apertada.
     fn at(&self, k: usize, mark: u8) -> (i32, i32) {
-        let c = center(k, self.cols);
+        let c = center(k, self.cols, self.side);
         if mark == TIGHT {
             let (x, y) = self.cells[k].off;
             (c.0 + i32::from(x), c.1 + i32::from(y))
@@ -239,9 +272,18 @@ impl Clear {
 
     /// Fecha as células em que o corpo encosta num círculo: `apart` cm é a distância entre os centros.
     fn stamp(&self, marks: &mut [u8], c: (i32, i32), apart: i32) {
+        let mut shut = Vec::new();
+        self.covered(marks, c, apart, |k| shut.push(k));
+        for k in shut {
+            marks[k] = SHUT;
+        }
+    }
+
+    /// Chama `each` com cada célula em que o corpo encosta no círculo.
+    fn covered(&self, marks: &[u8], c: (i32, i32), apart: i32, mut each: impl FnMut(usize)) {
         let rows = marks.len() as i32 / self.cols;
-        let r = (apart + MARGIN_CM) / CELL_CM + 2;
-        let (ci, cj) = (c.0 / CELL_CM, c.1 / CELL_CM);
+        let r = (apart + MARGIN_CM) / self.side + 2;
+        let (ci, cj) = (c.0 / self.side, c.1 / self.side);
         for j in (cj - r).max(0)..=(cj + r).min(rows - 1) {
             for i in (ci - r).max(0)..=(ci + r).min(self.cols - 1) {
                 let k = (j * self.cols + i) as usize;
@@ -249,7 +291,7 @@ impl Clear {
                 let far = apart + if marks[k] == TIGHT { 0 } else { MARGIN_CM };
                 let (dx, dy) = (i64::from(q.0 - c.0), i64::from(q.1 - c.1));
                 if dx * dx + dy * dy < i64::from(far) * i64::from(far) {
-                    marks[k] = SHUT;
+                    each(k);
                 }
             }
         }
@@ -262,6 +304,8 @@ impl Clear {
 pub struct Tiles {
     cols: i32,
     rows: i32,
+    /// O lado da célula.
+    side: i32,
     hard: Vec<bool>,
     floor: Vec<i32>,
     /// Os muros por cima dos quais o enxame passa, pela ordem dos muros.
@@ -272,9 +316,24 @@ pub struct Tiles {
 
 impl Tiles {
     /// A grade do tabuleiro `field`, num mapa de `w` por `h` cm.
-    pub fn new(field: Field<'_>, (w, h): (i32, i32)) -> Self {
-        let side = |cm: i32| (cm.max(1) + CELL_CM - 1) / CELL_CM;
-        let (cols, rows) = (side(w), side(h));
+    pub fn new(field: Field<'_>, size: (i32, i32)) -> Self {
+        Self::with_side(field, size, CELL_CM)
+    }
+
+    /// Só o lado da célula, para quem ainda não precisa da grade.
+    pub(crate) fn bare(side: i32) -> Self {
+        let empty = Field {
+            walls: &[],
+            difficult: &[],
+            ground: None,
+        };
+        Self::with_side(empty, (0, 0), side)
+    }
+
+    /// A grade com células de lado `side`.
+    pub(crate) fn with_side(field: Field<'_>, (w, h): (i32, i32), side: i32) -> Self {
+        let count = |cm: i32| (cm.max(1) + side - 1) / side;
+        let (cols, rows) = (count(w), count(h));
         // só as células dentro da caixa de cada polígono fazem a conta
         let mut hard = vec![false; (cols * rows) as usize];
         for poly in field.difficult {
@@ -286,10 +345,10 @@ impl Tiles {
             ) else {
                 continue;
             };
-            for j in (y0 / CELL_CM).max(0)..=(y1 / CELL_CM).min(rows - 1) {
-                for i in (x0 / CELL_CM).max(0)..=(x1 / CELL_CM).min(cols - 1) {
+            for j in (y0 / side).max(0)..=(y1 / side).min(rows - 1) {
+                for i in (x0 / side).max(0)..=(x1 / side).min(cols - 1) {
                     let k = (j * cols + i) as usize;
-                    let (x, y) = center(k, cols);
+                    let (x, y) = center(k, cols, side);
                     if Point::new(x, y).is_ok_and(|p| point_in_polygon(p, poly)) {
                         hard[k] = true;
                     }
@@ -309,8 +368,9 @@ impl Tiles {
         Self {
             cols,
             rows,
+            side,
             hard,
-            floor: { field.ground }.map_or_else(Vec::new, |g| g.floor_grid(CELL_CM, cols, rows)),
+            floor: { field.ground }.map_or_else(Vec::new, |g| g.floor_grid(side, cols, rows)),
             low: field.walls.iter().map(is_low).collect(),
             clear: Default::default(),
         }
@@ -325,14 +385,30 @@ impl Tiles {
             .filter(|&(_, &low)| !(body.over && low))
             .map(|(w, _)| w)
             .collect();
-        let new = Rc::new(Clear::new(&barring, (self.cols, self.rows), body.radius));
+        let new = Rc::new(Clear::new(
+            &barring,
+            (self.cols, self.rows),
+            self.side,
+            body.radius,
+        ));
         *slot.borrow_mut() = Some(Rc::clone(&new));
         new
     }
 
+    /// O passo de uma célula à do lado e à da diagonal, em cm.
+    fn paces(&self) -> (u32, u32) {
+        let side = self.side as u32;
+        (side, 14 * side / 10)
+    }
+
+    /// O centro da célula `k`.
+    fn middle(&self, k: usize) -> Option<Point> {
+        middle(k, self.cols, self.side)
+    }
+
     fn cell_of(&self, p: Point) -> usize {
-        let i = (p.x() / CELL_CM).clamp(0, self.cols - 1);
-        let j = (p.y() / CELL_CM).clamp(0, self.rows - 1);
+        let i = (p.x() / self.side).clamp(0, self.cols - 1);
+        let j = (p.y() / self.side).clamp(0, self.rows - 1);
         (j * self.cols + i) as usize
     }
 }
@@ -444,19 +520,8 @@ impl Walk<'_> {
     }
 
     /// Os muros que o trecho pode tocar, pela caixa dele, e o lugar de cada um na lista inteira.
-    fn near(&self, radius: i32, (a, b): (Point, Point)) -> (Vec<u32>, Vec<Wall>) {
-        let apart = |p: i32, q: i32, s: i32, t: i32, room: i32| {
-            p.max(q) + room < s.min(t) || s.max(t) + room < p.min(q)
-        };
-        let close = |w: &Wall| {
-            let room = radius + w.thickness / 2 + 1;
-            !apart(a.x(), b.x(), w.a.x(), w.b.x(), room)
-                && !apart(a.y(), b.y(), w.a.y(), w.b.y(), room)
-        };
-        { (0_u32..).zip(self.field.walls) }
-            .filter(|(_, w)| close(w))
-            .map(|(i, w)| (i, *w))
-            .unzip()
+    fn near(&self, radius: i32, ends: (Point, Point)) -> (Vec<u32>, Vec<Wall>) {
+        walls_near(self.field.walls, radius, ends)
     }
 
     /// O corpo de raio `radius`, parado em `q`, fica por cima de um muro baixo.
@@ -571,17 +636,7 @@ impl Walk<'_> {
 
     /// A linha entre os dois pontos está livre de muro alto e de degrau.
     fn sees(&self, from: Point, goal: Point) -> bool {
-        let body = Walker {
-            radius: 1,
-            over: true,
-            ..self.body
-        };
-        let line = Walk {
-            tokens: &[],
-            body,
-            ..*self
-        };
-        line.check(&[from, goal]).is_ok()
+        chase::in_line(self.body.steps, self.field, None, (from, goal))
     }
 
     /// O lugar mais barato de alcançar a partir de `start`, de `touch` a `far` cm de `goal`, de centro a centro, com nada entre os
@@ -593,7 +648,7 @@ impl Walk<'_> {
         (touch, far): (i32, i32),
         free: &dyn Fn(Point) -> bool,
     ) -> Option<Point> {
-        let far = far.max(touch + CELL_CM + CELL_CM / 2);
+        let far = far.max(touch + self.tiles.side + self.tiles.side / 2);
         let ring = {
             let square = |cm: i32| i64::from(cm) * i64::from(cm);
             square(touch)..=square(far)
@@ -665,7 +720,7 @@ impl Walk<'_> {
     ) -> Vec<(usize, u32)> {
         let k = self.tiles.cell_of(at);
         let (i, j) = ((k as i32) % self.tiles.cols, (k as i32) / self.tiles.cols);
-        let n = NEAR_CM / CELL_CM;
+        let n = (NEAR_CM + self.tiles.side - 1) / self.tiles.side;
         let around = |n: i32| (-n..=n).flat_map(move |y| (-n..=n).map(move |x| (i + x, j + y)));
         let free = |(i, j): (i32, i32), climb: bool| {
             let inside = (0..self.tiles.cols).contains(&i) && (0..self.tiles.rows).contains(&j);
@@ -708,12 +763,13 @@ impl Walk<'_> {
         let open = |k: usize| marks[k] != SHUT;
         let cols = self.tiles.cols;
         let (gi, gj) = ((g as i32) % cols, (g as i32) / cols);
+        let (long, slant) = self.tiles.paces();
         let h = |k: usize| {
             let (i, j) = ((k as i32) % cols, (k as i32) / cols);
             let (dx, dy) = ((i - gi).unsigned_abs(), (j - gj).unsigned_abs());
             // no pior rumo, cada 10 cm da grade custam 10,8
-            (10 * dx.max(dy) + 4 * dx.min(dy))
-                .saturating_sub(11 * far as u32 / 10 + 14 * u32::from(far > 0))
+            (long * dx.max(dy) + (slant - long) * dx.min(dy))
+                .saturating_sub(11 * far as u32 / 10 + slant * u32::from(far > 0))
         };
         let n = marks.len();
         let mut cost = vec![u32::MAX; n];
@@ -740,16 +796,7 @@ impl Walk<'_> {
                 return Some(out);
             }
             let (i, j) = ((k as i32) % cols, (k as i32) / cols);
-            for (di, dj) in [
-                (1, 0),
-                (-1, 0),
-                (0, 1),
-                (0, -1),
-                (1, 1),
-                (1, -1),
-                (-1, 1),
-                (-1, -1),
-            ] {
+            for (di, dj) in AROUND {
                 let (ni, nj) = (i + di, j + dj);
                 if ni < 0 || nj < 0 || ni >= cols || nj >= self.tiles.rows {
                     continue;
@@ -763,29 +810,15 @@ impl Walk<'_> {
                 if diagonal && !sides.into_iter().all(open) {
                     continue;
                 }
-                let mut step: u32 =
-                    if diagonal { 14 } else { 10 } * if self.tiles.hard[m] { 2 } else { 1 };
-                // a passagem justa só compensa se poupa uma volta
-                if marks[m] == TIGHT {
-                    step += step / 2;
-                }
-                if self.field.ground.is_some() {
-                    // o passo da grade é 1 por cm; a subida, k por cm (em meios)
-                    let rise = (self.tiles.floor[m] - self.tiles.floor[k]).max(0) as u64;
-                    step =
-                        step.saturating_add((rise * self.body.support.climb_halves() / 2) as u32);
-                }
-                let c = cost[k].saturating_add(step);
+                let c = cost[k].saturating_add(self.toll(marks, (k, m), diagonal));
                 if c >= cost[m] {
                     continue;
                 }
                 // a conta do degrau é cara: só para o passo que melhora o caminho
                 if let Some(g) = self.field.ground
-                    && (self.tiles.floor[m] != self.tiles.floor[k]
-                        // na diagonal, também a quina de um estrado que fica entre as duas
-                        || diagonal && sides.into_iter().any(|q| self.tiles.floor[q] != self.tiles.floor[k]))
+                    && self.uneven((k, m), diagonal.then_some(sides))
                 {
-                    let ends = (middle(k, cols), middle(m, cols));
+                    let ends = (self.tiles.middle(k), self.tiles.middle(m));
                     let (Some(a), Some(b)) = ends else { continue };
                     if g.check_climb(self.body.steps, &[a, b]).is_err() {
                         continue;
@@ -797,6 +830,34 @@ impl Walk<'_> {
             }
         }
         None
+    }
+
+    /// O que custa ir da célula `k` à vizinha `m`, em cm de passo: o dobro no terreno difícil, e a subida.
+    fn toll(&self, marks: &[u8], (k, m): (usize, usize), diagonal: bool) -> u32 {
+        let (long, slant) = self.tiles.paces();
+        let mut step = if diagonal { slant } else { long };
+        if self.tiles.hard[m] {
+            step *= 2;
+        }
+        // a passagem justa só compensa se poupa uma volta
+        if marks[m] == TIGHT {
+            step += step / 2;
+        }
+        if self.field.ground.is_some() {
+            // o passo da grade é 1 por cm; a subida, k por cm (em meios)
+            let ends = (self.tiles.floor[k], self.tiles.floor[m]);
+            let seen = ends.0 != chase::BLANK && ends.1 != chase::BLANK;
+            let rise = if seen { (ends.1 - ends.0).max(0) } else { 0 } as u64;
+            step = step.saturating_add((rise * self.body.support.climb_halves() / 2) as u32);
+        }
+        step
+    }
+
+    /// Se pode haver um degrau entre as duas células: as alturas são outras ou, na diagonal, a de uma das duas do lado, que pode ser a
+    /// quina de um estrado.
+    fn uneven(&self, (k, m): (usize, usize), sides: Option<[usize; 2]>) -> bool {
+        let floor = &self.tiles.floor;
+        floor[m] != floor[k] || sides.is_some_and(|s| s.into_iter().any(|q| floor[q] != floor[k]))
     }
 
     /// O caminho da grade com cada trecho que o motor recusa trocado por dois em ângulo reto, se assim a peça passa: no vão da

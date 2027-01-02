@@ -4695,14 +4695,42 @@ pub fn new_combat(map_json: &str, system: &str) -> String {
 ///
 /// O evento que a leitura recusaria pelo tamanho ([`MAX_JSON_BYTES`]) dá `evento_grande`, sem estado novo.
 pub fn intent(snapshot: &[u8], map_json: &str, role: &str, intent_json: &str) -> String {
-    intent_within(snapshot, map_json, role, intent_json, MAX_JSON_BYTES)
+    let call = (snapshot, map_json, role, intent_json);
+    intent_within(call, None, MAX_JSON_BYTES)
 }
 
-fn intent_within(
+/// A [`intent`] com a vista dos jogadores que o servidor guardou (`view_json`, como a `previous_json` da [`view`]) e a chave do
+/// combate. Ao fechar o Tick e ao completar a ação, a peça que só sabe o que o grupo sabe persegue pelo chão que está na vista
+/// (ADR 0025). Sem o chão nela, a resposta é a da [`intent`], byte a byte. A vista que não se lê dá `vista_invalida`. Só se lê se alguma
+/// peça que se move persegue outra: nos outros pedidos, qualquer texto dá a resposta da [`intent`].
+pub fn intent_seen(
     snapshot: &[u8],
     map_json: &str,
     role: &str,
     intent_json: &str,
+    key_hex: &str,
+    view_json: &str,
+) -> String {
+    let call = (snapshot, map_json, role, intent_json);
+    intent_within(call, Some((key_hex, view_json)), MAX_JSON_BYTES)
+}
+
+/// O chão que o grupo já viu, pela vista guardada; nada, se ela não o traz.
+fn read_floor(
+    view_json: &str,
+    key: &Key,
+    map: &Map,
+) -> Result<Option<super::floor::SeenFloor>, Fail> {
+    Ok(match read_previous(view_json, key, Audience::Players)? {
+        (Some(v), _) => v.floor,
+        (None, true) => Some(super::floor::SeenFloor::new(map)),
+        (None, false) => None,
+    })
+}
+
+fn intent_within(
+    (snapshot, map_json, role, intent_json): (&[u8], &str, &str, &str),
+    seen: Option<(&str, &str)>,
     cap: usize,
 ) -> String {
     let run = || -> Result<String, Fail> {
@@ -4710,7 +4738,17 @@ fn intent_within(
         let map = read_map(map_json)?;
         let mut board = Board::read(snapshot, &map)?;
         let intent = intent_from_json(intent_json)?;
-        let events = super::validate(&board, &map, role, &intent)?;
+        // a leitura da vista com o chão pesa: só quem persegue a paga
+        let floor = match seen {
+            Some((key, view)) if super::intent::moves_a_chaser(&board, &intent) => {
+                read_floor(view, &read_key(key)?, &map)?
+            }
+            _ => None,
+        };
+        let events = match &floor {
+            Some(floor) => super::validate_seen(&board, &map, role, &intent, floor)?,
+            None => super::validate(&board, &map, role, &intent)?,
+        };
         let mut o = Out::default();
         o.open().key("eventos").list();
         for e in &events {
@@ -4923,10 +4961,8 @@ fn player_intent_within(
     } else {
         ""
     };
-    let floor = match read_previous(view_json, &key, Audience::Players) {
-        Ok((Some(v), _)) => v.floor,
-        Ok((None, true)) => Some(super::floor::SeenFloor::new(&map)),
-        Ok((None, false)) => None,
+    let floor = match read_floor(view_json, &key, &map) {
+        Ok(floor) => floor,
         Err(f) => return server(f),
     };
     let answer = match &floor {
@@ -5390,7 +5426,10 @@ mod kept_tests {
         // o evento, sem os colchetes da lista
         let size = spaced.len() - 2;
         assert!(compact.len() < spaced.len());
-        assert_eq!(intent_within(&now, MAP, "mestre", CLOSE, size), whole);
+        assert_eq!(
+            intent_within((&now, MAP, "mestre", CLOSE), None, size),
+            whole
+        );
         let event = &spaced[1..=size];
         assert!(event_from_json(event).is_ok(), "{event}");
         let seq = event_from_json(event).map_or(0, |e| e.seq);
@@ -5399,7 +5438,7 @@ mod kept_tests {
         let after = replay(&now, MAP, &spaced);
         assert_eq!(field(&after, "hash"), field(&whole, "hash"));
 
-        let refused = intent_within(&now, MAP, "mestre", CLOSE, size - 1);
+        let refused = intent_within((&now, MAP, "mestre", CLOSE), None, size - 1);
         assert_eq!(field(&refused, "recusa"), "evento_grande");
         assert!(refused.contains("nada mudou na mesa"));
         assert!(!refused.contains("instantaneo") && !refused.contains("eventos"));

@@ -351,7 +351,7 @@ Deno.test("o erro e o log não levam a Vida", dentro, async () => {
     const respostas = [];
     for (const nucleo of [
       { motor: { ...bom, filtrar: () => torto } },
-      { motor: { ...bom, intencao: () => torto } },
+      { motor: { ...bom, intencao_vista: () => torto } },
       { banco: { ...banco, anexar: criarBanco({ urlRest: "http://banco", chave: "x", fetch: recusa }).anexar } },
     ]) {
       Object.assign(c.deps.nucleo, { motor: bom, banco }, nucleo);

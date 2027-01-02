@@ -1,6 +1,6 @@
 # 0025 · A perseguição que contorna
 
-Data: 02/01/2027. Estado: aceito. A fatia 1 está feita; as outras não entram no código antes da 25ª publicação.
+Data: 02/01/2027. Estado: aceito. As fatias 1, 2 e 3 estão no código; a 4, da tela, espera a função no ar.
 
 ## Contexto
 
@@ -48,9 +48,11 @@ Ensaio no ramo `frontend/181-ensaio`, em WebAssembly com `opt-level = "z"`, no N
 1. Buscar só quando a reta está barrada.
 2. Células de 20 cm na perseguição, com o ponto de mais folga guardado nos vãos estreitos. O clique da tela continua com 10.
 3. Três ou mais do mesmo lado e corpo, atrás do mesmo alvo, fazem uma busca só, do alvo para fora.
-4. **Um limite de células por Tick,** medido na fatia 2 para a busca não passar de 250 ms. Com 1.024 peças, cada uma atrás de outra, ela levou até 1,6 s. Quem fica de fora **espera no lugar naquele Tick**, com a ordem viva e sem contar como barrado. Não vai em reta: a reta dele está barrada, e ele entraria num beco para voltar no Tick seguinte, sem fim. Parado, não perde o que já andou. A fila de cada grupo da seção 4 começa, a cada Tick, na peça seguinte, e a primeira de cada um é sempre atendida: a vez de todos chega.
+4. **Um limite de células por Tick,** medido na fatia 2 para o fechamento caber nos 600 ms do CI: **100 mil células**. Com 1.024 peças, cada uma atrás de outra, ela levou até 1,6 s. Quem fica de fora **espera no lugar naquele Tick**, com a ordem viva e sem contar como barrado. Não vai em reta: a reta dele está barrada, e ele entraria num beco para voltar no Tick seguinte, sem fim. Parado, não perde o que já andou. A fila de cada grupo da seção 4 começa, a cada Tick, na peça seguinte, e a primeira de cada um é sempre atendida: a vez de todos chega.
 
 **Não se guarda o caminho entre Ticks.** Entraria no estado, no hash e nos eventos, e o alvo anda: teria de se refazer do mesmo jeito.
+
+**Medido na fatia 2** (o fechamento inteiro, em WebAssembly no Node, com `opt-level = 3`, sem o `wasm-opt`; quatro mapas, mediana de cada um): 30 peças perseguindo, de 37 a 65 ms; 200, de 77 a 221 ms; 1.024, uma atrás da outra, de 145 a 476 ms, menos que os 591 a 1.443 de antes, porque quem passa do limite não anda. Com 250 mil células, 1.024 peças levavam 663 ms no CI. O caso que passa do teto, aqui, é o de 984 peças atrás de 40, na floresta: 1,3 s, contra 1,4 s antes. O custo é o de assentar a multidão, e não o da busca.
 
 **Não medido:** a função no ar, e o fechamento completo com leitura e escrita.
 

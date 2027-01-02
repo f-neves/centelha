@@ -366,6 +366,66 @@ Deno.test("o fechamento do Tick com 1.024 peças e as coladas cabe no teto de 60
   assert(r.mediana <= TETO_MS, `a mediana de ${r.mediana.toFixed(0)} ms passa de ${TETO_MS} ms`);
 });
 
+/**
+ * Gente perseguindo num mapa de becos, todos com a reta barrada: `quantas` peças no mapa, `atras` delas atrás de outra do outro lado
+ * dos muros, a mesma para cada dez ou uma para cada.
+ */
+function tickDaPerseguicao(quantas: number, atras: number, juntas: boolean) {
+  const becos: string[] = [];
+  for (let x = 0; x < 10; x++) {
+    for (let y = 0; y < 4; y++) {
+      const [a, b] = [200 + x * 780, 100 + y * 780];
+      for (const [de, ate] of [[[a, b], [a + 500, b]], [[a + 500, b], [a + 500, b + 600]], [[a, b + 600], [a + 500, b + 600]]]) {
+        becos.push(`{"de":[${de}],"ate":[${ate}],"espessura":10,"tapa":true}`);
+      }
+    }
+  }
+  const mapa = `{"version":4,"nome":"m","fonte":"Centelha","licenca":"x","largura":8000,"altura":3200,` +
+    `"regioes":[{"tipo":"piso","pontos":[[0,0],[8000,0],[8000,3200],[0,3200]]}],"muros":[${becos.join(",")}],"beiras":[]}`;
+  const novo = JSON.parse(motor.novo_combate(mapa, "pgr"));
+  let instantaneo: Uint8Array = deBase64(novo.instantaneo);
+  let seq = 0;
+  let hash = novo.hash as string;
+  const aplica = (texto: string) => {
+    const r = resposta(motor.intencao(instantaneo, mapa, "mestre", texto));
+    instantaneo = deBase64(r.instantaneo);
+    seq += r.eventos.length;
+    hash = r.hash;
+  };
+  // 26 por beco, dentro dele
+  const onde = (i: number): [number, number] => {
+    const beco = i % 40;
+    const k = Math.floor(i / 40);
+    return [200 + Math.floor(beco / 4) * 780 + 70 + (k % 6) * 70, 100 + (beco % 4) * 780 + 80 + Math.floor(k / 6) * 90];
+  };
+  for (let i = 0; i < quantas; i++) {
+    const corpo = JSON.parse(por(i, onde(i)));
+    corpo.corpo.dono = i % 10 === 0 ? i % 4 : "mestre";
+    corpo.corpo.lado = i % 10 === 0 ? 0 : 1;
+    aplica(JSON.stringify(corpo));
+  }
+  const rolagens = Array.from({ length: quantas }, (_, i) => ({ peca: i, iniciativa: 10, d6: 0 }));
+  aplica(JSON.stringify({ v: 1, tipo: "iniciativa", rolagens }));
+  for (let i = 0; i < atras; i++) {
+    const alvo = juntas ? quantas - 1 - Math.floor(i / 10) : (i + 17) % quantas;
+    aplica(JSON.stringify({ v: 1, tipo: "ordem", peca: i, ordem: { tipo: "encontro", alvo, passo: 250, salto: false } }));
+  }
+  const v = JSON.parse(motor.vista(instantaneo, mapa, "jogadores", "chao", CHAVE));
+  return { mapa, estado: { instantaneo: paraBase64(instantaneo), seq, hash }, vista: JSON.stringify(v.vista) };
+}
+
+for (const [quantas, atras, juntas] of [[220, 200, true], [220, 200, false], [1024, 200, true], [1024, 1024, false]] as const) {
+  const nome = `${quantas} peças, ${atras} perseguindo, ${juntas ? "dez por alvo" : "um alvo cada"}`;
+  Deno.test(`o fechamento do Tick de quem contorna cabe no teto de 600 ms: ${nome}`, async () => {
+    const c = tickDaPerseguicao(quantas, atras, juntas);
+    const p = { ...pior(), mapa: c.mapa };
+    const r = await medir(`a perseguição, ${nome}`, p, c.estado, c.vista, JSON.stringify({ v: 1, tipo: "fechar_tick" }), 3);
+    const eventos = (r.ultima.corpo as { eventos?: Evento[] }).eventos;
+    assert(eventos !== undefined && eventos.some((e) => e.tipo === "tick"), "o Tick fechou");
+    assert(r.mediana <= TETO_MS, `a mediana de ${r.mediana.toFixed(0)} ms passa de ${TETO_MS} ms`);
+  });
+}
+
 Deno.test("o custo de CPU da intenção no pior caso cabe no teto de 600 ms (2 s da Edge, com folga de 3)", async () => {
   const p = pior();
   assertEquals(PADRAO.tetoInstantaneo > 0, true);
