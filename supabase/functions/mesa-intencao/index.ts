@@ -15,7 +15,8 @@
 // existem seguem como nasceram, com ela ou sem ela), MESA_OBJETOS (`1` deixa nascer combate em mapa com
 // objetos e o Mestre pôr objetos nos outros; o que já tem segue), MESA_CAIDO (`1` deixa derrubar
 // peças e levantá-las; sem ela, a que ficou caída no combate ainda se levanta), MESA_VIDA (`1`, só com a
-// MESA_CAIDO, deixa anotar a Vida e as condições das peças; o combate que já as tem segue) e MESA_VARREDURA (`1`
+// MESA_CAIDO, deixa anotar a Vida e as condições das peças; o combate que já as tem segue), MESA_PAREDE (`1`, só com a
+// MESA_VIDA, deixa nascer combate em mapa com teto e pôr peça que escala) e MESA_VARREDURA (`1`
 // apaga as imagens órfãs das peças a cada combate novo; `varredura.ts`).
 
 import * as cola from "./centelha_mesa.js";

@@ -951,6 +951,8 @@ Só `for select` (ninguém envia em `combate:`) e restrita ao padrão do nosso t
 - **O instantâneo** é da versão 6 só enquanto alguém se levanta.
 - **Para voltar à função anterior:** `supabase/tests/combates_com_caidos.sql` diz quais combates ela não lê; à de antes dos objetos, esta e a deles.
 
+**A parede e o teto** (`MESA_PAREDE=1`, só com a `MESA_VIDA=1` e a `MESA_CAIDO=1`, `nucleo.ts`, ADR 0024): sem a chave, `novo_combate` num mapa da versão 7 e o pôr com `escalada` respondem 200 `{"recusa":"parede_desligada","frase"}`, sem gravar nada. O combate que já tem quem escale segue. O mapa da 7 sem objeto não pede a `MESA_OBJETOS`. **Para voltar à função anterior:** `supabase/tests/combates_com_parede.sql` diz quais combates ela não lê.
+
 **A Vida e as condições** (`MESA_VIDA=1`, só com a `MESA_CAIDO=1`, `nucleo.ts`, ADR 0021): sem as duas, os gestos do Mestre e o pôr com `vida` respondem 200 `{"recusa":"vida_desligada","frase"}` antes do motor, sem gravar nada. O combate que já tem Vida, condição ou a Vida dos inimigos à vista segue aceitando os gestos, e a peça caída dele se levanta.
 - **Pôr pela ficha ou pela criatura** (`por_peca`): a `colocada` leva a Vida que `numeros.vida.maxima` diz, com o dano que a ficha já tem (`personagem_dano`); a da criatura entra inteira. A origem improvisada aceita `vida`, a máxima, de 1 a 10.000 (fora disso, `improvisada_fora_do_limite`). A `metade` só vai em `numeros`, ao Mestre.
 - **Para voltar à função anterior:** `supabase/tests/combates_com_vida.sql` diz quais combates ela não lê.

@@ -84,13 +84,20 @@ Deno.test("a chave só liga com o valor 1 e com a de cair, e sozinha avisa no lo
   console.warn = (...a) => void avisos.push(a.join(" "));
   try {
     const chaves = (env: Record<string, string>) => lerChaves((n) => env[n]);
-    const nada = { chao: false, objetos: false, caido: false, vida: false };
+    const nada = { chao: false, objetos: false, caido: false, vida: false, parede: false };
     assertEquals(chaves({}), nada);
     assertEquals(chaves({ MESA_VIDA: "true", MESA_CAIDO: "1" }), { ...nada, caido: true });
     assertEquals(chaves({ MESA_VIDA: "1", MESA_CAIDO: "1", MESA_CHAO: "1" }), { ...nada, chao: true, caido: true, vida: true });
     assertEquals(avisos, []);
     assertEquals(chaves({ MESA_VIDA: "1", MESA_OBJETOS: "1" }), { ...nada, objetos: true });
     assertEquals(avisos.length, 1);
+    // a da parede, só com as duas
+    const duas = { MESA_VIDA: "1", MESA_CAIDO: "1" };
+    assertEquals(chaves({ ...duas, MESA_PAREDE: "1" }), { ...nada, caido: true, vida: true, parede: true });
+    assertEquals(chaves({ ...duas, MESA_PAREDE: "sim" }), { ...nada, caido: true, vida: true });
+    assertEquals(avisos.length, 1);
+    assertEquals(chaves({ MESA_CAIDO: "1", MESA_PAREDE: "1" }), { ...nada, caido: true });
+    assertEquals(avisos.length, 2);
   } finally {
     console.warn = warn;
   }
