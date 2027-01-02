@@ -11,7 +11,10 @@ use super::intent::{
     may_hide, may_use, placed_hidden, starts_after, still_going, target, to_mark, use_fits,
 };
 use super::view::{Audience, seen_among};
-use super::{Board, Event, EventKind, Going, MAX_PIECES, Piece, Refusal, Role, Vitals, vitals};
+use super::{
+    Board, Climber, Event, EventKind, Going, MAX_PIECES, Piece, Refusal, Role, Vitals, holds,
+    vitals,
+};
 use crate::clock::{ActionKind, ClockEvent, PieceClock};
 use crate::map::Map;
 use crate::path::check_path;
@@ -23,7 +26,7 @@ use crate::tick::Order;
 pub const PIECE_LOG_BYTES_MAX: usize = 2_000_000;
 
 /// Uma peça inteira: o corpo, o tempo no relógio, a ordem, se está escondida ou é aliada, com as marcas do
-/// [`Board::hidden`] e do [`Board::allies`], e a Vida e as condições. É só do servidor e do Mestre.
+/// [`Board::hidden`] e do [`Board::allies`], a Vida e as condições, e como escala, com o apoio. É só do servidor e do Mestre.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PieceState {
     /// O corpo.
@@ -38,6 +41,8 @@ pub struct PieceState {
     pub ally: Option<bool>,
     /// A Vida e as condições.
     pub vitals: Vitals,
+    /// Como escala, e em que se apoia.
+    pub climber: Option<Climber>,
 }
 
 impl PieceState {
@@ -50,6 +55,7 @@ impl PieceState {
             hidden: board.hidden.get(id).copied(),
             ally: board.allies.get(id).copied(),
             vitals: board.vitals.get(id).cloned().unwrap_or_default(),
+            climber: board.climbers.get(id).copied(),
         })
     }
 
@@ -75,6 +81,7 @@ impl PieceState {
                     && s.hidden.as_ref() == board.hidden.get(id)
                     && s.ally.as_ref() == board.allies.get(id)
                     && s.vitals == board.vitals.get(id).cloned().unwrap_or_default()
+                    && s.climber.as_ref() == board.climbers.get(id)
             }
             _ => false,
         }
@@ -337,6 +344,15 @@ fn back(
         s.order = s.order.filter(|o| !gone(o));
         s
     });
+    // o apoio pode não existir mais: a porta secreta que o grupo passou a conhecer. A peça volta ao chão, onde estava
+    let state = state.map(|mut s| {
+        let there = (&s.body, s.body.pos);
+        let lost = |c: &Climber| !holds::holds(board, map, there, c);
+        if s.climber.as_ref().is_some_and(lost) {
+            s.climber = s.climber.map(|c| Climber { hold: None, ..c });
+        }
+        s
+    });
     if PieceState::is(state.as_ref(), board, id) {
         return Ok(None);
     }
@@ -442,12 +458,18 @@ pub(super) fn apply_back(
                 b.allies.insert(id, shows);
             }
             vitals::put(&mut b, id, s.vitals.clone());
+            b.climbers.remove(id);
+            if let Some(c) = s.climber {
+                b.climbers.insert(id, c);
+            }
             let door = b.clock.at_doors().find(|d| d.0 == id);
             let fits = (!new || b.pieces.len() <= MAX_PIECES)
                 && s.body.is_valid()
                 && s.time.as_ref().is_none_or(PieceClock::is_valid)
                 && s.order.as_ref().is_none_or(|o| use_fits(&b, map, id, o))
-                && door.is_none_or(|(_, wall, what)| may_use(&b, map, id, (wall, what)));
+                && door.is_none_or(|(_, wall, what)| may_use(&b, map, id, (wall, what)))
+                && (s.climber.as_ref())
+                    .is_none_or(|c| holds::holds(&b, map, (&s.body, s.body.pos), c));
             if !fits {
                 return false;
             }

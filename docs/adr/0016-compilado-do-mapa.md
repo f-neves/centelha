@@ -30,7 +30,7 @@ O que o motor já calcula ao ler o `mapa.json` (as células da visão, os muros,
 
 2. **O cabeçalho.**
    - Bytes 0 a 2: `CGM` em ASCII.
-   - Byte 3: a versão do formato, um `u8`. Este ADR é a versão 2. A 1 foi a da sonda e é recusada.
+   - Byte 3: a versão do formato, um `u8`. Este ADR é a versão 2, e a 3 é a de quem tem teto (nota no fim). A 1 foi a da sonda e é recusada.
    - Bytes 4 a 11: o XXH64 do texto de origem, em `u64` little-endian. No do Mestre, o texto é o `Map::to_json()`; no dos jogadores, o `Map::players_json()`. É o único campo de largura fixa do arquivo, e por isso o único em que a ordem dos bytes importa. Usar a forma canônica de escrita faz o compilado não depender de espaços nem da ordem das chaves do arquivo que o Mestre subiu.
    - Depois, em LEB128 sem sinal: a largura e a altura do mapa, em cm.
    - Por fim, um `u8` de sinais, todo reservado: na versão 2 ele vale 0.
@@ -108,3 +108,9 @@ O que o motor já calcula ao ler o `mapa.json` (as células da visão, os muros,
 - **A tabela de tamanhos** (1.000 trechos e 200 aberturas, §7.3) passa a ser medida com o compilado novo. A meta continua 200 KB com gzip, para cada um dos dois arquivos.
 - **A sonda S4** recomendou duas reduções: guardar só as classes de raio que o jogo usa, e omitir a parte dos jogadores quando ela é igual à do Mestre. A primeira está no item 5. A segunda fica de fora pelo canário (item 9): o mapa sem segredo guarda dois arquivos com o mesmo corpo, o que custa espaço no Storage e nada ao jogador. Os dois diferem só na origem, porque o `players_json` de um mapa sem aberturas sai na versão 3 do `mapa.json`.
 - **Fora deste ADR:** onde o arquivo mora no Storage e a coluna do hash no banco. Os dois entram com a tarefa que guarda o mapa no servidor.
+
+## Nota de 02/01/2027: a versão 3, com o teto (ADR 0024)
+
+- A versão 3 tem mais uma lista, a dos **tetos**, entre o terreno difícil e as classes de raio, no formato das outras duas: a região de origem, crescente, e as formas. A altura de cada teto é a da região, no `mapa.json`.
+- Só se grava a 3 quando há teto. O compilado do mapa sem teto é o da versão 2, com os mesmos bytes.
+- A leitura aceita as duas. Ela recusa a 3 sem nenhum teto, e o teto de uma região que não tem um.

@@ -128,8 +128,10 @@ impl Map {
     /// Mestre traduz por aqui: uma porta à vista cobre sempre um muro só.
     pub fn for_players_with_origin(&self) -> (Self, Vec<Vec<usize>>) {
         let mut players = self.clone();
-        // o feitio é do Mestre: nem ele nem a versão que o traz chegam aos jogadores
-        players.version = players.version.min(4);
+        // o feitio é do Mestre: nem ele nem a versão que o traz chegam aos jogadores. O teto é de todos
+        if !self.has_ceiling() {
+            players.version = players.version.min(4);
+        }
         // o objeto que o grupo vê chega pela vista: aqui, diria o que há onde ninguém foi
         players.objects = Vec::new();
         for o in &mut players.openings {
@@ -231,7 +233,7 @@ impl Map {
 
     /// O `mapa.json` da versão dos jogadores, o que vai ao navegador deles: o texto de `for_players` escrito.
     /// Sem nenhuma abertura sobrando, o arquivo sai na versão 3 (a 4 só existe por causa delas), para a versão
-    /// não dizer que o mapa tinha porta secreta.
+    /// não dizer que o mapa tinha porta secreta. Com teto, sai sempre na 7.
     pub fn players_json(&self) -> String {
         self.for_players().players_text()
     }
@@ -240,7 +242,7 @@ impl Map {
     /// secretas reveladas até aqui): sem nenhuma abertura, a versão cai para 3, pela mesma regra do
     /// [`Map::players_json`], senão um mapa com só secretas não reveladas sairia na 4 e o de sem porta nenhuma na 3.
     pub fn players_text(&self) -> String {
-        let version = if self.openings.is_empty() {
+        let version = if self.openings.is_empty() && !self.has_ceiling() {
             self.version.min(3)
         } else {
             self.version
@@ -309,12 +311,14 @@ impl Map {
                 kind: RegionKind::Floor,
                 points: points.clone(),
                 slope: Some(slope),
+                ceiling: None,
             });
             if hard {
                 regions.push(Region {
                     kind: RegionKind::Difficult,
                     points,
                     slope: None,
+                    ceiling: None,
                 });
             }
         }

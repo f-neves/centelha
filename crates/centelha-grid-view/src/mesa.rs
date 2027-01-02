@@ -1643,7 +1643,7 @@ pub(crate) mod tests {
             panic!("o reposicionar foi recusado");
         };
         assert!(
-            matches!(events[0].kind, EventKind::Repositioned { piece: 3, to } if to == Point::new(700, 300).unwrap())
+            matches!(events[0].kind, EventKind::Repositioned { piece: 3, to, hold: None } if to == Point::new(700, 300).unwrap())
         );
         t.take(&events).unwrap();
         assert_eq!(t.hash_text(), hash);

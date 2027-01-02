@@ -359,6 +359,20 @@ fn the_edge_of_the_ramp_is_reached_from_its_foot() {
     }
 }
 
+/// A um ou dois centímetros da beira do paredão, com o centro da célula do outro lado dela: a peça chega e sai.
+#[test]
+fn the_spot_by_the_cliff_is_reached_though_its_cell_is_not() {
+    let map = map_of("passo-da-montanha");
+    for (radius, a, b) in [(15, (2470, 325), (320, 425)), (40, (315, 130), (3350, 420))] {
+        for (from, to) in [(a, b), (b, a)] {
+            let (engine, scene, tiles) = table(&map, &[(from, radius, 0, None)]).unwrap();
+            let r = tiles.route(&scene, 0, p(to)).unwrap();
+            assert!(offered(&r), "{from:?} {to:?}: {r:?}");
+            assert_eq!(charged(&engine, &map, &r.points), r.cost);
+        }
+    }
+}
+
 /// O corredor da largura exata da peça, no canto do templo e no da cripta: ela entra de frente e passa.
 #[test]
 fn the_body_enters_the_exact_gap_square() {

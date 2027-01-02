@@ -167,7 +167,7 @@ fn a_field_the_engine_does_not_know_is_refused_wherever_it_is_in_the_map() {
             );
         }
         let mut newer = v;
-        newer["version"] = json!(7);
+        newer["version"] = json!(8);
         assert!(make::from_map_text(&newer.to_string()).is_err(), "{name}");
     }
 }

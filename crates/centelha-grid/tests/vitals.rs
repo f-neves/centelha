@@ -4,8 +4,8 @@ mod table;
 
 use centelha_grid::board::{
     ApplyError, Board, BoardError, CONDITION_ID_MAX, CONDITIONS_MAX, ConditionMark, Event,
-    EventKind, HpGesture, Intent, Owner, Piece, PieceState, Refusal, Rise, Role, VERSION, Vitals,
-    apply, redo_piece, undo_piece, validate, wire,
+    EventKind, HpGesture, Intent, Owner, Piece, PieceState, Refusal, Rise, Role, Vitals, apply,
+    redo_piece, undo_piece, validate, wire,
 };
 use centelha_grid::clock::Mode;
 use centelha_grid::map::Map;
@@ -13,6 +13,8 @@ use centelha_grid::wounds::{Harm, MARK_MAX, Wounds};
 use table::{MAP, World, bad, p, piece};
 
 const GM: Role = Role::Master;
+/// A versão do instantâneo de quem tem Vida ou condição, sem ninguém que escale.
+const VERSION: u8 = 7;
 const PLAYER: Role = Role::Player(7);
 
 fn hp(max: i32, nonlethal: i32, lethal: i32, aggravated: i32) -> Wounds {
@@ -238,6 +240,7 @@ fn it_comes_and_goes_with_the_piece() {
         piece: 5,
         body,
         hp: Some(mine),
+        climbing: None,
     };
     assert_eq!(go(&mut w, &m, &put(5, false)), [placed]);
     assert_eq!(of(&w, 5).hp, Some(mine));

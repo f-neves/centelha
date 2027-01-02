@@ -130,6 +130,7 @@ pub fn region(d: &mut Drawing, kind: RegionKind, points: &[Point]) -> Done<Part>
         kind,
         points: points.to_vec(),
         slope: None,
+        ceiling: None,
     });
     Ok(Part::Region(d.regions.len() - 1))
 }

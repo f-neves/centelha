@@ -156,6 +156,7 @@ fn the_safe_integers() {
             piece: 1,
             path: vec![p(0, 0), p(1, 0)],
             cost,
+            hold: None,
         },
     };
     assert_eq!(event_to_json(&moved(MAX_SAFE + 1)), Err(WireError::Unsafe));
@@ -823,6 +824,7 @@ fn the_round_trip_of_every_variant() {
             piece: 9,
             body,
             hp: None,
+            climbing: None,
         });
     }
     let timing = Timing::new(3, 2, 1).unwrap_or_else(|_| bad("régua"));
@@ -895,6 +897,7 @@ fn the_round_trip_of_every_variant() {
         EventKind::Repositioned {
             piece: 1,
             to: p(0, 0),
+            hold: None,
         },
         EventKind::Faced {
             piece: 1,
@@ -907,6 +910,7 @@ fn the_round_trip_of_every_variant() {
             piece: 1,
             path: Vec::new(),
             cost: 0,
+            hold: None,
         },
     ]);
     let orders = [

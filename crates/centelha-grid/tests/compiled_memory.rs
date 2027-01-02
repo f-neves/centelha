@@ -6,7 +6,7 @@
 //! O pico vem do `allocation_counter::measure`, que conta só as alocações da thread que mede: os outros testes
 //! rodando ao mesmo tempo não entram na conta.
 
-use centelha_grid::compiled::{Compiled, CompiledError, VERSION};
+use centelha_grid::compiled::{Compiled, CompiledError};
 use centelha_grid::map::MAX_BYTES;
 
 /// O LEB128 de `v`.
@@ -27,7 +27,7 @@ fn leb(mut v: u64) -> Vec<u8> {
 /// leitura aceita para itens de `min` bytes cada no que resta (com `min` 1, a que a leitura antiga aceitava).
 fn hostile(body: &[u8], min: usize) -> Vec<u8> {
     let mut out = b"CGM".to_vec();
-    out.push(VERSION);
+    out.push(2);
     out.extend_from_slice(&[0; 8]);
     out.extend_from_slice(&[10, 10, 0]);
     out.extend_from_slice(body);
@@ -85,7 +85,7 @@ fn the_hostile_files_are_refused_early_and_small() {
     // a conta do alocador funciona: um piso com um triângulo ocupa memória ao ler, e o vazio lê
     let triangle = [
         b"CGM".as_slice(),
-        &[VERSION],
+        &[2],
         &[0; 8],
         &[10, 10, 0],
         // um piso da região 0 com um polígono de um contorno de 3 pontos: (0, 0), (10, 0), (10, 10)

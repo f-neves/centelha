@@ -10,6 +10,9 @@ use centelha_grid::compiled::{
 use centelha_grid::map::{MAX_BYTES, Map};
 use proptest::prelude::*;
 
+/// A versão do compilado sem teto.
+const PLAIN: u8 = 2;
+
 #[allow(clippy::panic)]
 fn bad<T>(what: &str) -> T {
     panic!("valor de teste inválido: {what}")
@@ -66,12 +69,17 @@ fn raw(c: &Compiled) -> Vec<u8> {
         }
     }
     let mut out = b"CGM".to_vec();
-    out.push(VERSION);
+    out.push(if c.ceilings.is_empty() {
+        PLAIN
+    } else {
+        VERSION
+    });
     out.extend_from_slice(&c.origin.to_le_bytes());
     u(&mut out, u64::try_from(c.width).unwrap_or(0));
     u(&mut out, u64::try_from(c.height).unwrap_or(0));
     out.push(0);
-    for layers in [&c.floors, &c.difficult] {
+    let high = (!c.ceilings.is_empty()).then_some(&c.ceilings);
+    for layers in [&c.floors, &c.difficult].into_iter().chain(high) {
         n(&mut out, layers.len());
         for l in layers {
             u(&mut out, u64::from(l.region));
@@ -110,6 +118,7 @@ fn sample() -> Compiled {
             region: 1,
             polygons: vec![vec![vec![[100, 100], [200, 100], [150, 200]]]],
         }],
+        ceilings: Vec::new(),
         classes: vec![
             RadiusClass {
                 radius: 25,
@@ -138,6 +147,7 @@ fn the_bytes_of_a_small_compiled_are_fixed() {
             polygons: vec![vec![vec![[0, 0], [100, 0], [100, 100]]]],
         }],
         difficult: Vec::new(),
+        ceilings: Vec::new(),
         classes: vec![RadiusClass {
             radius: 25,
             walkable: Vec::new(),
@@ -215,15 +225,15 @@ fn compiled() -> impl Strategy<Value = Compiled> {
     )
         .prop_flat_map(|(w, h, origin, radii)| {
             let classes: Vec<_> = radii.into_iter().map(|r| class(r, w, h)).collect();
-            (layers(w, h), layers(w, h), classes).prop_map(move |(floors, difficult, classes)| {
-                Compiled {
-                    origin,
-                    width: w,
-                    height: h,
-                    floors,
-                    difficult,
-                    classes,
-                }
+            let all = (layers(w, h), layers(w, h), layers(w, h), classes);
+            all.prop_map(move |(floors, difficult, ceilings, classes)| Compiled {
+                origin,
+                width: w,
+                height: h,
+                floors,
+                difficult,
+                ceilings,
+                classes,
             })
         })
 }
@@ -274,7 +284,7 @@ fn with(f: impl FnOnce(&mut Compiled)) -> Compiled {
 #[test]
 fn the_order_and_the_shape_are_refused_while_reading() {
     let endless = [0x80_u8; 4];
-    let h = header(VERSION, 10, 10, 0);
+    let h = header(PLAIN, 10, 10, 0);
     // a primeira classe com raio 0 (zigue-zague 0)
     let radius = [h.clone(), vec![0, 0, 1, 0], endless.to_vec()].concat();
     assert_eq!(refused(&radius), CompiledError::RadiusOrder);
@@ -294,7 +304,7 @@ fn the_order_and_the_shape_are_refused_while_reading() {
     assert_eq!(refused(&short), CompiledError::ShortContour);
     // os mesmos campos, certos, com o número que nunca acaba: aí sim, Truncated
     let fine = [
-        header(VERSION, 10, 10, 0),
+        header(PLAIN, 10, 10, 0),
         vec![0, 0, 1, 50],
         endless.to_vec(),
     ]
@@ -305,7 +315,7 @@ fn the_order_and_the_shape_are_refused_while_reading() {
 #[test]
 fn the_header_and_the_numbers_are_strict() {
     let empty = [0_u8, 0, 0];
-    let ok = [header(VERSION, 10, 10, 0), empty.to_vec()].concat();
+    let ok = [header(PLAIN, 10, 10, 0), empty.to_vec()].concat();
     assert!(Compiled::decode(&ok).is_ok());
     assert_eq!(refused(&vec![0; MAX_BYTES + 1]), CompiledError::TooBig);
     assert_eq!(refused(b"CG"), CompiledError::Magic);
@@ -318,15 +328,15 @@ fn the_header_and_the_numbers_are_strict() {
         CompiledError::Version(1)
     );
     assert_eq!(
-        refused(&[header(3, 10, 10, 0), empty.to_vec()].concat()),
-        CompiledError::Version(3)
+        refused(&[header(4, 10, 10, 0), empty.to_vec()].concat()),
+        CompiledError::Version(4)
     );
     assert_eq!(
-        refused(&[header(VERSION, 10, 10, 1), empty.to_vec()].concat()),
+        refused(&[header(PLAIN, 10, 10, 1), empty.to_vec()].concat()),
         CompiledError::Flags(1)
     );
     assert_eq!(
-        refused(&[header(VERSION, 10, 10, 128), empty.to_vec()].concat()),
+        refused(&[header(PLAIN, 10, 10, 128), empty.to_vec()].concat()),
         CompiledError::Flags(128)
     );
     // acaba na origem, ou num número pela metade
@@ -355,18 +365,18 @@ fn the_header_and_the_numbers_are_strict() {
     assert_eq!(refused(&long), CompiledError::NotMinimal);
     // 5 pisos e nenhum byte para eles
     assert_eq!(
-        refused(&[header(VERSION, 10, 10, 0), vec![5]].concat()),
+        refused(&[header(PLAIN, 10, 10, 0), vec![5]].concat()),
         CompiledError::Count
     );
     let mut more = ok.clone();
     more.push(0);
     assert_eq!(refused(&more), CompiledError::Trailing);
     assert_eq!(
-        refused(&[header(VERSION, 0, 10, 0), empty.to_vec()].concat()),
+        refused(&[header(PLAIN, 0, 10, 0), empty.to_vec()].concat()),
         CompiledError::Size
     );
     assert_eq!(
-        refused(&[header(VERSION, 10, 0, 0), empty.to_vec()].concat()),
+        refused(&[header(PLAIN, 10, 0, 0), empty.to_vec()].concat()),
         CompiledError::Size
     );
 }
@@ -489,6 +499,7 @@ fn the_writer_refuses_what_passes_four_mib() {
             polygons: vec![vec![far]],
         }],
         difficult: Vec::new(),
+        ceilings: Vec::new(),
         classes: Vec::new(),
     };
     assert_eq!(c.encode().map(|b| b.len()), Err(CompiledError::TooBig));
@@ -607,4 +618,54 @@ fn the_secret_door_does_not_reach_the_players_compiled() {
         for_map(&secret, Audience::Master),
         for_map(&whole, Audience::Master)
     );
+}
+
+/// O teto: o compilado de quem tem um é da versão 3, e a lista vem depois do terreno difícil.
+#[test]
+fn the_ceilings_are_version_three() {
+    let c = Compiled {
+        origin: 7,
+        width: 10,
+        height: 10,
+        floors: Vec::new(),
+        difficult: Vec::new(),
+        ceilings: vec![Layer {
+            region: 1,
+            polygons: vec![vec![vec![[0, 0], [5, 0], [5, 5]]]],
+        }],
+        classes: Vec::new(),
+    };
+    let body = [0, 0, 1, 1, 1, 1, 3, 0, 0, 10, 0, 0, 10, 0];
+    let bytes = [header(VERSION, 10, 10, 0), body.to_vec()].concat();
+    assert_eq!(encode(&c), bytes);
+    assert_eq!(Compiled::decode(&bytes), Ok(c));
+    // a 3 sem teto nenhum daria dois arquivos para o mesmo compilado
+    assert_eq!(
+        refused(&[header(VERSION, 10, 10, 0), vec![0; 4]].concat()),
+        CompiledError::NoCeiling
+    );
+}
+
+#[test]
+fn a_ceiling_comes_from_a_region_that_has_one() {
+    let text = r#"{"version":7,"nome":"m","fonte":"Centelha","licenca":"x","largura":1000,"altura":1000,"regioes":[
+        {"tipo":"piso","pontos":[[0,0],[1000,0],[1000,1000]]},
+        {"tipo":"piso","pontos":[[0,0],[1000,0],[1000,1000]],"teto":300}],"muros":[],"beiras":[]}"#;
+    let m = Map::from_json(text).unwrap_or_else(|e| bad(&format!("devia ler: {e}")));
+    for audience in [Audience::Master, Audience::Players] {
+        let of = |region| {
+            let c = Compiled {
+                origin: Compiled::origin_of(&m, audience),
+                ceilings: vec![Layer {
+                    region,
+                    polygons: Vec::new(),
+                }],
+                ..sample()
+            };
+            Compiled::read(&encode(&c), &m, audience).map(|c| c.ceilings.len())
+        };
+        assert_eq!(of(1), Ok(1));
+        assert_eq!(of(0), Err(CompiledError::UnknownRegion));
+        assert_eq!(of(2), Err(CompiledError::UnknownRegion));
+    }
 }

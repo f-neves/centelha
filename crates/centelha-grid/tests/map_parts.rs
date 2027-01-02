@@ -53,6 +53,7 @@ fn small() -> Parts {
             kind: RegionKind::Floor,
             points: vec![p(0, 0), p(1000, 0), p(1000, 1000), p(0, 1000)],
             slope: None,
+            ceiling: None,
         }],
         walls: vec![
             WallPart {
@@ -170,7 +171,8 @@ fn the_refusals_are_the_reader_s() {
         with(|m| m.regions.push(RegionPart {
             kind: RegionKind::Floor,
             points: vec![p(0, 0), p(10, 10)],
-            slope: None
+            slope: None,
+            ceiling: None,
         })),
         MapError::DegenerateRegion
     );
@@ -179,6 +181,7 @@ fn the_refusals_are_the_reader_s() {
             kind: RegionKind::Difficult,
             points: vec![p(0, 0), p(100, 100), p(100, 0), p(0, 50)],
             slope: None,
+            ceiling: None,
         })),
         MapError::CrossingRegion
     );
@@ -188,6 +191,7 @@ fn the_refusals_are_the_reader_s() {
         kind: RegionKind::Difficult,
         points: vec![p(0, 0), p(100, 0), p(100, 100)],
         slope: Some(Slope::Flat(10)),
+        ceiling: None,
     });
     assert!(Map::from_parts(parts).is_err(), "a altura só vale no piso");
     // a porta secreta aberta e a janela secreta
@@ -302,6 +306,7 @@ proptest! {
                 kind: if floor { RegionKind::Floor } else { RegionKind::Difficult },
                 points: vec![p(x, y), p(x + dx, y), p(x + dx, y + dy), p(x, y + dy)],
                 slope: (floor && z != 0).then_some(Slope::Flat(z)),
+                ceiling: None,
             })
             .collect();
         for &(ax, ay, bx, by, t, hides, kind) in &walls {

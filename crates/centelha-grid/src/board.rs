@@ -4,7 +4,7 @@
 //! versão desconhecida, se refaz pelos eventos desde o começo do combate. O instantâneo guarda o `seq` do último
 //! evento aplicado, e quem o usa confere esse `seq` com o último gravado antes de confiar nele.
 //!
-//! O formato (versões 3 a 7):
+//! O formato (versões 3 a 8):
 //! - `CGB` em ASCII e a versão num byte;
 //! - o XXH64 do `Map::to_json` do Mestre em `u64` little-endian, o único campo de largura fixa;
 //! - o `seq`, o relógio (na ordem do `Clock::write`), as portas, as peças em ordem de número, as ordens pendentes
@@ -13,7 +13,8 @@
 //! - da versão 4 em diante, as portas que não estão como o mapa as fez (`Doors::encode_changed`) e a contagem dos golpes dados
 //!   nelas no Tick, por peça;
 //! - da versão 5 em diante, os objetos que não estão como o mapa os pôs ([`objects`]);
-//! - na 7, a Vida e as condições de cada peça que as tem ([`Vitals`], ADR 0021).
+//! - da versão 7 em diante, a Vida e as condições de cada peça que as tem ([`Vitals`], ADR 0021);
+//! - na 8, quem escala e o apoio de quem está fora do chão ([`Climber`], ADR 0024).
 //!
 //! O escritor grava a versão 5 só com objeto mexido, e a parte da 4 vai nela, vazia ou não. Grava a 4 só quando alguma porta difere do mapa, e a 3 em todo o resto: o combate sem porta mexida tem
 //! os bytes e o hash de antes, e o que volta ao mapa volta à 3. A leitura recusa a 4 sem porta nenhuma, para cada estado ter
@@ -39,6 +40,7 @@ use objects::Objects;
 
 pub mod batch;
 pub mod floor;
+mod holds;
 mod intent;
 pub mod number;
 pub mod objects;
@@ -50,6 +52,7 @@ mod vitals;
 mod window;
 pub mod wire;
 
+pub use holds::{BARE_WALL_CM, Climber, Climbing, Face, Hold, foot};
 pub use intent::{
     ApplyError, Bump, DoorBlow, EVENT_VERSION, Entering, Event, EventKind, Going, History, Intent,
     ROUTE_MAX, Refusal, Role, Stretch, TICK_PATHS_MAX, TickMore, apply, asks_floor, history,
@@ -68,9 +71,13 @@ pub use crate::tick::{PATH_POINTS_MAX as TICK_PATH_POINTS_MAX, TICK_END};
 /// A marca do começo do instantâneo.
 const MAGIC: &[u8; 3] = b"CGB";
 
-/// A última versão do formato, a de quem tem Vida, condição ou o "não desmaia" anotado em alguma peça, ou a Vida dos
-/// inimigos à vista: traz todas as partes, também as vazias. A leitura aceita todas, desde a 1.
-pub const VERSION: u8 = 7;
+/// A última versão do formato, a de quem tem peça que escala: traz todas as partes, também as vazias. A leitura aceita todas, desde
+/// a 1.
+pub const VERSION: u8 = 8;
+
+/// A versão de quem tem Vida, condição ou o "não desmaia" anotado em alguma peça, ou a Vida dos inimigos à vista, e ninguém que
+/// escale: as partes da 6 e da 5, também as vazias.
+const VITALS_VERSION: u8 = 7;
 
 /// A versão de quem tem alguém se levantando ([`crate::clock::ActionKind::Stand`]), sem Vida nem condição: as partes da 5, também as
 /// vazias.
@@ -491,6 +498,8 @@ pub struct Board {
     vitals: ById<Vitals>,
     /// O grupo vê a Vida das peças do Mestre.
     foes_shown: bool,
+    /// Quem escala, e em que se apoia. Só as peças que escalam.
+    climbers: ById<Climber>,
 }
 
 /// Por que o instantâneo foi recusado. Qualquer recusa leva ao mesmo caminho: o estado se refaz pelos eventos.
@@ -612,6 +621,7 @@ impl Board {
             objects: Objects::default(),
             vitals: ById::new(),
             foes_shown: false,
+            climbers: ById::new(),
         }
     }
 
@@ -637,6 +647,7 @@ impl Board {
             objects: Objects::default(),
             vitals: ById::new(),
             foes_shown: false,
+            climbers: ById::new(),
         };
         b.check()?;
         Ok(b)
@@ -712,7 +723,12 @@ impl Board {
         self.foes_shown
     }
 
-    /// Só a versão 7 do instantâneo guarda.
+    /// As peças que escalam, com o apoio das que estão fora do chão (ADR 0024). Só do servidor e do Mestre.
+    pub fn climbers(&self) -> &ById<Climber> {
+        &self.climbers
+    }
+
+    /// Só da versão 7 do instantâneo em diante se guarda.
     fn has_vitals(&self) -> bool {
         self.foes_shown || !self.vitals.is_empty()
     }
@@ -750,6 +766,7 @@ impl Board {
             && doors_ok
             && hidden_ok
             && vitals::check(self)
+            && holds::check(self)
             && self.clock.piece_ids().all(|id| self.pieces.contains(id))
         {
             Ok(())
@@ -783,7 +800,7 @@ impl Board {
     /// segue. Com porta fora de como o mapa a fez, o marcador 4 em `u8` e a lista delas (`Doors::write_changed`). Com golpe dado
     /// em porta neste Tick, o marcador 5 em `u8`, a contagem em `u32` e, por peça em ordem de número, ela e os golpes em
     /// `u32`. Com objeto mexido, o marcador 6 em `u8`, o tamanho em `u32` e os bytes deles no instantâneo. Com Vida, condição ou
-    /// a Vida dos inimigos à vista, o marcador 7, do mesmo jeito. Só para o Mestre, a função e os testes (ADR
+    /// a Vida dos inimigos à vista, o marcador 7, e com quem escala, o 8, do mesmo jeito. Só para o Mestre, a função e os testes (ADR
     /// 0017, item 7).
     pub fn write(&self, c: &mut Canonical) {
         c.u64(self.map).u64(self.seq);
@@ -832,6 +849,10 @@ impl Board {
             c.u8(7);
             vitals::write(self, c);
         }
+        if !self.climbers.is_empty() {
+            c.u8(8);
+            holds::write(self, c);
+        }
     }
 
     /// Se há algo que só a versão 4 do instantâneo guarda.
@@ -851,11 +872,13 @@ impl Board {
         let mut w = Writer(Vec::new());
         w.0.extend_from_slice(MAGIC);
         let rising = self.clock.has_risers();
-        let alive = self.has_vitals();
+        let climbing = !self.climbers.is_empty();
+        let alive = climbing || self.has_vitals();
         let furniture = alive || rising || !self.objects.is_empty();
         let changed = furniture || self.is_plain_no_more();
         w.0.push(match () {
-            () if alive => VERSION,
+            () if climbing => VERSION,
+            () if alive => VITALS_VERSION,
             () if rising => RISING_VERSION,
             () if furniture => OBJECTS_VERSION,
             () if changed => DOORS_VERSION,
@@ -895,6 +918,9 @@ impl Board {
         }
         if alive {
             vitals::encode(self, &mut w);
+        }
+        if climbing {
+            holds::encode(self, &mut w);
         }
         if w.0.len() > MAX_BYTES {
             return Err(BoardError::TooBig);
@@ -983,17 +1009,24 @@ impl Board {
                 return Err(BoardError::Invalid);
             }
         }
-        let (vitals, foes_shown) = if version == VERSION {
+        let (vitals, foes_shown) = if version >= VITALS_VERSION {
             vitals::decode(&mut r)?
         } else {
             (ById::new(), false)
         };
+        let climbers = if version == VERSION {
+            holds::decode(&mut r)?
+        } else {
+            ById::new()
+        };
         if r.at != bytes.len() {
             return Err(BoardError::Trailing);
         }
-        // quem se levanta só vai da versão 6 em diante. A 6 só existe para isso, e a 7, para a Vida e as condições
+        // quem se levanta só vai da versão 6 em diante. A 6 só existe para isso, a 7, para a Vida e as
+        // condições, e a 8, para quem escala
         let fits = match version {
-            VERSION => foes_shown || !vitals.is_empty(),
+            VERSION => !climbers.is_empty(),
+            VITALS_VERSION => foes_shown || !vitals.is_empty(),
             RISING_VERSION => clock.has_risers(),
             _ => !clock.has_risers(),
         };
@@ -1013,6 +1046,7 @@ impl Board {
             objects,
             vitals,
             foes_shown,
+            climbers,
         };
         b.check()?;
         Ok(b)
@@ -1033,7 +1067,8 @@ impl Board {
         let mut doors = used.chain(b.clock.at_doors());
         let fits = doors.all(|(id, wall, what)| intent::may_use(&b, map, id, (wall, what)));
         drop(doors);
-        if fits {
+        // e o apoio de quem está fora do chão é do mapa, e bate com o `pos`
+        if fits && holds::fits(&b, map) {
             Ok(b)
         } else {
             Err(BoardError::Invalid)

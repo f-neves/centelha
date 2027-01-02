@@ -680,6 +680,7 @@ fn the_narration_table() {
         piece,
         path: vec![p(1, 1), p(2, 2)],
         cost: 9,
+        hold: None,
     };
     let clock = |piece| EventKind::Clock(ClockEvent::GiveUp { piece });
     let events: Vec<Event> = [
@@ -714,11 +715,13 @@ fn the_narration_table() {
             piece: 9,
             body: piece(1, 1, Owner::Player(7)),
             hp: None,
+            climbing: None,
         },
         EventKind::Removed { piece: 1 },
         EventKind::Repositioned {
             piece: 1,
             to: p(3, 3),
+            hold: None,
         },
         EventKind::Faced {
             piece: 1,

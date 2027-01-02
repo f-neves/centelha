@@ -82,6 +82,9 @@ impl Map {
                     out.push('}');
                 }
             }
+            if let Some(z) = r.ceiling {
+                out.push_str(&format!(",\"teto\":{z}"));
+            }
             out.push('}');
         }
         out.push_str("],\"muros\":[");
