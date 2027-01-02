@@ -16,7 +16,9 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use centelha_grid::ground::Slope;
-use centelha_grid::map::{DoorState, Material, ObjectKind, Opener, OpeningKind, Toughness};
+use centelha_grid::map::{
+    DoorState, Material, ObjectKind, Opener, OpeningKind, RegionKind, Toughness,
+};
 use centelha_mapas::check::{Warning, check, warnings};
 use centelha_mapas::edit::{self, Chosen};
 use centelha_mapas::make::from_map_text;
@@ -477,7 +479,11 @@ fn the_panel_says_what_is_chosen() {
         |parts: &[Part], locked| panel_html(d, &parts.iter().copied().collect::<Chosen>(), locked);
     let none = of(&[], false);
     assert!(none.contains("<h3>O mapa</h3>") && none.contains("value=\"20\""));
-    assert!(none.contains("Pisos e terrenos: 1. Muros: 4. Portas e janelas: 1. Objetos: 0."));
+    assert!(
+        none.contains(
+            "Pisos e terrenos: 1. Com teto: 1. Muros: 4. Portas e janelas: 1. Objetos: 0."
+        )
+    );
     let door = of(&[Part::Gap(0, 0)], false);
     assert!(door.contains("<h3>Porta</h3>") && door.contains("value=\"tabuas\" selected"));
     // a abertura não se copia nem gira sozinha
@@ -504,6 +510,98 @@ fn the_panel_says_what_is_chosen() {
     let html = panel_html(&with, &Chosen::from([Part::Object(0)]), false);
     assert!(html.contains("data-campo=\"comprimento\"") && html.contains("\"girar\""));
     assert!(!panel_html(&with, &Chosen::from([Part::Object(0)]), true).contains("data-campo"));
+}
+
+/// O teto: o que a sala propõe, o campo com um piso ou com a sala toda, vazio, e o erro de quem sobe o piso até ele.
+#[test]
+fn the_panel_writes_the_ceiling() {
+    let mut b = board();
+    let ceiling = |b: &Board, i: usize| b.editor().drawing().regions[i].ceiling;
+    let panel = |b: &Board| panel_html(b.editor().drawing(), b.chosen(), false);
+    let field = |value: &str| format!("data-campo=\"teto\" value=\"{value}\"");
+    b.choose(Part::Region(0));
+    assert!(panel(&b).contains(&field("3")));
+    change(&mut b, "teto", "4,5", false).unwrap();
+    assert_eq!(ceiling(&b, 0), Some(450));
+    assert!(change(&mut b, "teto", "alto", false).is_err());
+    assert_eq!(ceiling(&b, 0), Some(450));
+    change(&mut b, "teto", " ", false).unwrap();
+    assert_eq!(ceiling(&b, 0), None);
+    assert!(panel(&b).contains(&field("")));
+    let empty = panel_html(b.editor().drawing(), &Chosen::new(), false);
+    assert!(!empty.contains("Com teto"));
+    b.undo();
+    assert_eq!(ceiling(&b, 0), Some(450));
+    // sem piso entre o escolhido, não há teto a dar
+    b.choose(Part::Wall(0));
+    assert!(!panel(&b).contains("\"teto\""));
+    assert!(change(&mut b, "teto", "3", false).is_err());
+
+    // a sala que se acabou de desenhar está toda escolhida, e o teto se muda ali mesmo
+    let mut d = b.editor().drawing().clone();
+    let p = |x, y| centelha_grid::Point::new(x, y).unwrap();
+    edit::room(&mut d, p(1000, 500), p(1400, 800)).unwrap();
+    edit::rect(&mut d, RegionKind::Difficult, p(1000, 900), p(1400, 1200)).unwrap();
+    let mut b = Board::open(
+        Opened {
+            name: None,
+            drawing: d.clone(),
+            locked: false,
+        },
+        (800.0, 600.0),
+    );
+    let of = |parts: &[Part]| panel_html(&d, &parts.iter().copied().collect::<Chosen>(), false);
+    let room = of(&[Part::Region(1), Part::Wall(4), Part::Region(2)]);
+    assert!(room.contains(&field("3")) && room.contains("do nível 0"));
+    let both = of(&[Part::Region(0), Part::Region(1)]);
+    assert!(both.contains(&field("")) && both.contains("tetos diferentes"));
+    assert!(!of(&[Part::Wall(0), Part::Region(2)]).contains("\"teto\""));
+    assert!(!of(&[Part::Region(2)]).contains("\"teto\""));
+    // o terreno difícil que veio com teto deixa mudá-lo
+    let mut odd = d.clone();
+    odd.regions[2].ceiling = Some(200);
+    assert!(panel_html(&odd, &Chosen::from([Part::Region(2)]), false).contains(&field("2")));
+    b.choose(Part::Region(1));
+    change(&mut b, "teto", "2,5", false).unwrap();
+    assert_eq!((ceiling(&b, 0), ceiling(&b, 1)), (Some(450), Some(250)));
+
+    // o piso que sobe até o teto é erro dele, com a frase própria, e se acerta ali; um cm abaixo serve
+    change(&mut b, "forma", "nivel", false).unwrap();
+    change(&mut b, "altura", "2,5", false).unwrap();
+    let notes = |b: &Board| {
+        let found = check(b.editor().drawing());
+        let warned = warnings(b.editor().drawing(), found.map.as_ref());
+        notes_html(&found.problems, &warned)
+    };
+    assert!(
+        notes(&b).contains("class=\"erro\"><button type=\"button\" data-parte=\"piso-1\">O teto deste piso está na altura dele, ou abaixo.")
+    );
+    change(&mut b, "altura", "2,49", false).unwrap();
+    assert!(notes(&b).contains("já serve"));
+}
+
+#[test]
+fn the_ceiling_warnings_point_at_the_part() {
+    let notes = notes_html(
+        &[],
+        &[
+            Warning::WallOverCeiling(3),
+            Warning::ObjectOverCeiling(2),
+            Warning::CeilingUnderFloor {
+                region: 1,
+                floor: 4,
+            },
+        ],
+    );
+    // avisar não impede: o mapa segue servindo para o combate
+    assert!(notes.contains("já serve para um combate") && !notes.contains("\"erro\""));
+    for (part, text) in [
+        ("muro-3", "O topo deste muro passa do teto."),
+        ("objeto-2", "Este objeto não cabe debaixo do teto."),
+        ("piso-1", "O teto deste piso está baixo demais para outro"),
+    ] {
+        assert!(notes.contains(&format!("data-parte=\"{part}\">{text}")));
+    }
 }
 
 #[test]

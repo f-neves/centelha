@@ -10,6 +10,7 @@
 mod common;
 
 use centelha_grid::GridError;
+use centelha_grid::ground::Slope;
 use centelha_grid::map::{DoorState, MapError, ObjectKind, OpeningKind, RegionKind, RegionPart};
 use centelha_mapas::check::{Trouble, Warning, check, warnings};
 use centelha_mapas::{Drawing, Gap, Part, edit, objects};
@@ -197,6 +198,25 @@ proptest! {
     }
 }
 
+/// O piso na altura do teto, ou acima, tem a frase própria.
+#[test]
+fn the_floor_over_its_ceiling_says_so() {
+    let wrong = |z| found(|d| d.regions[1].ceiling = Some(z));
+    for z in [0, -50] {
+        assert_eq!(
+            wrong(z),
+            [(Some(Part::Region(1)), engine(MapError::LowCeiling))]
+        );
+    }
+    let mut d = good();
+    d.regions[1].ceiling = Some(0);
+    assert!(
+        check(&d).problems[0]
+            .text()
+            .starts_with("O teto deste piso")
+    );
+}
+
 #[test]
 fn a_chink_and_a_wall_off_the_floor_are_warned() {
     let mut d = good();
@@ -274,4 +294,99 @@ fn an_object_on_a_wall_is_warned() {
     assert_eq!(said(&d), on);
     (d.walls[0].a, d.walls[0].b) = (p(620, 500), p(900, 500));
     assert_eq!(said(&d), []);
+}
+
+/// O aviso do teto baixo: o muro com topo, o objeto e o piso mais alto. Na altura exata não há aviso do muro nem do objeto, e com
+/// aviso o combate abre do mesmo jeito.
+#[test]
+fn a_low_ceiling_is_warned() {
+    let said = |d: &Drawing| {
+        let found = check(d);
+        assert!(found.map.is_some(), "{:?}", found.problems);
+        let other = |w: &Warning| matches!(w, Warning::Chink { .. } | Warning::OffFloor(_));
+        let mut all = warnings(d, found.map.as_ref());
+        all.retain(|w| !other(w));
+        all
+    };
+    let d = good();
+    assert_eq!((d.regions[0].ceiling, said(&d)), (Some(300), vec![]));
+
+    // o muro: o de fora da sala, o da divisa e o curto no meio
+    let wall = |d: &Drawing, a, b, top| {
+        let mut d = d.clone();
+        edit::wall(&mut d, &[a, b]).unwrap();
+        d.walls.last_mut().unwrap().top = Some(top);
+        said(&d)
+    };
+    let over = [Warning::WallOverCeiling(8)];
+    for (a, b) in [
+        (p(200, 300), p(600, 300)),
+        (p(400, 300), p(400, 320)),
+        (p(300, 200), p(500, 400)),
+    ] {
+        assert_eq!(wall(&d, a, b, 300), [], "{a:?}");
+        assert_eq!(wall(&d, a, b, 301), over, "{a:?}");
+    }
+    // só uma ponta debaixo do teto
+    assert_eq!(wall(&d, p(600, 400), p(1000, 400), 301), over);
+    // fora da sala não há teto
+    assert_eq!(wall(&d, p(750, 300), p(950, 300), 900), []);
+    // dos dois lados da divisa: cada sala tem o seu
+    for (left, right) in [(300, 400), (400, 300)] {
+        let mut d = Drawing::blank(3000, 2000);
+        edit::room(&mut d, p(100, 100), p(700, 600)).unwrap();
+        edit::rect(&mut d, RegionKind::Floor, p(700, 100), p(1200, 600)).unwrap();
+        (d.regions[0].ceiling, d.regions[1].ceiling) = (Some(left), Some(right));
+        d.walls[1].top = Some(350);
+        assert_eq!(said(&d), [Warning::WallOverCeiling(1)], "{left}");
+        // o que fica todo na sala mais alta, rente à divisa e na altura do teto dela, não passa dele
+        d.walls[1].top = None;
+        edit::wall(&mut d, &[p(712, 300), p(712, 500)]).unwrap();
+        d.walls[4].top = Some(400);
+        let over = [Warning::WallOverCeiling(4)];
+        assert_eq!(said(&d), if right == 400 { &[][..] } else { &over[..] });
+    }
+
+    // o objeto: em cima do estrado, a altura dele conta do estrado
+    let mut low = d.clone();
+    objects::put(&mut low, ObjectKind::Shelf, false, p(400, 350)).unwrap();
+    let height = low.objects[0].height;
+    low.regions[0].ceiling = Some(height);
+    assert_eq!(said(&low), []);
+    low.regions[0].ceiling = Some(height - 1);
+    assert_eq!(said(&low), [Warning::ObjectOverCeiling(0)]);
+    low.regions[0].ceiling = Some(height + 99);
+    assert_eq!(said(&low), []);
+    let stage = edit::level(&mut low, p(300, 250), p(500, 450)).unwrap();
+    assert_eq!(said(&low), [Warning::ObjectOverCeiling(0)]);
+
+    // outro piso: o nível dentro da sala, e a sala inteira dentro dele
+    let level = |a, b, z| {
+        let mut d = d.clone();
+        let part = edit::level(&mut d, a, b).unwrap();
+        edit::set_slope(&mut d, part, Some(Slope::Flat(z))).unwrap();
+        said(&d)
+    };
+    let under = |region| Warning::CeilingUnderFloor { region, floor: 2 };
+    assert_eq!(stage, Part::Region(2));
+    for (a, b) in [
+        (p(200, 200), p(300, 300)),
+        (p(600, 50), p(800, 900)),
+        (p(50, 50), p(750, 650)),
+    ] {
+        assert_eq!(level(a, b, 299), [], "{a:?}");
+        assert_eq!(level(a, b, 300), [under(0)], "{a:?}");
+    }
+    assert_eq!(level(p(0, 0), p(2000, 900), 300), [under(0), under(1)]);
+    // encostado na sala por fora, não está debaixo do teto dela
+    assert_eq!(level(p(700, 100), p(1000, 600), 500), []);
+    // e com um teto próprio, o que vale é o dele
+    let mut own = d.clone();
+    let part = edit::level(&mut own, p(200, 200), p(400, 400)).unwrap();
+    edit::set_slope(&mut own, part, Some(Slope::Flat(300))).unwrap();
+    own.regions[2].ceiling = Some(600);
+    assert_eq!(said(&own), []);
+
+    // com o mapa por acertar, não há o que dizer do teto
+    assert_eq!(warnings(&low, None), []);
 }

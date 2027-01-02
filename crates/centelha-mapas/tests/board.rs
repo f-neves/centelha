@@ -710,3 +710,32 @@ proptest! {
         prop_assert_eq!(b.editor().drawing(), &start);
     }
 }
+
+/// O teto é um passo, como os outros: desfaz, refaz, vai com a cópia, e o que se escreve igual não conta.
+#[test]
+fn the_ceiling_is_a_step() {
+    let mut b = room();
+    let ceilings = |b: &Board| -> Vec<Option<i32>> {
+        let d = b.editor().drawing();
+        d.regions.iter().map(|r| r.ceiling).collect()
+    };
+    assert_eq!(ceilings(&b), [Some(300)]);
+    b.choose(Part::Region(0));
+    b.set_ceiling(Some(450)).unwrap();
+    let was = b.clone();
+    b.set_ceiling(Some(450)).unwrap();
+    assert_eq!(b.editor().steps(), was.editor().steps());
+    b.set_ceiling(None).unwrap();
+    assert_eq!(ceilings(&b), [None]);
+    for want in [Some(450), Some(300)] {
+        assert!(b.undo());
+        assert_eq!(ceilings(&b), [want]);
+    }
+    assert!(b.redo());
+    assert_eq!(ceilings(&b), [Some(450)]);
+    b.copy().unwrap();
+    assert_eq!(ceilings(&b), [Some(450), Some(450)]);
+    assert_eq!(*b.chosen(), Chosen::from([Part::Region(1)]));
+    b.choose(Part::Wall(0));
+    assert_eq!(b.set_ceiling(Some(200)), Err(Refusal::Missing));
+}

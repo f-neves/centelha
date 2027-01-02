@@ -730,6 +730,15 @@ impl Board {
         self.change(|d, chosen| edit::set_slope(d, part, slope).map(|()| chosen.clone()))
     }
 
+    /// Dá um teto aos pisos escolhidos, ou nenhum.
+    ///
+    /// # Errors
+    ///
+    /// As de [`edit::set_ceiling`].
+    pub fn set_ceiling(&mut self, to: Option<i32>) -> Done {
+        self.change(|d, chosen| edit::set_ceiling(d, chosen, to).map(|()| chosen.clone()))
+    }
+
     /// Põe o piso por cima dos outros.
     ///
     /// # Errors

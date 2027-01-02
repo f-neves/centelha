@@ -7,7 +7,7 @@
 
 use centelha_grid::ground::Slope;
 use centelha_grid::map::{
-    DoorState, Material, Object, ObjectKind, Opener, OpeningKind, RegionKind,
+    DoorState, Material, Object, ObjectKind, Opener, OpeningKind, RegionKind, RegionPart,
 };
 use centelha_mapas::board::metres;
 use centelha_mapas::edit::{self, Chosen, Refusal, WallLook};
@@ -189,6 +189,21 @@ pub fn notes_html(problems: &[Problem], warnings: &[Warning]) -> String {
             Some(Part::Object(object)),
             "Este objeto está em cima de um muro, de uma porta ou de uma janela.",
         ),
+        Warning::WallOverCeiling(i) => line(
+            "vazio",
+            Some(Part::Wall(i)),
+            "O topo deste muro passa do teto.",
+        ),
+        Warning::ObjectOverCeiling(i) => line(
+            "vazio",
+            Some(Part::Object(i)),
+            "Este objeto não cabe debaixo do teto.",
+        ),
+        Warning::CeilingUnderFloor { region, .. } => line(
+            "vazio",
+            Some(Part::Region(region)),
+            "O teto deste piso está baixo demais para outro piso que ele cobre.",
+        ),
     });
     let mut all: Vec<String> = errors.chain(hints).collect();
     let rest = all.len().saturating_sub(LINES);
@@ -281,7 +296,23 @@ fn shape_of(slope: Option<Slope>) -> Shape {
     }
 }
 
-fn floor_html(slope: Option<Slope>) -> String {
+/// O teto dos pisos escolhidos. Com tetos diferentes, o campo fica vazio e diz por quê. Sem piso nenhum, nada.
+fn ceiling_html<'a>(floors: impl Iterator<Item = &'a RegionPart>) -> String {
+    let mut floors = floors.filter(|r| edit::takes_ceiling(r));
+    let Some(first) = floors.next().map(|r| r.ceiling) else {
+        return String::new();
+    };
+    let same = floors.all(|r| r.ceiling == first);
+    let note = if same {
+        "O teto se mede do nível 0, como a altura. Vazio, o lugar é aberto."
+    } else {
+        "Os pisos escolhidos têm tetos diferentes. O que você escrever vale para todos."
+    };
+    number("teto", "Teto", first.filter(|_| same)) + &format!("<p class=\"nota-mini\">{note}</p>")
+}
+
+fn floor_html(r: &RegionPart) -> String {
+    let slope = r.slope;
     let mut out = select("forma", "Altura", &shape_of(slope), &SHAPES);
     match slope {
         Some(Slope::Flat(z)) => out.push_str(&number("altura", "Do nível", Some(z))),
@@ -292,6 +323,7 @@ fn floor_html(slope: Option<Slope>) -> String {
         _ => {}
     }
     out.push_str("<p class=\"nota-mini\">Um fosso tem altura negativa. Onde dois pisos se cobrem, vale o de cima.</p>");
+    out.push_str(&ceiling_html(std::iter::once(r)));
     out.push_str(&button("por-cima", "Pôr por cima"));
     out
 }
@@ -415,8 +447,13 @@ pub fn panel_html(d: &Drawing, chosen: &Chosen, locked: bool) -> String {
         ]
         .concat();
         let gaps: usize = d.walls.iter().map(|w| w.gaps.len()).sum();
+        let covered = d.regions.iter().filter(|r| r.ceiling.is_some()).count();
+        let covered = match covered {
+            0 => String::new(),
+            n => format!(" Com teto: {n}."),
+        };
         let count = format!(
-            "<p class=\"nota-mini\">Pisos e terrenos: {}. Muros: {}. Portas e janelas: {gaps}. Objetos: {}.</p>",
+            "<p class=\"nota-mini\">Pisos e terrenos: {}.{covered} Muros: {}. Portas e janelas: {gaps}. Objetos: {}.</p>",
             d.regions.len(),
             d.walls.len(),
             d.objects.len(),
@@ -430,7 +467,11 @@ pub fn panel_html(d: &Drawing, chosen: &Chosen, locked: bool) -> String {
         let acts = if locked {
             String::new()
         } else {
-            acts_html(true)
+            let floors = chosen.iter().filter_map(|p| match p {
+                Part::Region(i) => d.regions.get(*i),
+                _ => None,
+            });
+            ceiling_html(floors) + &acts_html(true)
         };
         return format!("<h3>{} partes escolhidas</h3>{acts}", chosen.len());
     }
@@ -445,8 +486,11 @@ pub fn panel_html(d: &Drawing, chosen: &Chosen, locked: bool) -> String {
         }
         Part::Wall(i) => (d.walls.get(i).map(wall_html), true),
         Part::Region(i) => {
-            let floor = d.regions.get(i).filter(|r| r.kind == RegionKind::Floor);
-            (floor.map(|r| floor_html(r.slope)), true)
+            let html = d.regions.get(i).map(|r| match r.kind {
+                RegionKind::Floor => floor_html(r),
+                RegionKind::Difficult => ceiling_html(std::iter::once(r)),
+            });
+            (html, true)
         }
         Part::Edge(_) => {
             let about = "<p class=\"nota-mini\">A beira barra a passagem, como um parapeito, e não tapa a visão.</p>";
@@ -598,6 +642,15 @@ fn changed_slope(
     Some(to)
 }
 
+/// A altura escrita, ou nenhuma, com o campo vazio.
+fn read_level(text: &str) -> Option<Option<i32>> {
+    if text.trim().is_empty() {
+        Some(None)
+    } else {
+        read_height(text).map(Some)
+    }
+}
+
 fn changed_wall(w: &DrawnWall, c: Change<'_>) -> Option<WallLook> {
     let mut look = WallLook {
         thickness: w.thickness,
@@ -605,17 +658,10 @@ fn changed_wall(w: &DrawnWall, c: Change<'_>) -> Option<WallLook> {
         top: w.top,
         hides: w.hides,
     };
-    let height = |text: &str| {
-        if text.trim().is_empty() {
-            Some(None)
-        } else {
-            read_height(text).map(Some)
-        }
-    };
     match c.field {
         "espessura" => look.thickness = read_metres(c.value)?,
-        "base" => look.base = height(c.value)?,
-        "topo" => look.top = height(c.value)?,
+        "base" => look.base = read_level(c.value)?,
+        "topo" => look.top = read_level(c.value)?,
         "tapa" => look.hides = c.checked,
         _ => return None,
     }
@@ -653,6 +699,7 @@ pub fn apply(board: &mut Board, c: Change<'_>) -> Result<(), &'static str> {
         }
         ("guia-distancia", _) => board.scale_guide(read_metres(c.value).ok_or(BAD_NUMBER)?),
         ("objeto-novo", _) => board.take(Tool::Object(pick(&OBJECTS, c.value).ok_or(BAD_NUMBER)?)),
+        ("teto", _) => board.set_ceiling(read_level(c.value).ok_or(BAD_NUMBER)?),
         (_, Some(Part::Object(i))) => {
             let now = d.objects.get(i).ok_or(Refusal::Missing.text())?;
             let to = changed_object(now, c)?;
