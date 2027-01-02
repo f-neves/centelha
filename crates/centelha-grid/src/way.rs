@@ -1,7 +1,7 @@
 //! A busca do caminho de uma peça (ADR 0025): a tela e o motor usam esta mesma.
 //!
 //! A busca propõe, e o motor confere (CB8): ela corre numa grade de células de [`CELL_CM`], com o corpo de quem anda e uma
-//! folga de [`MARGIN_CM`] além do que o motor pede, que só falta no vão justo. O caminho achado é esticado: cada atalho só
+//! folga de 3 cm além do que o motor pede, que só falta no vão justo. O caminho achado é esticado: cada atalho só
 //! entra se o motor o aceita e se não custa mais que o trecho que ele troca. Quem usa o caminho ainda o confere inteiro,
 //! com o [`Walk::check`].
 //!
