@@ -43,6 +43,9 @@ pub struct FloorEye {
     pub moved: bool,
 }
 
+/// Até quantas células se procura o chão visto mais perto de um ponto: 6 m.
+const NEAR_CELLS: usize = 24;
+
 /// Até quantos olhos a passada monta o índice dos muros de cada um.
 const INDEXED_EYES: usize = 64;
 
@@ -217,6 +220,22 @@ impl KnownFloor {
             i.min(self.columns().saturating_sub(1)),
             j.min(self.rows().saturating_sub(1)),
         )
+    }
+
+    /// O ponto ([`KnownFloor::center`]) da célula vista mais perto de `at`, a até [`NEAR_CELLS`] células; no empate, a da linha e da
+    /// coluna menores.
+    pub(crate) fn nearest(&self, at: Point) -> Option<Point> {
+        let cell = |cm: i32| usize::try_from(cm / CELL_CM).unwrap_or(0);
+        let across = |n: usize| n.saturating_sub(NEAR_CELLS)..=n + NEAR_CELLS;
+        let far = |p: &Point| {
+            let (dx, dy) = (i64::from(p.x() - at.x()), i64::from(p.y() - at.y()));
+            dx * dx + dy * dy
+        };
+        across(cell(at.y()))
+            .flat_map(|j| across(cell(at.x())).map(move |i| (i, j)))
+            .filter(|&(i, j)| self.has(i, j))
+            .filter_map(|(i, j)| self.center(i, j))
+            .min_by_key(far)
     }
 
     /// O ponto da célula que o olho confere.

@@ -94,3 +94,22 @@ pub fn snap(d: &Drawing, p: (f64, f64), reach: f64, off: bool, skip: &Chosen) ->
         to: To::Grid,
     })
 }
+
+/// O passo do objeto, em cm.
+pub const STEP: i32 = 10;
+
+/// Encaixa o meio de um objeto: de 10 em 10 cm, sem vértice nem muro que puxe. Assim ele encosta na parede, e não cai no eixo
+/// dela.
+pub fn step(d: &Drawing, p: (f64, f64), off: bool) -> Option<Snapped> {
+    let step = f64::from(STEP);
+    let (at, to) = if off {
+        (p, To::Free)
+    } else {
+        let near = |v: f64| (v / step).round() * step;
+        ((near(p.0), near(p.1)), To::Grid)
+    };
+    Some(Snapped {
+        at: round(d, at)?,
+        to,
+    })
+}

@@ -73,7 +73,7 @@ pub use object::{
     MAX_OBJECTS, MAX_OUTLINE, OBJECT_HEIGHT_MAX, OBJECT_SPAN_MAX, OBJECT_WEIGHT_MAX, Object,
     ObjectKind, POSE_SPAN_MAX,
 };
-pub(crate) use object::{center, covers, is_shape, rest, sides};
+pub(crate) use object::{center, covers, is_shape, sides, stand};
 pub use opening::{
     DOOR_NUMBER_MAX, DoorMake, DoorState, Material, Opener, Opening, OpeningKind, Toughness,
 };
@@ -84,6 +84,7 @@ use crate::GridError;
 use crate::geometry::{COORD_MAX, Point, segments_cross};
 use crate::ground::{Ground, GroundLevel, Slope};
 use crate::json::{Json, JsonError};
+use crate::known::KnownFloor;
 use crate::path::Wall;
 use crate::sight::Sight;
 
@@ -357,6 +358,8 @@ pub struct Map {
     objects: Vec<Object>,
     /// Os objetos em jogo, quando já viraram muros e escombros ([`Map::with_furniture`]).
     furnished: Option<Furniture>,
+    /// As células que o grupo já viu, no mapa que só tem o chão delas ([`Map::with_floor`]).
+    seen: Option<KnownFloor>,
 }
 
 /// O que os objetos em jogo acrescentaram ao mapa ([`Map::with_furniture`]).
@@ -765,6 +768,7 @@ impl Map {
             edges,
             objects,
             furnished: None,
+            seen: None,
         })
     }
 
@@ -782,6 +786,7 @@ impl Map {
                 .filter_map(|r| r.slope.map(|s| GroundLevel::new(r.points.clone(), s)))
                 .collect(),
         )
+        .with_seen(self.seen.clone())
     }
 
     /// O nome do mapa.

@@ -38,7 +38,8 @@ Uma página própria, aberta pelo Escudo, no bloco dos combates. O pacote dela n
 
 **No Escudo,** a escolha do mapa do combate novo ganha o grupo "Meus mapas", só com os que já servem. A lista do banco não diz se um mapa tem erro. Por isso a tela lê e confere cada um, com o pacote dos mapas, que só é baixado quando há o que conferir. O que passou fica anotado no navegador, pela versão, e não se lê de novo. Ao abrir, o texto se confere outra vez: o mapa apagado ou estragado no meio não abre nada, e a tela diz por quê. Sem a tabela no banco, nem o link aparece.
 
-- **Ferramentas:** sala (um retângulo com os quatro muros), piso livre, muro, porta, janela, terreno difícil, nível com altura, rampa e beira. Os objetos entram quando forem ligados.
+- **Ferramentas:** sala (um retângulo com os quatro muros), piso livre, muro, porta, janela, terreno difícil, nível com altura, rampa, beira e objeto.
+- **Objetos:** o Mestre escolhe o tipo ao lado, e cada clique põe um com a medida de costume, que se muda depois. Ele se move de 10 em 10 cm, sem grudar no muro, para encostar na parede. O peso, a Absorção e a Vida são os do tipo. Com a chave dos objetos desligada no servidor, o combate num mapa que os tem é recusado, com a frase dele.
 - **Medidas prontas:** o muro nasce com a espessura comum e do chão ao teto, e a porta, de tábuas e fechada. O Mestre muda no quadro ao lado. A porta corta o muro onde é posta.
 - **Encaixe:** as pontas grudam no vértice mais perto e numa grade de 50 cm, que se desliga com uma tecla. A grade só ajuda a desenhar, e não vira casa.
 - **Desfazer e refazer,** copiar, mover e girar.

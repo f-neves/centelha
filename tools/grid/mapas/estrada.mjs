@@ -1,6 +1,6 @@
 // Os campos de batalha de estrada, costa e fortaleza (tarefa 174, lote 4). O chão tem uma altura só em cada ponto: por baixo de um
 // mezanino ou de uma galeria não se passa.
-import { around, away, band, blob, box, corner, door, floor, low, pane, rect, rough, round, trunks, wall, woods } from './formas.mjs';
+import { around, away, band, blob, box, corner, door, floor, low, pane, rect, rough, round, thing, trunks, wall, woods } from './formas.mjs';
 
 const ALL = (width, height) => floor(rect(0, 0, width, height));
 const gate = (em, largura = 200) => ({ ...door(em), largura });
@@ -50,17 +50,22 @@ function camp() {
       ...south.flatMap(([x, y, h]) => tent(x, y, 280, h, -1)),
       // a fogueira e os troncos em volta dela
       ...round(1440, 590, 35, { topo: 30 }), low([1380, 480], [1500, 480], 40), low([1330, 540], [1330, 650], 40), low([1550, 540], [1550, 650], 40),
-      // o que se guarda no acampamento
-      block(560, 720, 90, 80), block(735, 735, 60, 60, 60), block(1190, 760, 160, 70), block(2260, 640, 100, 90), block(2405, 655, 70, 70), ...round(1900, 620, 35, { topo: 100 }), ...round(900, 620, 35, { topo: 100 }),
-      // as carroças tombadas na estrada, cada uma com a carga caída
-      { de: [1060, 1080], ate: [1250, 1150], espessura: 110, tapa: true, topo: 150 }, block(1390, 1210, 80, 70), block(1400, 1080, 60, 60, 60),
-      { de: [1900, 1150], ate: [2070, 1060], espessura: 110, tapa: true, topo: 150 }, block(1745, 1080, 80, 70), block(2200, 1130, 60, 60, 60),
+      // as carroças tombadas na estrada
+      { de: [1060, 1080], ate: [1250, 1150], espessura: 110, tapa: true, topo: 150 },
+      { de: [1900, 1150], ate: [2070, 1060], espessura: 110, tapa: true, topo: 150 },
       low([340, 1130], [450, 1160], 70), low([2640, 1070], [2760, 1090], 70),
       // no arvoredo: um tronco caído e duas pedras
       low([1380, 1680], [1580, 1730], 60), ...round(1750, 1530, 50, { topo: 120 }), ...round(1180, 1480, 50, { topo: 110, turn: 20 }),
       ...trunks(trees),
     ],
     beiras: [],
+    objetos: [
+      // o que se guarda no acampamento, e a mesa onde se come
+      thing('caixote', 560, 720, [90, 80, 90]), thing('caixote', 735, 735, [60, 60, 60]), thing('caixote', 2260, 640, [100, 90, 90]), thing('caixote', 2405, 655, [70, 70, 90]),
+      thing('mesa', 1190, 760), thing('cadeira', 1150, 690), thing('cadeira', 1230, 690), thing('barril', 1900, 620), thing('barril', 900, 620), thing('bau-com-ferragens', 1790, 150),
+      // a carga caída das carroças
+      thing('caixote', 1390, 1210, [80, 70, 90]), thing('barril', 1400, 1080), thing('caixote', 1745, 1080, [80, 70, 90]), thing('barril', 2200, 1130),
+    ],
   };
 }
 
@@ -90,22 +95,30 @@ function farm() {
       { de: [loft, 480], ate: [loft, 650], espessura: 20, tapa: true, topo: 340 }, { de: [loft, 800], ate: [loft, 950], espessura: 20, tapa: true, topo: 340 },
       // fardos em cima e embaixo, e a carroça
       block(2760, 480, 120, 90, 340), block(2950, 960, 130, 100, 340), block(2800, 760, 100, 80, 340),
-      block(2200, 640, 130, 90), block(2420, 780, 120, 90), block(2065, 860, 110, 90), block(2450, 600, 70, 70, 60),
+      block(2200, 640, 130, 90), block(2420, 780, 120, 90), block(2065, 860, 110, 90),
       // a casa, com dois cômodos
       ...wall([300, 950], [300, 300], [pane(250)]), ...corner(wall([300, 300], [1100, 300], [door(560)])), ...wall([1100, 300], [1100, 950], [door(400)]), ...corner(wall([1100, 950], [300, 950], [pane(130), door(520)])),
-      ...wall([700, 300], [700, 950], [door(280)]), block(480, 620, 160, 80, 80), block(900, 600, 120, 70, 80),
+      ...wall([700, 300], [700, 950], [door(280)]),
       // o poço, de borda de pedra
-      ...round(1480, 920, 75, { topo: 80 }), block(1620, 960, 70, 60, 50),
+      ...round(1480, 920, 75, { topo: 80 }),
       // a cerca da horta, aberta a leste e ao sul
       ...rail([420, 1170], [1240, 1170], [1240, 1380]), ...rail([1240, 1540], [1240, 1800], [900, 1800]), ...rail([740, 1800], [420, 1800], [420, 1170]),
       // o curral, com uma porteira aberta a oeste, outra ao norte e outra a leste
       ...rail([1750, 1750], [1750, 1450], [2300, 1450]), ...rail([2460, 1450], [3200, 1450], [3200, 1800]), ...rail([3200, 1960], [3200, 2400], [1750, 2400], [1750, 1910]),
       block(2120, 1560, 220, 60, 70), block(2050, 2200, 130, 100, 110), block(2900, 1650, 130, 100, 110), block(2850, 2200, 130, 100, 110), block(2380, 2120, 130, 100, 110),
       // fora: lenha, carroça e pedras do caminho
-      low([1400, 1400], [1560, 1440], 90), low([1480, 1950], [1600, 1910], 70), low([1420, 560], [1600, 560], 70), block(1700, 1230, 90, 80), low([150, 1120], [270, 1080], 70),
+      low([1400, 1400], [1560, 1440], 90), low([1480, 1950], [1600, 1910], 70), low([1420, 560], [1600, 560], 70), low([150, 1120], [270, 1080], 70),
       ...trunks(trees.map(([x, y, r], i) => ({ x, y, r, turn: (i * 23) % 60, topo: 210 + ((i * 37) % 4) * 20 }))),
     ],
     beiras: [],
+    objetos: [
+      // a casa: a mesa de comer, a de trabalho, as cadeiras e o baú
+      thing('mesa', 480, 620), thing('cadeira', 440, 540), thing('cadeira', 520, 540), thing('cadeira', 480, 700), thing('bau-com-ferragens', 365, 345),
+      thing('mesa', 900, 600, [120, 70, 80]), thing('cadeira', 900, 525), thing('estante', 1065, 400, true),
+      // o caixote do celeiro, os barris encostados nas paredes, o caixote do poço e o da horta
+      thing('caixote', 2450, 600, [70, 70, 60]), thing('barril', 1855, 450), thing('barril', 1855, 520), thing('barril', 1145, 900),
+      thing('caixote', 1620, 960, [70, 60, 50]), thing('caixote', 1700, 1230, [90, 80, 90]),
+    ],
   };
 }
 

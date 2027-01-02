@@ -11,6 +11,24 @@ export const low = (de, ate, espessura = 40) => ({ de, ate, espessura, tapa: tru
 /** Um pilar ou tronco, do chão ao teto. */
 export const pillar = (x, y, size = 60) => ({ de: [x - size / 2, y], ate: [x + size / 2, y], espessura: size, tapa: true });
 
+/** A largura, o comprimento e a altura de costume de cada objeto: as do editor (`centelha_mapas::objects::usual`). */
+const USUAL = {
+  cadeira: [40, 40, 90], mesa: [160, 80, 80], 'mesa-de-carvalho': [200, 100, 80], caixote: [80, 60, 60],
+  'bau-com-ferragens': [100, 60, 60], barril: [60, 60, 90], estante: [100, 40, 180],
+};
+/**
+ * Um objeto do motor (ADR 0019) com o meio em (`x`, `y`). `size`: a largura, o comprimento e a altura, no lugar das de costume; `true`, as
+ * de costume com um quarto de volta. O barril é um octógono.
+ */
+export function thing(tipo, x, y, size = false) {
+  const [a, b, tall] = USUAL[tipo];
+  const [w, h, altura] = Array.isArray(size) ? size : size ? [b, a, tall] : [a, b, tall];
+  const [x0, y0, x1, y1] = [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+  if (tipo !== 'barril') return { tipo, pontos: rect(x0, y0, w, h), altura };
+  const c = Math.floor((w * 29) / 100);
+  return { tipo, pontos: [[x0 + c, y0], [x1 - c, y0], [x1, y0 + c], [x1, y1 - c], [x1 - c, y1], [x0 + c, y1], [x0, y1 - c], [x0, y0 + c]], altura };
+}
+
 /**
  * Um muro reto de `a` a `b` com as aberturas dadas (`em`: a distância do começo; `largura`; `tipo`; `secreta`). Os pedaços terminam no
  * mesmo ponto, no eixo: não sobra fresta.

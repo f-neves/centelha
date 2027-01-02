@@ -129,9 +129,4 @@ impl Drawing {
             Part::Object(i) => i < self.objects.len(),
         }
     }
-
-    /// O que esta versão do editor guarda e mostra, mas ainda não muda: o objeto.
-    pub fn reserved(&self, part: Part) -> bool {
-        matches!(part, Part::Object(_))
-    }
 }

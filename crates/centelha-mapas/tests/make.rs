@@ -9,9 +9,9 @@
 
 mod common;
 
-use centelha_grid::map::{Map, OpeningKind};
+use centelha_grid::map::{Map, ObjectKind, OpeningKind};
 use centelha_mapas::make::{self, COMBAT_NAME, cut};
-use centelha_mapas::{Drawing, DrawnWall, Gap, check, edit, file};
+use centelha_mapas::{Drawing, DrawnWall, Gap, Part, check, edit, file, objects};
 use common::{MAPS, READY, any_drawing, any_guide, any_wall, p, plain, without_problems};
 use proptest::prelude::*;
 
@@ -211,6 +211,37 @@ fn the_ready_maps_raise_no_warning() {
         let (_, d) = make::from_map_text(text).unwrap();
         assert_eq!(check::warnings(&d, check(&d).map.as_ref()), [], "{name}");
     }
+}
+
+/// O editor abre cada mapa pronto com objetos, põe mais um, guarda e volta a ler sem perder nenhum, e sabe a medida de todos. Na
+/// Taverna todos têm a de costume.
+#[test]
+fn the_ready_objects_last_in_the_editor() {
+    let furnished = MAPS.iter().take(READY).filter(|m| m.1.contains("objetos"));
+    let mut maps = 0;
+    for (name, text) in furnished {
+        let map = Map::from_json(text).unwrap();
+        let (_, mut d) = make::from_map_text(text).unwrap();
+        assert!(
+            !d.objects.is_empty() && d.objects == map.objects(),
+            "{name}"
+        );
+        for o in &d.objects {
+            let ((w, h, height), size) = (objects::usual(o.kind), objects::size(o).unwrap());
+            let usual = o.height == height && (size == (w, h) || size == (h, w));
+            assert!(usual || *name != "taverna", "{o:?}");
+        }
+        let count = d.objects.len();
+        let added = objects::put(&mut d, ObjectKind::Chair, false, p(60, 60)).unwrap();
+        assert_eq!(added, Part::Object(count));
+        let opened = file::read(&file::write(&d, None)).unwrap();
+        assert!(!opened.locked && opened.drawing == d, "{name}");
+        let saved = Map::from_json(&make::combat_text(&opened.drawing).unwrap()).unwrap();
+        assert_eq!(saved.objects()[..count], *map.objects(), "{name}");
+        assert_eq!((saved.version(), saved.objects().len()), (6, count + 1));
+        maps += 1;
+    }
+    assert_eq!(maps, 6);
 }
 
 /// O que o editor mostra como sendo do grupo é o que o servidor manda a ele, e a porta secreta bem posta não muda nada ali: com

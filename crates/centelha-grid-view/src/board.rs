@@ -30,7 +30,7 @@ use centelha_engine::fall::{
 use centelha_grid::geometry::{
     Dir, Point, Shape, Side, attack_side, length_millis, point_in_polygon,
 };
-use centelha_grid::ground::{ClimbRefusal, Ground, JumpDown, Steps, Support};
+use centelha_grid::ground::{ClimbRefusal, Ground, GroundLevel, JumpDown, Slope, Steps, Support};
 use centelha_grid::known::KnownFloor;
 use centelha_grid::low::LOW_CM;
 use centelha_grid::path::{Blocker, PathRefusal, Wall, check_path};
@@ -307,10 +307,15 @@ impl Walker {
     }
 }
 
-/// De onde a onde, em frações do trecho, o corpo de raio `radius` fica por cima do muro `w`, que ele toca no trecho.
-fn over((a, b): (Point, Point), w: &Wall, radius: i32) -> (f64, f64) {
+/// De onde a onde, em milésimos de cm andados no trecho, o corpo de raio `radius` fica por cima do muro `w`, que ele toca no trecho.
+///
+/// Como no motor, a entrada desce ao milésimo inteiro e a saída sobe: a cadeira que acaba no milésimo em que a outra começa conta à
+/// parte, e a que acaba entre dois milésimos conta junto.
+fn over(leg: (Point, Point), w: &Wall, radius: i32) -> (u64, u64) {
+    /// A sobra da conta em ponto flutuante, que não muda o milésimo.
+    const SLIP: f64 = 1e-5;
     let xy = |p: Point| (f64::from(p.x()), f64::from(p.y()));
-    let (a, b, c, d) = (xy(a), xy(b), xy(w.a()), xy(w.b()));
+    let (a, b, c, d) = (xy(leg.0), xy(leg.1), xy(w.a()), xy(w.b()));
     let (wx, wy) = (d.0 - c.0, d.1 - c.1);
     let long = (wx * wx + wy * wy).max(1e-9);
     let off = |t: f64| {
@@ -345,7 +350,59 @@ fn over((a, b): (Point, Point), w: &Wall, radius: i32) -> (f64, f64) {
         }
         out
     };
-    (edge(0.0), edge(1.0))
+    let full = length(&[leg.0, leg.1]) as f64;
+    let (enter, leave) = (edge(0.0) * full, edge(1.0) * full);
+    (
+        libm::floor(enter + SLIP) as u64,
+        libm::ceil(leave - SLIP) as u64,
+    )
+}
+
+/// A altura do chão a `walked` milésimos do começo do trecho, no ponto exato, como no motor: na beira de um piso, o centímetro
+/// arredondado já pode ser do outro lado.
+pub(crate) fn floor_along(ground: &Ground, (a, b): (Point, Point), walked: u64) -> i32 {
+    // tudo multiplicado pelo comprimento do trecho
+    let d = i128::from(length(&[a, b]).max(1));
+    let on = |p: i32, q: i32| i128::from(p) * d + i128::from(q - p) * i128::from(walked);
+    let (px, py) = (on(a.x(), b.x()), on(a.y(), b.y()));
+    let from = |p: Point| (px - i128::from(p.x()) * d, py - i128::from(p.y()) * d);
+    // borda incluída
+    let holds = |polygon: &[Point]| {
+        let mut inside = false;
+        for (&c, &e) in polygon.iter().zip(polygon.iter().cycle().skip(1)) {
+            let ((cx, cy), (ex, ey)) = (from(c), from(e));
+            let o = cx * ey - cy * ex;
+            if o == 0 && cx * ex <= 0 && cy * ey <= 0 {
+                return true;
+            }
+            if (cy >= 0 && ey < 0 && o > 0) || (ey >= 0 && cy < 0 && o < 0) {
+                inside = !inside;
+            }
+        }
+        inside
+    };
+    let level = ground.levels().iter().rev().find(|l| holds(l.polygon()));
+    let z = match level.map(GroundLevel::slope) {
+        None => 0,
+        Some(Slope::Flat(z)) => i128::from(z),
+        Some(Slope::Plane(p)) => {
+            let [x, y, c, by] = [p.a, p.b, p.c, p.d].map(i128::from);
+            (x * px + y * py + c * d).div_euclid(by.max(1) * d)
+        }
+        Some(Slope::Ramp {
+            from: foot,
+            z_from,
+            to,
+            z_to,
+        }) => {
+            let (vx, vy) = (i128::from(to.x() - foot.x()), i128::from(to.y() - foot.y()));
+            let (x, y) = from(foot);
+            let den = ((vx * vx + vy * vy) * d).max(1);
+            let num = (x * vx + y * vy).clamp(0, den);
+            i128::from(z_from) + (i128::from(z_to - z_from) * num).div_euclid(den)
+        }
+    };
+    i32::try_from(z).unwrap_or(0)
 }
 
 /// O muro com a base e o topo, se o mapa os diz.
@@ -595,7 +652,7 @@ impl Board {
     }
 
     /// O que a tela diz que o caminho `points` custa à peça `mover`, sem busca.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "mestre"))]
     pub(crate) fn price(&self, scene: &Scene, mover: usize, points: &[Point]) -> Option<u64> {
         let body = Walker::of(&scene.pieces[mover]);
         let paid = self.check(points, &self.tokens(scene, mover), body);
@@ -676,16 +733,14 @@ impl Board {
         for (segment, leg) in (0_u32..).zip(points.windows(2)) {
             let (a, b) = (leg[0], leg[1]);
             let low = &self.swarm_walls().low;
-            let mut met: Vec<((f64, f64), i32, u32)> = low
+            let mut met: Vec<((u64, u64), i32, u32)> = low
                 .iter()
                 .filter(|(_, w)| check_path(radius, leg, &[*w], &[], &[]).is_err())
                 .filter_map(|(i, w)| Some((over((a, b), w, radius), w.heights()?.1, *i)))
                 .collect();
-            met.sort_by(|p, q| p.0.0.total_cmp(&q.0.0));
-            let floor = |t: f64| {
-                let on = |p: i32, q: i32| p + libm::round(f64::from(q - p) * t) as i32;
-                self.floor_at(Point::new(on(a.x(), b.x()), on(a.y(), b.y())).unwrap_or(a))
-            };
+            met.sort_unstable();
+            let ground = self.ground.as_ref();
+            let floor = |walked: u64| ground.map_or(0, |g| floor_along(g, (a, b), walked));
             let mut next = met.into_iter().peekable();
             while let Some(((enter, mut leave), mut top, i)) = next.next() {
                 while let Some(((_, end), t, _)) = next.next_if(|n| n.0.0 < leave) {

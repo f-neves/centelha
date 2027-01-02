@@ -2,6 +2,7 @@
 //
 //   desenhar   uma sala com porta pelo ponteiro, o quadro da porta, o teclado, desfazer; salvar com Ctrl+S e reabrir igual;
 //   alturas    nível, rampa, beira e porta secreta, e o mapa como o grupo o recebe;
+//   objetos    pôr, girar antes e depois, trocar o tipo e a medida, mover, copiar e apagar;
 //   o banco    a resposta perdida se pede de novo antes do texto novo; outra aba não se grava por cima, e dá para guardar como
 //              outro mapa; a sessão vencida e o mapa apagado deixam o desenho na tela;
 //   sair       com mudança por salvar, o navegador pergunta; sem mudança, não;
@@ -202,13 +203,42 @@ export async function checkEditor({ ctx, open, ev, ready, dialogOpen, press, pro
   const slopes = high.regioes.map((r) => r.altura ?? r.rampa).filter(Boolean);
   if (JSON.stringify(slopes) !== JSON.stringify([-150, { de: [1900, 250, 0], ate: [1500, 250, -150] }]) || high.beiras.length !== 1 || high.muros[0].aberturas[0].secreta !== true) problem(`os níveis salvos: ${JSON.stringify([slopes, high.beiras, high.muros[0]])}`);
 
+  // os objetos: o tipo se escolhe ao lado, e cada clique põe um
+  await tool(page, 'objeto');
+  if ((await title(page)) !== 'Objeto novo') problem(`com o objeto na mão, o quadro diz ${await title(page)}`);
+  await click(page, 1600, 900);
+  await key(page, 'g');
+  await set(page, 'objeto-novo', 'barril');
+  await click(page, 1800, 900);
+  // a tecla não troca o tipo que já está na mão
+  await key(page, 'o');
+  if ((await ev(page, "document.querySelector('[data-campo=\"objeto-novo\"]').value")) !== 'barril') problem('a tecla do objeto trocou o tipo escolhido');
+  await set(page, 'objeto-novo', 'mesa-de-carvalho');
+  await click(page, 1600, 1200);
+  await tool(page, 'escolher');
+  await drag(page, [1600, 900], [1600, 1000]);
+  if ((await title(page)) !== 'Mesa') problem(`com a mesa escolhida, o quadro diz ${await title(page)}`);
+  await set(page, 'comprimento', '1,2');
+  await key(page, 'd', 2);
+  await key(page, 'Delete');
+  await click(page, 1800, 900);
+  await set(page, 'tipo', 'caixote');
+  await act(page, 'girar');
+  await shot(page, 'editor-objetos');
+  await act(page, 'salvar');
+  await says(page, 'Mapa salvo.');
+  const box = (o) => [o.tipo, ...[0, 1].map((k) => o.pontos.map((q) => q[k])).flatMap((v) => [Math.min(...v), Math.max(...v)]), o.altura];
+  const things = JSON.stringify(now(copy.id).objetos.map(box));
+  const wanted = JSON.stringify([['mesa', 1520, 1680, 940, 1060, 80], ['caixote', 1770, 1830, 860, 940, 60], ['mesa-de-carvalho', 1550, 1650, 1100, 1300, 80]]);
+  if (things !== wanted) problem(`os objetos salvos: ${things}`);
+
   // o combate: salva antes, e o texto que vai não traz o nome
   await tool(page, 'piso');
   await drag(page, [400, 1200], [600, 1400]);
   await act(page, 'combate');
   await says(page, 'Combate aberto: Campo (cópia). Os jogadores ainda não o veem na lista deles.');
   const fight = bodies('grid_guardar_mapa').at(-1);
-  if (now(copy.id).regioes.length !== JSON.parse(fight.p_texto).regioes.length || fight.p_texto.includes('Campo')) problem(`o mapa do combate: ${JSON.stringify(fight).slice(0, 300)}`);
+  if (now(copy.id).regioes.length !== JSON.parse(fight.p_texto).regioes.length || fight.p_texto.includes('Campo') || JSON.parse(fight.p_texto).objetos?.length !== 3) problem(`o mapa do combate: ${JSON.stringify(fight).slice(0, 300)}`);
 
   // a sessão que vence e o mapa apagado noutra aba: o desenho continua aqui
   await drag(other, [400, 100], [600, 300]);
