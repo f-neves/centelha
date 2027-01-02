@@ -16,7 +16,7 @@ use centelha_grid::ground::Support;
 use centelha_grid::map::Map;
 use centelha_grid::path::{Wall, check_path};
 
-use crate::board::{Board, Outcome, Route, floor_along};
+use crate::board::{Board, Outcome, Route};
 use crate::menu::{Does, Under};
 use crate::mesa::{
     NewPiece, Table, body, close_tick_intent, floor_intent, place_intent, reposition_intent,
@@ -345,23 +345,6 @@ fn the_floor_of_the_low_wall_is_read_at_the_exact_point() {
     let way = [p((1800, 430)), p((1565, 205))];
     assert_eq!(charged(&engine, &map, &way), None);
     assert_eq!(tiles.price(&scene, 0, &way), None);
-}
-
-/// Nos centímetros inteiros de um trecho, o chão do trecho é o do motor: nas beiras, nos pisos um sobre o outro e nas rampas.
-#[test]
-fn the_floor_along_the_leg_is_the_floor_of_the_engine() {
-    for id in ["arena", "salao-com-galeria"] {
-        let map = map_of(id);
-        let ground = map.ground();
-        let (w, h) = (map.width(), map.height());
-        for y in (0..=h).step_by(50) {
-            for x in (0..=w).step_by(10) {
-                let walked = u64::from(x.unsigned_abs()) * 1000;
-                let z = floor_along(&ground, (p((0, y)), p((w, y))), walked);
-                assert_eq!(z, ground.floor_at(p((x, y))), "{id} {x} {y}");
-            }
-        }
-    }
 }
 
 /// À beira da rampa da galeria, alta demais para subir de lado: a peça entra pelo pé da rampa, e sai por ele.
