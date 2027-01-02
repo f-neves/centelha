@@ -1,6 +1,6 @@
 # 0025 · A perseguição que contorna
 
-Data: 02/01/2027. Estado: proposto. Nada disto entra no código antes da 25ª publicação.
+Data: 02/01/2027. Estado: aceito. A fatia 1 está feita; as outras não entram no código antes da 25ª publicação.
 
 ## Contexto
 
@@ -48,7 +48,7 @@ Ensaio no ramo `frontend/181-ensaio`, em WebAssembly com `opt-level = "z"`, no N
 1. Buscar só quando a reta está barrada.
 2. Células de 20 cm na perseguição, com o ponto de mais folga guardado nos vãos estreitos. O clique da tela continua com 10.
 3. Três ou mais do mesmo lado e corpo, atrás do mesmo alvo, fazem uma busca só, do alvo para fora.
-4. **Um limite de células por Tick,** medido na fatia 2 para a busca não passar de 250 ms. Com 1.024 peças, cada uma atrás de outra, ela levou até 1,6 s. Quem fica de fora vai em reta naquele Tick, e a vez roda com o número do Tick.
+4. **Um limite de células por Tick,** medido na fatia 2 para a busca não passar de 250 ms. Com 1.024 peças, cada uma atrás de outra, ela levou até 1,6 s. Quem fica de fora **espera no lugar naquele Tick**, com a ordem viva e sem contar como barrado. Não vai em reta: a reta dele está barrada, e ele entraria num beco para voltar no Tick seguinte, sem fim. Parado, não perde o que já andou. A fila de cada grupo da seção 4 começa, a cada Tick, na peça seguinte, e a primeira de cada um é sempre atendida: a vez de todos chega.
 
 **Não se guarda o caminho entre Ticks.** Entraria no estado, no hash e nos eventos, e o alvo anda: teria de se refazer do mesmo jeito.
 
@@ -76,7 +76,7 @@ Sim, o desvio conta. Por isso **a peça só desvia do que pode saber**:
 3. **O limite por Tick atende primeiro as peças do grupo, depois as que ele vê, e por último as outras.** Num limite comum, uma multidão escondida mudaria o caminho de quem está à vista.
 4. Perdido o alvo de vista, vale a marca de hoje, em reta. O grupo viu o lugar, então a reta costuma estar livre.
 
-**Resíduo:** a criatura à vista que desvia de uma porta ou de um buraco que o grupo não viu conta que há algo ali. É o que o caminho traçado pelo Mestre já conta hoje (pergunta 1).
+**Resíduo:** a criatura à vista que desvia de uma porta ou de um buraco que o grupo não viu conta que há algo ali. É o que o caminho traçado pelo Mestre já conta hoje (decisão 1).
 
 ### 5. Quem é segurado
 
@@ -102,12 +102,15 @@ A 4 só vai ao ar depois da 3: antes dela, a ordem simples iria em reta. A fatia
 - Os combates das referências: os mesmos bytes e hashes ao refazer. O mesmo Tick, por hash, em nativo e em WebAssembly.
 - Com o alvo parado, o que falta do caminho nunca aumenta de um Tick para o outro.
 - Dois mundos, com igualdade exata na vista: cada linha da tabela do item 4, e uma multidão escondida perseguindo, com o limite estourado.
+- O beco com o limite tão baixo que só uma peça é atendida por Tick: o que falta do caminho de cada uma nunca aumenta, e todas chegam.
 - A peça que cabe justa num vão o atravessa com a célula de 20 cm.
 - O fechamento inteiro, com 200 perseguidores e com 1.024 peças, dentro dos 600 ms.
 
-## Perguntas ao autor, com a recomendação
+## Decisões de regra
 
-1. **A criatura do Mestre desvia do que o grupo ainda não viu?** Da porta e do buraco, sim: ela conhece o lugar. De uma peça escondida, não, para não a denunciar.
-2. **Quem persegue abre a porta fechada no caminho?** Não. Dá a volta ou para. Abrir continua sendo uma ordem.
-3. **Quem não acha caminho faz o quê?** Vai em reta até onde der, como hoje.
-4. **O aliado do Mestre que mostra as intenções sabe só o que o grupo sabe?** Sim. O grupo vê a ordem dele.
+Pela recomendação de cada pergunta, que mantém o que o jogo já faz. O autor pode mudar.
+
+1. **A criatura do Mestre desvia do que o grupo ainda não viu:** da porta e do buraco, sim, porque conhece o lugar. De uma peça escondida, não, para não a denunciar.
+2. **Quem persegue não abre a porta fechada no caminho.** Dá a volta ou para. Abrir continua sendo uma ordem.
+3. **Quem não acha caminho** vai em reta até onde der, como hoje.
+4. **O aliado do Mestre que mostra as intenções** sabe só o que o grupo sabe. O grupo vê a ordem dele.
