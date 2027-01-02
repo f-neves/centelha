@@ -1165,7 +1165,7 @@ impl App {
     fn pick_at(&self, e: &PointerEvent) -> Option<Hit> {
         let (x, y) = self.ndc(e);
         let ray = self.cam.ray(x, y)?;
-        pick(&self.scene, &ray, self.cam.right())
+        pick(&self.scene, &ray, self.cam.sight())
     }
 
     fn hover(&mut self, piece: Option<usize>) {

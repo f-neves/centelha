@@ -21,11 +21,10 @@ fn in_sight(cam: &Camera, scene: &Scene, i: usize) -> bool {
     let Some(p) = scene.pieces.get(i) else {
         return false;
     };
-    let middle = p.pos + Vec3::new(0.0, p.height * 0.5, 0.0);
-    cam.project(middle)
+    cam.project(p.middle(cam.sight()))
         .filter(|(x, y)| x.abs() < EDGE && y.abs() < EDGE)
         .and_then(|(x, y)| cam.ray(x, y))
-        .and_then(|ray| pick(scene, &ray, cam.right()))
+        .and_then(|ray| pick(scene, &ray, cam.sight()))
         == Some(Hit::Piece(i))
 }
 

@@ -18,8 +18,8 @@ use crate::camera::Camera;
 use crate::mesh::{self, Bytes};
 use crate::scene::{AreaShape, FRAME, Scene};
 
-/// O tamanho do bloco `Cena`, em bytes: a matriz, três `vec4` e os quatro do chão do lugar.
-const CENA: usize = 64 + 7 * 16;
+/// O tamanho do bloco `Cena`, em bytes: a matriz, três `vec4`, os quatro do chão do lugar e o olho.
+const CENA: usize = 64 + 8 * 16;
 
 /// `COMPLETION_STATUS_KHR` do `KHR_parallel_shader_compile` (registro da Khronos).
 const COMPLETION_STATUS_KHR: u32 = 0x91B1;
@@ -210,8 +210,12 @@ fn instanced(
     attribs(gl, &[(0, 2, 0)], 8, 0);
     let buf = gl.create_buffer().ok_or_else(|| err("sem buffer"))?;
     gl.bind_buffer(G::ARRAY_BUFFER, Some(&buf));
-    gl.buffer_data_with_i32(G::ARRAY_BUFFER, (capacity * 32) as i32, G::DYNAMIC_DRAW);
-    attribs(gl, list, 32, 1);
+    gl.buffer_data_with_i32(
+        G::ARRAY_BUFFER,
+        (capacity * mesh::INSTANCE) as i32,
+        G::DYNAMIC_DRAW,
+    );
+    attribs(gl, list, mesh::INSTANCE as i32, 1);
     Ok(Mesh { vao, buf, count: 0 })
 }
 
@@ -302,15 +306,15 @@ impl Renderer {
             count: nw,
         };
         let card_quad = quad(gl, [-0.5, 0.0, 0.5, 0.0, -0.5, 1.0, 0.5, 1.0])?;
-        let card_attrs = [(1, 3, 0), (2, 2, 12), (3, 3, 20)];
+        let card_attrs = [(1, 3, 0), (2, 2, 12), (3, 3, 20), (4, 4, 32)];
         let cards = instanced(gl, &card_quad, MAX_PIECES, &card_attrs)?;
         let outline = instanced(gl, &card_quad, 2, &card_attrs)?;
         let ring_quad = quad(gl, [-1.0, -1.0, 1.0, -1.0, -1.0, 1.0, 1.0, 1.0])?;
         let rings = instanced(
             gl,
             &ring_quad,
-            MAX_PIECES,
-            &[(1, 3, 0), (2, 3, 12), (3, 2, 24)],
+            MAX_PIECES * mesh::RINGS,
+            &[(1, 3, 0), (2, 3, 12), (3, 2, 24), (4, 4, 32)],
         )?;
         let (lb, nl) = mesh::path(&scene.path, &[], 0.12);
         let vao = new_vao(gl)?;
@@ -322,8 +326,12 @@ impl Renderer {
             count: nl,
         };
         gl.bind_vertex_array(None);
-        bytes_buf +=
-            (fb.len() + wb.len() + lb.len() + CENA + 64 + (MAX_PIECES * 2 + 2) * 32) as f64;
+        bytes_buf += (fb.len()
+            + wb.len()
+            + lb.len()
+            + CENA
+            + 64
+            + (MAX_PIECES * (1 + mesh::RINGS) + 2) * mesh::INSTANCE) as f64;
 
         // O mapa começa num pixel só (sem textura incompleta nem aviso no console) até a imagem chegar.
         gl.active_texture(G::TEXTURE0);
@@ -557,15 +565,15 @@ impl Renderer {
         let cards = mesh::cards(scene, &|l| ready.get(l as usize).copied().unwrap_or(false));
         gl.bind_buffer(G::ARRAY_BUFFER, Some(&self.cards.buf));
         gl.buffer_sub_data_with_i32_and_u8_array(G::ARRAY_BUFFER, 0, &cards.0);
-        self.cards.count = (cards.len() / 32) as i32;
+        self.cards.count = (cards.len() / mesh::INSTANCE) as i32;
         let outline = mesh::outlines(scene);
         gl.bind_buffer(G::ARRAY_BUFFER, Some(&self.outline.buf));
         gl.buffer_sub_data_with_i32_and_u8_array(G::ARRAY_BUFFER, 0, &outline.0);
-        self.outline.count = (outline.len() / 32) as i32;
+        self.outline.count = (outline.len() / mesh::INSTANCE) as i32;
         let rings = mesh::rings(scene, mark, bands);
         gl.bind_buffer(G::ARRAY_BUFFER, Some(&self.rings.buf));
         gl.buffer_sub_data_with_i32_and_u8_array(G::ARRAY_BUFFER, 0, &rings.0);
-        self.rings.count = (rings.len() / 32) as i32;
+        self.rings.count = (rings.len() / mesh::INSTANCE) as i32;
     }
 
     /// A ilustração da camada já aparece nos cartões.
@@ -792,6 +800,7 @@ impl Renderer {
         for v in self.soil {
             ubo.f(v);
         }
+        ubo.v3(cam.eye()).f(0.0);
         g.c().bind_buffer(G::UNIFORM_BUFFER, Some(&self.ubo));
         g.c()
             .buffer_sub_data_with_i32_and_u8_array(G::UNIFORM_BUFFER, 0, &ubo.0);

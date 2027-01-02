@@ -1,12 +1,13 @@
 //! O clique por raio, em Rust (pesquisa 13, §5): sem `readPixels`, síncrono, testável sem navegador.
 //!
-//! O raio sai da câmera pelo ponto da tela e acerta, do mais perto para o mais longe, um cartão (plano vertical
-//! que passa pelo pé, de frente para a câmera), um muro (caixa) ou o chão (o plano de cada região). O muro só
+//! O raio sai da câmera pelo ponto da tela e acerta, do mais perto para o mais longe, um cartão (o plano dele,
+//! que passa pelo pé), um muro (caixa) ou o chão (o plano de cada região). O muro só
 //! barra: clicar nele não escolhe nada atrás. O ponto do chão sai em centímetros inteiros, que é o que o motor
 //! recebe nas próximas fatias.
 
 use crate::camera::Ray;
 use crate::math::Vec3;
+use crate::perch::{Card, Eye};
 use crate::scene::{Region, Scene, Thing, Wall};
 
 /// O que o raio acertou primeiro.
@@ -23,19 +24,19 @@ pub enum Hit {
     Floor { x_cm: i32, z_cm: i32, y: f32 },
 }
 
-/// A distância ao longo do raio até o cartão em pé da peça, se acertar dentro dele.
-pub fn ray_card(ray: &Ray, foot: Vec3, width: f32, height: f32, right: Vec3) -> Option<f32> {
-    let n = Vec3::new(-right.z, 0.0, right.x);
+/// A distância ao longo do raio até o cartão da peça, se acertar dentro dele.
+pub fn ray_card(ray: &Ray, card: Card, width: f32, height: f32) -> Option<f32> {
+    let n = card.right.cross(card.up);
     let denom = ray.dir.dot(n);
     if denom.abs() < 1e-6 {
         return None;
     }
-    let t = (foot - ray.origin).dot(n) / denom;
+    let t = (card.base - ray.origin).dot(n) / denom;
     if t <= 0.0 {
         return None;
     }
-    let h = ray.at(t) - foot;
-    let (x, y) = (h.dot(right), h.y);
+    let h = ray.at(t) - card.base;
+    let (x, y) = (h.dot(card.right), h.dot(card.up));
     (x.abs() <= width * 0.5 && (0.0..=height).contains(&y)).then_some(t)
 }
 
@@ -146,8 +147,8 @@ pub fn to_cm(m: f32) -> Option<i32> {
     (cm.abs() <= CM_LIMIT as f32).then_some(cm as i32)
 }
 
-/// O que o raio acerta primeiro na cena. `right` é a direita da câmera (o giro dos cartões).
-pub fn pick(scene: &Scene, ray: &Ray, right: Vec3) -> Option<Hit> {
+/// O que o raio acerta primeiro na cena. `eye` é de onde se olha (o giro dos cartões).
+pub fn pick(scene: &Scene, ray: &Ray, eye: Eye) -> Option<Hit> {
     let mut best: Option<(f32, Hit)> = None;
     let mut take = |t: Option<f32>, hit: Hit| {
         if let Some(t) = t
@@ -157,10 +158,7 @@ pub fn pick(scene: &Scene, ray: &Ray, right: Vec3) -> Option<Hit> {
         }
     };
     for (i, p) in scene.pieces.iter().enumerate() {
-        take(
-            ray_card(ray, p.pos, p.width, p.height, right),
-            Hit::Piece(i),
-        );
+        take(ray_card(ray, p.card(eye), p.width, p.height), Hit::Piece(i));
     }
     for i in 0..scene.walls.len() {
         if let Some(w) = scene.drawn_wall(i) {
@@ -212,7 +210,7 @@ mod tests {
             let mid = p.pos + Vec3::new(0.0, p.height * 0.5, 0.0);
             let c = camera_on(mid);
             let r = c.ray(0.0, 0.0);
-            let hit = r.and_then(|r| pick(&s, &r, c.right()));
+            let hit = r.and_then(|r| pick(&s, &r, c.sight()));
             // Outra peça ou um muro podem ficar na frente; mas, se o centro acerta uma peça, é esta.
             if let Some(Hit::Piece(j)) = hit {
                 assert_eq!(i, j, "o centro da tela sobre a peça {i} escolheu a {j}");
@@ -221,7 +219,7 @@ mod tests {
         // A primeira peça, no meio da sala, é vista de cima sem nada na frente.
         let p = &s.pieces[0];
         let c = camera_on(p.pos + Vec3::new(0.0, p.height * 0.5, 0.0));
-        let hit = c.ray(0.0, 0.0).and_then(|r| pick(&s, &r, c.right()));
+        let hit = c.ray(0.0, 0.0).and_then(|r| pick(&s, &r, c.sight()));
         assert_eq!(hit, Some(Hit::Piece(0)));
     }
 
@@ -232,7 +230,7 @@ mod tests {
         s.pieces.clear();
         let target = Vec3::new(16.5, height_at(&s.regions, 16.5, 6.0), 6.0);
         let c = camera_on(target);
-        let hit = c.ray(0.0, 0.0).and_then(|r| pick(&s, &r, c.right()));
+        let hit = c.ray(0.0, 0.0).and_then(|r| pick(&s, &r, c.sight()));
         let Some(Hit::Floor { x_cm, z_cm, y }) = hit else {
             return assert!(matches!(hit, Some(Hit::Floor { .. })), "{hit:?}");
         };

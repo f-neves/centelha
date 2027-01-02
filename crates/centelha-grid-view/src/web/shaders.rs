@@ -12,6 +12,7 @@ layout(std140) uniform Cena {
   vec4 u_map;
   vec4 u_card;
   vec4 u_soil[4];
+  vec4 u_eye;
 };
 uniform sampler2D u_fog;
 // no combate do jogador (u_map.w), só o chão escurece: as paredes e as portas ficam à vista
@@ -134,12 +135,14 @@ void main() {
 }
 ";
 
-/// O cartão em pé, que gira só no eixo vertical. `u_grow` abre o quadrilátero para o contorno.
+/// O cartão em pé, que gira só no eixo vertical; o de quem está na parede ou no teto sai dali (`i_out`) e gira em volta do corpo,
+/// pela conta de [`crate::perch::Perch`]. `u_grow` abre o quadrilátero para o contorno.
 pub(crate) const CARD_VS: &str = "
 layout(location = 0) in vec2 a_c;
 layout(location = 1) in vec3 i_pos;
 layout(location = 2) in vec2 i_size;
 layout(location = 3) in vec3 i_lsr;
+layout(location = 4) in vec4 i_out;
 uniform float u_grow;
 out vec2 v_l;
 out vec2 v_size;
@@ -150,7 +153,16 @@ flat out float v_out;
 void main() {
   vec2 size = i_size + vec2(2.0 * u_grow);
   vec3 r = vec3(u_right.x, 0.0, u_right.z);
-  vec3 p = i_pos + r * (a_c.x * size.x) + vec3(0.0, a_c.y * size.y - u_grow, 0.0);
+  vec3 base = i_pos;
+  vec3 up = vec3(0.0, 1.0, 0.0);
+  if (dot(i_out.xyz, i_out.xyz) > 0.5) {
+    up = i_out.xyz;
+    vec3 side = cross(up, u_eye.xyz - i_pos);
+    float len = length(side);
+    if (len > 0.01) r = side / len;
+    base.y = max(base.y, i_out.w + 0.5 * i_size.x * abs(r.y));
+  }
+  vec3 p = base + r * (a_c.x * size.x) + up * (a_c.y * size.y - u_grow);
   v_l = vec2((a_c.x + 0.5) * size.x - u_grow, a_c.y * size.y - u_grow);
   v_size = i_size;
   // o estado da desmaiada vem somado de 8, e o da escondida, de 4
@@ -158,7 +170,7 @@ void main() {
   float st = i_lsr.y - 8.0 * v_out;
   v_hid = step(3.5, st);
   v_lsr = vec3(i_lsr.x, st - 4.0 * v_hid, i_lsr.z);
-  v_fog = max(fogv(i_pos.xz), 0.3);
+  v_fog = max(fogv(i_pos.xz + i_out.xz * 0.25), 0.3);
   gl_Position = u_vp * vec4(p, 1.0);
 }
 ";
@@ -256,12 +268,15 @@ void main() {
 ";
 
 /// O anel com a sombra: um quadrilátero deitado por peça, inclinado como a rampa. `i_fs` é a frente (x, z) com
-/// comprimento 1 e o estado; o raio do anel vem de `u_card.y`.
+/// comprimento 1 e o estado; o raio do anel vem de `u_card.y`. Na parede e no teto
+/// (`i_out` de comprimento 1) ele fica no plano do apoio. O estado 128 é só a sombra de quem está lá, no chão, e o 129, o fio até
+/// ela, da altura que vem em `i_out.y`.
 pub(crate) const RING_VS: &str = "
 layout(location = 0) in vec2 a_c;
 layout(location = 1) in vec3 i_pos;
 layout(location = 2) in vec3 i_fs;
 layout(location = 3) in vec2 i_slope;
+layout(location = 4) in vec4 i_out;
 out vec2 v_uv;
 flat out vec2 v_face;
 flat out float v_state;
@@ -271,6 +286,14 @@ void main() {
   v_face = i_fs.xy;
   v_state = i_fs.z;
   vec3 p = i_pos + vec3(off.x, dot(off, i_slope) + 0.03, off.y);
+  if (i_fs.z > 128.5) {
+    v_uv = vec2(a_c.x, (a_c.y * 0.5 + 0.5) * i_out.y);
+    p = i_pos + vec3(u_right.x, 0.0, u_right.z) * (a_c.x * 0.02) + vec3(0.0, v_uv.y, 0.0);
+  } else if (i_out.y < -0.5) {
+    p = i_pos + vec3(off.x, -0.03, off.y);
+  } else if (dot(i_out.xz, i_out.xz) > 0.5) {
+    p = i_pos + vec3(-i_out.z, 0.0, i_out.x) * off.x + vec3(0.0, off.y, 0.0) + i_out.xyz * 0.03;
+  }
   gl_Position = u_vp * vec4(p, 1.0);
 }
 ";
@@ -286,8 +309,23 @@ flat in vec2 v_face;
 flat in float v_state;
 out vec4 o;
 void main() {
+  // o fio de quem está na parede ou no teto, tracejado de 25 em 25 cm
+  if (v_state > 128.5) {
+    if (fract(v_uv.y * 4.0) > 0.6) discard;
+    o = vec4(0.98, 0.93, 0.70, 0.85);
+    return;
+  }
   float r = length(v_uv);
   if (r > 1.3) discard;
+  // e a sombra dele, com a borda tracejada
+  if (v_state > 127.5) {
+    float rim = smoothstep(0.90, 0.94, r) * (1.0 - smoothstep(0.98, 1.02, r)) * step(0.4, fract(atan(v_uv.y, v_uv.x) * 1.9098593));
+    float dark = 0.5 * (1.0 - smoothstep(0.5, 1.0, r));
+    float a = max(rim * 0.85, dark);
+    if (a <= 0.003) discard;
+    o = vec4(vec3(0.98, 0.93, 0.70) * rim, a);
+    return;
+  }
   float shadow = 0.38 * (1.0 - smoothstep(0.25, 1.15, r));
   float hid = step(63.5, v_state);
   float all = v_state - 64.0 * hid;
