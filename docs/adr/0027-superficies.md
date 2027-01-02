@@ -76,6 +76,22 @@ No fechar do Tick, o óleo encostado num quadro em chamas pega fogo, até 1 m po
 
 O fogo não ilumina, não faz fumaça e não tapa a visão. Escuro e luz vêm depois do editor de mapas.
 
+**O que vem da ficha:**
+
+1. **Imune ao fogo não pega "Em chamas".** Vale a ficha de hoje, em `elementos.imunidades`, com o tipo `fogo`: são 29 criaturas. Não há marca nova. A resistência não conta aqui.
+2. **Quem ignora terreno difícil** leva uma marca nova na ficha, que diz em qual: `todo`, `pantano` ou `gelo`. Hoje só o texto das habilidades o diz:
+
+| Criatura | Marca | O que a ficha diz |
+|---|---|---|
+| marilith | `todo` | desliza sem perder deslocamento em terreno difícil |
+| boggard | `pantano` | a lama, a água rasa e a vegetação do pântano não o atrasam |
+| dragão-branco-jovem | `gelo` | anda, corre e luta no gelo e na neve sem penalidade e sem cair |
+
+   - `gelo` tira o passo pela metade e também o teste. `todo` e `pantano` tiram só o passo: a ficha não fala em cair.
+   - `pantano` só age quando o terreno difícil disser de que tipo é, o que o mapa ainda não faz. Até lá, o Mestre julga.
+   - A boca-tagarela não leva a marca: só ignora a lama que ela mesma faz. O buscador, que anda sobre a água, e a pixie, que voa, também não: são outros casos.
+   - Um teste acusa a ficha que fala em ignorar terreno difícil e não tem a marca, nem está nessas exceções.
+
 ### 6. O segredo (ADR 0018)
 
 1. **A vista leva só os quadros que o grupo vê,** e os lembrados como estavam da última vez. Não diz quantos há, nem os Ticks que faltam.
@@ -143,3 +159,5 @@ A página nova funciona com a função antiga: só oferece pintar quando a funç
 2. **Investir conta como correr nesse teste?** Sim, como na descida íngreme.
 3. **Com que velocidade o fogo anda pelo óleo?** 1 m por Tick.
 4. **Qual é o dano definitivo do fogo, e a Absorção desconta?** Sem pressa: só trava a fatia 5. Até lá, 3 direto.
+5. **Quem mais anda no gelo sem penalidade e sem cair?** Lobo-do-inverno, yeti, linnorm-do-gelo, golem-de-gelo, gigante-do-gelo, diabo-de-gelo e urso-polar. Hoje a ficha deles não diz nada.
+6. **O gelo do sopro do dragão-branco-jovem derruba também quem só anda?** Sim, como exceção dele, só no Tick seguinte ao sopro: a ficha pede Equilíbrio a quem atravessa, sem falar em correr.
