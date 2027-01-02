@@ -52,7 +52,7 @@ Ensaio no ramo `frontend/181-ensaio`, em WebAssembly com `opt-level = "z"`, no N
 
 **Não se guarda o caminho entre Ticks.** Entraria no estado, no hash e nos eventos, e o alvo anda: teria de se refazer do mesmo jeito.
 
-**Medido na fatia 2** (o fechamento inteiro, em WebAssembly no Node, com `opt-level = 3`, sem o `wasm-opt`; quatro mapas, mediana de cada um): 200 peças perseguindo, de 138 a 325 ms; 1.024, uma atrás da outra, de 200 a 553 ms, menos que antes do contorno, porque quem passa do limite não anda. O caso que passa do teto é o de 984 peças atrás de 40, na floresta: 1,9 s, contra 1,4 s antes. O custo é o de assentar a multidão, e não o da busca.
+**Medido na fatia 2** (o fechamento inteiro, em WebAssembly no Node, com `opt-level = 3`, sem o `wasm-opt`; quatro mapas, mediana de cada um): 200 peças perseguindo, de 138 a 293 ms, com o pior em 325; 1.024, uma atrás da outra, de 200 a 553 ms, menos que os 591 a 1.443 de antes, porque quem passa do limite não anda. O caso que passa do teto é o de 984 peças atrás de 40, na floresta: 1,9 s, contra 1,4 s antes. O custo é o de assentar a multidão, e não o da busca.
 
 **Não medido:** a função no ar, e o fechamento completo com leitura e escrita.
 
