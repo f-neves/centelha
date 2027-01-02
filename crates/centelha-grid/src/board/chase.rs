@@ -354,7 +354,9 @@ impl<'a> Minds<'a> {
                     continue;
                 };
                 let bench = { benches.entry(kind.knows) }.or_insert_with(|| self.bench(kind.knows));
-                let spent = self.search(bench, others, (&pack, it), whole, &mut out);
+                // a primeira da vez não espera, nem pelas tentativas de novo
+                let room = (left, n == 0);
+                let spent = self.search(bench, others, (&pack, it), (whole, room), &mut out);
                 left = left.saturating_sub(spent);
             }
         }
@@ -399,13 +401,14 @@ impl<'a> Minds<'a> {
         }
     }
 
-    /// A busca de `pack`, todas do mesmo tipo, até `it`. Devolve quantas células abriu.
+    /// A busca de `pack`, todas do mesmo tipo, até `it`. Devolve quantas células abriu. Passadas as `left`, quem ainda precisa de uma
+    /// busca própria espera, menos a primeira do grupo, com `first`.
     fn search(
         &self,
         bench: &mut Bench,
         others: &Others,
         (pack, it): (&[&Hunter<'_>], &Body),
-        whole: bool,
+        (whole, (left, first)): (bool, (u64, bool)),
         out: &mut BTreeMap<u32, Route>,
     ) -> u64 {
         let Some(lead) = pack.first() else {
@@ -463,7 +466,12 @@ impl<'a> Minds<'a> {
         }
         for (h, start, mut shut) in again {
             let starts = [start];
+            let sure = first && h.id == lead.id;
             for _ in 0..RETRIES {
+                if opened >= left && !sure {
+                    out.insert(h.id, Route::Wait);
+                    break;
+                }
                 opened += chaser.flood(layer, goal, &starts, &shut, draft);
                 match chaser.draw(layer, goal, &starts[0], until(h), draft) {
                     Ok(path) => {
@@ -511,6 +519,7 @@ mod tests {
     use super::*;
     use crate::Dir;
     use crate::clock::{Mode, Pace};
+    use crate::geometry::length_millis;
     use crate::ground::Support;
     use crate::timing::TimingPhase;
 
@@ -559,7 +568,13 @@ mod tests {
     /// O alvo, peça 1, e quem o persegue de dentro do beco, da peça 2 em diante.
     fn alley(hunters: &[(i32, i32, Owner)]) -> (Map, Board) {
         let m = Map::from_json(ALLEY).expect("mapa");
-        let mut b = Board::new(&m, Mode::Pgr);
+        let b = on(&m, hunters);
+        (m, b)
+    }
+
+    /// O mesmo, no mapa `m`.
+    fn on(m: &Map, hunters: &[(i32, i32, Owner)]) -> Board {
+        let mut b = Board::new(m, Mode::Pgr);
         let all: Vec<(u32, Piece)> = { 1.. }
             .zip(
                 [piece(800, 500, Owner::Player(7))]
@@ -568,15 +583,15 @@ mod tests {
             )
             .collect();
         for &(piece, body) in &all {
-            go(&mut b, &m, &Intent::Place { piece, body });
+            go(&mut b, m, &Intent::Place { piece, body });
         }
         let rolls = all.iter().map(|&(id, _)| (id, 12, 1)).collect();
-        go(&mut b, &m, &Intent::Initiative { rolls });
+        go(&mut b, m, &Intent::Initiative { rolls });
         while all
             .iter()
             .any(|&(id, _)| b.clock().phase(id) != Some(TimingPhase::Idle))
         {
-            go(&mut b, &m, &Intent::CloseTick);
+            go(&mut b, m, &Intent::CloseTick);
         }
         for &(piece, _) in &all[1..] {
             let order = Order::Approach {
@@ -584,9 +599,9 @@ mod tests {
                 speed: 100,
                 jump: false,
             };
-            go(&mut b, &m, &Intent::Order { piece, order });
+            go(&mut b, m, &Intent::Order { piece, order });
         }
-        (m, b)
+        b
     }
 
     fn routes(b: &Board, m: &Map) -> BTreeMap<u32, Route> {
@@ -603,6 +618,33 @@ mod tests {
         minds.routes(&bodies, &orders, false)
     }
 
+    /// Quanto falta de caminho da peça `id` até o alvo, pela busca fina e sem as outras peças, em cm.
+    fn left(b: &Board, m: &Map, id: u32) -> u64 {
+        let walls = m.path_walls();
+        let field = Field {
+            walls: &walls,
+            difficult: &[],
+            ground: None,
+        };
+        let tiles = Tiles::new(field, (1000, 1000));
+        let (me, it) = (b.pieces.get(id).expect("peça"), p(800, 500));
+        let walk = Walk {
+            tiles: &tiles,
+            field,
+            tokens: &[],
+            body: Walker {
+                radius: me.radius,
+                steps: me.body().steps(),
+                support: me.support,
+                over: false,
+            },
+        };
+        let way = walk.find(me.pos, it, 0).expect("caminho");
+        let legs = [vec![me.pos], way].concat();
+        let long = |w: &[Point]| length_millis(w[1].x() - w[0].x(), w[1].y() - w[0].y());
+        legs.windows(2).map(long).sum::<u64>() / 1000
+    }
+
     #[test]
     fn with_one_search_a_tick_all_get_there() {
         LIMIT.with(|l| l.set(1));
@@ -616,6 +658,8 @@ mod tests {
             q.radius = 20 + n as i32;
         }
         let mut waited = 0;
+        let rest = |b: &Board| (2..8).map(|id| left(b, &m, id)).collect::<Vec<u64>>();
+        let mut before = rest(&b);
         for _ in 0..120 {
             let found = routes(&b, &m);
             let waits = |id: &u32| found.get(id) == Some(&Route::Wait);
@@ -633,6 +677,11 @@ mod tests {
                 assert_eq!(b.pieces().get(id).map(|q| q.pos), Some(pos), "{id}");
                 assert!(b.orders().get(id).is_some(), "{id}");
             }
+            // o que falta de cada uma nunca aumenta
+            let now = rest(&b);
+            let back = now.iter().zip(&before).any(|(n, was)| n > was);
+            assert!(!back, "{now:?} depois de {before:?}");
+            before = now;
         }
         assert!(waited > 10, "{waited}");
         for (&id, q) in b.pieces().iter().filter(|q| *q.0 > 1) {
@@ -672,6 +721,76 @@ mod tests {
             (both.0 + both.1 == 3).then_some(both)
         });
         assert_eq!(three, Some((1, 2)));
+        LIMIT.with(|l| l.set(CELLS));
+    }
+
+    /// Num grupo, cada peça cuja passagem justa o motor recusa faz buscas próprias: elas também contam no limite.
+    #[test]
+    fn the_tries_again_count_too() {
+        // um vão da largura exata do corpo, num muro um pouco torto
+        let m = Map::from_json(
+            r#"{"version":4,"nome":"m","fonte":"Centelha","licenca":"x","largura":1000,"altura":1000,"regioes":[{"tipo":"piso","pontos":[[0,0],[1000,0],[1000,1000],[0,1000]]}],"beiras":[],"muros":[
+            {"de":[410,0],"ate":[389,466],"espessura":10,"tapa":true},
+            {"de":[386,526],"ate":[364,1000],"espessura":10,"tapa":true}]}"#,
+        )
+        .expect("mapa");
+        let at: Vec<(i32, i32, Owner)> = (0..40)
+            .map(|n| (40 + 60 * (n % 5), 250 + 60 * (n / 5), Owner::Master))
+            .collect();
+        let b = on(&m, &at);
+        let waits = |limit: u64| {
+            LIMIT.with(|l| l.set(limit));
+            let found = routes(&b, &m);
+            found.values().filter(|r| **r == Route::Wait).count()
+        };
+        let all = [waits(u64::MAX), waits(1)];
+        LIMIT.with(|l| l.set(CELLS));
+        assert_eq!(all[0], 0);
+        assert!(all[1] >= 5, "{all:?}");
+    }
+
+    /// Uma multidão escondida que estoura o limite não muda a rota de quem está à vista.
+    #[test]
+    fn a_hidden_crowd_takes_nothing_from_who_is_seen() {
+        let base = [
+            (400, 400, Owner::Player(8)),
+            (400, 480, Owner::Player(8)),
+            (400, 560, Owner::Master),
+            (480, 560, Owner::Master),
+        ];
+        let text = ALLEY.replace(
+            r#"{"de":[300,300]"#,
+            r#"{"de":[20,860],"ate":[980,860],"espessura":10,"tapa":true},{"de":[300,300]"#,
+        );
+        let m = Map::from_json(&text).expect("mapa");
+        let plain = on(&m, &base);
+        let mut crowded = plain.clone();
+        for n in 0..30 {
+            let body = Piece {
+                radius: 20 + n % 7,
+                ..piece(50 + 54 * (n % 17), 895 + 54 * (n / 17), Owner::Master)
+            };
+            let id = 100 + n as u32;
+            let hide = Intent::PlaceHidden { piece: id, body };
+            go(&mut crowded, &m, &hide);
+        }
+        let rolls = (100..130).map(|id| (id, 12, 1)).collect();
+        go(&mut crowded, &m, &Intent::Initiative { rolls });
+        for piece in 100..130 {
+            let order = Order::Follow {
+                target: 1,
+                speed: 100,
+            };
+            go(&mut crowded, &m, &Intent::Order { piece, order });
+        }
+        for limit in [1, 1_000, 5_000] {
+            LIMIT.with(|l| l.set(limit));
+            let (a, mut b) = (routes(&plain, &m), routes(&crowded, &m));
+            let hidden = b.split_off(&100);
+            assert_eq!(a, b, "{limit}");
+            assert!(!a.is_empty());
+            assert!(hidden.values().any(|r| *r == Route::Wait), "{limit}");
+        }
         LIMIT.with(|l| l.set(CELLS));
     }
 

@@ -38,6 +38,10 @@ private_intra_doc_links = "warn"
 [profile.dev]
 debug = "line-tables-only"
 
+# As provas por sorteio do motor fazem muita conta: sem isto, levam várias vezes o tempo. As conferências do dev continuam.
+[profile.dev.package.centelha-grid]
+opt-level = 1
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

@@ -986,8 +986,14 @@ fn apart(a: (i32, i32), b: (i32, i32)) -> f64 {
 }
 
 /// A peça 1 anda por `route`, com as de `others` paradas. Enquanto a ordem fica, ela está no trecho que leva ao próximo
-/// ponto, sai dele no máximo o que o arredondamento dá ([`Slack`]), e nele só vai para a frente. Devolve o maior desvio.
-fn goes_forward(start: (i32, i32), route: &[(i32, i32)], speed: i32, others: &[(i32, i32)]) -> f64 {
+/// ponto, sai dele no máximo o que o arredondamento dá ([`Slack`]), e nele só vai para a frente. Devolve o maior desvio e
+/// onde ela estava quando a ordem acabou.
+fn goes_forward(
+    start: (i32, i32),
+    route: &[(i32, i32)],
+    speed: i32,
+    others: &[(i32, i32)],
+) -> (f64, (i32, i32)) {
     let mut pieces = vec![(1, body(start.0, start.1, ME))];
     pieces.extend(
         (2..)
@@ -1020,21 +1026,21 @@ fn goes_forward(start: (i32, i32), route: &[(i32, i32)], speed: i32, others: &[(
         last = (k, on);
         most = most.max(off.abs());
     }
-    most
+    assert_eq!(t.left(1), None);
+    (most, t.at(1))
 }
 
 /// Um caminho em que o desvio passa de 5 cm, sem ninguém por perto: um trecho longo a passo curto. Rente a uma peça parada, que
 /// a segura a 1 ou 2 cm por Tick, a ordem acaba antes de o desvio crescer (ADR 0025).
 #[test]
 fn the_rounding_adds_up_to_a_limit() {
-    let beside = goes_forward(
-        (300, 250),
-        &[(150, 150), (50, 350), (300, 50)],
-        61,
-        &[(150, 300)],
-    );
-    let alone = goes_forward((500, 187), &[(416, 895)], 30, &[]);
+    let route = [(150, 150), (50, 350), (300, 50)];
+    let (beside, end) = goes_forward((300, 250), &route, 61, &[(150, 300)]);
+    let (alone, _) = goes_forward((500, 187), &[(416, 895)], 30, &[]);
     assert!(beside < 2.0, "{beside}");
+    // ela andou e ficou pelo caminho
+    assert!(apart((300, 250), end) > 50.0, "{end:?}");
+    assert!(!route.contains(&end), "{end:?}");
     assert!((5.0..6.0).contains(&alone), "{alone}");
 }
 

@@ -312,7 +312,8 @@ impl Chaser<'_> {
         let mut heap = BinaryHeap::new();
         // quem entra num destes lugares para nele: o caminho de outro não passa por ali
         let mut ends = BTreeSet::new();
-        for (k, c) in self.places(layer, goal) {
+        let (places, mut opened) = self.places(layer, goal);
+        for (k, c) in places {
             if !shut.contains(&k) {
                 draft.set(k, c, k);
                 ends.insert(k);
@@ -324,7 +325,6 @@ impl Chaser<'_> {
         if self.walk.field.ground.is_some() && known.is_none() {
             known = Some(vec![[0; 8]; marks.len()]);
         }
-        let mut opened = 0_u64;
         while let Some(Reverse((f, k))) = heap.pop() {
             let k = k as usize;
             let here = draft.cost[k];
@@ -388,8 +388,9 @@ impl Chaser<'_> {
         opened
     }
 
-    /// As células em que a peça para, perto do alvo e com a linha livre até ele, com o que pesa parar em cada uma.
-    fn places(&self, layer: &Layer, goal: Goal) -> Vec<(usize, u32)> {
+    /// As células em que a peça para, perto do alvo e com a linha livre até ele, com o que pesa parar em cada uma. E quantas
+    /// olhou, que contam no limite: o alcance pode ser grande.
+    fn places(&self, layer: &Layer, goal: Goal) -> (Vec<(usize, u32)>, u64) {
         let tiles = self.walk.tiles;
         let far = goal.far.max(goal.touch + 3 * tiles.side / 2);
         let square = |cm: i32| i64::from(cm) * i64::from(cm);
@@ -397,10 +398,11 @@ impl Chaser<'_> {
         let n = far / tiles.side + 1;
         let g = tiles.cell_of(goal.at) as i32;
         let (i, j) = (g % tiles.cols, g / tiles.cols);
-        let mut out = Vec::new();
+        let (mut out, mut looked) = (Vec::new(), 0);
         for b in (j - n).max(0)..=(j + n).min(tiles.rows - 1) {
             for a in (i - n).max(0)..=(i + n).min(tiles.cols - 1) {
                 let k = (b * tiles.cols + a) as usize;
+                looked += 1;
                 let spot = layer.clear.spot(k, layer.marks[k]);
                 let Some(q) = spot.filter(|_| layer.marks[k] != SHUT) else {
                     continue;
@@ -411,7 +413,7 @@ impl Chaser<'_> {
                 }
             }
         }
-        out
+        (out, looked)
     }
 
     /// O caminho da peça pelo que a busca deixou no rascunho, esticado. `Ok(None)`, se ela não chega ao alvo; `Err`, com as passagens
