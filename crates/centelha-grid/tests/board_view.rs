@@ -229,6 +229,7 @@ fn the_mark_is_born_stays_and_goes() {
         piece: 3,
         pos: p(700, 450),
         tick: 1,
+        hold: None,
     };
     assert_eq!(v2.marks, [mark]);
     // longe da vista, ela anda de novo: a marca não muda

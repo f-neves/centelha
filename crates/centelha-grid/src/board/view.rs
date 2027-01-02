@@ -44,12 +44,14 @@ use std::collections::BTreeSet;
 
 use super::floor::{FLOOR_BYTES, FLOOR_BYTES_MAX, FLOOR_WORK, Glance, SeenFloor};
 use super::objects::KnownObject;
+use super::shown::Faces;
 use super::{
-    Board, Owner, Piece,
+    Board, Climbing, Owner, Piece, foot,
     intent::{at_hand, viewer},
     vitals::is_faint,
     write_order,
 };
+use crate::climb::Way;
 use crate::clock::{ActionKind, Clock, Mode, Pace, PieceClock};
 use crate::door::Wear;
 use crate::door::sees_gap_middle;
@@ -98,6 +100,27 @@ pub struct Own {
     /// O raio do indivíduo, só no enxame ([`SeenPiece::swarm`]): por onde a peça passa. Fica nos campos do dono porque,
     /// com o bestiário público, diria ao grupo qual é a criatura.
     pub passes: Option<i32>,
+    /// Como a peça escala, só na do jogador: na do Mestre, com o bestiário público, diria qual é a criatura (ADR 0024, item 7).
+    pub climbing: Option<Climbing>,
+}
+
+/// O apoio de quem está fora do chão, como o grupo o vê (ADR 0024, item 7). O lado da parede é o do `pos`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeenHold {
+    /// Numa parede.
+    Wall {
+        /// As pontas do muro no mapa dos jogadores. O número do muro do Mestre diria onde está uma secreta.
+        ends: (Point, Point),
+        /// A altura do centro da base, em cm absolutos.
+        z: i32,
+        /// Para onde a peça olha no plano da parede: ao longo do muro, da primeira ponta à segunda, e para cima.
+        look: Dir,
+    },
+    /// No teto.
+    Ceiling {
+        /// A altura do teto, em cm absolutos.
+        z: i32,
+    },
 }
 
 /// O que o grupo sabe da Vida e das condições de uma peça que vê (ADR 0021, item 6).
@@ -136,6 +159,8 @@ pub struct SeenPiece {
     pub swarm: bool,
     /// A Vida e as condições.
     pub vitals: SeenVitals,
+    /// O apoio, na parede ou no teto.
+    pub hold: Option<SeenHold>,
     /// Os campos do dono: nas peças de jogador e nos aliados com `mostra_intencoes`.
     pub own: Option<Own>,
 }
@@ -166,6 +191,8 @@ pub struct LastSeen {
     pub pos: Point,
     /// O Tick da vista em que ela foi vista por último.
     pub tick: u32,
+    /// O apoio em que ela estava.
+    pub hold: Option<SeenHold>,
 }
 
 /// A vista de uma audiência: as peças em ordem de número, as portas em ordem de muro e as marcas em ordem de peça.
@@ -237,6 +264,9 @@ fn own(board: &Board, id: u32, p: &Piece) -> Own {
         time: clock.piece(id).cloned(),
         order: board.orders().get(id).cloned(),
         passes: p.swarm,
+        climbing: matches!(p.owner, Owner::Player(_))
+            .then(|| board.climbers().get(id).map(|c| c.climbing))
+            .flatten(),
     }
 }
 
@@ -276,6 +306,8 @@ fn body(board: &Board, (id, p): (u32, &Piece), ally: bool, own: Option<Own>) -> 
         ally,
         swarm: p.swarm.is_some(),
         vitals: seen_vitals(board, id, p),
+        // quem o diz é o `project_with`, que tem os muros dos jogadores
+        hold: None,
         own,
     }
 }
@@ -415,16 +447,29 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
         let mut known = players.openings().iter().map(Opening::wall);
         known.find(|&w| origin.get(w).is_some_and(|from| from[..] == [wall]))
     };
+    let faces = Faces::new(map, &players, &origin);
     for q in &mut pieces {
+        let hold = board.climbers().get(q.piece).and_then(|c| c.hold);
+        q.hold = hold.and_then(|h| faces.hold(h));
         let Some(own) = q.own.as_mut() else { continue };
         door_numbers(own, clock, number);
         let Some(order) = &own.order else { continue };
         let (line, speed) = match order {
-            // a vista ainda não traz a parede nem o teto: fica só que há uma ordem, para o dono poder pará-la
-            Order::Climb { speed, .. } => {
-                let (path, speed, jump) = (vec![q.pos], *speed, false);
+            Order::Climb { route, speed } => {
+                let solid = solid.get_or_insert_with(|| solid_walls(&players));
+                let hides = passes_through(map, solid, (q.pos, q.radius), route);
+                let told = faces.order_out(route, hold).filter(|_| !hides);
+                let speed = *speed;
+                let parked = Order::GoAlong {
+                    path: vec![q.pos],
+                    speed,
+                    jump: false,
+                };
                 let own_piece = matches!(own.owner, Owner::Player(_));
-                own.order = own_piece.then_some(Order::GoAlong { path, speed, jump });
+                own.order = match told {
+                    Some(route) => Some(Order::Climb { route, speed }),
+                    None => own_piece.then_some(parked),
+                };
                 continue;
             }
             Order::Approach { target, .. } | Order::Follow { target, .. } => {
@@ -467,6 +512,7 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
                     piece: q.piece,
                     pos: q.pos,
                     tick: prev.tick,
+                    hold: q.hold,
                 }),
         );
         marks.sort_by_key(|m| m.piece);
@@ -675,7 +721,10 @@ fn floor_eyes(
             continue;
         };
         if !is_eye(Audience::Players, board, q.piece, p) {
-            others.push((q.pos, q.radius));
+            // quem está na parede ou no teto não mostra o chão de baixo
+            if q.hold.is_none() {
+                others.push((q.pos, q.radius));
+            }
             continue;
         }
         let stood = previous.and_then(|v| {
@@ -684,7 +733,8 @@ fn floor_eyes(
             // a peça do Mestre que já estava à vista e virou aliada começa a ver agora, e a que acordou, de novo
             let ours = b.ally || matches!(&b.own, Some(o) if matches!(o.owner, Owner::Player(_)));
             let was_eye = ours && !b.vitals.faint;
-            Some(was_eye && (b.pos, b.standing, b.height) == (q.pos, q.standing, q.height))
+            let was = (b.pos, b.standing, b.height, b.hold);
+            Some(was_eye && was == (q.pos, q.standing, q.height, q.hold))
         });
         eyes.push(FloorEye {
             viewer: Viewer {
@@ -692,7 +742,7 @@ fn floor_eyes(
                 radius: p.radius,
                 ..viewer(board, (map, ground), (q.piece, p))
             },
-            moved: stood != Some(true) || board.climbers().contains(q.piece),
+            moved: stood != Some(true),
         });
     }
     (eyes, others)
@@ -718,6 +768,46 @@ pub fn solid_walls(players: &Map) -> Vec<Wall> {
         open.binary_search(&(at - 1)).is_err()
     });
     walls
+}
+
+/// Se a ordem por trechos, da peça que está em `at`, passa no chão ou no teto por um dos muros `walls`, que pode ser uma secreta. No teto,
+/// por cima do muro que não chega até ele passa qualquer um.
+fn passes_through(
+    map: &Map,
+    walls: &[Wall],
+    (mut at, radius): (Point, i32),
+    route: &[Way],
+) -> bool {
+    for way in route {
+        let points = match way {
+            Way::Floor(points) | Way::Ceiling(points) => points,
+            Way::Wall { wall, face, points } => {
+                let w = map.walls().get(*wall);
+                let end = points.last().zip(w);
+                if let Some(p) = end.and_then(|(p, w)| foot(w, *face, p.0, radius)) {
+                    at = p;
+                }
+                continue;
+            }
+        };
+        let line: Vec<Point> = std::iter::once(at).chain(points.iter().copied()).collect();
+        let full = |w: &Wall| {
+            let top = w.heights().map_or(i32::MAX, |h| h.1);
+            map.ceiling_at(at).is_none_or(|z| top >= z)
+        };
+        let hit = match way {
+            Way::Ceiling(_) => {
+                let walls: Vec<Wall> = walls.iter().copied().filter(full).collect();
+                crosses(&walls, &line)
+            }
+            _ => crosses(walls, &line),
+        };
+        if hit {
+            return true;
+        }
+        at = line.last().copied().unwrap_or(at);
+    }
+    false
 }
 
 /// Se a linha `line`, da largura da menor peça (1 cm de raio), cruza ou encosta num dos muros `walls`.
@@ -828,6 +918,24 @@ fn point(c: &mut Canonical, p: Point) {
     c.i32(p.x()).i32(p.y());
 }
 
+impl SeenHold {
+    /// 1 na parede, com as pontas, a altura e a direção; 2 no teto, com a altura.
+    fn write(&self, c: &mut Canonical) {
+        match self {
+            Self::Wall { ends, z, look } => {
+                let (dx, dy) = look.components();
+                c.u8(1);
+                point(c, ends.0);
+                point(c, ends.1);
+                c.i32(*z).i32(dx).i32(dy);
+            }
+            Self::Ceiling { z } => {
+                c.u8(2).i32(*z);
+            }
+        }
+    }
+}
+
 impl SeenVitals {
     /// Os sinais somados ao `u8` de pé da peça: 4 com a Vida, 8 desmaiada, 16 com condição.
     fn bits(&self) -> u8 {
@@ -869,9 +977,13 @@ impl View {
     /// - A porta: o muro (`u32`), as pontas (x e y de cada uma, `i32`) e o estado (`u8`, 0 aberta, 1 fechada, 2 e 3 as
     ///   danificadas, 4 quebrada; mais 8 na que o grupo tem por trancada, e mais 16 com a chave à vista).
     /// - A marca: a peça (`u32`), x e y (`i32`) e o Tick (`u32`).
+    /// - Na peça fora do chão, mais 32 no `u8` de pé, e o apoio no fim dela (`u8` 1 na parede, com as pontas, a altura e a direção em
+    ///   `i32`; 2 no teto, com a altura). Na que diz como escala, mais 2 no `u8` dos campos do dono, e os três passos (`i32`) e se vai
+    ///   ao teto (`u8`) no fim deles.
     ///
     /// Com o chão visto, seguem um `u8` 1 e os bytes dele. Com objetos, um `u8` 2, a contagem (`u32`) e cada um
-    /// (o tipo, os sinais, a altura e os pontos). Sem um e sem outro, nada: a vista de antes tem os bytes de antes.
+    /// (o tipo, os sinais, a altura e os pontos). Com marca de quem estava fora do chão, um `u8` 3, a contagem (`u32`) e, de cada uma, a
+    /// peça (`u32`) e o apoio. Sem nenhum, nada: a vista de antes tem os bytes de antes.
     pub fn write(&self, c: &mut Canonical) {
         c.u8(VIEW_VERSION);
         c.u8(match self.audience {
@@ -892,14 +1004,20 @@ impl View {
                 .i32(q.radius)
                 .i32(q.height)
                 .u32(q.side)
-                .u8(u8::from(q.standing) + 2 * u8::from(q.swarm) + q.vitals.bits())
+                .u8(u8::from(q.standing)
+                    + 2 * u8::from(q.swarm)
+                    + q.vitals.bits()
+                    + 32 * u8::from(q.hold.is_some()))
                 .u8(match q.support {
                     Support::Biped => 0,
                     Support::Quadruped => 1,
                     Support::Other => 2,
                 })
                 .u8(u8::from(q.ally))
-                .u8(u8::from(q.own.is_some()));
+                .u8(match &q.own {
+                    None => 0,
+                    Some(o) => 1 + 2 * u8::from(o.climbing.is_some()),
+                });
             if let Some(o) = &q.own {
                 match o.owner {
                     Owner::Master => c.u8(0),
@@ -940,8 +1058,17 @@ impl View {
                         write_order(order, c);
                     }
                 }
+                if let Some(k) = o.climbing {
+                    c.i32(k.pace.movement_cm)
+                        .i32(k.pace.dash_cm)
+                        .i32(k.pace.run_cm)
+                        .u8(u8::from(k.ceiling));
+                }
             }
             q.vitals.write(c);
+            if let Some(h) = &q.hold {
+                h.write(c);
+            }
         }
         c.u32(len32(self.doors.len()));
         for d in &self.doors {
@@ -971,6 +1098,15 @@ impl View {
             c.u8(2).u32(len32(self.objects.len()));
             for k in &self.objects {
                 k.write(c);
+            }
+        }
+        let up = self.marks.iter().filter_map(|m| Some((m.piece, m.hold?)));
+        let up: Vec<(u32, SeenHold)> = up.collect();
+        if !up.is_empty() {
+            c.u8(3).u32(len32(up.len()));
+            for (piece, hold) in up {
+                c.u32(piece);
+                hold.write(c);
             }
         }
     }

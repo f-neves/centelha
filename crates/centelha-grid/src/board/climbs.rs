@@ -2,10 +2,12 @@
 //!
 //! O caminho se anda em [`crate::climb`], e quem barra quem é do [`crate::tick`]. Aqui entram o estado da mesa e o mapa.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use super::holds::{self, Face, Hold};
 use super::intent::{Going, Intent, Refusal, halts, own, target};
+use super::shown::Faces;
 use super::{Board, Piece, ROUTE_MAX, Role, TICK_PATH_POINTS_MAX, vitals};
 use crate::climb::{self, Pose, Rate, Site, Solid, Walk, Way};
 use crate::clock::Clock;
@@ -122,6 +124,32 @@ pub(super) fn serves(board: &Board, map: &Map, id: u32, order: &Order) -> bool {
         Way::Ceiling(_) => c.climbing.ceiling,
         Way::Wall { wall, .. } => *wall < map.walls().len() && holds::is_plain(board, map, *wall),
     })
+}
+
+/// A ordem que se pede, com os muros do mapa do Mestre. O jogador fala nos do mapa dele, e a conferência usa só o que ele vê: o muro que
+/// é uma secreta aberta passa, e quem para a peça é o Tick.
+pub(super) fn asked<'a>(
+    board: &Board,
+    map: &Map,
+    role: Role,
+    (id, order): (u32, &'a Order),
+) -> Result<Cow<'a, Order>, Refusal> {
+    let (Order::Climb { route, speed }, Role::Player(_)) = (order, role) else {
+        let fits = serves(board, map, id, order);
+        return fits
+            .then_some(Cow::Borrowed(order))
+            .ok_or(Refusal::BadOrder);
+    };
+    let c = board.climbers.get(id).ok_or(Refusal::BadOrder)?;
+    let high = route.iter().any(|w| matches!(w, Way::Ceiling(_)));
+    let (players, origin) = board.doors.players_map(map);
+    let faces = Faces::new(map, &players, &origin);
+    let route = faces.order_in(route, c.hold).filter(|r| {
+        // o caminho de um trecho só, partido nas emendas, continua a caber
+        (c.climbing.ceiling || !high) && shape(r)
+    });
+    let (route, speed) = (route.ok_or(Refusal::BadOrder)?, *speed);
+    Ok(Cow::Owned(Order::Climb { route, speed }))
 }
 
 /// Se a ordem ainda anda: fora do chão, só a por trechos; a que mira uma peça, só se as duas estão no chão; e a por trechos pede a peça

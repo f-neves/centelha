@@ -50,6 +50,7 @@ pub mod objects;
 mod one;
 pub mod preview;
 mod prone;
+mod shown;
 pub mod view;
 mod vitals;
 mod window;

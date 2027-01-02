@@ -342,7 +342,10 @@ impl Seat {
         self.view
             .marks
             .iter()
-            .map(|&LastSeen { piece, pos, tick }| {
+            .map(|m| {
+                let LastSeen {
+                    piece, pos, tick, ..
+                } = *m;
                 (
                     piece,
                     format!("{}: visto por último no Tick {tick}", self.label(piece)),

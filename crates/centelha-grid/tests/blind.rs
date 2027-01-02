@@ -117,6 +117,7 @@ fn the_party_loses_only_what_she_alone_saw() {
         piece: 4,
         pos: p(650, 450),
         tick: w.view.tick,
+        hold: None,
     };
     assert_eq!(w.view.marks, [mark]);
     let hers = seen(&w, 1).unwrap_or_else(|| bad("a caída saiu da vista"));

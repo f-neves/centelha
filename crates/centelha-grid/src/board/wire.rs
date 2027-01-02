@@ -35,8 +35,8 @@ use super::falls::{Fall, HEIGHT_MAX};
 use super::number::{Key, renumber_batch, renumber_intent, renumber_view, to_audience, to_engine};
 use super::objects::{Arranged, Kept, KnownObject};
 use super::view::{
-    Audience, KnownDoor, LastSeen, Memory, Own, SeenPiece, SeenVitals, VIEW_VERSION, View,
-    project_with,
+    Audience, KnownDoor, LastSeen, Memory, Own, SeenHold, SeenPiece, SeenVitals, VIEW_VERSION,
+    View, project_with,
 };
 use super::vitals::{CONDITIONS_MAX, is_condition_id};
 use super::{
@@ -3525,6 +3525,50 @@ pub fn role_to_text(r: Role) -> String {
 // ---------------------------------------------------------------------------------------------------------------
 // A vista (ADR 0018)
 
+/// O apoio na vista, só de quem está fora do chão.
+fn write_seen_hold(o: &mut Out, hold: Option<SeenHold>) {
+    let Some(hold) = hold else {
+        return;
+    };
+    o.key("no_alto").open().key("em");
+    match hold {
+        SeenHold::Wall { ends, z, look } => {
+            o.word(HOLDS[0]).key("pontas").points(&[ends.0, ends.1]);
+            o.key("z").int(i64::from(z)).key("direcao").dir(look);
+        }
+        SeenHold::Ceiling { z } => {
+            o.word(HOLDS[1]).key("z").int(i64::from(z));
+        }
+    }
+    o.close();
+}
+
+fn read_seen_hold(f: &Fields<'_>) -> Result<Option<SeenHold>, WireError> {
+    if !f.has("no_alto") {
+        return Ok(None);
+    }
+    let v = f.get("no_alto")?;
+    let keys = match peek(v, "em") {
+        Some("parede") => &["em", "pontas", "z", "direcao"][..],
+        _ => &["em", "z"],
+    };
+    let g = Fields::of(v, "no_alto", keys, &[])?;
+    let kind = g.word("em", &HOLDS)?;
+    let high = i64::from(COORD_MAX);
+    let z = i32::try_from(g.int("z", -high, high)?).map_err(|_| WireError::OutOfRange("z"))?;
+    if kind == 1 {
+        return Ok(Some(SeenHold::Ceiling { z }));
+    }
+    match g.points("pontas")?[..] {
+        [a, b] if a != b => Ok(Some(SeenHold::Wall {
+            ends: (a, b),
+            z,
+            look: g.dir("direcao")?,
+        })),
+        _ => Err(WireError::BadValue("pontas")),
+    }
+}
+
 fn write_seen(o: &mut Out, q: &SeenPiece) {
     o.open().key("peca").int(i64::from(q.piece));
     o.key("pos").point(q.pos);
@@ -3551,6 +3595,7 @@ fn write_seen(o: &mut Out, q: &SeenPiece) {
         }
         o.end();
     }
+    write_seen_hold(o, q.hold);
     if let Some(own) = &q.own {
         o.key("dono");
         owner_word(o, own.owner);
@@ -3601,6 +3646,7 @@ fn write_seen(o: &mut Out, q: &SeenPiece) {
         if let Some(r) = own.passes {
             o.key("passa").int(i64::from(r));
         }
+        write_climbing(o, own.climbing);
     }
     o.close();
 }
@@ -3815,6 +3861,7 @@ fn write_view(o: &mut Out, v: &View) {
         o.open().key("peca").int(i64::from(m.piece));
         o.key("pos").point(m.pos);
         o.key("tick").int(i64::from(m.tick));
+        write_seen_hold(o, m.hold);
         o.close();
     }
     o.end();
@@ -3938,6 +3985,9 @@ const SEEN_SWARM: [&str; 2] = ["enxame", "passa"];
 /// A Vida e as condições, cada campo só quando há o que dizer.
 const SEEN_VITALS: [&str; 3] = ["vida", "desmaiada", "condicoes"];
 
+/// O apoio de quem está fora do chão, e como a peça do jogador escala.
+const SEEN_CLIMB: [&str; 2] = ["no_alto", "escalada"];
+
 fn read_seen_vitals(f: &Fields<'_>) -> Result<SeenVitals, WireError> {
     let mut out = SeenVitals {
         hp: None,
@@ -3967,7 +4017,7 @@ fn read_seen_vitals(f: &Fields<'_>) -> Result<SeenVitals, WireError> {
 }
 
 fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
-    let rest = [&SEEN_OWN[..], &SEEN_SWARM, &SEEN_VITALS].concat();
+    let rest = [&SEEN_OWN[..], &SEEN_SWARM, &SEEN_VITALS, &SEEN_CLIMB].concat();
     let f = Fields::of(v, "peca_vista", &SEEN_BODY, &rest)?;
     let swarm = f.has("enxame");
     if swarm && !f.flag("enxame")? {
@@ -4033,8 +4083,13 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
                     _ => return Err(WireError::OutOfRange("passa")),
                 },
             },
+            climbing: read_climbing(&f)?,
         })
-    } else if !SEEN_OWN.iter().chain(&["passa"]).any(|k| f.has(k)) {
+    } else if !SEEN_OWN
+        .iter()
+        .chain(&["passa", "escalada"])
+        .any(|k| f.has(k))
+    {
         None
     } else {
         return Err(WireError::UnknownField("peca_vista"));
@@ -4051,6 +4106,7 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
         ally: f.flag("aliado")?,
         swarm,
         vitals: read_seen_vitals(&f)?,
+        hold: read_seen_hold(&f)?,
         own,
     })
 }
@@ -4106,11 +4162,12 @@ fn read_view(v: &Json) -> Result<View, WireError> {
     let doors = read_doors(f.list("portas")?)?;
     let mut marks = Vec::new();
     for m in f.list("marcas")? {
-        let g = Fields::of(m, "marca", &["peca", "pos", "tick"], &[])?;
+        let g = Fields::of(m, "marca", &["peca", "pos", "tick"], &["no_alto"])?;
         marks.push(LastSeen {
             piece: g.u32("peca")?,
             pos: g.point("pos")?,
             tick: g.u32("tick")?,
+            hold: read_seen_hold(&g)?,
         });
     }
     let in_view = |id: u32| pieces.binary_search_by_key(&id, |q| q.piece).is_ok();
@@ -4178,6 +4235,7 @@ fn write_change(o: &mut Out, c: &Change) {
         Change::Marked(m) => {
             o.word("marca").key("peca").int(i64::from(m.piece));
             o.key("pos").point(m.pos).key("tick").int(i64::from(m.tick));
+            write_seen_hold(o, m.hold);
         }
         Change::Doors(list) => {
             o.word("portas").key("portas");
@@ -4252,7 +4310,7 @@ fn read_change(v: &Json) -> Result<Change, WireError> {
     let keys: &[&str] = match op {
         "tick" => &["tick"],
         "sumiu" | "apareceu" | "mudou" | "sem_marca" => &["peca"],
-        "marca" => &["peca", "pos", "tick"],
+        "marca" => &["peca", "pos", "tick", "no_alto"],
         "portas" => &["portas"],
         "chao" => &["chao"],
         "objetos" => &["objetos"],
@@ -4269,6 +4327,7 @@ fn read_change(v: &Json) -> Result<Change, WireError> {
             piece: f.u32("peca")?,
             pos: f.point("pos")?,
             tick: f.u32("tick")?,
+            hold: read_seen_hold(&f)?,
         }),
         "objetos" => Change::Objects(read_known_objects(f.list("objetos")?)?),
         "chao" => Change::Floor(floor::read_gain(f.get("chao")?)?),
@@ -5440,7 +5499,9 @@ mod tests {
                     time,
                     order: None,
                     passes: None,
+                    climbing: None,
                 }),
+                hold: None,
             }],
             doors: Vec::new(),
             marks: Vec::new(),

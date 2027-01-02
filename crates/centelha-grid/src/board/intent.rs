@@ -3170,18 +3170,12 @@ pub(crate) fn validate_with(
                 {
                     return Err(Refusal::BadOrder);
                 }
-                if matches!(order, Order::Climb { .. }) {
-                    // os números são os do mapa do Mestre, e a vista ainda não diz a parede
-                    master(role)?;
-                    if !climbs::serves(board, bare, *piece, order) {
-                        return Err(Refusal::BadOrder);
-                    }
-                }
-                if target(order).is_some_and(|t| climbs::is_up(board, t)) {
+                let order = climbs::asked(board, bare, role, (*piece, order))?;
+                if target(&order).is_some_and(|t| climbs::is_up(board, t)) {
                     return Err(Refusal::OffTheFloor);
                 }
                 // parar vale em qualquer fase: não anda, e não gasta nem devolve nada
-                if !halts(order) {
+                if !halts(&order) {
                     board
                         .clock
                         .move_cap(*piece, Some(&p.pace))
@@ -3192,7 +3186,7 @@ pub(crate) fn validate_with(
                 }
                 vec![EventKind::Ordered {
                     piece: *piece,
-                    order: order.clone(),
+                    order: order.into_owned(),
                 }]
             }
         }
