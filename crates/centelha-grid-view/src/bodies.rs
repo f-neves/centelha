@@ -16,7 +16,7 @@ use centelha_grid::ground::Support;
 use centelha_grid::map::Map;
 use centelha_grid::path::{Wall, check_path};
 
-use crate::board::{Board, Outcome, Route};
+use crate::board::{Board, Outcome, Route, floor_along};
 use crate::menu::{Does, Under};
 use crate::mesa::{
     NewPiece, Table, body, close_tick_intent, floor_intent, place_intent, reposition_intent,
@@ -297,6 +297,70 @@ fn the_low_wall_in_pieces_and_between_two_floors() {
         let way = [p((800, 700)), p((1200, 700))];
         assert_eq!(tiles.price(&scene, 0, &way), Some(400_000 + 90 * halves));
         assert_eq!(charged(&engine, &map, &way), Some(400_000 + 90 * halves));
+    }
+}
+
+/// No acampamento, a reta que passa por cima de um objeto: a tela e o motor a recusam, e o caminho oferecido dá a volta.
+#[test]
+fn the_way_goes_around_the_object_of_the_map() {
+    let map = map_of("acampamento-na-estrada");
+    let (from, to) = ((2898, 1445), (685, 1218));
+    let (engine, scene, tiles) = table(&map, &[(from, 15, 0, None)]).unwrap();
+    let through = [
+        from,
+        (2765, 1415),
+        (2635, 1415),
+        (2425, 1265),
+        (2085, 1225),
+        (1215, 1225),
+        to,
+    ];
+    let through = through.map(p);
+    assert_eq!(charged(&engine, &map, &through), None);
+    assert_eq!(tiles.price(&scene, 0, &through), None);
+    let r = tiles.route(&scene, 0, p(to)).unwrap();
+    assert!(offered(&r), "{r:?}");
+    assert_eq!(charged(&engine, &map, &r.points), r.cost);
+}
+
+/// O enxame que larga uma cadeira da taverna no milésimo em que toca a outra paga as duas subidas, como no motor.
+#[test]
+fn the_swarm_pays_for_each_chair_it_only_just_leaves() {
+    let map = map_of("taverna");
+    let who = [((805, 865), 40, 0, Some(15))];
+    let (engine, scene, tiles) = table(&map, &who).unwrap();
+    for (to, cost) in [((625, 1025), 600_832), ((625, 1024), 420_169)] {
+        let way = [p((805, 865)), p(to)];
+        assert_eq!(charged(&engine, &map, &way), Some(cost));
+        assert_eq!(tiles.price(&scene, 0, &way), Some(cost));
+    }
+}
+
+/// Na arena, o enxame sai do muro baixo na beira da arquibancada: o chão conta no ponto exato, e o muro é alto demais dali.
+#[test]
+fn the_floor_of_the_low_wall_is_read_at_the_exact_point() {
+    let map = map_of("arena");
+    let who = [((1800, 430), 40, 0, Some(15))];
+    let (engine, scene, tiles) = table(&map, &who).unwrap();
+    let way = [p((1800, 430)), p((1565, 205))];
+    assert_eq!(charged(&engine, &map, &way), None);
+    assert_eq!(tiles.price(&scene, 0, &way), None);
+}
+
+/// Nos centímetros inteiros de um trecho, o chão do trecho é o do motor: nas beiras, nos pisos um sobre o outro e nas rampas.
+#[test]
+fn the_floor_along_the_leg_is_the_floor_of_the_engine() {
+    for id in ["arena", "salao-com-galeria"] {
+        let map = map_of(id);
+        let ground = map.ground();
+        let (w, h) = (map.width(), map.height());
+        for y in (0..=h).step_by(50) {
+            for x in (0..=w).step_by(10) {
+                let walked = u64::from(x.unsigned_abs()) * 1000;
+                let z = floor_along(&ground, (p((0, y)), p((w, y))), walked);
+                assert_eq!(z, ground.floor_at(p((x, y))), "{id} {x} {y}");
+            }
+        }
     }
 }
 
